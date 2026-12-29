@@ -596,7 +596,7 @@ public sealed class InstructionsTabTests
         var tools = new maas.Functions.JobModelTools((_, _) => System.Threading.Tasks.Task.FromResult<IReadOnlyList<KustoRow>>([ModelRow(JobModels.Rechunk.Id, "Large")]),
             (_, _) => System.Threading.Tasks.Task.CompletedTask, maas.Functions.EvaluationTools.EmbeddedCatalog(), _ => "claude-haiku-5-5", () => Now);
 
-        var answer = maas.Functions.ModelPrompts.Answer(name, await tools.SizesAsync(default), []);
+        var answer = maas.Functions.ModelPrompts.Answer(name, await tools.RunsOnAsync(default), []);
 
         var read = answer["prompts"]!.AsArray().SingleOrDefault();
         Assert.True(size == read?["size"]?.GetValue<string>(), equivalenceClass);
@@ -645,6 +645,66 @@ public sealed class InstructionsTabTests
         Assert.Equal(maas.Deploy.GraphSchemaScript.DeclaredTableColumns(EveTables.Prompts), header["datatable(".Length..^1].Split(", ").Select(column => column.Replace(": ", ":", System.StringComparison.Ordinal)));
     }
 
+    // The chunk prompt is read by its kinds and by NONE, not by names in quotation marks: words that drop one are refused, and new ones that keep them all are not.
+    [Theory]
+    [InlineData("Write fact: opinion: preference: plan: question: joke: or NONE.", null, "every kind and NONE, in other words")]
+    [InlineData("Write fact: opinion: preference: plan: question: or NONE.", "joke", "a kind gone")]
+    [InlineData("Write facts, opinion, preference, plan, question, joke or none.", "fact, NONE", "a kind and NONE there only as other words")]
+    public void A_chunk_prompt_keeps_its_kinds(string words, string? missing, string equivalenceClass)
+    {
+        string? refusal = PromptTable.Refusal(TurnSummary.Instruction, words);
+        Assert.True(missing is null ? refusal is null : refusal!.Contains($"asks for {missing}.", System.StringComparison.Ordinal), $"{equivalenceClass}: {refusal}");
+    }
+
+    // What a call costs is its own calls' average at today's price on today's model; it says when it is only an estimate, and never calls an unpriced call free.
+    [Theory]
+    [InlineData("Real-Time Chunk", true, "$0.0020 a call, 2 calls in the last day for $0.0040", "one with calls since its words were changed")]
+    [InlineData("Real-Time Chunk", false, "About $0.0020 a call, an estimate from before its words were changed, 2 calls in the last day for $0.0040", "one not called since")]
+    [InlineData("Find", true, "$0.0020 a call, the average of the 5 prompts counted together, 2 calls in the last day for $0.0040", "one whose calls are counted with others'")]
+    [InlineData("Judge Nodes", true, " a call for its words alone, an estimate, not called in the last day", "one not called this week")]
+    [InlineData("Answer", true, null, "one with no model of its own")]
+    public void A_prompt_says_what_a_call_costs(string name, bool sinceSaved, string? says, string equivalenceClass)
+    {
+        var prompts = maas.Functions.ModelPrompts.All.SelectMany(group => group.Prompts).ToList();
+        var prompt = prompts.Single(each => each.Name == name);
+        var rates = new CostRateTable([new CostRate("claude-haiku-5-5", System.DateTimeOffset.UnixEpoch, 1m, 0m, 0m, 5m)]);
+        PromptCosts.Calls[] calls = [new(TurnSummary.Caller, "claude-haiku-5-5", sinceSaved, true, 2, 1000, 0, 0, 600), new(SilverMaking.Caller, "claude-haiku-5-5", sinceSaved, true, 2, 1000, 0, 0, 600)];
+
+        var cost = PromptCosts.Of(prompt, prompts, name == "Answer" ? null : "claude-haiku-5-5", calls, rates, Now);
+
+        Assert.True(says is null ? cost is null : cost!["says"]!.GetValue<string>().EndsWith(says, System.StringComparison.Ordinal), $"{equivalenceClass}: {cost?["says"]}");
+    }
+
+    // Only a changed prompt that is alone under its caller is told apart by when it was saved: its first version is the words sent before, and a shared caller's calls are nobody's.
+    [Fact]
+    public void Only_calls_since_a_change_are_counted_apart()
+    {
+        var prompts = maas.Functions.ModelPrompts.All.SelectMany(group => group.Prompts).ToList();
+        PromptTable.Version Of(string id, int number) => new(id, number, Now, "a1b2", "", "Words");
+        Assert.Contains("SinceSaved = true", PromptCosts.Query(prompts, [Of("real-time-chunk", 1), Of("find", 2)]), System.StringComparison.Ordinal);
+        Assert.Contains($"case(Caller == \"{TurnSummary.Caller}\", Timestamp >= {KustoText.Time(Now)}, true)", PromptCosts.Query(prompts, [Of("real-time-chunk", 2)]), System.StringComparison.Ordinal);
+    }
+
+    // The chunk prompt is read once a minute whatever a history load asks of it, and at once after a save.
+    [Fact]
+    public async System.Threading.Tasks.Task A_kept_prompt_is_read_once_a_minute_and_after_a_save()
+    {
+        var now = Now;
+        int reads = 0;
+        var row = PromptRows(4, "a1b2");
+        var tools = new maas.Functions.PromptTools((query, _) => { reads += query == PromptTable.InForceQuery ? 1 : 0; return System.Threading.Tasks.Task.FromResult(row); },
+            (_, _) => System.Threading.Tasks.Task.CompletedTask, _ => System.Threading.Tasks.Task.FromResult<System.Func<ModelJob, (string, string?)>>(_ => ("Small", null)), () => now);
+
+        Assert.Equal((4, "Finds things."), ((await tools.KeptAsync(SilverMaking.Find, default)).Version, (await tools.KeptAsync(SilverMaking.Find, default)).Words));
+        Assert.Equal(1, reads);
+        await tools.SetAsync(new System.Text.Json.Nodes.JsonObject { ["name"] = "find", ["words"] = SilverMaking.Find.Words }, default);
+        await tools.KeptAsync(SilverMaking.Find, default);
+        Assert.Equal(2, reads);
+        now += maas.Functions.PromptTools.WordsKept;
+        await tools.KeptAsync(SilverMaking.Find, default);
+        Assert.Equal(3, reads);
+    }
+
     // What a version changed is told by the sentences that went and came, not the whole of both.
     [Fact]
     public void A_version_says_what_it_changed()
@@ -662,7 +722,7 @@ public sealed class InstructionsTabTests
         var warned = new List<string>();
         var row = PromptRows(4, "a1b2");
         var tools = new maas.Functions.PromptTools((_, _) => busy ? throw new System.InvalidOperationException("busy") : System.Threading.Tasks.Task.FromResult(row),
-            (_, _) => System.Threading.Tasks.Task.CompletedTask, _ => System.Threading.Tasks.Task.FromResult<System.Func<ModelJob, string>>(_ => "Small"), () => Now, warned.Add);
+            (_, _) => System.Threading.Tasks.Task.CompletedTask, _ => System.Threading.Tasks.Task.FromResult<System.Func<ModelJob, (string, string?)>>(_ => ("Small", "claude-haiku-5-5")), () => Now, warned.Add);
 
         Assert.Empty(await tools.InForceAsync(default));
         busy = false;
@@ -682,7 +742,7 @@ public sealed class InstructionsTabTests
         var commands = new List<string>();
         var row = PromptRows(1, "deploy");
         var tools = new maas.Functions.PromptTools((_, _) => System.Threading.Tasks.Task.FromResult(row),
-            (command, _) => { commands.Add(command); return System.Threading.Tasks.Task.CompletedTask; }, _ => System.Threading.Tasks.Task.FromResult<System.Func<ModelJob, string>>(_ => "Small"), () => Now);
+            (command, _) => { commands.Add(command); return System.Threading.Tasks.Task.CompletedTask; }, _ => System.Threading.Tasks.Task.FromResult<System.Func<ModelJob, (string, string?)>>(_ => ("Small", "claude-haiku-5-5")), () => Now);
 
         var answer = (await tools.SetAsync(new System.Text.Json.Nodes.JsonObject { ["name"] = name, ["words"] = SilverMaking.Find.Words, ["userId"] = "a1b2" }, default))!;
 

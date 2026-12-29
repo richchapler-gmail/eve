@@ -813,7 +813,9 @@ window.addEventListener("message", event => {
   /* The prompts: a box for each tier or team, and in it a prompt's name, what it does and its size, with its words expanded by a press. */
   #promptGroups { display: flex; flex-direction: column; gap: var(--gap-medium); } #promptGroups .white-box { display: flex; flex-direction: column; gap: var(--gap-small); }
   .callout.prompt { flex-wrap: wrap; align-items: baseline; } .callout.prompt .does { flex: 1 1 320px; min-width: 0; font-size: var(--font-body); color: #000; } .callout.prompt .size { flex: none; width: 190px; font-size: var(--font-label); color: #000; }
-  .callout.prompt .also { flex-basis: 100%; font-size: var(--font-label); color: #a33a00; } .callout.prompt details { flex-basis: 100%; margin: 0; font-size: var(--font-label); } .callout.prompt details div { white-space: pre-wrap; user-select: text; overflow-wrap: anywhere; color: #000; }
+  .callout.prompt .also { flex-basis: 100%; font-size: var(--font-label); color: #a33a00; } .callout.prompt .cost { flex-basis: 100%; font-size: var(--font-label); color: #000; }
+  .callout.prompt, .callout.prompt .version { position: relative; padding-right: 34px; } .callout.prompt .chevron { position: absolute; top: var(--gap-small); right: var(--gap-small); border: 0; background: transparent; cursor: pointer; font-family: "Segoe MDL2 Assets", "Segoe Fluent Icons"; font-size: var(--font-caption); color: #000; padding: var(--gap-small); }
+  .callout.prompt .words { flex-basis: 100%; min-width: 0; font-size: var(--font-label); white-space: pre-wrap; user-select: text; overflow-wrap: anywhere; color: #000; }
   @media (max-width: 700px) { .callout.prompt .name, .callout.prompt .size { width: 100%; } }
   .callout.prompt .change { flex-basis: 100%; min-width: 0; display: flex; flex-direction: column; gap: var(--gap-small); font-size: var(--font-label); color: #000; } .callout.prompt .foot { display: flex; flex-wrap: wrap; gap: var(--gap-small); align-items: center; }
   .callout.prompt .foot span:first-child, .callout.prompt .foot input { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; } .callout.prompt .foot button .mdl { flex: none; }
@@ -1008,7 +1010,7 @@ __BORROWED__
           <div class="white-box"><div id="modelSizes"></div><div id="jobModels"></div><div id="heldModels"></div><div class="hint-line">Prices are the maker's list prices for a million tokens, about 750,000 words.</div><div class="hint-line" id="modelsHistory"></div><div class="body-line" id="modelsStatus"></div></div></div>
       </div>
       <div class="page-part fill scroll" id="configurePrompts" hidden>
-        <div class="lead">Every prompt eve sends to a model, each with what it does. Press Read It for its words, exactly as they are sent. One marked in orange does more than one job. One with Edit is changed here, and the next call uses it; the others follow.</div>
+        <div class="lead">Every prompt eve sends to a model, each with what it does. The caret at the upper right of a box shows its words, exactly as they are sent. One marked in orange does more than one job. One with Edit is changed here and in use within a minute; the others follow.</div>
         <div id="promptGroups"></div>
         <div class="body-line" id="promptsStatus"></div>
       </div>
@@ -3218,6 +3220,17 @@ async function loadModels() {
   await readPage($("modelsStatus"), "the models", async () => drawModels(await callTool("get_models", {})));
 }
 
+// The caret at the upper right of a prompt's box, or of one of its versions, which shows and hides the words beside it.
+const wordsCaret = (name, words) => `<button class="chevron" aria-expanded="false" title="Press to expand or collapse" aria-label="The words of ${escapeText(name)}">&#xE70D;</button><div class="words" hidden>${escapeText(words)}</div>`;
+$("promptGroups").addEventListener("click", pressed => {
+  const caret = pressed.target.closest(".chevron");
+  if (!caret) return;
+  const words = caret.nextElementSibling;
+  words.hidden = !words.hidden;
+  caret.setAttribute("aria-expanded", String(!words.hidden));
+  caret.innerHTML = words.hidden ? "&#xE70D;" : "&#xE70E;";
+});
+
 // Every prompt as get_prompts gives it, which is the one eve sends, under the tier or team it works for.
 function drawPrompts(prompts) {
   const groups = [...new Set(prompts.map(prompt => prompt.group))];
@@ -3225,7 +3238,7 @@ function drawPrompts(prompts) {
     + prompts.filter(prompt => prompt.group === group).map(prompt => `<div class="callout prompt"><span class="name">${escapeText(prompt.name)}</span><span class="does">${escapeText(prompt.does)}</span>`
       + `<span class="size">${escapeText(prompt.size)}, ${Number(prompt.length).toLocaleString()} words</span>`
       + (prompt.also.length ? `<span class="also">Does ${prompt.also.length + 1} jobs. Also: ${escapeText(prompt.also.join(" "))}</span>` : "")
-      + `<details class="developers-part" title="Press to expand or collapse"><summary>Read It</summary><div>${escapeText(prompt.words)}</div></details>`
+      + `<span class="cost">${escapeText(prompt.cost ? prompt.cost.says : "")}</span>` + wordsCaret(prompt.name, prompt.words)
       + (prompt.changeable ? `<div class="change" data-prompt="${escapeText(prompt.name)}"></div>` : "") + `</div>`).join("") + `</div></div>`).join("");
   $("promptGroups").querySelectorAll("[data-prompt]").forEach(box => drawPromptChange(box, prompts.find(prompt => prompt.name === box.dataset.prompt)));
 }
@@ -3239,10 +3252,11 @@ function drawPromptChange(box, prompt, mode, versions, says) {
   const sentences = (kind, lines) => lines.map(line => `<div class="${kind}">${kind === "out" ? "Out" : "In"}: ${escapeText(line)}</div>`).join("");
   box.innerHTML = `<div class="foot"><span>${escapeText(prompt.saved ? promptVersion(prompt.saved) : "The words in the code")}</span>`
     + (mode ? button("cancel", "E711", mode === "edit" ? "Cancel" : "Close") : button("versions", "E81C", "Versions") + button("edit", "E70F", "Edit")) + `</div>`
+    + (mode === "edit" && prompt.beforeSaving ? `<div>${escapeText(prompt.beforeSaving)}</div>` : "")
     + (mode === "edit" ? `<textarea rows="18" aria-label="${escapeText(prompt.name)} words">${escapeText(prompt.words)}</textarea>`
       + `<div class="foot"><input placeholder="Why, in a few words" maxlength="300" aria-label="Why">${button("save", "E74E", "Save", true)}</div>` : "")
     + (mode === "versions" ? versions.map((version, at) => `<div class="version"><div class="foot"><span>${escapeText(promptVersion(version))}</span>${at ? `<button class="std small" data-back="${version.version}"><span class="mdl">&#xE7A7;</span>Put Back</button>` : "<b>In use</b>"}</div>`
-      + sentences("out", version.out) + sentences("in", version.in) + (at ? `<details class="developers-part" title="Press to expand or collapse"><summary>Read It</summary><div>${escapeText(version.words)}</div></details>` : "") + `</div>`).join("") : "")
+      + sentences("out", version.out) + sentences("in", version.in) + (at ? wordsCaret(`${prompt.name}, version ${version.version}`, version.words) : "") + `</div>`).join("") : "")
     + `<div class="says" role="status">${escapeText(says || "")}</div>`;
   const press = (name, action) => { const found = box.querySelector(`[data-${name}]`); if (found) found.onclick = action; };
   const status = box.querySelector(".says");
@@ -3261,7 +3275,8 @@ function drawPromptChange(box, prompt, mode, versions, says) {
       const answer = await callTool("set_prompt", { name: prompt.name, readVersion: prompt.saved ? prompt.saved.version : undefined, ...change });
       if (answer.saved) {
         const now = answer.prompts[0], card = box.closest(".prompt");
-        card.querySelector("details > div").textContent = now.words;
+        card.querySelector(".words").textContent = now.words;
+        card.querySelector(".cost").textContent = now.cost ? now.cost.says : "";
         card.querySelector(".does").textContent = now.does;
         card.querySelector(".size").textContent = `${now.size}, ${Number(now.length).toLocaleString()} words`;
         drawPromptChange(box, now, "", [], answer.message);

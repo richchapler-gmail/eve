@@ -14,17 +14,24 @@ public sealed class PromptTools
 {
     private readonly Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> _query;
     private readonly Func<string, CancellationToken, Task> _command;
-    private readonly Func<CancellationToken, Task<Func<ModelJob, string>>> _sizes;
+    private readonly Func<CancellationToken, Task<Func<ModelJob, (string Size, string? Model)>>> _runsOn;
+    private readonly Func<CancellationToken, Task<CostRateTable>>? _rates;
     private readonly Func<DateTimeOffset> _now;
     private readonly Action<string>? _warn;
-    private volatile IReadOnlyList<PromptTable.Version> _lastRead = [];
+    private volatile LastRead _lastRead = new([], DateTimeOffset.MinValue);
+
+    // Kept for the prompt every turn is chunked by, so a loaded history costs a read a minute and not one a turn; a change is in use within it.
+    public static readonly TimeSpan WordsKept = TimeSpan.FromMinutes(1);
+
+    private sealed record LastRead(IReadOnlyList<PromptTable.Version> Versions, DateTimeOffset At);
 
     public PromptTools(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, Func<string, CancellationToken, Task> command,
-        Func<CancellationToken, Task<Func<ModelJob, string>>> sizes, Func<DateTimeOffset>? now = null, Action<string>? warn = null)
+        Func<CancellationToken, Task<Func<ModelJob, (string Size, string? Model)>>> runsOn, Func<DateTimeOffset>? now = null, Action<string>? warn = null, Func<CancellationToken, Task<CostRateTable>>? rates = null)
     {
         _query = query;
         _command = command;
-        _sizes = sizes;
+        _runsOn = runsOn;
+        _rates = rates;
         _now = now ?? (() => DateTimeOffset.UtcNow);
         _warn = warn;
     }
@@ -34,22 +41,48 @@ public sealed class PromptTools
     {
         try
         {
-            _lastRead = PromptTable.Read(await _query(PromptTable.InForceQuery, cancellationToken).ConfigureAwait(false));
+            _lastRead = new LastRead(PromptTable.Read(await _query(PromptTable.InForceQuery, cancellationToken).ConfigureAwait(false)), _now());
         }
         catch (Exception error) when (error is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
-            _warn?.Invoke($"The prompts could not be read, so {(_lastRead.Count == 0 ? "the words in the code" : "the last ones read")} are used: {ExceptionText.Of(error)}");
+            _warn?.Invoke($"The prompts could not be read, so {(_lastRead.Versions.Count == 0 ? "the words in the code" : "the last ones read")} are used: {ExceptionText.Of(error)}");
+            _lastRead = _lastRead with { At = _now() };
         }
-        return _lastRead;
+        return _lastRead.Versions;
+    }
+
+    // One prompt as it is in force, from the words read in the last minute.
+    public async Task<ModelPrompt> KeptAsync(ModelPrompt prompt, CancellationToken cancellationToken)
+        => PromptTable.InForce(prompt, _now() - _lastRead.At < WordsKept ? _lastRead.Versions : await InForceAsync(cancellationToken).ConfigureAwait(false));
+
+    // What a call of each prompt costs now. A cost that can't be read leaves the figures out and never the words.
+    private async Task<Func<ModelPrompt, JsonObject?>?> CostsAsync(Func<ModelJob, (string Size, string? Model)> runsOn, IReadOnlyList<PromptTable.Version> versions, CancellationToken cancellationToken)
+    {
+        if (_rates is null)
+            return null;
+        try
+        {
+            var prompts = ModelPrompts.All.SelectMany(group => group.Prompts).ToList();
+            var calls = _query(PromptCosts.Query(prompts, versions), cancellationToken);
+            var rates = await _rates(cancellationToken).ConfigureAwait(false);
+            var read = PromptCosts.Read(await calls.ConfigureAwait(false));
+            return prompt => PromptCosts.Of(prompt, prompts, runsOn(prompt.Job).Model, read, rates, _now());
+        }
+        catch (Exception error) when (error is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            _warn?.Invoke($"What each prompt costs could not be read, so the prompts are given without it: {ExceptionText.Of(error)}");
+            return null;
+        }
     }
 
     // A failed read fails here, since the page would otherwise show words that may not be the ones in force.
     public async Task<JsonNode?> GetAsync(JsonObject body, CancellationToken cancellationToken)
     {
         string name = (JsonKinds.StringOrNull(body[PromptTable.NameField]) ?? string.Empty).Trim();
-        var versions = _query(PromptTable.InForceQuery, cancellationToken);
-        var sizes = await _sizes(cancellationToken).ConfigureAwait(false);
-        var answer = ModelPrompts.Answer(name, sizes, PromptTable.Read(await versions.ConfigureAwait(false)));
+        var read = _query(PromptTable.InForceQuery, cancellationToken);
+        var runsOn = await _runsOn(cancellationToken).ConfigureAwait(false);
+        var versions = PromptTable.Read(await read.ConfigureAwait(false));
+        var answer = ModelPrompts.Answer(name, runsOn, versions, await CostsAsync(runsOn, versions, cancellationToken).ConfigureAwait(false));
         if (body[PromptTable.HistoryField] is JsonValue flag && flag.TryGetValue(out bool history) && history && PromptTable.Named(name) is { } kept)
             answer["history"] = PromptTable.History(await HistoryAsync(kept, cancellationToken).ConfigureAwait(false));
         return answer;
@@ -76,10 +109,12 @@ public sealed class PromptTools
         if (version is null)
             return Refused(refusal!);
         await _command(PromptTable.AppendCommand(kept, version), cancellationToken).ConfigureAwait(false);
-        var answer = ModelPrompts.Answer(kept.Prompt.Name, await _sizes(cancellationToken).ConfigureAwait(false), [version]);
+        _lastRead = _lastRead with { At = DateTimeOffset.MinValue };
+        var runsOn = await _runsOn(cancellationToken).ConfigureAwait(false);
+        var answer = ModelPrompts.Answer(kept.Prompt.Name, runsOn, [version], await CostsAsync(runsOn, [version], cancellationToken).ConfigureAwait(false));
         answer["history"] = PromptTable.History([version, .. versions]);
         answer["saved"] = true;
-        answer["message"] = $"Saved as version {version.Number}. The next call uses it.";
+        answer["message"] = $"Saved as version {version.Number}. In use within a minute.";
         return answer;
     }
 

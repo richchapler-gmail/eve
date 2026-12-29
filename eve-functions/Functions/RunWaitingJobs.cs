@@ -665,7 +665,7 @@ public sealed class RunWaitingJobs
            {{HowToAsk(ManagerJobs.Security)}}
         2. When you know: {"verdict": "yes" or "yes with changes" or "no", "why": "two or three plain sentences", "findings": [{"rule": "S6", "where": "file:line", "wayIn": "who, starting with what, does what, and ends with what", "fix": "the smallest one"}], "notRead": "what you did not read or could not check, or empty"}
         Read the code a claim rests on before you repeat the claim: a description says what was meant, the code says what was done. Read what calls the changed code and what checks who is asking. You have {{MostCalls}} replies in all, so ask for several things at once. "yes with changes" means it may go live once those findings are met. A finding needs a way in; at most five, the worst first, and none is a good answer when there are none.
-        """);
+        """) { Caller = ManagerJobs.Security.Caller };
 
     // The verdict as it goes on the item, or null for a word that is not one.
     private string? Verdict(ManagerAsk ask, Reading reading, JsonObject said)

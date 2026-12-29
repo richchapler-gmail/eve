@@ -159,7 +159,8 @@ public static class Program
                 sendMany: sender.SendAsync,
                 // No restate model: a turn's memory is its atomic chunks alone, one call per side, since the one-line restatement was compound.
                 // decision-a-turns-memory-is-its-atomic-chunks
-                summarize: SummarizeThrough(provider, TurnSummary.Instruction),
+                summarize: SummarizeThrough(provider),
+                chunkPrompt: token => provider.GetRequiredService<PromptTools>().KeptAsync(TurnSummary.Instruction, token),
                 modelFor: (instruction, token) => SummaryModelAsync(provider, instruction, token));
         });
         // The model each of eve's jobs is chosen to run on, the deployed one while none is chosen.
@@ -169,7 +170,8 @@ public static class Program
             warn: line => provider.GetRequiredService<AppLog>().Warn(line, "get_models")));
         // The prompts whose words are data, read by the job that sends them and changed by a press on the web page.
         services.AddSingleton(provider => new PromptTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>()),
-            provider.GetRequiredService<JobModelTools>().SizesAsync, warn: line => provider.GetRequiredService<AppLog>().Warn(line, PromptTable.GetFunctionName)));
+            provider.GetRequiredService<JobModelTools>().RunsOnAsync, warn: line => provider.GetRequiredService<AppLog>().Warn(line, PromptTable.GetFunctionName),
+            rates: DataExplorerCalls.Rates(provider.GetRequiredService<NonRetryingKustoClient>())));
         // Restating is not one of the chosen jobs, since no turn is restated; it keeps its deployed model.
         static Task<string> SummaryModelAsync(IServiceProvider provider, string instruction, CancellationToken token)
             => TurnSummary.IsRestate(instruction)
@@ -178,8 +180,8 @@ public static class Program
 
         // A speaker's words cut into chunks on the job's model with its own Costs row, at the lowest effort: it files wishes, plans and jokes as
         // such where thinking off called nearly all of them fact. decision-every-summary-job-runs-on-haiku
-        static Func<string, string, CancellationToken, Task<(string Summary, string Error)>> SummarizeThrough(IServiceProvider provider, string instruction)
-            => async (turnId, text, token) =>
+        static Func<string, string, string, CancellationToken, Task<(string Summary, string Error)>> SummarizeThrough(IServiceProvider provider)
+            => async (instruction, turnId, text, token) =>
             {
                 try
                 {
@@ -375,7 +377,8 @@ public static class Program
             embed: new EmbedTexts(embed.EmbedAsync),
             readPortraits: provider.GetRequiredService<Photos>().ReadPortraitsAsync,
             readRuns: token => EvaluationTools.ReadJobRunsAsync(http, credential, settings.DataExplorerClusterId, DateTimeOffset.UtcNow, token),
-            silver: provider.GetRequiredService<SilverTools>()));
+            silver: provider.GetRequiredService<SilverTools>(),
+            chunkPrompt: token => provider.GetRequiredService<PromptTools>().KeptAsync(TurnSummary.Instruction, token)));
     }
 
     // A model call through fnGenerate, so it writes its own Costs row under its Caller, such as distill-chunks.

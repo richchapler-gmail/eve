@@ -514,6 +514,22 @@ public sealed class TranscribeFunctionTests
         Assert.Equal((kept, line), (Assert.Single(hers.Chunks).Chunk, Assert.Single(theirs.Chunks).Chunk));
     }
 
+    // Both sides of a turn are chunked by the words in force and the turn's line says which those were, or a change on the page would be saved and never used.
+    [Theory]
+    [InlineData(3, "chunk prompt version 3")] // Words from the Prompts table
+    [InlineData(null, "chunk prompt in the code")] // The code's, where the table gave none
+    public async Task Embed_turn_chunks_by_the_words_in_force(int? version, string says)
+    {
+        var asked = new System.Collections.Concurrent.ConcurrentBag<string>();
+        var host = Host(summarize: (_, _, _) => Task.FromResult(("fact: Alex's father is Harold", string.Empty)), instructed: asked.Add,
+            chunkPrompt: maas.Data.TurnSummary.Instruction with { Version = version, Words = "Words in force." });
+
+        await host.EntryPoints.EmbedTurnAsync(new JsonObject { ["prompt"] = "my father is Harold", ["response"] = "Harold it is." }, "claude", CancellationToken.None);
+
+        Assert.Equal(["Words in force.", "Words in force."], asked);
+        Assert.EndsWith(says, JsonNode.Parse(host.Sent[^1])!["Message"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
     // Chunks made and then refused by the hub are lost as surely as chunks never made, and are said the same way.
     [Fact]
     public async Task Embed_turn_says_when_its_chunks_could_not_be_sent()
@@ -1435,7 +1451,9 @@ public sealed class TranscribeFunctionTests
         Func<string, bool>? failsToSend = null,
         ScriptedFoundry? foundry = null,
         Func<string, string, CancellationToken, Task<(string Summary, string Error)>>? summarize = null,
-        Func<string, string, CancellationToken, Task<(string Summary, string Error)>>? restate = null)
+        Func<string, string, CancellationToken, Task<(string Summary, string Error)>>? restate = null,
+        maas.Data.ModelPrompt? chunkPrompt = null,
+        Action<string>? instructed = null)
     {
         kusto ??= new FunctionHttpScript().Reply(200, EmbeddingFrames("[0.25, -0.5, 0.125]", ""));
         hub ??= new FunctionHttpScript();
@@ -1459,8 +1477,9 @@ public sealed class TranscribeFunctionTests
                 return sendFailure is null || failsToSend?.Invoke(Encoding.UTF8.GetString(bytes)) == false ? Task.CompletedTask : Task.FromException(sendFailure);
             },
             foundry.Embed(credential),
-            summarize: summarize,
-            restate: restate);
+            summarize: summarize is null ? null : (instruction, turnId, text, token) => { instructed?.Invoke(instruction); return summarize(turnId, text, token); },
+            restate: restate,
+            chunkPrompt: chunkPrompt is null ? null : _ => Task.FromResult(chunkPrompt));
 
         host = new TranscribeHost { EntryPoints = entryPoints, Kusto = kusto, Foundry = foundry, Hub = hub, Credential = credential };
         return host;

@@ -5,6 +5,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 
 namespace maas.Data;
 
@@ -35,7 +36,7 @@ public static class PromptTable
     public sealed record Kept(string Kind, string UsedBy, ModelPrompt Prompt);
 
     // The words in the code are each one's first version and what runs if the table can't be read; changing them here changes nothing once a version is saved.
-    public static IReadOnlyList<Kept> All { get; } = SilverMaking.Prompts.Select(prompt => new Kept("Silver", ChunkRefining.FunctionName, prompt)).ToArray();
+    public static IReadOnlyList<Kept> All { get; } = [new Kept("Bronze", "embed_turn", TurnSummary.Instruction), .. SilverMaking.Prompts.Select(prompt => new Kept("Silver", ChunkRefining.FunctionName, prompt))];
 
     public static Kept? Named(string name) => All.FirstOrDefault(each => string.Equals(each.Prompt.Name, name.Trim(), StringComparison.OrdinalIgnoreCase));
 
@@ -63,12 +64,16 @@ public static class PromptTable
 
     // The prompt as a model is sent it: the newest version's words, or the code's where the table holds none.
     public static ModelPrompt InForce(ModelPrompt prompt, IReadOnlyList<Version> versions)
-        => versions.FirstOrDefault(version => version.PromptId == IdOf(prompt)) is { } version ? prompt with { Words = version.Words, Does = Opening(prompt, version.Words) } : prompt;
+        => versions.FirstOrDefault(version => version.PromptId == IdOf(prompt)) is { } version ? prompt with { Version = version.Number, Words = version.Words, Does = Opening(prompt, version.Words) } : prompt;
 
     // What it does, by the line its words open with, so a prompt told to do something else says so; one that opens with no short line keeps the line it had.
     private static string Opening(ModelPrompt prompt, string words) => words.Split('\n')[0].Trim() is { Length: >= 10 and <= 90 } line ? line : prompt.Does;
 
     public const string FromTheCode = "in the code";
+
+    // Which words a turn was chunked by, for its line in Logs; a try looks for the table's.
+    public const string ChunkedByVersion = "chunk prompt version";
+    public static string ChunkedBy(ModelPrompt prompt) => prompt.Version is { } version ? $"{ChunkedByVersion} {version.ToString(CultureInfo.InvariantCulture)}" : $"chunk prompt {FromTheCode}";
 
     // Which version of each prompt a job used, for the line it writes to Logs.
     public static string Used(IReadOnlyList<ModelPrompt> prompts, IReadOnlyList<Version> versions)
@@ -92,7 +97,7 @@ public static class PromptTable
         + Rows(All.Select(kept => (kept, new Version(IdOf(kept.Prompt), 1, new DateTimeOffset(2026, 12, 29, 6, 0, 0, TimeSpan.Zero), Deploy, "The words eve was built with", kept.Prompt.Words))))
         + $"\n| where PromptId !in (({EveTables.Prompts} | distinct PromptId))";
 
-    // What stops a prompt's new words being saved, in plain words, or null: the names its reply is read by must still be asked for, or every reply would be thrown away.
+    // What stops a prompt's new words being saved, in plain words, or null: what its reply is read by must still be asked for, or every reply would be thrown away or misread.
     public static string? Refusal(ModelPrompt prompt, string words)
     {
         if (words.Length == 0)
@@ -100,8 +105,9 @@ public static class PromptTable
         if (words.Length > MostCharacters)
             return $"Not saved: a prompt holds at most {MostCharacters:N0} characters, and this has {words.Length:N0}.";
         var missing = prompt.Needs.Where(name => !words.Contains($"\"{name}\"", StringComparison.Ordinal)).Select(name => $"\"{name}\"").ToList();
+        missing.AddRange(prompt.NeedsWords.Where(word => !Regex.IsMatch(words, $@"\b{Regex.Escape(word)}\b", RegexOptions.CultureInvariant)));
         return missing.Count == 0 ? null
-            : $"Not saved: eve finds each part of the reply by its name, and these words no longer ask for {string.Join(", ", missing)}. Put {(missing.Count == 1 ? "it" : "them")} back where the prompt says how to reply.";
+            : $"Not saved: eve reads the reply by certain words, and this prompt no longer asks for {string.Join(", ", missing)}. Put {(missing.Count == 1 ? "it" : "them")} back where the prompt says how to reply.";
     }
 
     private static string? TextOf(JsonObject body, string name) => body[name] is JsonValue value && value.TryGetValue(out string? text) && !string.IsNullOrWhiteSpace(text) ? text.Trim() : null;

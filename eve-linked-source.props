@@ -590,6 +590,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\JobModels.cs" Link="Graph\JobModels.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ModelPrompt.cs" Link="Graph\ModelPrompt.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PromptTable.cs" Link="Graph\PromptTable.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PromptCosts.cs" Link="Graph\PromptCosts.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\AssistantNames.cs" Link="Graph\AssistantNames.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\TextCache.cs" Link="Graph\TextCache.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\OperationalAnswer.cs" Link="Graph\OperationalAnswer.cs" />

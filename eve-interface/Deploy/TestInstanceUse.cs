@@ -435,9 +435,9 @@ public static class TestInstanceUse
     public static (Outcome Outcome, string Detail) JudgeTriage(string? status, string message, IReadOnlyList<DataFactoryActivityRun> activities)
         => JudgeCall(status, message, activities, DataFactoryPipelinePublication.TriageErrorsActivity).Verdict;
 
-    // Counts the lines a function wrote since a moment. decision-a-job-that-leaves-no-line-counts-as-an-error
-    public static string LineQuery(string function, DateTimeOffset since)
-        => $"{EveTables.Logs} | where Timestamp > {KustoText.Time(since)} and Message contains {KustoText.Quote(QuietJobs.AnsweredLine(function))} | count";
+    // Counts the lines a function wrote since a moment, or those of any that hold the words given. decision-a-job-that-leaves-no-line-counts-as-an-error
+    public static string LineQuery(string function, DateTimeOffset since, string? holding = null)
+        => $"{EveTables.Logs} | where Timestamp > {KustoText.Time(since)} and Message contains {KustoText.Quote(holding ?? QuietJobs.AnsweredLine(function))} | count";
 
     // What refine_chunks runs, by file.
     private static readonly string[] LearningFiles = ["ChunkRefining.cs", "SilverMaking.cs", "SilverTools.cs", "PromptTable.cs", "PromptTools.cs", "ChunkRechunking.cs", "ChunkDistilling.cs", "MemoryVectors.cs", "OperationalTools.cs", "JobServer.cs"];

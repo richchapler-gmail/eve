@@ -13,6 +13,18 @@ public sealed record ModelPrompt(string Name, string Does, ModelJob Job, string 
     // The names the code reads its reply by; words that no longer ask for one would have every reply thrown away.
     public IReadOnlyList<string> Needs { get; init; } = [];
 
+    // The words its reply is read by, each whole, such as the kinds a line may open with.
+    public IReadOnlyList<string> NeedsWords { get; init; } = [];
+
+    // What a change to its words also does, said on the page before one is saved; empty when it does nothing more.
+    public string BeforeSaving { get; init; } = string.Empty;
+
+    // The Caller its calls are recorded under in Costs; empty when the model it runs on is not eve's to choose.
+    public string Caller { get; init; } = string.Empty;
+
+    // The version these words are, null for the words in the code.
+    public int? Version { get; init; }
+
     // Where the person's name goes; the words are kept and shown with this in its place.
     public const string Person = "[the person's name]";
 

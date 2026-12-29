@@ -39,7 +39,7 @@ resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = 
   name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${setPromptName}'
   properties: {
     displayName: 'set_prompt'
-    description: 'Changes the words of one prompt eve sends to a model, or puts an earlier version back; each change is a new version with who, when and why, and the next call uses it. Only those get_prompts marks changeable. From a chat it only asks: the change is made when the person presses Approve at the top of eve\'s web page, so tell them it waits there. Only an admin may call it. Call it when the person asks to change a prompt.'
+    description: 'Changes the words of one prompt eve sends to a model, or puts an earlier version back; each change is a new version with who, when and why, in use within a minute. Only those get_prompts marks changeable. From a chat it only asks: the change is made when the person presses Approve at the top of eve\'s web page, so tell them it waits there. Only an admin may call it. Call it when the person asks to change a prompt.'
     operationId: resourceId('Microsoft.ApiManagement/service/apis/operations', serviceName, restApiName, setPromptName)
   }
   dependsOn: [

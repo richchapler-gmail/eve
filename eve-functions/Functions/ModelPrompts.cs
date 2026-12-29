@@ -28,8 +28,8 @@ public static class ModelPrompts
 
     public static IReadOnlyList<string> Names { get; } = All.SelectMany(group => group.Prompts).Select(prompt => prompt.Name).ToArray();
 
-    // get_prompts' answer: every prompt, or the one named, with its words in force and the size it runs on now. One whose words are kept in the table can be changed, and says its version.
-    public static JsonObject Answer(string name, Func<ModelJob, string> sizeOf, IReadOnlyList<PromptTable.Version> versions)
+    // get_prompts' answer: every prompt, or the one named, with its words in force, the size it runs on now and what a call costs there. One whose words are kept in the table can be changed, and says its version.
+    public static JsonObject Answer(string name, Func<ModelJob, (string Size, string? Model)> runsOn, IReadOnlyList<PromptTable.Version> versions, Func<ModelPrompt, JsonObject?>? costOf = null)
     {
         var asked = All.SelectMany(group => group.Prompts.Select(prompt => (group.Group, Prompt: PromptTable.InForce(prompt, versions))))
             .Where(each => name.Length == 0 || string.Equals(each.Prompt.Name, name, StringComparison.OrdinalIgnoreCase)).ToList();
@@ -38,7 +38,8 @@ public static class ModelPrompts
             ["prompts"] = new JsonArray(asked.Select(each => (JsonNode?)new JsonObject
             {
                 ["group"] = each.Group, ["name"] = each.Prompt.Name, ["does"] = each.Prompt.Does, ["also"] = new JsonArray(each.Prompt.Also.Select(line => (JsonNode?)line).ToArray()),
-                ["size"] = sizeOf(each.Prompt.Job), ["length"] = Length(each.Prompt), ["words"] = each.Prompt.Words,
+                ["size"] = runsOn(each.Prompt.Job).Size, ["length"] = Length(each.Prompt), ["words"] = each.Prompt.Words,
+                ["cost"] = costOf?.Invoke(each.Prompt), ["beforeSaving"] = each.Prompt.BeforeSaving,
                 ["changeable"] = PromptTable.Named(each.Prompt.Name) is not null,
                 ["saved"] = versions.FirstOrDefault(version => version.PromptId == PromptTable.IdOf(each.Prompt)) is { } version && PromptTable.Named(each.Prompt.Name) is not null ? PromptTable.Json(version) : null,
             }).ToArray()),

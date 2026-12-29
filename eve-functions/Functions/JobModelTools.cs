@@ -58,11 +58,11 @@ public sealed class JobModelTools
     public async Task<JsonNode?> GetAsync(JsonObject body, CancellationToken cancellationToken)
         => JobModels.Answer(await ReadAsync(cancellationToken).ConfigureAwait(false), _catalog, _deployed);
 
-    // The size each job runs on now, read once, for get_prompts to say beside each prompt.
-    public async Task<Func<ModelJob, string>> SizesAsync(CancellationToken cancellationToken)
+    // The size and model each job runs on now, read once, for get_prompts to say beside each prompt and price it by.
+    public async Task<Func<ModelJob, (string Size, string? Model)>> RunsOnAsync(CancellationToken cancellationToken)
     {
         var choices = await ReadAsync(cancellationToken).ConfigureAwait(false);
-        return job => JobModels.SizeOf(job, choices, _catalog, _deployed);
+        return job => JobModels.RunsOn(job, choices, _catalog, _deployed);
     }
 
     public async Task<JsonNode?> SetAsync(JsonObject body, CancellationToken cancellationToken)

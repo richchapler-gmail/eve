@@ -130,17 +130,17 @@ public static class SilverMaking
             Reading
             + "List each matter once, in a few words that say which one it is, with every turn that tells of it, the turns that explain, correct or finish it among them. Write no memory; somebody else does. By these rules:\n"
             + OneMatter + NoJokes + WhoseOpinion + WorthKeeping
-            + "\nReply with JSON alone: {\"matters\":[{\"about\":\"...\",\"turns\":[\"T1\",\"T4\"]}],\"dropped\":[{\"about\":\"...\",\"turns\":[\"T3\"],\"why\":\"joke|momentary|worth nothing\"}]}. List as dropped each matter you considered and left, not each line.") with { Needs = ["matters", "about", "turns"] };
+            + "\nReply with JSON alone: {\"matters\":[{\"about\":\"...\",\"turns\":[\"T1\",\"T4\"]}],\"dropped\":[{\"about\":\"...\",\"turns\":[\"T3\"],\"why\":\"joke|momentary|worth nothing\"}]}. List as dropped each matter you considered and left, not each line.") with { Caller = Caller, Needs = ["matters", "about", "turns"] };
 
     public static ModelPrompt Write { get; } =
         ModelPrompt.Opening("Write", "Writes one Silver memory about one matter.", JobModels.WholeSilver,
-            Reading + "The matter is named at the end. Write of it alone, by these rules:\n" + WritingRules + DayRule + WriteReply) with { Needs = WrittenAs };
+            Reading + "The matter is named at the end. Write of it alone, by these rules:\n" + WritingRules + DayRule + WriteReply) with { Caller = Caller, Needs = WrittenAs };
 
     public static ModelPrompt Rewrite { get; } =
         ModelPrompt.Opening("Rewrite", "Writes one refused Silver memory again so that it is right.", JobModels.WholeSilver,
             Reading
             + "The memory stands at the end with why each checker refused it. Write it again so the reasons no longer hold, or write none when the turns do not hold what is missing. "
-            + "A checker can be wrong: when the turns plainly bear the memory out, say it in their own words so the next checker sees it. By these rules:\n" + WritingRules + DayRule + WriteReply) with { Needs = WrittenAs };
+            + "A checker can be wrong: when the turns plainly bear the memory out, say it in their own words so the next checker sees it. By these rules:\n" + WritingRules + DayRule + WriteReply) with { Caller = Caller, Needs = WrittenAs };
 
     private const string Judging =
         "The memories stand at the end, numbered, each with its turns and, beneath it, the words its writer quoted for each statement. For every memory, go statement by statement, find those words in the turns, and only then judge. "
@@ -152,7 +152,7 @@ public static class SilverMaking
         ModelPrompt.Opening("Who, What, When", "Checks each Silver memory for a wrong name, date, number or place.", JobModels.WholeSilver,
             Reading + Judging
             + "Is every name, date, number and place right, and is each act, wish and opinion given to the person who did or held it? "
-            + $"Eve's words given to {ModelPrompt.Person}, or {ModelPrompt.Person}'s to eve, refuse the memory. So does a day or a year that no heading and no turn holds, the day something was said given as the day it happened, and a word plainly misheard used as a name." + JudgingReply) with { Needs = JudgedAs };
+            + $"Eve's words given to {ModelPrompt.Person}, or {ModelPrompt.Person}'s to eve, refuse the memory. So does a day or a year that no heading and no turn holds, the day something was said given as the day it happened, and a word plainly misheard used as a name." + JudgingReply) with { Caller = Caller, Needs = JudgedAs };
 
     public static ModelPrompt IsItReallySo { get; } =
         ModelPrompt.Opening("Is It Really So", "Checks each Silver memory for what is not really so.", JobModels.WholeSilver,
@@ -167,7 +167,7 @@ public static class SilverMaking
             + "- A plan told as a plan, and an offer, promise, request or hope told as that: \"plans to paint the fence in May\" is right when the turns say no more than that.\n"
             + $"- \"{ModelPrompt.Person} said\" when the turns hold those words, and \"{ModelPrompt.Person} decided\" when the turns show the choice made or an offer plainly agreed to.\n"
             + "- A true story told with a laugh: somebody who drew the name Admiral out of a hat at a party did draw it, however funny.\n"
-            + "- A person or thing that the memory itself says enough about to know which is meant." + JudgingReply) with { Also = ["Refuses one a reader could not follow alone."], Needs = JudgedAs };
+            + "- A person or thing that the memory itself says enough about to know which is meant." + JudgingReply) with { Caller = Caller, Also = ["Refuses one a reader could not follow alone."], Needs = JudgedAs };
 
     // The five, in the order they are asked. The words above are each one's first version; what is sent is the Prompts table's. decision-a-prompts-words-are-data
     public static IReadOnlyList<ModelPrompt> Prompts { get; } = [Find, Write, WhoWhatWhen, IsItReallySo, Rewrite];
