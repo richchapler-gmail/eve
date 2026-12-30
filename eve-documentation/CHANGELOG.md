@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-30 · Build 1.2026.1230.217 · Documentation: Words Catch Up
+
+Queue item q-30fecdcae9, from the nightly documentation look. The schema's comment and docstring for SilverNodes say what a Silver node is since follow_bronze makes it, one thing said in one turn, and that joining duplicates is Gold's; refine_chunks says it may be paused; six new comments of three lines or more are two or fewer; and the diagram's box for what an admin does by hand names get_prompts, set_prompt and try_prompts. Nothing runs differently.
+Substrate: Azure unchanged; Data Explorer unchanged but one table's docstring; code 6 lines fewer, all comments; tests unchanged.
+
 ### 2026-12-30 · Build 1.2026.1230.109 · Deploy: Old Fold Leaves Azure
 
 Queue item q-dd5304ca72. The hourly fold of December 9, which Re-Chunk replaced, leaves the Data Factory whole: the medallion pipeline's row, its successor, deletes trigger_fold and then pipeline_fold, once its own pipeline is written and read back, and its probe calls either one still standing a difference, so the next deploy does it and those after find nothing. The owner agreed to it on December 25 (q-8430745299). The medallion stays paused. The code that dropped the first four leftovers, three empty tables, fold_chunks and 31 old Silver rows, ran clean on December 29 and is gone with its tests. A test copy never had a fold, so there only the finding of nothing is tried; the deletes themselves are tested against a stand-in for the factory, a refused one and one stopped halfway among them.
