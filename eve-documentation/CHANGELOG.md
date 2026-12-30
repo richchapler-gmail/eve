@@ -4,8 +4,12 @@ Every round of work on eve, newest first. Each entry says what the round was and
 
 ### 2026-12-30 · Build 1.2026.1230.606 · Interface: Buttons On Four Pages
 
-Queue item q-abc7526351, its first part. On Queue, Memory, Logs and Cost every button is drawn by the one Button Primitive, and so on every page are Refresh, the rows of keys and the pagers. Copy wears one icon where it had three; an icon alone that was an empty box on a phone is now drawn there; and an item's Save is the standard main button, no longer green. What a button does has not changed. 45 written by hand are left, on the other pages, and a test lets that number only go down.
-Substrate: Azure unchanged; Data Explorer unchanged; code about 31 lines more; tests 4 cases more.
+Queue item q-abc7526351, its first part. On Queue, Memory, Logs and Cost every button is drawn by the one Button Primitive, and so on every page are Refresh, the rows of keys and the pagers. Copy wears one icon where it had three; an icon alone that was an empty box on a phone is now drawn there; and an item's Save is the standard main button, no longer green. What a button does has not changed. 47 written by hand are left, on the other pages, and a test lets that number only go down.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 31 lines more; tests 4 cases more, and the scripts' answers print plain letters.
+### 2026-12-30 · Build 1.2026.1230.545 · Interface: Spike's Four Drawings
+
+Queue item q-415c44a271. The Spike draws a turn four ways: Everything on one screen, each box with how much is in it and a press to its detail, then Recall, Chunks and Nodes. Each box says what it does in a line; Correct Spelling shows each word changed; Match Chunks shows what was matched with what, a bar and a tier on every memory, and why the rest were left out; what recall read of Gold, Silver and Bronze stands in a box for each; and the time analysis stands beneath. A memory left out of a Packed Prompt now keeps its tier.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 120 lines more; tests the page's walk redone for four drawings.
 
 ### 2026-12-27 · Build 1.2026.1227.1353 · Interface: Your Pictures From Hearth
 
