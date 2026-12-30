@@ -7,6 +7,11 @@ Every round of work on eve, newest first. Each entry says what the round was and
 Queue item q-0663f97d2b. The graph's search box is the page's one search box now, so it wears a cross while it holds words; one press takes the words, what they had narrowed the graph to and the line about them, and the whole graph is back. Words still wait for Go or Enter, since each search draws the graph again. A search cleared while it is still being read is let go, so its answer never lands on the whole graph.
 Diagram: no box touched.
 Substrate: Azure unchanged; Data Explorer unchanged; code about 10 lines more; tests 1 more and the page's walk extended.
+### 2026-12-30 · Build 1.2026.1230.944 · Interface: What Each Prompt Did
+
+Queue item q-209fe07521, its drawing. On Chunks and Nodes a turn said since the steps are kept shows each Silver prompt in a box between what it was given and what came of it: what it added, wrote, wrote again, turned down or took out, with the words before and after and why, and how many it let pass. Judge Words tells each word that was no thing and why; Group Words, which went in and which came out. A prompt that ran more than once has one box, a memory's steps together. A try shows its prompts the same way, from the steps it hands back. A turn from before is drawn as it was.
+Diagram: the Recall Rule Set draws the prompts within their boxes; no change.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 35 lines more; the page's walk extended.
 
 ### 2026-12-30 · Build 1.2026.1230.941 · Memory: Gold Shown Before Kept
 
