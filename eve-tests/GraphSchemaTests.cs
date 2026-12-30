@@ -4063,6 +4063,10 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(["shed", "shed", "The shed has a green door", "The shed has a green door", "The shed has a green door", "shed", "shed", "the shed"], Texts(spike.GetProperty("lit")));
         Assert.All(["sideways", "letGo", "transcriptsLeftAlone"], each => Assert.True(spike.GetProperty(each).GetBoolean(), each));
         Assert.False(spike.GetProperty("tall").GetBoolean());
+        Assert.Equal("[350,true,false]", spike.GetProperty("drag").GetProperty("far").GetRawText());
+        Assert.Equal("[200,false,true]", spike.GetProperty("drag").GetProperty("still").GetRawText());
+        Assert.Equal("[200,false,false]", spike.GetProperty("drag").GetProperty("text").GetRawText());
+        Assert.Contains("Could not be read, press Refresh", spike.GetProperty("unread").GetString(), StringComparison.Ordinal);
         Assert.Contains("Not Used Yet", spike.GetProperty("withoutNodes").GetProperty("says").GetString(), StringComparison.Ordinal);
         Assert.Equal(2, spike.GetProperty("withoutNodes").GetProperty("lines").GetInt32());
         Assert.Equal("No transcripts recorded.", spike.GetProperty("none").GetString());

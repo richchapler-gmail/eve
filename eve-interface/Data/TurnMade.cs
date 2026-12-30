@@ -40,5 +40,8 @@ public static class TurnMade
                 node => node)
         };
 
+    // In place of it when it could not be read, with why, so an empty box never stands for a failed read.
+    public static JsonObject Unread(Exception exception) => new() { ["memories"] = new JsonArray(), ["nodes"] = new JsonArray(), ["unread"] = exception.Message };
+
     private static JsonArray Each<T>(IEnumerable<T> items, Func<T, JsonNode?> made) => new(items.Select(made).ToArray());
 }
