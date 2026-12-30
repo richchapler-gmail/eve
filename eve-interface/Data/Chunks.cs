@@ -29,24 +29,32 @@ public static class ChunkKinds
     public const string Plan = "plan";
     // A question asked is neither so nor thought, and filed as an opinion it would answer a later question as if it were one.
     public const string Question = "question";
-    // Said to be funny and not meant: kept and shown in Bronze, and read by nothing that remembers. decision-a-joke-is-kept-and-never-remembered
+    // Not meant word for word, such as a joke, sarcasm or a saying: kept and shown in Bronze, and read by nothing that remembers. decision-a-joke-is-kept-and-never-remembered
+    public const string Figurative = "figurative";
+    // What a joke alone was filed as before the kind took in every figure of speech; a row that says so reads as figurative.
     public const string Joke = "joke";
     // The whole turn restated in one plain line, so a question asked again reads, and matches, as it did before.
     public const string Summary = "summary";
 
-    public static readonly IReadOnlyList<string> All = [Fact, Opinion, Preference, Plan, Question, Joke, Summary];
+    public static readonly IReadOnlyList<string> All = [Fact, Opinion, Preference, Plan, Question, Figurative, Joke, Summary];
 
     // What a chunk kept as a fact reads as wherever it is shown, since it was only said and nobody checked it. Rows keep the word the chunking prompts write.
     public const string Statement = "statement";
 
     // A kept kind as a screen, a tool or the Packed Prompt names it; one never kept is a statement too.
-    public static string Shown(string? kind) => kind is null or "" or Fact ? Statement : kind;
+    public static string Shown(string? kind) => kind is null or "" or Fact ? Statement : kind == Joke ? Figurative : kind;
 
     // A shown kind as a row keeps it, for one handed back.
-    public static string Kept(string kind) => kind == Statement ? Fact : kind;
+    public static string Kept(string kind) => kind == Statement ? Fact : kind == Joke ? Figurative : kind;
+
+    // Both words a row may hold for what was not meant word for word.
+    public static readonly IReadOnlyList<string> NotMeant = [Figurative, Joke];
 
     // The kinds that answer nothing, so none of them comes back as a memory.
-    public static readonly IReadOnlyList<string> NeverRecalled = [Question, Joke];
+    public static readonly IReadOnlyList<string> NeverRecalled = [Question, .. NotMeant];
+
+    // The KQL that leaves out what was not meant, and keeps a question.
+    public static string Meant(string column) => LeavesOut(column, NotMeant);
 
     // The KQL that leaves those kinds out.
     public static string Recalled(string column) => LeavesOut(column, NeverRecalled);
@@ -133,7 +141,7 @@ public static class Chunks
     {
         int colon = line.IndexOf(':');
         if (colon > 0 && ChunkKinds.All.FirstOrDefault(kind => string.Equals(kind, line[..colon].Trim(), System.StringComparison.OrdinalIgnoreCase)) is { } kind)
-            return new ChunkLine(kind, line[(colon + 1)..].Trim());
+            return new ChunkLine(ChunkKinds.Kept(kind), line[(colon + 1)..].Trim());
         return new ChunkLine(ChunkKinds.Fact, line);
     }
 }

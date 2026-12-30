@@ -170,13 +170,13 @@ public static class ChunkRechunking
     }
 
     // The person's Bronze written after their read-through mark, each chunk as recall reads it, its latest write, in whole turns, oldest first; with a
-    // subject, the chunks naming it in the turns that name it most, read-through mark or not. A joke is never read, so neither Silver nor Gold is made of one.
+    // subject, the chunks naming it in the turns that name it most, read-through mark or not. A figure of speech is never read, so neither Silver nor Gold is made of one.
     public static string BronzeQuery(string userId, string subject = "", int batches = 1)
         => subject.Trim().Length == 0 ? string.Join("\n",
             $"let Since = coalesce(toscalar({EveTables.SilverChunks} | where UserId == {KustoText.Quote(userId)} and SilverId == '{ReadThroughId}' | summarize max(ValidFrom)), datetime(1900-01-01));",
             $"let Latest = {EveTables.Chunks} | where UserId == {KustoText.Quote(userId)} and isnotempty(Chunk) and not({Chunks.TalksToItself("Chunk")}) | extend Written = ingestion_time()",
             "  | summarize arg_max(Written, Chunk, Kind, Created) by TranscriptId, Author, Position",
-            $"  | where Created > Since and Kind != {KustoText.Quote(ChunkKinds.Joke)};",
+            $"  | where Created > Since and {ChunkKinds.Meant("Kind")};",
             "let Turns = Latest | summarize Held = count() by Created | order by Created asc | extend Through = row_cumsum(Held)",
             $"  | where Through <= {(MostChunksPerCall * batches).ToString(CultureInfo.InvariantCulture)} or Through == Held | take {(MostTurnsPerCall * batches).ToString(CultureInfo.InvariantCulture)} | project Created;",
             "Latest | where Created in (Turns)",
@@ -185,7 +185,7 @@ public static class ChunkRechunking
         : string.Join("\n",
             $"let Latest = {EveTables.Chunks} | where UserId == {KustoText.Quote(userId)} and isnotempty(Chunk) and not({Chunks.TalksToItself("Chunk")}) | extend Written = ingestion_time()",
             "  | summarize arg_max(Written, Chunk, Kind, Created) by TranscriptId, Author, Position",
-            $"  | where Chunk has {KustoText.Quote(subject.Trim())} and Kind != {KustoText.Quote(ChunkKinds.Joke)};",
+            $"  | where Chunk has {KustoText.Quote(subject.Trim())} and {ChunkKinds.Meant("Kind")};",
             // top sorts by one column only, so two are ordered and then taken.
             $"let Turns = Latest | summarize Naming = count() by Created | order by Naming desc, Created desc | take {MostTurnsPerCall.ToString(CultureInfo.InvariantCulture)} | project Created;",
             // A subject's turns can hold sixty chunks naming it, more than one reply has room to answer, so a call reads MostChunksPerCall of them.

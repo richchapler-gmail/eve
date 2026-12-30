@@ -36,10 +36,10 @@ public static class SilverMaking
     // A turn whose Bronze was just kept, as embed_turn hands it on.
     public sealed record Landed(string UserId, string TranscriptId, string ConversationId, DateTimeOffset Said, string Prompt, string Response, IReadOnlyList<Bronze> Bronze);
 
-    // The record for a turn, null when it kept no Bronze that Silver reads: a joke is kept and never remembered.
+    // The record for a turn, null when it kept no Bronze that Silver reads: what was not meant word for word is kept and never remembered.
     public static Landed? LandedOf(string userId, string transcriptId, string conversationId, DateTimeOffset said, string prompt, string response, IReadOnlyList<ChunkRecord> chunks)
     {
-        var kept = chunks.Where(chunk => chunk.Author is TranscriptLanes.UserSummaryAuthor or TranscriptLanes.EveSummaryAuthor && chunk.Kind != ChunkKinds.Joke && !Chunks.IsSelfTalk(chunk.Chunk))
+        var kept = chunks.Where(chunk => chunk.Author is TranscriptLanes.UserSummaryAuthor or TranscriptLanes.EveSummaryAuthor && !ChunkKinds.NotMeant.Contains(chunk.Kind) && !Chunks.IsSelfTalk(chunk.Chunk))
             .OrderByDescending(chunk => chunk.Author, StringComparer.Ordinal).ThenBy(chunk => chunk.Position)
             .Select((chunk, at) => new Bronze($"C{Number(at + 1)}", transcriptId, KeyOf(transcriptId, chunk.Author, chunk.Position), chunk.Chunk)).ToList();
         return userId.Length == 0 || transcriptId.Length == 0 || kept.Count == 0 ? null
@@ -234,13 +234,13 @@ public static class SilverMaking
 
     private static string Mine(string userId) => $"{EveTables.Transcripts} | where Role == '{TranscriptRoles.Exchange}' and {TranscriptUser.Is(KustoText.Quote(userId))}";
 
-    // The turns whose Bronze landed since the person's mark, each with when it did. A joke and a model's talk to itself make none.
+    // The turns whose Bronze landed since the person's mark, each with when it did. A figure of speech and a model's talk to itself make none.
     private static string Unread(string userId) => string.Join("\n",
         $"let Marks = {EveTables.SilverChunks} | where UserId == {KustoText.Quote(userId)} and SilverId == '{MarkId}' | project Through = ValidFrom, TranscriptIds;",
         $"let Since = coalesce(toscalar(Marks | summarize max(Through)), {KustoText.Time(Begins)});",
         $"let Alone = {EveTables.SilverChunks} | where UserId == {KustoText.Quote(userId)} and SilverId startswith '{MarkIdOf(string.Empty)}' | mv-expand TranscriptId = TranscriptIds to typeof(string) | distinct TranscriptId;",
         "let AtMark = Marks | where Through == Since | mv-expand TranscriptId = TranscriptIds to typeof(string) | distinct TranscriptId;",
-        $"let Unread = materialize({EveTables.Chunks} | where UserId == {KustoText.Quote(userId)} and Created > Since - {LookBack} and isnotempty(Chunk) and Kind != {KustoText.Quote(ChunkKinds.Joke)} and not({Chunks.TalksToItself("Chunk")})",
+        $"let Unread = materialize({EveTables.Chunks} | where UserId == {KustoText.Quote(userId)} and Created > Since - {LookBack} and isnotempty(Chunk) and {ChunkKinds.Meant("Kind")} and not({Chunks.TalksToItself("Chunk")})",
         "  | extend Written = ingestion_time() | summarize Written = min(Written), Said = min(Created) by TranscriptId",
         $"  | where Written >= Since and Written < ago({Settled}) and TranscriptId !in (AtMark) and TranscriptId !in (Alone));");
 
@@ -303,7 +303,7 @@ public static class SilverMaking
 
     // Each side's Bronze from those turns, its last writing alone, under a label of its own; a whole turn's summary only says both sides again.
     public static string BronzeQuery(string userId, IReadOnlyList<string> turns)
-        => Chunks.LatestWrite($"{EveTables.Chunks} | where UserId == {KustoText.Quote(userId)} and TranscriptId in ({List(turns)}) and Author in ('{TranscriptLanes.UserSummaryAuthor}', '{TranscriptLanes.EveSummaryAuthor}') and isnotempty(Chunk) and Kind != {KustoText.Quote(ChunkKinds.Joke)}"
+        => Chunks.LatestWrite($"{EveTables.Chunks} | where UserId == {KustoText.Quote(userId)} and TranscriptId in ({List(turns)}) and Author in ('{TranscriptLanes.UserSummaryAuthor}', '{TranscriptLanes.EveSummaryAuthor}') and isnotempty(Chunk) and {ChunkKinds.Meant("Kind")}"
                 + " | project TranscriptId, Author, Position, Chunk, Written = ingestion_time()")
             + " | summarize arg_max(Written, Chunk) by TranscriptId, Author, Position"
             + " | project TranscriptId, Author, Position, Chunk | order by TranscriptId asc, Author desc, Position asc";

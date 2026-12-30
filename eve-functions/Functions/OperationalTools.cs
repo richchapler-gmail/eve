@@ -439,7 +439,7 @@ public sealed class OperationalTools
     {
         if (Person(body) is not { } userId)
             return new JsonObject { ["message"] = "No person was named, so nothing is changed." };
-        string kind = GraphDrawing.Text(body, KeptJokes.KindField).Trim().ToLowerInvariant() is { Length: > 0 } given ? ChunkKinds.Kept(given) : ChunkKinds.Joke;
+        string kind = GraphDrawing.Text(body, KeptJokes.KindField).Trim().ToLowerInvariant() is { Length: > 0 } given ? ChunkKinds.Kept(given) : ChunkKinds.Figurative;
         if (!ChunkKinds.All.Contains(kind) || kind == ChunkKinds.Summary)
             return new JsonObject { ["message"] = $"{kind} is not a kind a chunk is filed as, so nothing is changed." };
         var keys = OperationalAnswer.Strings(body, KeptJokes.KeysField).ToHashSet(StringComparer.Ordinal);
@@ -462,7 +462,7 @@ public sealed class OperationalTools
 
         IReadOnlyList<ChunkRechunking.SilverRow> ended = [];
         IReadOnlyList<KustoRow> gold = [];
-        if (kind == ChunkKinds.Joke && found.Count > 0)
+        if (kind == ChunkKinds.Figurative && found.Count > 0)
         {
             var earlier = (await _query(KeptJokes.EarlierQuery(userId), cancellationToken).ConfigureAwait(false)).Select(row => row.Text("Key") ?? string.Empty);
             ended = ChunkRechunking.Ended(await SilverRowsAsync(userId, ChunkRechunking.StandingOnQuery(userId, found.ToList(), found.Concat(earlier).ToList()), cancellationToken).ConfigureAwait(false),

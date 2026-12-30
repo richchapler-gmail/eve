@@ -7,6 +7,20 @@ Every round of work on eve, newest first. Each entry says what the round was and
 Queue item q-209fe07521. What each of Silver's prompts did to what the owner said is kept, a step a row in the new table PromptSteps, sent in one piece with the memories and nodes it tells of: the prompt with its place and version, the memory's words before and after, what it refused or dropped and why, and for a node prompt each word and what became of it. A memory sent back past an earlier prompt is a step more. get_transcript_turn gives the steps under made, or says in words why there are none, and try_prompts gives the same steps from the same code. Where only the steps make a send too large, the memories are kept without them and the turn's line in Logs says so. Erasing a turn erases its steps. Bronze keeps nothing more, since what was said and the chunks made of it are on the turn already. By the last fifteen hours' counts a day adds about 2,000 rows. A try now waits for both tiers' steps of the turn it follows and reads them back.
 Diagram: Silver Chunk and Silver Node match the code; neither names the table yet, and eve draws the steps there.
 Substrate: Azure unchanged; Data Explorer one table and one routing function more; code about 255 lines more, which buys the effect of every prompt seen; tests 12 cases more, 5 methods more.
+### 2026-12-30 · Build 1.2026.1230.641 · Interface: Recall, Chunks, Nodes, Raw
+
+Queue items q-d1d30d4bf9 and q-d85ad7a53b. The Spike tab is gone: Everything, Recall, Chunks and Nodes are tabs of Conversations, and Transcripts is Raw, after them. An old link opens the new tab. The line beneath each box's name is gone. Match Chunks is two boxes: Scoring, each memory's number, the closest first, and Thresholding, which were kept and why each of the others was left out.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 10 lines fewer; tests brought along.
+
+### 2026-12-30 · Build 1.2026.1230.637 · Memory: Ignore Figurative
+
+Queue item q-a18801c9a1. What is not meant word for word, a joke, sarcasm, a saying or an exaggeration, is one kind, figurative, in place of joke. It is kept in Bronze with its badge, and nothing that remembers reads it: not Silver, not Gold, and not recall, which let jokes through while it goes through nodes. A row already filed as a joke reads as figurative, and none is rewritten. On the Spike such a piece is dashed and says it goes no further. The prompt that marks them is a row of its own, Ignore Figurative, waiting for the owner's press.
+Substrate: Azure unchanged but one more value mark_jokes takes; Data Explorer unchanged; code about 25 lines more; tests brought along and 2 checks more.
+
+### 2026-12-30 · Build 1.2026.1230.625 · Interface: Try On Every Spike
+
+Queue item q-c1b3a01076. Type something beside the Spike's four buttons and press Try, and all four screens draw it as they draw a turn: how it would be recalled for, then its chunks and nodes as each prompt answers, with each prompt in a box of its own between what it was given and what came of it, and what it cost. A memory pressed is lit back to the words it came from. Nothing is kept, and Back to the Transcript returns to the turn. try_recall takes turn, which packs the words by enrich_prompt's own steps and gives them back as a turn.
+Substrate: Azure unchanged but two fields on try_recall; Data Explorer unchanged; code about 110 lines more; tests 1 more and the page's walk extended.
 
 ### 2026-12-30 · Build 1.2026.1230.626 · Security: Two Old Accounts Go
 
