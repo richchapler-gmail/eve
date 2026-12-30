@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-30 · Build 1.2026.1230.1501 · Error: Recall Reads Led Turns
+### 2026-12-30 · Build 1.2026.1230.1520 · Error: Recall Reads Led Turns
 
 Queue item q-9611de3b4e. Build 1.2026.1230.1439 gave the same rows and was no quicker live: 4.6, 5.8 and 6.3 seconds for three prompts in try_recall, against 4.8, 5.3 and 6.2 before. Nothing here could say where the wait was, so try_recall, asked with timed true, now runs the search through nodes cut off after each part it keeps, one at a time, and gives the times.
 The first try with it, on a copy holding one memory, took 7.5 seconds whole, and up to each part about a millisecond for every operator the query unfolds to: Data Explorer works a name out again wherever it is used, kept by materialize or not. Unfolded, the search was 1,158 operators before 1.2026.1230.1439 and 3,315 after it, which spent what the scoring had saved.
