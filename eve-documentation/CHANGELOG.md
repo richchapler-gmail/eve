@@ -21,6 +21,10 @@ Substrate: Azure unchanged but one more value mark_jokes takes; Data Explorer un
 
 Queue item q-c1b3a01076. Type something beside the Spike's four buttons and press Try, and all four screens draw it as they draw a turn: how it would be recalled for, then its chunks and nodes as each prompt answers, with each prompt in a box of its own between what it was given and what came of it, and what it cost. A memory pressed is lit back to the words it came from. Nothing is kept, and Back to the Transcript returns to the turn. try_recall takes turn, which packs the words by enrich_prompt's own steps and gives them back as a turn.
 Substrate: Azure unchanged but two fields on try_recall; Data Explorer unchanged; code about 110 lines more; tests 1 more and the page's walk extended.
+### 2026-12-30 · Build 1.2026.1230.626 · Security: Two Old Accounts Go
+
+Queue item q-7c0147925c, its first step. The Foundry accounts eveaif and eveif, which evef replaced on December 14 and no model was ever asked on, are deleted by the Foundry project's row, each with the roles given on it, its model deployment and its project, as Azure wants a parent emptied first. The owner agreed to it on December 25 (q-8430745299). The row's probe calls either one still standing a difference, so the next deploy does it and those after find nothing; no other row waits on that one, so a refused delete turns it red and holds nothing up. The account in use is never on the list, whatever it is called. Nothing is purged, so Azure can give an account back for 48 hours. A test copy never had them, so there only the finding of nothing is tried; the deletes are tested against a stand-in for Azure. The code goes once a deploy has run it clean, and then the check that names anybody undeclared in the groups, #798, can go live.
+Substrate: Azure two Foundry accounts, their two deployments and their roles fewer; Data Explorer unchanged; code about 125 lines more, to go again; tests 5 cases more, 2 methods more.
 
 ### 2026-12-30 · Build 1.2026.1230.545 · Interface: Spike's Four Drawings
 

@@ -4267,7 +4267,8 @@ function openOperationalTab(tab) {
   $("opCache").hidden = tab !== "cache";
   $("opSpike").hidden = !FLOW_TABS[tab];
   // The turn, or the try, in hand is drawn the new way; the newest is read again once what is in hand has had time to be old.
-  if (FLOW_TABS[tab] && spikeTurn && (spikePage || spikeTurn.steps || Date.now() - spikeReadAt < AUTO_REFRESH_MILLISECONDS)) return showFlow(FLOW_TABS[tab]);
+  if (FLOW_TABS[tab] && $("spikeTry").disabled) { spikeFlow = FLOW_TABS[tab]; if (spikeTurn) showFlow(spikeFlow); return; }
+  if (FLOW_TABS[tab] && spikeTurn && (flowOpened || spikePage || spikeTurn.steps || Date.now() - spikeReadAt < AUTO_REFRESH_MILLISECONDS)) return showFlow(FLOW_TABS[tab]);
   loadOperational();
 }
 
@@ -4801,7 +4802,7 @@ const SPIKE_TRIED = { response: "A try stops here, at what the answer would be m
 function triedTurn(turn, tried, failed) {
   const waits = failed || (!tried ? "Not asked yet" : tried.done ? tried.message || "None" : "Not made yet"), calls = tried ? tried.calls : [], prompts = tried ? tried.prompts : [];
   const steps = prompts.map((prompt, at) => { const own = calls.filter(one => one.prompt === prompt.name); return { box: `step${at}`, tier: prompt.tierName, name: prompt.name, calls: own, waits: failed || (tried.done ? "Not asked" : "Not asked yet") }; });
-  const cutting = steps.filter(step => step.tier === "Bronze Chunk" && step.calls.length).at(-1), bronze = cutting ? cutting.calls.flatMap(one => one.chunks).map((chunk, at) => ({ chunk: chunk.words, kind: chunk.kind, tier: "Bronze", key: `try|${at}` })) : [];
+  const cutting = steps.filter(step => step.tier === "Bronze Chunk" && step.calls.some(one => one.chunks.length)).at(-1), bronze = cutting ? cutting.calls.flatMap(one => one.chunks).map((chunk, at) => ({ chunk: chunk.words, kind: chunk.kind, tier: "Bronze", key: `try|${at}` })) : [];
   const from = words => bronze.filter(chunk => words.includes(chunk.chunk)).map(chunk => chunk.key), graph = tried ? tried.graph : { nodes: [], message: "" };
   return { ...turn, redrawn: !!tried, steps, prompt: { ...turn.prompt, chunks: bronze }, response: { ...turn.response, text: SPIKE_TRIED.response },
     says: { bronzeChunk: waits, silverChunk: waits, silverNode: failed || (tried && tried.done && graph.message) || waits, goldChunk: SPIKE_TRIED.goldChunk, goldNode: SPIKE_TRIED.goldNode },
