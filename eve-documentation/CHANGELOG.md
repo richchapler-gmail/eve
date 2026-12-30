@@ -6,6 +6,10 @@ Every round of work on eve, newest first. Each entry says what the round was and
 
 Queue item q-8e859b89a8. On Spike a mouse takes hold of the lanes with a hand and drags them, from anywhere but a text, which can still be selected; a drag is never taken for a press. When what a turn became cannot be read, the Silver and Gold boxes say so and no longer look empty.
 Substrate: Azure unchanged; Data Explorer unchanged; code about 30 lines more; tests 4 checks more in the page's walk.
+### 2026-12-30 · Build 1.2026.1230.109 · Deploy: Old Fold Leaves Azure
+
+Queue item q-dd5304ca72. The hourly fold of December 9, which Re-Chunk replaced, leaves the Data Factory whole: the medallion pipeline's row, its successor, deletes trigger_fold and then pipeline_fold, once its own pipeline is written and read back, and its probe calls either one still standing a difference, so the next deploy does it and those after find nothing. The owner agreed to it on December 25 (q-8430745299). The medallion stays paused. The code that dropped the first four leftovers, three empty tables, fold_chunks and 31 old Silver rows, ran clean on December 29 and is gone with its tests. A test copy never had a fold, so there only the finding of nothing is tried; the deletes themselves are tested against a stand-in for the factory, a refused one and one stopped halfway among them.
+Substrate: Azure one pipeline and one trigger fewer; Data Explorer unchanged; code about 12 lines fewer; tests 3 cases fewer, 1 method fewer.
 
 ### 2026-12-30 · Build 1.2026.1230.11 · Interface: Prompts Read As Pages
 

@@ -2180,37 +2180,6 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             Assert.StartsWith($".create-or-alter function with (folder = \"ingestion\"", commands[^1], StringComparison.Ordinal);
     }
 
-    // The owner agreed to about 31 old rows going, so the delete runs for that many and never for a table's worth, and readers' rows are not in its reach.
-    [Theory]
-    [InlineData(0, false, false, "none left, nothing run")]
-    [InlineData(32, true, false, "what he was told, deleted")]
-    [InlineData(DataExplorerSchemaScript.MostRetiredSilverRows + 1, false, true, "more than he was told, kept and said")]
-    public void OldSilverRowsGoOnlyWhenTheyAreAsManyAsTheOwnerWasTold(long rows, bool deletes, bool refuses, string equivalenceClass)
-    {
-        var (command, refusal) = DataExplorerSchemaScript.RetiredSilverCommand(rows);
-
-        Assert.True((command is not null, refusal is not null) == (deletes, refuses), equivalenceClass);
-        if (deletes)
-            Assert.Equal(".delete table SilverChunks records <| SilverChunks | where isempty(SilverId)", command);
-    }
-
-    // A retired table goes only while empty, and its export goes before it, since one left behind fails every hour.
-    [Theory]
-    [InlineData(0, true, ".drop continuous-export ExportLearnings;.drop external table ExportLearnings ifexists;.drop table Learnings ifexists", "empty and exported, as on the live eve")]
-    [InlineData(0, false, ".drop external table ExportLearnings ifexists;.drop table Learnings ifexists", "empty and never exported, as on a test copy")]
-    [InlineData(1, true, "", "a row in it, so it stays")]
-    public void ARetiredTableGoesOnlyWhileItIsEmpty(long rows, bool exported, string expected, string equivalenceClass)
-    {
-        var (commands, refusal) = DataExplorerSchemaScript.RetiredTableCommands("Learnings", rows, exported ? ["ExportLogs", "ExportLearnings"] : ["ExportLogs"]);
-
-        Assert.True(string.Join(";", commands) == expected && (refusal is null) == (expected.Length > 0), equivalenceClass);
-    }
-
-    // The script would make a retired table or function again a moment after it was dropped.
-    [Fact]
-    public void NothingRetiredIsStillDeclared()
-        => Assert.Empty(DataExplorerSchemaScript.Commands("foundry").Select(command => command.Owner).Intersect([.. DataExplorerSchemaScript.RetiredTables, DataExplorerSchemaScript.RetiredFunction]));
-
     // Every ordered drop names a column the schema no longer declares, so the script never adds it back.
     [Fact]
     public void EveryColumnDropIsAColumnNoLongerDeclared()

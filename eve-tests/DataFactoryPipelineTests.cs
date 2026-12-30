@@ -104,6 +104,53 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Single(gone.Requests);
     }
 
+    // What a replaced job left goes trigger first, since the factory keeps a pipeline a trigger names, and the probe asks for the deploy while any of it stands.
+    [Theory]
+    [InlineData(true, true, "DELETE triggers/evetrigger_fold;DELETE pipelines/evepipeline_fold", "both left, as on the live eve")]
+    [InlineData(false, true, "DELETE pipelines/evepipeline_fold", "a deploy stopped between the two")]
+    [InlineData(false, false, "", "neither, as on a test copy and every deploy after")]
+    public async Task AReplacedJobGoesWholeAndItsTriggerFirst(bool trigger, bool pipeline, string expected, string equivalenceClass)
+    {
+        var standing = new HashSet<string>();
+        if (trigger) standing.Add("triggers/evetrigger_fold");
+        if (pipeline) standing.Add("pipelines/evepipeline_fold");
+        static string Item(string uri) => uri.Split("/factory/")[1].Split('?')[0];
+        var handler = new RecordingHandler((request, _) =>
+        {
+            string item = Item(request.RequestUri!.ToString());
+            bool stood = request.Method == HttpMethod.Delete ? standing.Remove(item) : standing.Contains(item);
+            return stood
+                ? RecordingHandler.Json(HttpStatusCode.OK, "{\"properties\":{\"type\":\"ScheduleTrigger\",\"runtimeState\":\"Stopped\"}}")
+                : RecordingHandler.Json(HttpStatusCode.NotFound, "{}");
+        });
+        using var http = new HttpClient(handler);
+        var exists = DeployStepPresence.Exists("evepipeline_medallion");
+        async Task<DeployStepPresence> ProbeAsync() => DeployDataFactoryPipelines.WithoutReplacedJob(exists,
+            await DeployDataFactoryPipelines.ReadReplacedJobAsync(http, "/factory", "evepipeline_fold", "evetrigger_fold", CancellationToken.None));
+
+        Assert.True((await ProbeAsync()).State == (expected.Length > 0 ? DeployStepPresenceState.Differs : DeployStepPresenceState.Exists), equivalenceClass);
+        await DeployDataFactoryPipelines.RetireReplacedJobAsync(http, "/factory", "evepipeline_fold", "evetrigger_fold", new CapturingLog(), CancellationToken.None);
+
+        Assert.Equal(expected, string.Join(";", handler.Requests.Where(request => request.Method != HttpMethod.Get).Select(request => $"{request.Method} {Item(request.Uri)}")));
+        Assert.Equal(DeployStepPresenceState.Exists, (await ProbeAsync()).State);
+    }
+
+    // A refused delete fails the step in the factory's own words, rather than a deploy saying the old job is gone while it stands.
+    [Fact]
+    public async Task ARefusedDeleteOfAPipelineFailsTheStep()
+    {
+        var handler = new RecordingHandler((request, _) => request.Method == HttpMethod.Delete
+            ? RecordingHandler.Json(HttpStatusCode.BadRequest, "{\"error\":{\"message\":\"The document cannot be deleted since it is referenced by evetrigger_other.\"}}")
+            : RecordingHandler.Json(request.RequestUri!.ToString().Contains("/triggers/", StringComparison.Ordinal) ? HttpStatusCode.NotFound : HttpStatusCode.OK, "{}"));
+        using var http = new HttpClient(handler);
+
+        var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => DeployDataFactoryPipelines.RetireReplacedJobAsync(
+            http, "/factory", "evepipeline_fold", "evetrigger_fold", new CapturingLog(), CancellationToken.None));
+
+        Assert.Contains("evepipeline_fold could not be deleted: 400", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("evetrigger_other", refused.Message, StringComparison.Ordinal);
+    }
+
     // A trigger that never reaches the asked state fails the step rather than reporting a clock that is not running.
     [Fact]
     public async Task ATriggerThatNeverStopsFailsTheStep()
