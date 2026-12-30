@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-30 · Build 1.2026.1230.600 · Interface: Buttons On Four Pages
+
+Queue item q-abc7526351, its first part. On Queue, Memory, Logs and Cost every button is drawn by the one Button Primitive, and so on every page are Refresh, the rows of keys and the pagers. Copy wears one icon where it had three; an icon alone that was an empty box on a phone is now drawn there; and an item's Save is the standard main button, no longer green. What a button does has not changed. 45 written by hand are left, on the other pages, and a test lets that number only go down.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 31 lines more; tests 4 cases more.
+
 ### 2026-12-27 · Build 1.2026.1227.1353 · Interface: Your Pictures From Hearth
 
 Queue item q-d654fac36d. The Photos page shows the pictures in Hearth's Photos folder, newest first, eight at a time, and one pressed is drawn larger. They come straight from Hearth to the signed-in page: no chat can ask for one, and what crosses the cloud is locked to a key held only in memory, so no copy is kept there. No file is changed, and a folder beneath Photos is never looked in.

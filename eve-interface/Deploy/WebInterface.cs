@@ -835,7 +835,6 @@ window.addEventListener("message", event => {
   .queue-drop-line { display: none; height: 3px; } #queueRows:has(.dragging) .queue-drop-line { display: block; }
   .queue-drop-line.drop-line-over { background: var(--drop-mark); }
   .comment-box { font: inherit; font-size: var(--font-control); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-small); }
-  .std.complete { background: #1b7f4b; border-color: #1b7f4b; color: #fff; }
   /* The side bar is always arrangeable: each item's faint grip drags it, a page's children sit indented under it and move with it. */
   /* Eve's mark sits white at the foot of the side bar, as wide as it, so every page carries her signature. */
   /* The mark is sized by itself rather than by the side bar, so the side bar is as wide as its words and no wider. */
@@ -1037,9 +1036,9 @@ __BORROWED__
       <div class="updated" data-updated></div>
     </section>
     <section id="page-queue" class="page" hidden>
-      <div class="toolbar"><span class="cassette" id="queueStates"><button class="std small down" data-state="active">Active</button><button class="std small" data-state="todo">To Do</button><button class="std small" data-state="pending">Pending</button><button class="std small" data-state="blockers">Blockers</button><button class="std small" data-state="done">Done</button></span></div>
+      <div class="toolbar"><span data-cassette="queueStates"></span></div>
       <div class="toolbar">
-        <button id="queueAdd" class="std small"><span class="mdl">&#xE710;</span>Add</button>
+        <span data-button="queueAdd"></span>
         <span data-refresh="queueRefresh" data-what="your queue"></span>
         <span data-filter="queueSearch"></span><span data-filter="queueSort"></span><span data-filter="queueTimeFilter"></span><span data-filter="queueApprovedFilter"></span>
         <span class="status" id="queueStatus"></span>
@@ -1141,7 +1140,7 @@ __BORROWED__
           <span data-checkbox="questionsUncontested"></span><span data-checkbox="questionsContested"></span>
           <span data-filter="questionsSearch"></span></div>
         <div class="fill scroll"><div class="question-cards" id="questionCards"></div></div>
-        <div class="table-footer"><span class="status" id="questionsStatus"></span><button id="questionsPrevious" class="std small">‹ Previous</button><button id="questionsNext" class="std small">Next ›</button></div>
+        <div class="table-footer"><span class="status" id="questionsStatus"></span><span data-pager="questions" data-back="Previous" data-on="Next"></span></div>
       </div>
       <div class="page-part fill" id="benchmarkQuestionSets" hidden>
         <div class="set-line">Sets of <select id="questionSetsFlavor"></select> version <select id="questionSetsVersion" title="Each version is its own shuffle; an evaluation keeps the questions it drew, and scores are compared within one version"></select>
@@ -1174,29 +1173,29 @@ __BORROWED__
       <div class="tier-pills" id="tierPills"></div>
       <div class="page-part fill" id="opTranscripts">
         <div class="toolbar">
-          <button id="turnCopy" class="std small"><span class="glyph">⧉</span><span class="says">Copy</span></button>
+          <span data-button="turnCopy"></span>
           <span data-refresh="turnRefresh" data-what="the transcripts"></span>
           <span data-filter="turnSearch"></span>
         </div>
         <div class="fill scroll" id="turnView"></div>
-        <div class="table-footer"><span class="status" id="turnStatus"></span><span data-checkbox="turnAuto"></span><button id="turnNewer" class="std small">‹ Newer</button><button id="turnOlder" class="std small">Older ›</button></div>
+        <div class="table-footer"><span class="status" id="turnStatus"></span><span data-checkbox="turnAuto"></span><span data-pager="turn"></span></div>
       </div>
       <div class="page-part fill" id="opChunks" hidden>
         <div class="toolbar">
-          <button id="chunksCopy" class="std small" disabled title="Copy the memories chosen; Ctrl or Shift chooses several"><span class="glyph">⧉</span><span class="says">Copy</span></button>
+          <span data-button="chunksCopy"></span>
           <span data-refresh="chunksRefresh" data-what="these memories"></span>
         </div>
         <div class="chunk-table fill" id="chunksTableFrame"><div class="panel fill" id="chunksTable"></div></div>
-        <div class="table-footer"><span class="status" id="chunksStatus"></span><button id="chunksNewer" class="std small">‹ Newer</button><button id="chunksOlder" class="std small">Older ›</button></div>
+        <div class="table-footer"><span class="status" id="chunksStatus"></span><span data-pager="chunks"></span></div>
       </div>
       <div class="page-part fill" id="opSpike" hidden>
         <div class="fill flow-view" id="spikeView"></div>
-        <div class="table-footer"><span class="status" id="spikeStatus"></span><button id="spikeNewer" class="std small">‹ Newer</button><button id="spikeOlder" class="std small">Older ›</button><span data-refresh="spikeRefresh" data-what="the transcript"></span></div>
+        <div class="table-footer"><span class="status" id="spikeStatus"></span><span data-pager="spike"></span><span data-refresh="spikeRefresh" data-what="the transcript"></span></div>
       </div>
       <div class="page-part fill" id="opCache" hidden>
         <div class="panel fill" id="cacheTable"></div>
-        <div class="table-footer"><span class="status" id="cacheStatus"></span><button id="cacheNewer" class="std small">‹ Newer</button><button id="cacheOlder" class="std small">Older ›</button></div>
-        <div class="test-box"><div class="test-title">Test: check_cache</div><div class="test-row"><input id="cacheCheckText" placeholder="A text, such as a noun or a location"><button id="cacheCheck" class="std small accent">✓ Check</button></div><div id="cacheCheckResult"></div></div>
+        <div class="table-footer"><span class="status" id="cacheStatus"></span><span data-pager="cache"></span></div>
+        <div class="test-box"><div class="test-title">Test: check_cache</div><div class="test-row"><input id="cacheCheckText" placeholder="A text, such as a noun or a location"><span data-button="cacheCheck"></span></div><div id="cacheCheckResult"></div></div>
       </div>
       <div class="updated" data-updated></div>
     </section>
@@ -1272,7 +1271,7 @@ __BORROWED__
     <section id="page-decisions" class="page" hidden>
       <div class="toolbar"><span data-refresh="decisionsRefresh" data-what="every decision"></span><span class="status" id="decisionsStatus"></span></div>
       <div class="panel fill" id="decisionsTable"></div>
-      <div class="log-detail"><div class="log-detail-head"><span id="decisionHeading">Press a decision to read it whole here, and again to collapse it.</span><button class="std small" id="decisionClose" disabled title="Collapse the decision"><span class="mdl">&#xE711;</span></button></div>
+      <div class="log-detail"><div class="log-detail-head"><span id="decisionHeading">Press a decision to read it whole here, and again to collapse it.</span><span data-button="decisionClose"></span></div>
         <div class="log-detail-facts" id="decisionFacts"></div><div class="rules" id="decisionText"></div></div>
       <div class="updated" data-updated></div>
     </section>
@@ -1285,7 +1284,7 @@ __BORROWED__
     </section>
     <section id="page-interface" class="page" hidden>
       <div class="tabs" id="interfaceTabs"><button class="current" data-tab="spacing">Spacing</button><button data-tab="pill">Pill</button><button data-tab="gap">Gap</button><button data-tab="filter">Filter</button><button data-tab="button">Button</button><button data-tab="font">Fonts</button><button data-tab="colour">Colours</button></div>
-      <div class="toolbar"><span class="cassette" id="spacingSteps"><button class="std small" data-step="-1">Tight</button><button class="std small" data-step="0">Normal</button><button class="std small" data-step="1">Roomy</button></span><span class="cassette" id="cornerSteps"><button class="std small" data-step="-1">Square</button><button class="std small" data-step="0">Soft</button><button class="std small" data-step="1">Round</button></span><span class="cassette" id="outlineSteps"><button class="std small" data-step="-1">Thin</button><button class="std small" data-step="0">Fine</button><button class="std small" data-step="1">Bold</button></span><span class="status" id="interfaceStatus"></span></div>
+      <div class="toolbar"><span data-cassette="spacingSteps"></span><span data-cassette="cornerSteps"></span><span data-cassette="outlineSteps"></span><span class="status" id="interfaceStatus"></span></div>
       <div class="fill scroll" id="interfaceView"></div>
     </section>
     <section id="page-diagram" class="page" hidden>
@@ -1296,26 +1295,26 @@ __BORROWED__
     </section>
     <section id="page-logs" class="page" hidden>
       <div class="toolbar">
-        <span class="cassette" id="logsViews"><button class="std small down" data-view="all">All</button><button class="std small" data-view="deploy">Deploy</button><button class="std small" data-view="test">Tests</button><button class="std small" data-view="update">Updates</button><button class="std small" data-view="errors">Errors</button></span>
-        <button id="logsCopy" class="std small"><span class="mdl">&#xE8C8;</span> Copy</button>
-        <button id="logsCopyErrors" class="std small" title="Copy every error in the range, with the Type and search on screen"><span class="mdl">&#xE8C8;</span> Copy Errors</button>
+        <span data-cassette="logsViews"></span>
+        <span data-button="logsCopy"></span>
+        <span data-button="logsCopyErrors"></span>
         <span data-refresh="logsRefresh" data-what="the logs"></span>
       </div>
       <div class="deploy-runs" id="deployRuns" data-view-only="deploy" hidden></div>
       <div class="panel fill" id="deployTable" data-view-only="deploy" hidden></div>
       <div class="table-footer" data-view-only="deploy" hidden><span class="status" id="deployStatus"></span></div>
       <div class="panel fill" id="logsTable" data-view-not="deploy"></div>
-      <div class="table-footer" data-view-not="deploy"><span class="status" id="logsStatus"></span><span data-checkbox="logsAuto"></span><button id="logsNewer" class="std small">‹ Newer</button><button id="logsOlder" class="std small">Older ›</button></div>
-      <div class="log-detail" data-view-not="deploy"><div class="log-detail-head"><span id="logDetailHeading">Press a row to read it whole here.</span><button class="std small" id="logDetailCopy" disabled title="Copy everything shown here"><span class="mdl">&#xE8C8;</span></button><button class="std small" id="logDetailClose" disabled title="Clear the detail"><span class="mdl">&#xE711;</span></button></div>
+      <div class="table-footer" data-view-not="deploy"><span class="status" id="logsStatus"></span><span data-checkbox="logsAuto"></span><span data-pager="logs"></span></div>
+      <div class="log-detail" data-view-not="deploy"><div class="log-detail-head"><span id="logDetailHeading">Press a row to read it whole here.</span><span data-button="logDetailCopy"></span><span data-button="logDetailClose"></span></div>
         <div class="log-detail-facts" id="logDetailFacts"></div><div class="log-detail-text" id="logDetailText"></div></div>
-      <div class="test-box" data-view-only="errors" hidden><div class="test-title">Test: triage_errors</div><div class="test-row"><button id="triageRun" class="std small accent">▶ Run</button></div><div id="triageResult" class="test-result"></div></div>
+      <div class="test-box" data-view-only="errors" hidden><div class="test-title">Test: triage_errors</div><div class="test-row"><span data-button="triageRun"></span></div><div id="triageResult" class="test-result"></div></div>
       <div class="updated" data-updated></div>
     </section>
     <section id="page-cost" class="page" hidden>
       <div class="tabs" id="costTabs"><button class="current" data-tab="spend">Spend</button><button data-tab="prices">Prices</button><button data-tab="storage">Storage</button></div>
       <div class="toolbar">
-        <button id="copy" class="std small"><span class="glyph">⧉</span>Copy</button>
-        <button class="std small" data-sources="cost" title="The vendors' cost exports this page reads, listed on Sources"><span class="mdl">&#xE8F1;</span> Sources</button>
+        <span data-button="copy"></span>
+        <span data-button="costSources"></span>
         <span data-refresh="costRefresh" data-what="what eve costs"></span>
         <span data-filter="range"></span>
         <span class="status" id="status"></span>
@@ -1335,7 +1334,7 @@ __BORROWED__
   </div>
 </main>
 <div id="correctedMenu" class="popover menu" hidden></div>
-<footer class="page-foot"><span class="cassette" id="colourSteps"><button class="std small" data-colours="dark">Dark</button><button class="std small" data-colours="light">Light</button></span><span data-slider="magnification"></span></footer>
+<footer class="page-foot"><span data-cassette="colourSteps"></span><span data-slider="magnification"></span></footer>
 <script data-file="contents">
 // What the page holds beside its own code: the Graph tab's and the Diagrams page's frames, each a whole page, and What's New, the releases of the
 // build that deployed this page, newest first.
@@ -1765,7 +1764,7 @@ async function readPage(status, name, read, quiet) {
 }
 // A page with no Refresh on screen is read again by the browser's reload.
 function notRead(element, name) {
-  const refresh = [...(element.closest(".page")?.querySelectorAll(".refresh") || [])].some(button => button.offsetParent);
+  const refresh = [...(element.closest(".page")?.querySelectorAll("[data-again]") || [])].some(button => button.offsetParent);
   return `${name[0].toUpperCase()}${name.slice(1)} could not be read, ${refresh ? "press Refresh" : "reload this page"}`;
 }
 // A failure in plain words, its error on hover alone, since the function that failed has written it to Logs.
@@ -2914,7 +2913,8 @@ function openPressMenu(x, y, choices) {
 
 // A Copy button says Copied for a moment, or what stopped it, then Copy again.
 async function copyWith(button, text) {
-  const says = button.querySelector(".says");
+  // The words stand last in the button, after its icon.
+  const says = button.lastChild;
   try { await navigator.clipboard.writeText(text); says.textContent = "Copied"; } catch (error) { says.textContent = "Not copied"; }
   clearTimeout(button.saying);
   button.saying = setTimeout(() => { says.textContent = "Copy"; }, 1500);
@@ -4104,7 +4104,7 @@ function drawEvaluations() {
           + `</div></div>`;
       }).join("")) : "") + `</div>`;
   }).join(""))
-    + (pages > 1 ? `<div class="table-footer"><span class="status">Page ${evaluationPage + 1} of ${pages}</span><button class="std small" data-evaluation-page="${evaluationPage - 1}"${evaluationPage === 0 ? " disabled" : ""}>‹ Newer</button><button class="std small" data-evaluation-page="${evaluationPage + 1}"${evaluationPage === pages - 1 ? " disabled" : ""}>Older ›</button></div>` : "");
+    + (pages > 1 ? `<div class="table-footer"><span class="status">Page ${evaluationPage + 1} of ${pages}</span>${pagerButtons({ data: { "evaluation-page": evaluationPage - 1 }, disabled: evaluationPage === 0 }, { data: { "evaluation-page": evaluationPage + 1 }, disabled: evaluationPage === pages - 1 })}</div>` : "");
   const list = $("evaluationsList");
   list.querySelectorAll(".evaluation-box > .head").forEach(head => head.onclick = () => {
     const id = head.dataset.evaluation; evaluationOpen.has(id) ? evaluationOpen.delete(id) : evaluationOpen.add(id); drawEvaluations();
@@ -5609,7 +5609,7 @@ function openInterfaceTab(tab) {
       + section("Icon", "no words, its name on hover", buttonPrimitive({ icon: "E710", title: "Example" }) + buttonPrimitive({ icon: "E710", title: "Example", main: true }))
       + section("Drawn", "an icon alone that shows on a phone too", Object.keys(BUTTON_ICONS).map(drawn => buttonPrimitive({ drawn: drawn, title: "Example" })).join(""))
       + section("Disabled", "nothing to press yet", buttonPrimitive({ words: "Example", icon: "E710", disabled: true }) + buttonPrimitive({ words: "Example", icon: "E710", main: true, disabled: true }))
-      + section("Pressed", "the one chosen in a row of keys", `<span class="cassette">${buttonPrimitive({ words: "One", pressed: true })}${buttonPrimitive({ words: "Two" })}${buttonPrimitive({ words: "Three" })}</span>`);
+      + section("Pressed", "the one chosen in a row of keys", cassettePrimitive({ data: "key", pressed: "1", keys: [["1", "One"], ["2", "Two"], ["3", "Three"]] }));
     return;
   }
   if (tab === "gap") {
@@ -5717,7 +5717,7 @@ async function openQueueDetail(itemId) {
   drawQueue();
   showQueueDetail();
   const field = (label, inner) => `<label class="detail-field"><span>${label}</span>${inner}</label>`;
-  $("queueDetail").innerHTML = `<div class="detail-head"><input id="queueTitle" class="detail-title" title="Title" value="${escapeText(item.title)}"><button class="std small" id="queueDetailClose" title="Close the details"><span class="mdl">&#xE711;</span></button></div>`
+  $("queueDetail").innerHTML = `<div class="detail-head"><input id="queueTitle" class="detail-title" title="Title" value="${escapeText(item.title)}">${buttonPrimitive({ drawn: "cancel", id: "queueDetailClose", title: "Close the details" })}</div>`
     + `<input id="queueSubject" type="hidden" value="${escapeText(item.subject || "")}">`
     + `<div class="detail-pair">` + field("Due", `<input id="queueDue" type="date" value="${escapeText(item.due || "")}">`)
     + field("Owner", `<select id="queueOwner">${queueOwnerChoices(item.owner)}</select>`) + `</div>`
@@ -5727,9 +5727,9 @@ async function openQueueDetail(itemId) {
     + `<div class="dim" id="queueDetailStatus"></div>`
     + `<div class="detail-section">Comments</div>`
     + `<textarea id="queueComment" class="comment-box" rows="3" placeholder="A new comment, or why it is complete or dropped"></textarea>`
-    + `<div class="detail-buttons"><button class="std small" id="queueCommentSave"><span class="mdl">&#xE8BD;</span>Comment</button>`
-    + `<button class="std small complete" id="queueSave" title="Save every field as it stands, with the comment if there is one"><span class="mdl">&#xE74E;</span>Save</button>`
-    + (item.status === "Dropped" ? "" : `<button class="std small" id="queueDelete" title="Drop it from every list but Done, its history kept; choosing its Status again brings it back"><span class="mdl">&#xE74D;</span>Delete</button>`) + `</div>`
+    + `<div class="detail-buttons">${buttonPrimitive({ words: "Comment", icon: "E8BD", id: "queueCommentSave" })}`
+    + buttonPrimitive({ words: "Save", icon: "E74E", main: true, id: "queueSave", title: "Save every field as it stands, with the comment if there is one" })
+    + (item.status === "Dropped" ? "" : buttonPrimitive({ words: "Delete", icon: "E74D", id: "queueDelete", title: "Drop it from every list but Done, its history kept; choosing its Status again brings it back" })) + `</div>`
     + `<div id="queueComments" class="dim">Reading its comments</div>`
     + `<div class="detail-section">History</div>`
     + `<div class="history-timeline" id="queueTimelineBox" hidden>${sliderPrimitive({ id: "queueTimeline", label: "Timeline", least: 0, most: 0, step: 1, value: 0, wide: true, title: "Move to see the item as it stood at each change" })}<div id="queueTimelineAt" class="timeline-at"></div></div>`
@@ -6046,13 +6046,13 @@ function addQueueItem(prefill) {
   drawQueue();
   showQueueDetail();
   const field = (label, inner) => `<label class="detail-field"><span>${label}</span>${inner}</label>`;
-  $("queueDetail").innerHTML = `<div class="detail-head" id="queueNew"><input id="queueTitle" class="detail-title" title="Title" value="${escapeText(prefill ? prefill.title : "")}"><button class="std small" id="queueDetailClose" title="Close without adding"><span class="mdl">&#xE711;</span></button></div>`
+  $("queueDetail").innerHTML = `<div class="detail-head" id="queueNew"><input id="queueTitle" class="detail-title" title="Title" value="${escapeText(prefill ? prefill.title : "")}">${buttonPrimitive({ drawn: "cancel", id: "queueDetailClose", title: "Close without adding" })}</div>`
     + (group ? `<div class="dim">Inside ${escapeText(group.title)}</div>` : "")
     + `<input id="queueSubject" type="hidden" value="${escapeText(prefill ? prefill.subject || "" : "")}">`
     + `<div class="detail-pair">` + field("Due", `<input id="queueDue" type="date">`)
     + field("Owner", `<select id="queueOwner">${queueOwnerChoices(queueNewOwner())}</select>`) + `</div>`
     + field("Description", `<textarea id="queueDescription" rows="5"></textarea>`)
-    + `<div class="detail-buttons"><button class="std small accent" id="queueSave"><span class="mdl">&#xE710;</span>Add</button><span class="dim" id="queueDetailStatus"></span></div>`;
+    + `<div class="detail-buttons">${buttonPrimitive({ words: "Add", icon: "E710", main: true, id: "queueSave" })}<span class="dim" id="queueDetailStatus"></span></div>`;
   $("queueTitle").focus();
   followTitleWithSubject(prefill ? prefill.title : "");
   $("queueDetailClose").onclick = showQueueEmpty;
@@ -6375,10 +6375,41 @@ function buttonPrimitive(spec) {
   return `<button class="${["std", spec.tall ? "" : "small", spec.main ? "accent" : "", spec.pressed ? "down" : ""].filter(Boolean).join(" ")}"${spec.id ? ` id="${escapeText(spec.id)}"` : ""}${own}${title}${spec.disabled ? " disabled" : ""}>`
     + `${spec.drawn ? `<svg class="drawn" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="${BUTTON_ICONS[spec.drawn]}"/></svg>` : ""}${spec.icon ? `<span class="mdl">&#x${escapeText(spec.icon)};</span>` : ""}${escapeText(spec.words || "")}</button>`;
 }
+// A row of keys with one down at a time, each found by its data, and the two buttons that page a table back and on.
+const cassettePrimitive = spec => `<span class="cassette"${spec.id ? ` id="${escapeText(spec.id)}"` : ""}>${spec.keys.map(([value, words]) => buttonPrimitive({ words: words, pressed: value === spec.pressed, data: { [spec.data]: value } })).join("")}</span>`;
+const pagerButtons = (back, on) => buttonPrimitive({ words: "‹ Newer", ...back }) + buttonPrimitive({ words: "Older ›", ...on });
+const BUTTONS = {
+  queueAdd: { words: "Add", icon: "E710" },
+  turnCopy: { words: "Copy", drawn: "copy" },
+  chunksCopy: { words: "Copy", drawn: "copy", disabled: true, title: "Copy the memories chosen; Ctrl or Shift chooses several" },
+  cacheCheck: { words: "✓ Check", main: true },
+  decisionClose: { drawn: "cancel", disabled: true, title: "Collapse the decision" },
+  logsCopy: { words: "Copy", drawn: "copy" },
+  logsCopyErrors: { words: "Copy Errors", drawn: "copy", title: "Copy every error in the range, with the Type and search on screen" },
+  logDetailCopy: { drawn: "copy", disabled: true, title: "Copy everything shown here" },
+  logDetailClose: { drawn: "cancel", disabled: true, title: "Clear the detail" },
+  triageRun: { words: "▶ Run", main: true },
+  copy: { words: "Copy", drawn: "copy" },
+  costSources: { words: "Sources", icon: "E8F1", data: { sources: "cost" }, title: "The vendors' cost exports this page reads, listed on Sources" }
+};
+const CASSETTES = {
+  queueStates: { data: "state", pressed: "active", keys: [["active", "Active"], ["todo", "To Do"], ["pending", "Pending"], ["blockers", "Blockers"], ["done", "Done"]] },
+  logsViews: { data: "view", pressed: "all", keys: [["all", "All"], ["deploy", "Deploy"], ["test", "Tests"], ["update", "Updates"], ["errors", "Errors"]] },
+  spacingSteps: { data: "step", keys: [["-1", "Tight"], ["0", "Normal"], ["1", "Roomy"]] },
+  cornerSteps: { data: "step", keys: [["-1", "Square"], ["0", "Soft"], ["1", "Round"]] },
+  outlineSteps: { data: "step", keys: [["-1", "Thin"], ["0", "Fine"], ["1", "Bold"]] },
+  colourSteps: { data: "colours", keys: [["dark", "Dark"], ["light", "Light"]] }
+};
+document.querySelectorAll("[data-button]").forEach(slot => { slot.outerHTML = buttonPrimitive({ id: slot.dataset.button, ...BUTTONS[slot.dataset.button] }); });
+document.querySelectorAll("[data-cassette]").forEach(slot => { slot.outerHTML = cassettePrimitive({ id: slot.dataset.cassette, ...CASSETTES[slot.dataset.cassette] }); });
+document.querySelectorAll("[data-pager]").forEach(slot => {
+  const { pager, back = "Newer", on = "Older" } = slot.dataset;
+  slot.outerHTML = pagerButtons({ words: `‹ ${back}`, id: pager + back }, { words: `${on} ›`, id: pager + on });
+});
 
 function showSliderValue(slider, words) { slider.parentNode.querySelector(".slider-value").textContent = words; }
 // The Refresh Primitive: every button that reads a page again, one arrow, one word and one size, the last of its bar's left-hand buttons.
-const refreshButton = (id, what) => `<button id="${escapeText(id)}" class="std small refresh" title="Read ${escapeText(what)} again"><span class="mdl">&#xE72C;</span>Refresh</button>`;
+const refreshButton = (id, what) => buttonPrimitive({ words: "Refresh", icon: "E72C", id: id, data: { again: "" }, title: `Read ${what} again` });
 document.querySelectorAll("[data-refresh]").forEach(slot => { slot.outerHTML = refreshButton(slot.dataset.refresh, slot.dataset.what); });
 const SLIDERS = {
   magnification: { label: "Zoom", least: -2, most: 2, step: 1, value: 0, width: 96, shown: "100%" }

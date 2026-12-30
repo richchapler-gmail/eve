@@ -4427,8 +4427,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         var foot = System.Text.RegularExpressions.Regex.Match(page, "<footer class=\"page-foot\">(.*?)</footer>");
 
         Assert.True(foot.Success);
-        Assert.StartsWith("<span class=\"cassette\" id=\"colourSteps\"><button class=\"std small\" data-colours=\"dark\">Dark</button><button class=\"std small\" data-colours=\"light\">Light</button></span><span data-slider=\"magnification\"", foot.Groups[1].Value, StringComparison.Ordinal);
-        Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, "id=\"colourSteps\""));
+        Assert.StartsWith("<span data-cassette=\"colourSteps\"></span><span data-slider=\"magnification\"", foot.Groups[1].Value, StringComparison.Ordinal);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, "data-cassette=\"colourSteps\""));
         Assert.Contains("magnification: { label: \"Zoom\",", page, StringComparison.Ordinal);
     }
 
@@ -4452,11 +4452,11 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     {
         string page = WebInterface.Page("o", "m", "h").Replace(WebInterface.GraphPageJson(), string.Empty, StringComparison.Ordinal);
 
-        Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, "Refresh</button>"));
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, "words: \"Refresh\""));
         var slots = System.Text.RegularExpressions.Regex.Matches(page, "<span data-refresh=\"(\\w+)\" data-what=\"[^\"]+\"></span>").Select(match => match.Groups[1].Value).ToList();
         Assert.Equal(19, slots.Distinct().Count());
         Assert.All(slots, id => Assert.Contains($"$(\"{id}\").onclick = ", page, StringComparison.Ordinal));
-        Assert.DoesNotMatch(@"<span data-refresh=[^>]*></span>\s*<button(?! class=""std (accent|small at-right)"")", page);
+        Assert.DoesNotMatch(@"<span data-refresh=[^>]*></span>\s*(<button(?! class=""std (accent|small at-right)"")|<span data-(button|cassette|pager))", page);
         Assert.DoesNotMatch(@"textContent = [^;\n]*error\.message", page);
         Assert.DoesNotMatch(@"[a-z]+_[a-z_]+ failed", page);
     }
@@ -4487,6 +4487,38 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         string? drawn = JsonSerializer.Deserialize<string>(await RunWebInterfaceAsync($"buttonPrimitive({spec})"));
 
         Assert.True(expected == drawn, $"{equivalenceClass}: {drawn}");
+    }
+
+    // A row of keys and a pager are the same buttons set side by side, so neither can drift from them.
+    [Theory]
+    [InlineData("cassettePrimitive({ id: \"views\", data: \"view\", pressed: \"b\", keys: [[\"a\", \"One\"], [\"b\", \"<b>\"]] })", "<span class=\"cassette\" id=\"views\"><button class=\"std small\" data-view=\"a\">One</button><button class=\"std small down\" data-view=\"b\">&lt;b></button></span>", "keys with one down")]
+    [InlineData("pagerButtons({ id: \"turnNewer\" }, { words: \"Next ›\", disabled: true })", "<button class=\"std small\" id=\"turnNewer\">‹ Newer</button><button class=\"std small\" disabled>Next ›</button>", "a pager, one side named by its page and at its end")]
+    public async Task KeysAndPagersAreMadeOfTheButtonPrimitive(string expression, string expected, string equivalenceClass)
+    {
+        string? drawn = JsonSerializer.Deserialize<string>(await RunWebInterfaceAsync(expression));
+
+        Assert.True(expected == drawn, $"{equivalenceClass}: {drawn}");
+    }
+
+    // A page that writes a standard button by hand brings back the second look; the number is what is left to move and only goes down.
+    [Fact]
+    public void NoNewButtonIsWrittenByHand()
+    {
+        string page = WebInterface.Page("o", "m", "h").Replace(WebInterface.GraphPageJson(), string.Empty, StringComparison.Ordinal);
+
+        Assert.InRange(System.Text.RegularExpressions.Regex.Matches(page, @"<button[^>]*class=""std\b|className = ""std\b").Count, 0, 47);
+        foreach (string done in new[] { "queue", "memory", "logs", "cost", "interface", "decisions" })
+            Assert.DoesNotMatch(@"class=""std\b", System.Text.RegularExpressions.Regex.Match(page, $"<section id=\"page-{done}\".*?</section>", System.Text.RegularExpressions.RegexOptions.Singleline).Value);
+    }
+
+    // In a real browser every place left for a button holds one, wired as before: keys, a pager at its first page, and Copy, which says Copied and then Copy again.
+    [Fact]
+    public async Task EveryPlaceLeftForAButtonIsFilledAndPressed()
+    {
+        using var seen = JsonDocument.Parse(await PagesWalked.Value);
+
+        Assert.Equal("""{"unfilled":0,"keys":["Logs","errors"],"pager":["‹ Newer","Older ›"],"copy":["Copied","Copy"],"icon":true,"save":"std small accent"}""",
+            System.Text.RegularExpressions.Regex.Unescape(seen.RootElement.GetProperty("widgets").GetProperty("buttons").GetRawText()));
     }
 
     // One function draws Markdown on every page, and whatever it does not know stands as it was typed.
@@ -4671,7 +4703,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         string page = WebInterface.Page("o", "m", "h");
 
         Assert.Contains("const queueDeleteChange = (itemId, why) => ({ itemId: itemId, status: \"Dropped\", waitingOn: \"\", comment: \"Dropped: \" + (why || \"deleted from its panel\") });", page, StringComparison.Ordinal);
-        Assert.Contains("(item.status === \"Dropped\" ? \"\" : `<button class=\"std small\" id=\"queueDelete\"", page, StringComparison.Ordinal);
+        Assert.Contains("(item.status === \"Dropped\" ? \"\" : buttonPrimitive({ words: \"Delete\", icon: \"E74D\", id: \"queueDelete\"", page, StringComparison.Ordinal);
         Assert.Contains("$(\"queueDelete\").onclick = () => saveQueueItem(queueDeleteChange(itemId, $(\"queueComment\").value.trim()), true, false, true);", page, StringComparison.Ordinal);
     }
 
@@ -4718,8 +4750,6 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         Assert.Contains("{ group: \"Manage\", name: \"Interface\", id: \"interface\", load: () => openInterfaceTab(keptInterfaceTab()), open: child => openInterfaceTab(child || keptInterfaceTab()) },", page, StringComparison.Ordinal);
         Assert.Contains("<div class=\"tabs\" id=\"interfaceTabs\"><button class=\"current\" data-tab=\"spacing\">Spacing</button><button data-tab=\"pill\">Pill</button><button data-tab=\"gap\">Gap</button><button data-tab=\"filter\">Filter</button><button data-tab=\"button\">Button</button><button data-tab=\"font\">Fonts</button><button data-tab=\"colour\">Colours</button></div>", page, StringComparison.Ordinal);
-        Assert.Contains("<span class=\"cassette\" id=\"cornerSteps\"><button class=\"std small\" data-step=\"-1\">Square</button><button class=\"std small\" data-step=\"0\">Soft</button><button class=\"std small\" data-step=\"1\">Round</button></span>", page, StringComparison.Ordinal);
-        Assert.Contains("<span class=\"cassette\" id=\"outlineSteps\"><button class=\"std small\" data-step=\"-1\">Thin</button>", page, StringComparison.Ordinal);
         Assert.Contains("corner: { variable: \"--corner-radius\", steps: { \"-1\": \"0px\", \"0\": \"6px\", \"1\": \"12px\" } },", page, StringComparison.Ordinal);
         // Outline was .5px before it was a setting, so a browser that never picked one keeps Thin rather than thickening every line.
         Assert.Contains("Object.entries({ spacing: \"0\", corner: \"0\", outline: \"-1\" })", page, StringComparison.Ordinal);
@@ -4744,7 +4774,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     {
         string page = WebInterface.Page("o", "m", "h");
 
-        Assert.Contains("<span class=\"cassette\" id=\"queueStates\"><button class=\"std small down\" data-state=\"active\">Active</button>", page, StringComparison.Ordinal);
+        Assert.Contains("queueStates: { data: \"state\", pressed: \"active\",", page, StringComparison.Ordinal);
         Assert.Contains("heading(\"In Flight\", \"activeInFlight\") + heading(\"What's Next\", \"activeNext\") + heading(\"Pending\", \"activePending\") + heading(\"Recurring Jobs\", \"activeJobs\")", page, StringComparison.Ordinal);
         Assert.Contains("part(\"activeInFlight\", inFlightWidget(whose), builds);", page, StringComparison.Ordinal);
         Assert.Contains("part(\"activeNext\", whatsNextWidget(whose), builds || !jobs.length);", page, StringComparison.Ordinal);
