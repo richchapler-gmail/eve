@@ -112,7 +112,7 @@ public static class TestInstanceUse
     }
 
     // The same question down the road through nodes: a query only read and never run says nothing of what it leads to.
-    public static Call TryRecall(string ship, string person) => new(NodeRecall.FunctionName, new JsonObject { ["userId"] = person, [NodeRecall.PromptField] = Question(ship) });
+    public static Call TryRecall(string ship, string person) => new(NodeRecall.FunctionName, new JsonObject { ["userId"] = person, [NodeRecall.PromptField] = Question(ship), [NodeRecall.TimedField] = true });
 
     // The ship's own words are nodes of the turn that told of it, so one is found exactly and leads to the memory that holds it. Whether that is packed is not
     // judged: over a handful, none can stand two deviations from the rest.
@@ -126,7 +126,8 @@ public static class TestInstanceUse
 
         var nearest = words.Select(word => (Word: word?["word"]?.ToString(), Best: (word?["nearest"] as JsonArray)?.FirstOrDefault())).ToList();
         var led = (through["packed"] as JsonArray ?? []).Select(memory => memory?["chunk"]?.ToString()).Concat((through["notPacked"] as JsonArray ?? []).Select(memory => memory?["text"]?.ToString())).ToList();
-        string told = $"{string.Join(", ", nearest.Select(each => $"{each.Word} nearest {each.Best?["node"]} {each.Best?["score"]}"))}; {through["memories"]} memories through nodes of {output["today"]?["memories"]}; {OneLine(through["why"]?.ToString())}".TrimEnd(' ', ';');
+        string told = $"{string.Join(", ", nearest.Select(each => $"{each.Word} nearest {each.Best?["node"]} {each.Best?["score"]}"))}; {through["memories"]} memories through nodes of {output["today"]?["memories"]}; {OneLine(through["why"]?.ToString())}".TrimEnd(' ', ';')
+            + string.Concat((output[NodeRecall.TimedField] as JsonArray ?? []).Select((part, at) => $"{(at == 0 ? "; up to each part: " : ", ")}{part?["step"]} {part?["milliseconds"]} ms"));
         return nearest.Any(each => each.Word is not null && each.Word == each.Best?["node"]?.ToString()) && led.Any(memory => memory?.Contains(ship, StringComparison.OrdinalIgnoreCase) == true)
             ? (Outcome.Answered, told)
             : (Outcome.Failed, $"200, without the {ship} reached through its nodes: {told}; led to {OneLine(string.Join(" | ", led))}");

@@ -575,7 +575,7 @@ public static class EnrichPrompt
         => maas.Data.NodeRecall.Asked.Of(words, bar).Split(maas.Data.RecallRules.Parts(corrected, maas.Data.NodeRecall.PageRules) is { } mended && mended.Count == children.Count ? mended : children);
 
     // try_recall: one prompt recalled as today and through nodes, side by side, writing nothing. The road through nodes goes by the page's rules alone. decision-recall-uses-only-what-the-recall-rule-set-shows
-    public static async Task<JsonObject> TryRecallAsync(string prompt, string userId, double? nodeScore, QueryRows kusto, EmbedTexts embed, CancellationToken cancellationToken)
+    public static async Task<JsonObject> TryRecallAsync(string prompt, string userId, double? nodeScore, QueryRows kusto, EmbedTexts embed, CancellationToken cancellationToken, bool timed = false)
     {
         var clock = new EnrichClock();
         var readTask = PackAsync(prompt, string.Empty, userId, kusto, embed, clock, cancellationToken, null);
@@ -607,7 +607,7 @@ public static class EnrichPrompt
         var today = Road(each, maas.Data.RecallRules.All, null);
         var through = Road(each, maas.Data.NodeRecall.PageRules, asked);
         var nodes = asked.Words.Count == 0 ? [] : await kusto(maas.Data.NodeRecall.NearestQuery(asked, userId), cancellationToken).ConfigureAwait(false);
-        return new JsonObject
+        var answer = new JsonObject
         {
             ["prompt"] = prompt,
             ["words"] = maas.Data.NodeRecall.Shown(asked, nodes),
@@ -615,6 +615,23 @@ public static class EnrichPrompt
             ["throughNodes"] = await through.ConfigureAwait(false),
             ["today"] = await today.ConfigureAwait(false),
         };
+        // Only once both roads are done, since two queries at once slow each other.
+        if (timed && asked.Words.Count > 0)
+            answer[maas.Data.NodeRecall.TimedField] = await TimedAsync(maas.Data.ChunkRecall.Pile(each, userId, string.Empty, maas.Data.NodeRecall.PageRules, asked), kusto, cancellationToken).ConfigureAwait(false);
+        return answer;
+    }
+
+    // How long the search takes up to and including each part, one after another, and then whole.
+    private static async Task<JsonArray> TimedAsync(string query, QueryRows kusto, CancellationToken cancellationToken)
+    {
+        var times = new JsonArray();
+        foreach (var (step, upTo) in maas.Data.NodeRecall.Steps(query).Append((Step: "Whole", Query: query)))
+        {
+            long began = EnrichClock.Now();
+            await kusto(upTo, cancellationToken).ConfigureAwait(false);
+            times.Add((JsonNode?)new JsonObject { ["step"] = step, ["milliseconds"] = EnrichClock.Between(began, EnrichClock.Now()) });
+        }
+        return times;
     }
 
     // Throws EnrichFailure carrying the steps that ran.
