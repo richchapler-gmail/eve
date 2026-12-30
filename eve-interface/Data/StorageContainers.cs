@@ -7,5 +7,8 @@ public static class StorageContainers
     // The prefix of an instance that shares another's account, written by the deploy; unset where the account is its own.
     public const string PrefixSetting = "MAAS_CONTAINER_PREFIX";
 
+    // Data Explorer's hourly Parquet copy, written by the cluster and read by the home backup.
+    public const string Export = "export";
+
     public static string Named(string name, string? prefix) => string.IsNullOrWhiteSpace(prefix) ? name : $"{prefix.Trim()}-{name}";
 }

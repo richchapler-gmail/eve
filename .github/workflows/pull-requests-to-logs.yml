@@ -56,5 +56,6 @@ jobs:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      # Also looks whether Data Factory's clock still ticks: decision-a-stopped-clock-is-told-from-outside-it
       - name: write the list to Logs
         run: dotnet run --project eve-deploy/eve-deploy.csproj -c Release -- pull-requests "$RUNNER_TEMP/open.json"

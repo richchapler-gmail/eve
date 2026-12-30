@@ -38,8 +38,8 @@ public static class GovernanceAudit
     // Third-party data whose words are not ours: a corpus lexicon holds strangers' addresses as words.
     private static readonly string[] SkippedFolders = ["eve-interface/Import/PosLexicon/"];
 
-    // Addresses that are placeholders by convention, or a service's own.
-    private static readonly string[] PlaceholderDomains = ["example.com", "example.org", "example.net", "contoso.com", "contoso.onmicrosoft.com", "anthropic.com", "users.noreply.github.com"];
+    // Addresses that are placeholders by convention, or a service's own; the last three are endings nobody can own, kept for made-up names.
+    private static readonly string[] PlaceholderDomains = ["example.com", "example.org", "example.net", "contoso.com", "contoso.onmicrosoft.com", "anthropic.com", "users.noreply.github.com", "example", "invalid", "test"];
 
     private static readonly Regex Email = new(@"\b[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})\b", RegexOptions.Compiled);
 
@@ -114,7 +114,7 @@ public static class GovernanceAudit
                     findings.Add(new(Privacy, where, "a value from appsettings.local.json"));
 
             foreach (Match match in Email.Matches(line))
-                if (!PlaceholderDomains.Any(domain => match.Groups[1].Value.EndsWith(domain, StringComparison.OrdinalIgnoreCase)))
+                if (!PlaceholderDomains.Any(domain => $".{match.Groups[1].Value}".EndsWith($".{domain}", StringComparison.OrdinalIgnoreCase)))
                     findings.Add(new(Privacy, where, $"an address at {match.Groups[1].Value}"));
 
             if (!StandIn.IsMatch(line))

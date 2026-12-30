@@ -19,6 +19,7 @@ public static class PanelStyle
     public static readonly Font Name = new("Segoe Script", Pixels("extra-large"), GraphicsUnit.Pixel);
     public static readonly Font Tab = new("Segoe UI Semibold", Pixels("small"), GraphicsUnit.Pixel);
     public static readonly Font Body = new("Segoe UI", Pixels("small"), GraphicsUnit.Pixel);
+    public static readonly Font Category = new("Segoe UI", Pixels("small"), FontStyle.Bold, GraphicsUnit.Pixel);
     public static readonly Font Caption = new("Segoe UI", Pixels("extra-small"), GraphicsUnit.Pixel);
     public static readonly Font FinePrint = new("Segoe UI", Pixels("extra-extra-small"), GraphicsUnit.Pixel);
     public static readonly Font Icons = new("Segoe MDL2 Assets", Pixels("large"), GraphicsUnit.Pixel);

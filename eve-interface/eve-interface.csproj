@@ -24,6 +24,7 @@
   <!-- The service's state file, read here to report the service to Logs; the service writes it. -->
   <ItemGroup>
     <Compile Include="..\eve-service\ServiceStateFile.cs" Link="Service\ServiceStateFile.cs" />
+    <Compile Include="..\eve-service\InstalledFiles.cs" Link="Service\InstalledFiles.cs" />
   </ItemGroup>
 
   <ItemGroup>

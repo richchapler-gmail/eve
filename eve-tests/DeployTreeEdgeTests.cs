@@ -167,8 +167,8 @@ public sealed class DeployTreeEdgeTests
     [InlineData("azure-call-handler", "azure-data-factory", false)] // the Call Handler names no caller, so it does not wait for the factory's identity
     [InlineData("azure-data-factory", "azure-call-handler", false)] // the factory never waits on the Call Handler, so the two cannot deadlock
     [InlineData("azure-data-factory", "azure-call-handler-code", false)] // nor on the code the pipelines post to
-    [InlineData(FactoryDataExplorer, "data-explorer-table-learnstate", false)] // the factory holds no table grant, so its database roles wait on no table
-    [InlineData("data-explorer-table-learnstate", "role-assignment-you-data-explorer", true)] // tables are created as you, after your cluster role
+    [InlineData(FactoryDataExplorer, "data-explorer-table-costs", false)] // the factory holds no table grant, so its database roles wait on no table
+    [InlineData("data-explorer-table-costs", "role-assignment-you-data-explorer", true)] // tables are created as you, after your cluster role
     [InlineData("azure-anthropic-key", "role-assignment-you-key-vault", true)] // you write the key only once you may
     [InlineData("azure-call-handler-code", "role-assignment-call-handler-storage", true)] // publishing reads the package as the app's own identity
     [InlineData("data-explorer-event-hub-connection", "role-assignment-data-explorer-event-hub", true)] // the connection reads the hub as the cluster
@@ -347,20 +347,6 @@ public sealed class DeployTreeEdgeTests
             new HashSet<string>(), failed, titles, new Dictionary<string, string> { ["gate"] = "2 RUNS PENDING" }));
         Assert.Equal("Data Factory Access failed", DeploySelection.BlockingReason("costs", directory, selected,
             new HashSet<string>(), failed, titles));
-    }
-
-    // No row waits on Configure yet, so a stand-in step does: a step whose probe waits on a Configure value.
-    private sealed class DeployNothingUntilConfigured : IDeployStep
-    {
-        public const string Reason = "no value is set on Configure";
-
-        public string Id => "deploy-nothing-until-configured";
-
-        public Task<DeployStepResult> RunAsync(DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)
-            => Task.FromResult(DeployStepResult.Skipped(Reason));
-
-        public Task<DeployStepPresence> CheckAsync(DeployContext context, CancellationToken cancellationToken)
-            => Task.FromResult(DeployStepPresence.AwaitingConfiguration(Reason));
     }
 
     // A row waits for a ticked dependency, and a dependency that fails now blocks it whatever it did before.

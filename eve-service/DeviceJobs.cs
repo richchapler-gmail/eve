@@ -13,6 +13,7 @@ public static class DeviceJobs
     public const string MakeHearthShortcut = "Make Hearth Shortcut";
     public const string MakeDeviceKey = "Make Device Key";
     public const string PollHearthWork = "Poll Hearth Work";
+    public const string KeepCode = "Keep Code";
     public const string Update = "Update";
 
     // In the order a pass runs them, Update last, since an update ends the running copy once the new one is built.
@@ -22,8 +23,11 @@ public static class DeviceJobs
         if (isHearth)
         {
             jobs.Add(MakeDeviceKey);
+            // What it logs goes out by the same door as its work, so with no door there is neither.
             if (hasDeviceDoor)
-                jobs.Add(PollHearthWork);
+                jobs.AddRange([SendStart, PollHearthWork, ReadDeviceLocks]);
+            if (followsRepository)
+                jobs.Add(KeepCode);
         }
         else if (namesOwnersAzure && followsRepository)
             jobs.AddRange([SendStart, DeployPersonRows, UpdateDesktop, ReadDeviceLocks, ReadHearthName, MakeHearthShortcut]);

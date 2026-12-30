@@ -70,6 +70,10 @@ public static class AnswerInvoke
             var output = await work(body, cancellationToken).ConfigureAwait(false);
             return new InvokeAnswer(200, InvokeEnvelope.Succeeded(output), null);
         }
+        catch (maas.Data.RefusedInputException refused)
+        {
+            return new InvokeAnswer(InvokeAnswer.InputRefused, InvokeEnvelope.Refused(refused.Message, InvokeEnvelope.InputRefusedCode), null);
+        }
         catch (OperationCanceledException exception) when (CallerLeft(cancellationToken))
         {
             return new InvokeAnswer(InvokeAnswer.CallerLeft, InvokeEnvelope.Failed(exception), null);
@@ -139,15 +143,18 @@ public static class AnswerInvoke
         Func<JsonObject, CancellationToken, Task<JsonNode?>> work,
         Func<JsonObject, CancellationToken, Task<JsonNode?>>? ask,
         CancellationToken cancellationToken,
-        bool ownRowsOnly = false)
+        bool ownRowsOnly = false,
+        Func<string?>? gatewayOnly = null)
     {
-        bool chat = CheckAdmin.ComesFromAChat(forwardedUser, forwardedChannel, signedInFrom);
+        // The owner's own pictures are nobody's but a person's at the page, and only the gateway's word names one; every other identity is refused as a chat is.
+        bool chat = CheckAdmin.ComesFromAChat(forwardedUser, forwardedChannel, signedInFrom) || (gatewayOnly is not null
+            && (string.IsNullOrWhiteSpace(forwardedUser) || !CheckCaller.IsIdentity(principalHeader, gatewayOnly(), requiredRole ?? "")));
         if (chat && ask is null && CheckCaller.Run(principalHeader, requiredRole).Allowed)
             return Task.FromResult(new InvokeAnswer(403, InvokeEnvelope.Refused(OnlyFromThePageReason), null));
         return RunAdminAsync(principalHeader, requiredRole, forwardedUser, forwardedChannel, forwardedAdmin, bodyText, chat && ask is not null ? ask : work, cancellationToken, ownRowsOnly);
     }
 
-    public const string OnlyFromThePageReason = "Only a press on eve's web page may do this, never a chat or a developer; what waits is at the top of the page.";
+    public const string OnlyFromThePageReason = "Only a press on eve's web page may do this, never a chat or a developer; what waits is on its Dashboard, under Pending Approval.";
 
     // The same, for a function only a person signed in as themselves may run, about themselves alone: every chat and developer comes through the
     // gateway, whose identity names nobody here. The id is the token's, and one written in the body is taken away.
@@ -196,6 +203,9 @@ public sealed record InvokeAnswer(int StatusCode, JsonObject Envelope, Exception
 {
     // The caller let go before the answer, as when a page is closed on it; nothing in the work failed, and nobody is there to read this.
     public const int CallerLeft = 499;
+
+    // What the caller sent was turned away before any work, so it is the caller's to mend and no failure of eve's.
+    public const int InputRefused = 400;
 }
 
 // The three envelopes an invoke can answer with.
@@ -203,6 +213,7 @@ public static class InvokeEnvelope
 {
     public const string SucceededStatus = "Succeeded";
     public const string FailedStatus = "Failed";
+    public const string InputRefusedCode = "InvalidInput";
 
     public static JsonObject Succeeded(JsonNode? output) => new()
     {
@@ -235,13 +246,13 @@ public static class InvokeEnvelope
         };
     }
 
-    public static JsonObject Refused(string reason) => new()
+    public static JsonObject Refused(string reason, string code = "Unauthorized") => new()
     {
         ["status"] = FailedStatus,
         ["output"] = null,
         ["errors"] = new JsonArray(new JsonObject
         {
-            ["errorCode"] = "Unauthorized",
+            ["errorCode"] = code,
             ["message"] = reason,
         }),
     };
@@ -272,7 +283,7 @@ public static class FunctionFailureLine
         => NotNarrated.Contains(functionName, StringComparer.Ordinal) ? null : $"{maas.Data.QuietJobs.AnsweredLine(functionName)}{elapsed.TotalMilliseconds:0} ms";
 
     public static string CallerLeft(string functionName, TimeSpan elapsed)
-        => $"{functionName} stopped after {elapsed.TotalMilliseconds:0} ms, before it answered: its caller left";
+        => $"{maas.Data.QuietJobs.CutOffLine(functionName)}{elapsed.TotalMilliseconds:0} ms, before it answered: its caller left";
 
     public static string For(string functionName, string what, Exception? fault, string? reason = null)
         => fault is null

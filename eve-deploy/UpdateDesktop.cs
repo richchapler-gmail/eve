@@ -19,6 +19,7 @@ public static class UpdateDesktop
             return 1;
         }
 
+        var clock = Stopwatch.StartNew();
         var published = await DesktopPackage.PublishAsync(root, pull: true, new ConsoleLog(), CancellationToken.None, Track);
         if (!published.Succeeded)
         {
@@ -43,10 +44,13 @@ public static class UpdateDesktop
             Console.Error.WriteLine($"Desktop: build {build} did not install: {DesktopPackage.LastLine(added.Output) ?? $"Add-AppxPackage exited {added.ExitCode}"}");
             return 1;
         }
-        // The service writes this line to Logs as it stands, so it keeps the status standard: one colon, details by commas.
-        Console.WriteLine($"Desktop updated: build {build}, was {(installed.Length > 0 ? installed : "none")}");
+        Console.WriteLine(UpdatedLine(build, installed, clock.Elapsed));
         return 0;
     }
+
+    // The service writes this line to Logs as it stands, so it keeps the status standard; the time shows an update slowing before it meets its limit.
+    public static string UpdatedLine(string? build, string installed, TimeSpan elapsed)
+        => $"Desktop updated: build {build}, was {(installed.Length > 0 ? installed : "none")}, elapsed {maas.Data.ElapsedClock.Text(elapsed)}";
 
     // The owner's own clone, beside the folder this eve-deploy is installed in; the desktop is built from it and his settings file is in it.
     public static (string? Root, string? Problem) OwnersClone()

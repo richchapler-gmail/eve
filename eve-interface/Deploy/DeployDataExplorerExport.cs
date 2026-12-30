@@ -12,19 +12,24 @@ using maas.Diagnostics;
 
 namespace maas.Deploy;
 
-// Version zero of protecting Data Explorer: each kept table's rows exported every hour as Parquet into a private container of the storage
+// Version zero of protecting Data Explorer: each table's rows exported every hour as Parquet into a private container of the storage
 // account, as the cluster's own identity, reaching the account through a managed private endpoint of its own since tenant policy keeps the
 // account closed to public networks. decision-data-explorer-is-exported-to-private-storage-every-hour
 public sealed class DeployDataExplorerExport : IDeployStep
 {
     public const string StepId = "data-explorer-export";
-    public const string ContainerName = "export";
+    public const string ContainerName = StorageContainers.Export;
     public const string ManagedPrivateEndpointName = "storage-blob";
     public const string RequestMessage = "maas data explorer export";
     public const int DeleteRetentionDays = 14;
     public const string ExportInterval = "1h";
 
-    public static IReadOnlyList<string> ExportedTables => EveTables.ExportedTables;
+    // Every table this repository makes but those EveTables names with a reason.
+    public static IReadOnlyList<string> ExportedTables { get; } =
+        DataExplorerTables.Tables().Select(table => table.Name).Concat(EveTables.MadeByImport).Where(table => !EveTables.NotExported.ContainsKey(table)).ToArray();
+
+    // The ones only ever added to, which the hourly export suits; the rest are copied whole by WholeTableCopy.
+    public static IReadOnlyList<string> HourlyTables { get; } = ExportedTables.Except(EveTables.ReplacedWholeTables).ToArray();
 
     private const string StorageApiVersion = "2023-05-01";
 
@@ -71,6 +76,14 @@ public sealed class DeployDataExplorerExport : IDeployStep
         ];
     }
 
+    // What stands in Data Explorer that is neither copied nor named as left out, the checks' own tables aside, so nothing goes without a backup unsaid.
+    public static IReadOnlyList<string> UnnamedTables(IEnumerable<string> standing)
+        => standing.Where(table => !ExportedTables.Contains(table) && !EveTables.NotExported.ContainsKey(table) && !table.StartsWith(RestoreCheckPrefix, StringComparison.Ordinal))
+            .Order(StringComparer.Ordinal).ToArray();
+
+    // A table's folder in the copy, letters alone, since the function app and Hearth take no other folder's name.
+    public static string FolderName(string table) => table.Replace("_", "", StringComparison.Ordinal);
+
     public static string ExternalTableName(string table) => "Export" + table;
 
     // The cluster's own identity may write external tables and run continuous exports in this database.
@@ -82,13 +95,15 @@ public sealed class DeployDataExplorerExport : IDeployStep
     public static IReadOnlyList<string> ExportCommands(string table, string schema, string storageAccount)
     {
         string external = ExternalTableName(table);
-        string uri = $"https://{storageAccount}.blob.core.windows.net/{ContainerName}/{table};managed_identity=system";
         return
         [
-            $".create-or-alter external table {external} ({schema}) kind=storage dataformat=parquet (h@'{uri}')",
+            ExternalTableCommand(table, schema, storageAccount),
             $".create-or-alter continuous-export {external} over ({table}) to table {external} with (intervalBetweenRuns={ExportInterval}) <| {table}"
         ];
     }
+
+    public static string ExternalTableCommand(string table, string schema, string storageAccount)
+        => $".create-or-alter external table {ExternalTableName(table)} ({schema}) kind=storage dataformat=parquet (h@'https://{storageAccount}.blob.core.windows.net/{ContainerName}/{FolderName(table)};managed_identity=system')";
 
     public Task<DeployStepPresence> CheckAsync(DeployContext context, CancellationToken cancellationToken)
         => DeployProbe.GuardAsync(async () =>
@@ -103,9 +118,9 @@ public sealed class DeployDataExplorerExport : IDeployStep
                 return DeployStepPresence.Missing("the Data Explorer database");
             var kusto = new DataExplorerClient(located.Value.QueryUri, located.Value.DatabaseName, credential, DeployProbe.SilentLog);
             string? exports = await kusto.TryShowAsync(".show continuous-exports | project Name", cancellationToken);
-            var missing = ExportedTables.Select(ExternalTableName).Where(name => exports is null || !exports.Contains($"\"{name}\"", StringComparison.Ordinal)).ToList();
+            var missing = HourlyTables.Select(ExternalTableName).Where(name => exports is null || !exports.Contains($"\"{name}\"", StringComparison.Ordinal)).ToList();
             return missing.Count == 0
-                ? DeployStepPresence.Exists($"{ExportedTables.Count} tables export every {ExportInterval} to {ContainerName}")
+                ? DeployStepPresence.Exists($"{HourlyTables.Count} tables export every {ExportInterval} to {ContainerName}")
                 : DeployStepPresence.Missing(string.Join(", ", missing));
         });
 
@@ -132,7 +147,7 @@ public sealed class DeployDataExplorerExport : IDeployStep
                 ?? throw new InvalidOperationException("The Data Explorer database could not be found.");
             var kusto = new DataExplorerClient(found.QueryUri, found.DatabaseName, credential, DeployProbe.SilentLog);
             await kusto.ExecuteAsync("the cluster's identity may export", ManagedIdentityPolicyCommand(found.DatabaseName), cancellationToken);
-            foreach (string table in ExportedTables)
+            foreach (string table in HourlyTables)
             {
                 string schema = await kusto.ReadExistingSchemaAsync(table, cancellationToken)
                     ?? throw new InvalidOperationException($"{table} does not exist, so it cannot be exported.");
@@ -140,8 +155,8 @@ public sealed class DeployDataExplorerExport : IDeployStep
                     await kusto.ExecuteAsync($"{table} exports every {ExportInterval}", command, cancellationToken);
             }
 
-            string summary = $"{ExportedTables.Count} tables export every {ExportInterval} as Parquet to {context.CallHandlerStorageName}/{ContainerName}, as the cluster's identity, through its managed private endpoint";
-            summary += " | " + await CheckBackupAsync(kusto, log, cancellationToken);
+            string summary = $"{HourlyTables.Count} tables export every {ExportInterval} as Parquet to {context.CallHandlerStorageName}/{ContainerName}, and {EveTables.ReplacedWholeTables.Count} whole when replaced, as the cluster's identity, through its managed private endpoint";
+            summary += " | " + await CheckBackupAsync(kusto, context.CallHandlerStorageName, log, cancellationToken);
             log.Success(summary);
             return DeployStepResult.Ok(summary, new Dictionary<string, string> { ["Container"] = ContainerName, ["Tables"] = string.Join(", ", ExportedTables) });
         }
@@ -200,6 +215,12 @@ public sealed class DeployDataExplorerExport : IDeployStep
     // The cluster reports an export that has never run as the year 1.
     public static bool HasNeverRun(ExportRun run) => run.LastRunTime is null || run.LastRunTime.Value.Year == 1;
 
+    // When an export was made, from the cursor it starts at, which is that moment in ticks; null for a cursor that reads as no such time.
+    public static DateTimeOffset? MadeAt(ExportRun run)
+        => long.TryParse(run.StartCursor, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out long ticks)
+            && ticks > new DateTime(2020, 1, 1).Ticks && ticks < new DateTime(2100, 1, 1).Ticks
+                ? new DateTimeOffset(ticks, TimeSpan.Zero) : null;
+
     public static string HoldingQuery(string table) => $"{table} | summarize Rows = count(), Oldest = min(ingestion_time())";
 
     public static TableHolding ReadHolding(string queryResponse)
@@ -209,20 +230,21 @@ public sealed class DeployDataExplorerExport : IDeployStep
     }
 
     // Set up is not the same as running: each kept table's export is judged by its last run, and one that has not run for two intervals is as
-    // failed as one that says so; one never run only waits while its table is empty or its oldest row is younger than those two intervals.
+    // failed as one that says so; one never run only waits while its table is empty, or its oldest row or the export itself is younger than those two intervals.
     public static (string Line, IReadOnlyList<string> Failing) DescribeExportRuns(IReadOnlyList<ExportRun> runs, DateTimeOffset now,
         IReadOnlyDictionary<string, TableHolding>? holdings = null)
     {
         var failing = new List<string>();
         var waiting = new List<string>();
-        foreach (string table in ExportedTables)
+        foreach (string table in HourlyTables)
         {
             var run = runs.FirstOrDefault(candidate => candidate.Name == ExternalTableName(table));
             if (run is null || run.IsDisabled || string.Equals(run.LastRunResult, "Failed", StringComparison.OrdinalIgnoreCase))
                 failing.Add(table);
             else if (HasNeverRun(run))
             {
-                if (holdings is not null && holdings.TryGetValue(table, out var holding) && holding.Rows > 0 && holding.Oldest is { } oldest && now - oldest > StaleAfter)
+                if (holdings is not null && holdings.TryGetValue(table, out var holding) && holding.Rows > 0 && holding.Oldest is { } oldest && now - oldest > StaleAfter
+                    && !(MadeAt(run) is { } made && now - made <= StaleAfter))
                     failing.Add(table);
                 else
                     waiting.Add(table);
@@ -231,8 +253,8 @@ public sealed class DeployDataExplorerExport : IDeployStep
                 failing.Add(table);
         }
 
-        int clean = ExportedTables.Count - failing.Count - waiting.Count;
-        var details = new List<string> { $"{clean} of {ExportedTables.Count} ran clean" };
+        int clean = HourlyTables.Count - failing.Count - waiting.Count;
+        var details = new List<string> { $"{clean} of {HourlyTables.Count} ran clean" };
         if (failing.Count > 0)
             details.Add("failing " + string.Join(", ", failing));
         if (waiting.Count > 0)
@@ -278,7 +300,7 @@ public sealed class DeployDataExplorerExport : IDeployStep
 
     // What each deploy proves about the backup, written where the deploy writes, since nothing else reads the hourly runs: each export's last run,
     // then every kept table compared with its copy and given what is missing from before its export began, then one restored from its Parquet into a table of its own and dropped. A failure is logged as an error so triage takes it.
-    private static async Task<string> CheckBackupAsync(DataExplorerClient kusto, IDeployStepLog log, CancellationToken cancellationToken)
+    private static async Task<string> CheckBackupAsync(DataExplorerClient kusto, string storageAccount, IDeployStepLog log, CancellationToken cancellationToken)
     {
         var parts = new List<string>();
         IReadOnlyList<ExportRun> runs = [];
@@ -286,7 +308,7 @@ public sealed class DeployDataExplorerExport : IDeployStep
         {
             runs = ReadExportRuns(await kusto.ShowAsync(".show continuous-exports | project Name, LastRunResult, LastRunTime, IsDisabled, StartCursor", cancellationToken));
             var holdings = new Dictionary<string, TableHolding>();
-            foreach (string table in ExportedTables)
+            foreach (string table in HourlyTables)
             {
                 var run = runs.FirstOrDefault(candidate => candidate.Name == ExternalTableName(table));
                 if (run is null || !HasNeverRun(run))
@@ -323,7 +345,7 @@ public sealed class DeployDataExplorerExport : IDeployStep
             log.Error($"The exports' last runs could not be read: {exception.Message}");
         }
 
-        parts.Add(await CompareCopiesAsync(kusto, runs, log, cancellationToken));
+        parts.Add(await CompareCopiesAsync(kusto, storageAccount, runs, log, cancellationToken));
 
         try
         {
@@ -360,7 +382,13 @@ public sealed class DeployDataExplorerExport : IDeployStep
     // The hourly export takes only rows that came after it was made, so the ones before it are written once by hand, as Microsoft's page on it says.
     public static string AddToCopyCommand(string table) => $".export to table {ExternalTableName(table)}";
 
-    private static async Task<string> CompareCopiesAsync(DataExplorerClient kusto, IReadOnlyList<ExportRun> runs, IDeployStepLog log, CancellationToken cancellationToken)
+    // More rows than this are written as an operation that is followed, since a request waits a hundred seconds and is then given up on.
+    public const long MostRowsAtOnce = 5000;
+
+    private static Task FollowExportAsync(DataExplorerClient kusto, string description, string command, IDeployStepLog log, CancellationToken cancellationToken)
+        => FollowDataExplorerOperation.RunAsync(kusto.ShowAsync, description, command.Replace(".export to table", ".export async to table", StringComparison.Ordinal), log.Detail, cancellationToken);
+
+    private static async Task<string> CompareCopiesAsync(DataExplorerClient kusto, string storageAccount, IReadOnlyList<ExportRun> runs, IDeployStepLog log, CancellationToken cancellationToken)
     {
         var gaps = new List<(string Table, BackupComparison.Gap? Gap)>();
         var unread = new List<string>();
@@ -368,8 +396,25 @@ public sealed class DeployDataExplorerExport : IDeployStep
         {
             try
             {
+                if (!HourlyTables.Contains(table))
+                {
+                    if (await kusto.ReadExistingSchemaAsync(table, cancellationToken) is not { } schema)
+                    {
+                        gaps.Add((table, EveTables.MadeByImport.Contains(table) ? new BackupComparison.Gap(0, 0, 0, 0) : throw new InvalidOperationException($"{table} does not exist, so it cannot be copied.")));
+                        continue;
+                    }
+                    gaps.Add((table, await WholeTableCopy.BringUpToDateAsync(kusto.QueryAsync, kusto.TryShowAsync,
+                        (command, token) => kusto.ExecuteAsync($"{table}'s copy starts anew", command, token),
+                        (command, token) => FollowExportAsync(kusto, $"{table} is copied whole", command, log, token),
+                        table, schema, storageAccount, DateTimeOffset.UtcNow, cancellationToken)));
+                    continue;
+                }
                 string? cursor = runs.FirstOrDefault(run => run.Name == ExternalTableName(table))?.StartCursor;
-                gaps.Add((table, await BackupComparison.FillAsync(kusto, table, $"external_table('{ExternalTableName(table)}')", AddToCopyCommand(table), cursor, BackupComparison.SettledAfter, cancellationToken)));
+                gaps.Add((table, await BackupComparison.FillAsync(kusto, table, $"external_table('{ExternalTableName(table)}')",
+                    (rows, query) => rows > MostRowsAtOnce
+                        ? FollowExportAsync(kusto, $"{table}'s copy is given {rows} rows from before its export began", $"{AddToCopyCommand(table)} <| {query}", log, cancellationToken)
+                        : kusto.ExecuteAsync($"{table}'s copy is given {rows} rows from before its export began", $"{AddToCopyCommand(table)} <| {query}", cancellationToken),
+                    cursor, BackupComparison.SettledAfter, cancellationToken)));
             }
             catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
             {
@@ -379,6 +424,9 @@ public sealed class DeployDataExplorerExport : IDeployStep
         }
 
         var (line, failed) = BackupComparison.Describe(gaps);
+        if (await kusto.TryShowAsync(".show tables | project TableName", cancellationToken) is { } shown
+            && UnnamedTables(KustoTable.Read(shown).Select(row => row.Text("TableName") ?? "")) is { Count: > 0 } unnamed)
+            line += $", not backed up {string.Join(", ", unnamed)}";
         if (failed)
             log.Error($"The backup is not whole: {string.Join(" | ", unread.Prepend(line))}");
         else

@@ -46,17 +46,43 @@ public static class TakeHearthWork
         catch (Exception exception) when (exception is System.Text.Json.JsonException or InvalidOperationException) { return null; }
     }
 
-    // What Hearth says to one request: the status job's reading, or a refusal naming the job it does not know, so eve hears why.
-    public static async Task<JsonNode> AnswerAsync(JsonObject work, Func<CancellationToken, Task<JsonObject>> status, CancellationToken cancellationToken)
+    // What Hearth says to one request: the status job's reading, a change gathered, or a refusal naming the job it does not know, so eve hears why.
+    public static async Task<JsonNode> AnswerAsync(JsonObject work, Func<CancellationToken, Task<JsonObject>> status, CancellationToken cancellationToken,
+        Func<int, string, CancellationToken, Task<string>>? gather = null, KeepMemoryFiles? files = null, RunHearthJob? jobs = null, ShowPhotos? photos = null)
     {
         string? job = work[HearthWork.JobField]?.GetValue<string>();
-        return job == HearthWork.StatusJob
-            ? await status(cancellationToken)
-            : new JsonObject { ["refused"] = $"Hearth has no job named {job ?? "(none)"}; it knows {HearthWork.StatusJob}" };
+        if (job == HearthWork.StatusJob)
+            return await status(cancellationToken);
+        if (files is not null && job is HearthWork.ListMemoryFilesJob or HearthWork.ReadMemoryFileJob or HearthWork.WriteMemoryFileJob)
+        {
+            try { return files!.Answer(job, work); }
+            // A refusal is in our own words; a fault names its kind alone, since its message can hold a path on Hearth.
+            catch (Exception exception) when (exception is ArgumentException or FolderIsOpenException) { return new JsonObject { [HearthWork.FailedField] = exception.Message }; }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException) { return new JsonObject { [HearthWork.FailedField] = $"Hearth could not reach its memory files: {exception.GetType().Name}" }; }
+        }
+        if (jobs is not null && HearthJobs.IsJob(job))
+        {
+            try { return jobs.Answer(work); }
+            // A fault names its kind alone, as above.
+            catch (ArgumentException exception) { return new JsonObject { [HearthWork.FailedField] = exception.Message }; }
+            catch (Exception exception) when (exception is not OperationCanceledException) { return new JsonObject { [HearthWork.FailedField] = $"Hearth could not do {job}: {exception.GetType().Name}" }; }
+        }
+        if (photos is not null && HearthPhotos.IsJob(job))
+        {
+            try { return SealedAnswer.Seal(photos.Answer(job!, work), MemoryFileRules.Text(work, SealedAnswer.KeyField)); }
+            // A fault names its kind alone, as above.
+            catch (ArgumentException exception) { return new JsonObject { [HearthWork.FailedField] = exception.Message }; }
+            catch (Exception exception) when (exception is not OperationCanceledException) { return new JsonObject { [HearthWork.FailedField] = $"Hearth could not do {job}: {exception.GetType().Name}" }; }
+        }
+        if (job != HearthWork.GatherChangeJob || gather is null)
+            return new JsonObject { ["refused"] = $"Hearth has no job named {job ?? "(none)"}; it knows {HearthWork.StatusJob}, {HearthWork.GatherChangeJob}, the memory files' three, {HearthPhotos.ListFunctionName}, {HearthPhotos.GetFunctionName} and {string.Join(", ", HearthJobs.Names)}" };
+        // Said to eve rather than thrown, since eve would otherwise only see that no answer came.
+        try { return new JsonObject { [HearthWork.GatheredField] = await gather(work[HearthWork.PullField]?.GetValue<int>() ?? 0, work[HearthWork.CommitField]?.GetValue<string>() ?? "", cancellationToken) }; }
+        catch (Exception exception) when (exception is not OperationCanceledException) { return new JsonObject { [HearthWork.FailedField] = exception.Message }; }
     }
 
     // The status job: which machine, which build and what update it sees, how long since it started, its locks read now, and every job whose
-    // last pass failed with why, since Hearth writes nothing to Logs itself.
+    // last pass failed with why.
     public static JsonObject Status(string machineName, string build, TimeSpan upFor, string locks, string update = "", IEnumerable<JobResult>? lastPass = null) => new()
     {
         ["machine"] = machineName,
@@ -64,6 +90,7 @@ public static class TakeHearthWork
         ["update"] = update,
         ["upFor"] = $"{(int)upFor.TotalDays}d {upFor.Hours}h {upFor.Minutes}m",
         ["locks"] = locks,
+        ["backup"] = ServiceState.Backup,
         ["failing"] = new JsonArray((lastPass ?? Enumerable.Empty<JobResult>()).Where(job => !job.Succeeded).Select(job => (JsonNode?)JsonValue.Create($"{job.Name}: {job.Detail}")).ToArray()),
     };
 }

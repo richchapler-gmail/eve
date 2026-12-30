@@ -77,6 +77,9 @@ public static class LogTypes
     // ONE LINE PER SCHEDULED RUN: the job that ran and its report, which send_event logs in place of a transcript, since developers write no memory.
     public const string Scheduled = "scheduled";
 
+    // What a run says of itself as it works, one line a step, through send_log: its start, its stop and what went wrong, whatever model it runs on.
+    public const string Run = "run";
+
     // Any function in evefunc that failed or refused its caller, written at the HTTP edge every invoke passes through.
     public const string Function = "function";
 
@@ -109,6 +112,7 @@ public static class LogTypes
         Probe,
         Extract,
         Scheduled,
+        Run,
         Verdict
     ];
 }

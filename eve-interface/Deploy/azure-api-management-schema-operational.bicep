@@ -53,8 +53,10 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                 enum: [
                   'Newest'
                   'Most Said'
+                  'Most Silver'
+                  'Most Bronze'
                 ]
-                description: 'Newest first, or what was said in most turns first; Newest when left out.'
+                description: 'Newest first, or what the most turns, Bronze chunks or, for Gold, Silver facts stand behind first; Newest when left out.'
               }
               sourceKeys: {
                 type: 'array'
@@ -119,6 +121,10 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                 type: 'integer'
                 minimum: 0
                 description: 'Which turn, from 0, the newest.'
+              }
+              made: {
+                type: 'boolean'
+                description: 'True to also give what the turn became: the Silver and Gold memories and nodes made from it, each with what it came from, and what each prompt did on the way.'
               }
             }
           }
@@ -188,6 +194,162 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               subject: {
                 type: 'string'
                 description: 'The subject whose chunks are read, such as a dog\'s name; left out, the person\'s most named subject with no Gold yet.'
+              }
+            }
+          }
+          JudgeNodesRequest: {
+            type: 'object'
+            properties: {
+              countOnly: {
+                type: 'boolean'
+                description: 'True to count what waits and what was judged, with no model and nothing written.'
+              }
+              word: {
+                type: 'string'
+                description: 'One word to judge wherever it was said, such as fall; left out, the newest words not yet judged.'
+              }
+              most: {
+                type: 'integer'
+                description: 'The most words to judge; 100 when left out, which is the most there is.'
+              }
+            }
+          }
+          SuspectJokesRequest: {
+            type: 'object'
+            properties: {
+              before: {
+                type: 'string'
+                description: 'Read the turns said before this moment, as the answer before gave it in next; now when left out.'
+              }
+              turns: {
+                type: 'integer'
+                description: 'The most turns to read; 100 when left out, which is the most there is.'
+              }
+            }
+          }
+          MarkJokesRequest: {
+            type: 'object'
+            required: [
+              'keys'
+            ]
+            properties: {
+              keys: {
+                type: 'array'
+                items: {
+                  type: 'string'
+                }
+                description: 'The chunks, each by the key suspect_jokes gave it, from up to 40 turns; send all of one turn\'s together.'
+              }
+              kind: {
+                type: 'string'
+                enum: [
+                  'figurative'
+                  'joke'
+                  'statement'
+                  'opinion'
+                  'preference'
+                  'plan'
+                  'question'
+                ]
+                description: 'figurative when left out, which a joke is too; another kind takes back a chunk that was meant after all.'
+              }
+            }
+          }
+          MakeSilverChunksRequest: {
+            type: 'object'
+            required: [
+              'turns'
+            ]
+            properties: {
+              turns: {
+                type: 'array'
+                items: {
+                  type: 'string'
+                }
+                description: 'The turns to make Silver of, by transcript id, at most ten; each is made by itself.'
+              }
+              write: {
+                type: 'boolean'
+                description: 'True to keep what is made; left out, it is only returned.'
+              }
+            }
+          }
+          TryRecallRequest: {
+            type: 'object'
+            required: [
+              'prompt'
+            ]
+            properties: {
+              prompt: {
+                type: 'string'
+                description: 'The words to recall for, as somebody would say them to eve.'
+              }
+              nodeScore: {
+                type: 'number'
+                description: 'How close a node must be to one of the words, 0 to 1, for its memories to be read; the lowest score a memory may have when left out.'
+              }
+              turn: {
+                type: 'boolean'
+                description: 'True for the words packed exactly as enrich_prompt packs them, given back as get_transcript_turn gives a turn, in place of the two ways side by side; nodeScore is not read.'
+              }
+              timeZone: {
+                type: 'string'
+                description: 'The person\'s time zone, such as America/Chicago, for the times in what is packed; read with turn alone.'
+              }
+            }
+          }
+          MakeSilverNodesRequest: {
+            type: 'object'
+            required: [
+              'turns'
+            ]
+            properties: {
+              turns: {
+                type: 'array'
+                items: {
+                  type: 'string'
+                }
+                description: 'The turns to read, by transcript id, at most ten.'
+              }
+              write: {
+                type: 'boolean'
+                description: 'True to keep what is made; left out, it is only returned.'
+              }
+            }
+          }
+          MakeGoldNodesRequest: {
+            type: 'object'
+            properties: {
+              nodes: {
+                type: 'array'
+                items: {
+                  type: 'string'
+                }
+                description: 'The Silver nodes to join, by id, at most 150.'
+              }
+              turns: {
+                type: 'array'
+                items: {
+                  type: 'string'
+                }
+                description: 'In place of nodes, turns by transcript id, at most ten, to try Gold from Silver that is only tried; never with write.'
+              }
+              write: {
+                type: 'boolean'
+                description: 'True to keep what is made; left out, it is only returned.'
+              }
+            }
+          }
+          GetNodeLineageRequest: {
+            type: 'object'
+            properties: {
+              word: {
+                type: 'string'
+                description: 'A word on the graph, such as rex.'
+              }
+              id: {
+                type: 'string'
+                description: 'In place of word, one Silver or Gold node by its id.'
               }
             }
           }

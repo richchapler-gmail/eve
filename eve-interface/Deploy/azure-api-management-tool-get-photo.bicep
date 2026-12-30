@@ -39,7 +39,7 @@ resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = 
   name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${getPhotoName}'
   properties: {
     displayName: 'get_photo'
-    description: 'The picture of one photo, a piece at a time in Base64, for a page that draws it. Only an admin may call it. A page calls it to show a photo; a chat has no use for it and calls find_photos.'
+    description: 'The picture of one photo, a piece at a time in Base64, for a page that draws it. Only an admin may call it. A page calls it to show a photo; a chat has no use for it and calls find_photos. A photo whose picture stays on Hearth answers with where it is, and a deleted one that it was deleted.'
     operationId: resourceId('Microsoft.ApiManagement/service/apis/operations', serviceName, restApiName, getPhotoName)
   }
   dependsOn: [

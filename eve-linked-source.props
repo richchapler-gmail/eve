@@ -31,6 +31,7 @@
     <PackageReference Include="Azure.ResourceManager.Storage" Version="1.7.0" />
     <!-- correct_prompt, linked below, spells with it. -->
     <PackageReference Include="SymSpell" Version="6.7.3" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
   </ItemGroup>
 
   <!--
@@ -108,6 +109,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\GraphSnapshot.cs" Link="Graph\GraphSnapshot.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\EveIcon.cs" Link="Graph\EveIcon.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\GraphKinds.cs" Link="Graph\GraphKinds.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\TierMetals.cs" Link="Graph\TierMetals.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PluralForms.cs" Link="Graph\PluralForms.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\GraphPortraits.cs" Link="Graph\GraphPortraits.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\GraphNodesReader.cs" Link="Graph\GraphNodesReader.cs" />
@@ -241,9 +243,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\AnalyzeHeuristics.cs" Link="Analyze\AnalyzeHeuristics.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\RecallSimilarity.cs" Link="Analyze\RecallSimilarity.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\RecallPackedTurns.cs" Link="Analyze\RecallPackedTurns.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\RecallPrecedingTurns.cs" Link="Analyze\RecallPrecedingTurns.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\RecallSettingHistory.cs" Link="Analyze\RecallSettingHistory.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\RecallEveWeight.cs" Link="Analyze\RecallEveWeight.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\RecallSetting.cs" Link="Analyze\RecallSetting.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\RecallRankSetting.cs" Link="Analyze\RecallRankSetting.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\TableColumnWidths.cs" Link="Analyze\TableColumnWidths.cs" />
@@ -284,11 +284,19 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\PrepareEntryPoints.cs" Link="Functions\Functions\PrepareEntryPoints.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\TranscribeTurn.cs" Link="Functions\Functions\TranscribeTurn.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\EmbedText.cs" Link="Functions\Functions\EmbedText.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\EmbedOnce.cs" Link="Functions\Functions\EmbedOnce.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\OpenConnections.cs" Link="Functions\Functions\OpenConnections.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\Photos.cs" Link="Functions\Functions\Photos.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\HomeBackup.cs" Link="Functions\Functions\HomeBackup.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\KeyVaultBackupListKey.cs" Link="Functions\Functions\KeyVaultBackupListKey.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\EmbedEntityVectors.cs" Link="Functions\Functions\EmbedEntityVectors.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ManagerAsks.cs" Link="Functions\Functions\ManagerAsks.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ManagerJobs.cs" Link="Functions\Functions\ManagerJobs.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ManagerLooks.cs" Link="Functions\Functions\ManagerLooks.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ApproveFromWords.cs" Link="Functions\Functions\ApproveFromWords.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ClaudeSpending.cs" Link="Functions\Functions\ClaudeSpending.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ReadRepository.cs" Link="Functions\Functions\ReadRepository.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ReleaseQuietWork.cs" Link="Functions\Functions\ReleaseQuietWork.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\RunWaitingJobs.cs" Link="Functions\Functions\RunWaitingJobs.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\AskForSummary.cs" Link="Functions\Functions\AskForSummary.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\TranscribeEntryPoints.cs" Link="Functions\Functions\TranscribeEntryPoints.cs" />
@@ -297,6 +305,8 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\CorrectPrompt.cs" Link="Functions\Functions\CorrectPrompt.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\EnrichEntryPoints.cs" Link="Functions\Functions\EnrichEntryPoints.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ReadLogs.cs" Link="Functions\Functions\ReadLogs.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\SendDeviceLog.cs" Link="Functions\Functions\SendDeviceLog.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\SendLog.cs" Link="Functions\Functions\SendLog.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\GetCitation.cs" Link="Functions\Functions\GetCitation.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\FindAnswer.cs" Link="Functions\Functions\FindAnswer.cs" />
     <!--
@@ -506,7 +516,12 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\CheckGroupAccess.cs" Link="Deploy\CheckGroupAccess.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\CheckGitHubDeployTrusts.cs" Link="Deploy\CheckGitHubDeployTrusts.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployGitHubDeployIdentity.cs" Link="Deploy\DeployGitHubDeployIdentity.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployTestCopyRole.cs" Link="Deploy\DeployTestCopyRole.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployCustomRole.cs" Link="Deploy\DeployCustomRole.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployBackupSigningKey.cs" Link="Deploy\DeployBackupSigningKey.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployBackupCertificate.cs" Link="Deploy\DeployBackupCertificate.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\BackupList.cs" Link="Data\BackupList.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\BackupReport.cs" Link="Data\BackupReport.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\DeviceLog.cs" Link="Data\DeviceLog.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployGitHubDeployResourceGroup.cs" Link="Deploy\DeployGitHubDeployResourceGroup.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployInstanceStep.cs" Link="Deploy\DeployInstanceStep.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\RoleAssignmentTemplate.cs" Link="Deploy\RoleAssignmentTemplate.cs" />
@@ -539,17 +554,17 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployDataExplorerExport.cs" Link="Deploy\DeployDataExplorerExport.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployTestCopyLimits.cs" Link="Deploy\DeployTestCopyLimits.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\BackupComparison.cs" Link="Deploy\BackupComparison.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\WholeTableCopy.cs" Link="Deploy\WholeTableCopy.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployDataExplorerSchema.cs" Link="Deploy\DeployDataExplorerSchema.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DataExplorerSchemaScript.cs" Link="Deploy\DataExplorerSchemaScript.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DataExplorerTables.cs" Link="Deploy\DataExplorerTables.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PackFunction.cs" Link="Deploy\PackFunction.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\RankTurns.cs" Link="Deploy\RankTurns.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\RecallQueries.cs" Link="Deploy\RecallQueries.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ChunkRecall.cs" Link="Deploy\ChunkRecall.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ChunkPrompt.cs" Link="Deploy\ChunkPrompt.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\RecallList.cs" Link="Deploy\RecallList.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\RecallRules.cs" Link="Deploy\RecallRules.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ReplacedTurns.cs" Link="Deploy\ReplacedTurns.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\AskedFor.cs" Link="Deploy\AskedFor.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\NameWords.cs" Link="Deploy\NameWords.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PackOutcome.cs" Link="Deploy\PackOutcome.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PackRanking.cs" Link="Deploy\PackRanking.cs" />
@@ -570,23 +585,40 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\WordListPublication.cs" Link="Deploy\WordListPublication.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\TranscriptPageQuery.cs" Link="Graph\TranscriptPageQuery.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\AgentNames.cs" Link="Graph\AgentNames.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ShortTitle.cs" Link="Graph\ShortTitle.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\InstructionTable.cs" Link="Graph\InstructionTable.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ConfigureAnswer.cs" Link="Graph\ConfigureAnswer.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\JobModels.cs" Link="Graph\JobModels.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ModelPrompt.cs" Link="Graph\ModelPrompt.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PromptTable.cs" Link="Graph\PromptTable.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PromptCosts.cs" Link="Graph\PromptCosts.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PromptTrial.cs" Link="Graph\PromptTrial.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\AssistantNames.cs" Link="Graph\AssistantNames.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\TextCache.cs" Link="Graph\TextCache.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\OperationalAnswer.cs" Link="Graph\OperationalAnswer.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\NightlyRuns.cs" Link="Graph\NightlyRuns.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ChunkDistilling.cs" Link="Graph\ChunkDistilling.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ChunkRechunking.cs" Link="Graph\ChunkRechunking.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\MemoryVectors.cs" Link="Graph\MemoryVectors.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\NodeJudging.cs" Link="Graph\NodeJudging.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\NodeTiers.cs" Link="Graph\NodeTiers.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\NodeMaking.cs" Link="Graph\NodeMaking.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PromptSteps.cs" Link="Graph\PromptSteps.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\NodeRecall.cs" Link="Graph\NodeRecall.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\SilverMaking.cs" Link="Graph\SilverMaking.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\BronzeSteps.cs" Link="Graph\BronzeSteps.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\KeptJokes.cs" Link="Graph\KeptJokes.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\KnownSilver.cs" Link="Graph\KnownSilver.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ChunkRefining.cs" Link="Graph\ChunkRefining.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ChunkRegating.cs" Link="Graph\ChunkRegating.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ChunkPadding.cs" Link="Graph\ChunkPadding.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ChunkQuestions.cs" Link="Graph\ChunkQuestions.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ChunkingComparison.cs" Link="Graph\ChunkingComparison.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\TranscriptTurnView.cs" Link="Graph\TranscriptTurnView.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\TurnMade.cs" Link="Graph\TurnMade.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PromptChunkSums.cs" Link="Graph\PromptChunkSums.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PromptCorrection.cs" Link="Graph\PromptCorrection.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\RecallPath.cs" Link="Graph\RecallPath.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\GraphDrawing.cs" Link="Graph\GraphDrawing.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\LogsPage.cs" Link="Graph\LogsPage.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\EmbeddingSize.cs" Link="Graph\EmbeddingSize.cs" />
@@ -658,6 +690,10 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PackedPromptReport.cs" Link="Testing\PackedPromptReport.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PackedMemories.cs" Link="Testing\PackedMemories.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\RunsTable.cs" Link="Testing\RunsTable.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\CodeTable.cs" Link="Data\CodeTable.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\QueueNotes.cs" Link="Data\QueueNotes.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\QuietWork.cs" Link="Data\QuietWork.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\QueueRecurrence.cs" Link="Data\QueueRecurrence.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\QueueTable.cs" Link="Data\QueueTable.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ApprovalList.cs" Link="Data\ApprovalList.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ApprovalProof.cs" Link="Data\ApprovalProof.cs" />
@@ -669,14 +705,22 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\McpAnswer.cs" Link="Data\McpAnswer.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\LookFirst.cs" Link="Data\LookFirst.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\Bottlenecks.cs" Link="Data\Bottlenecks.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ApproveAllRules.cs" Link="Data\ApproveAllRules.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ApprovedChanges.cs" Link="Data\ApprovedChanges.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ApprovedFromWords.cs" Link="Data\ApprovedFromWords.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\QuietJobs.cs" Link="Data\QuietJobs.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\AddUser.cs" Link="Data\AddUser.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ListUsers.cs" Link="Data\ListUsers.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\HearthWork.cs" Link="Data\HearthWork.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\MemoryFileRules.cs" Link="Data\MemoryFileRules.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\HearthJobs.cs" Link="Data\HearthJobs.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\HearthPhotos.cs" Link="Data\HearthPhotos.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\SealedAnswer.cs" Link="Data\SealedAnswer.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\StorageContainers.cs" Link="Data\StorageContainers.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\OwnerPress.cs" Link="Data\OwnerPress.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\JournalTable.cs" Link="Data\JournalTable.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PhotosTable.cs" Link="Data\PhotosTable.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\GraphPhotos.cs" Link="Data\GraphPhotos.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PhotoMetadata.cs" Link="Data\PhotoMetadata.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\DecisionsTable.cs" Link="Data\DecisionsTable.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\BenchmarkAccuracy.cs" Link="Testing\BenchmarkAccuracy.cs" />
@@ -725,10 +769,18 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\TrialEntryPoints.cs" Link="Functions\Functions\TrialEntryPoints.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\EvaluationTools.cs" Link="Functions\Functions\EvaluationTools.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\OperationalTools.cs" Link="Functions\Functions\OperationalTools.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\NodeTools.cs" Link="Functions\Functions\NodeTools.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\SilverTools.cs" Link="Functions\Functions\SilverTools.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\TurnClaims.cs" Link="Functions\Functions\TurnClaims.cs" />
     <!-- The assistant's name tools, run here against fake queries as EvaluationTools are. -->
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ConfigureTools.cs" Link="Functions\Functions\ConfigureTools.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\DictionaryWords.cs" Link="Functions\Functions\DictionaryWords.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\QueueItems.cs" Link="Functions\Functions\QueueItems.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\Decisions.cs" Link="Functions\Functions\Decisions.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\JobModelTools.cs" Link="Functions\Functions\JobModelTools.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\PromptTools.cs" Link="Functions\Functions\PromptTools.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\TryPrompts.cs" Link="Functions\Functions\TryPrompts.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ModelPrompts.cs" Link="Functions\Functions\ModelPrompts.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ValidateQuery.cs" Link="Functions\Functions\ValidateQuery.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\EvaluationToolNames.cs" Link="Functions\Functions\EvaluationToolNames.cs" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\deploy-manifest.json" LogicalName="maas.deploy-manifest.json" />

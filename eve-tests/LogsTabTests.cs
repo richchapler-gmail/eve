@@ -650,6 +650,23 @@ public sealed class ConsolidatedLogGuardTests
         Assert.Equal(3, GraphKeywordFilter.ReachableFrom(ring, "sam", 1)!.Count);
     }
 
+    // A + before a word asks for that word alone, in any case, by the node's own name or one it was made from; without it any text that holds it is found.
+    [Theory]
+    [InlineData("work", "work,homework,network", "no mark")]
+    [InlineData("+work", "work", "that word alone")]
+    [InlineData("+Works", "work", "another form of the same node, in any case")]
+    [InlineData("+wor", "", "a part of a word")]
+    [InlineData("+", null, "nothing after the mark, which asks nothing")]
+    public void ASearchMarkedWithAPlusFindsThatWordAlone(string search, string? expected, string equivalenceClass)
+    {
+        var graph = Graph(nodes: ["work", "homework", "network", "yard"], edges: []);
+        var snapshot = graph with { Nodes = [.. graph.Nodes.Select(node => node.Id == "work" ? node with { SaidAs = ["work", "works"] } : node)] };
+
+        string? found = GraphKeywordFilter.Reach(snapshot, search) is { } reach ? string.Join(",", reach.Matched) : null;
+
+        Assert.True(expected == found, $"{equivalenceClass}: {found}");
+    }
+
     // Fails if the traversal fans out through the `user` node: decision-graph-traversal-reaches-the-speaker-but-never-expands-through-it.
     // The fixture is that shape on purpose, and the rule is keyed on NormalizedKey because the id can be a hash while only the key reads `user`.
     [Fact]
@@ -813,6 +830,43 @@ public class ReadLogsTests
         Assert.StartsWith(EveTables.Logs + " ", query, StringComparison.Ordinal);
         Assert.Contains(take, query, StringComparison.Ordinal);
         Assert.Contains($"datetime({since}", query, StringComparison.Ordinal);
+    }
+
+    // A run nobody watches is seen only by the lines it sends, so each says who it is and what it is about, and one that cannot be read back is refused.
+    [Theory]
+    [InlineData("Scheduled Eve", "Started", null, null, "INFO", "Started", "no level is INFO and no item adds nothing")]
+    [InlineData("Scheduled Eve", "Tests failed", "warn", "q-12ab34cd56", "WARN", "Tests failed (q-12ab34cd56)", "the item is put in the words, where a search finds it")]
+    [InlineData("Scheduled Eve", "q-12ab34cd56 is done", "ERROR", "q-12ab34cd56", "ERROR", "q-12ab34cd56 is done", "an item already named is not named twice")]
+    [InlineData("", "Started", null, null, null, null, "nobody is named")]
+    [InlineData("Scheduled Eve", " ", null, null, null, null, "nothing is said")]
+    [InlineData("Scheduled Eve", "Started", "LOUD", null, null, null, "a level Logs does not have")]
+    public async System.Threading.Tasks.Task ARunsLineSaysWhoAndWhat(string run, string message, string? level, string? itemId, string? written, string? says, string equivalenceClass)
+    {
+        var rows = new System.Collections.Generic.List<LogCapture>();
+        var send = new maas.Functions.SendLog((row, _) => { rows.Add(row); return System.Threading.Tasks.Task.CompletedTask; }, () => Now);
+
+        var answer = await send.RunAsync(new System.Text.Json.Nodes.JsonObject { ["run"] = run, ["message"] = message, ["level"] = level, ["itemId"] = itemId }, System.Threading.CancellationToken.None);
+
+        Assert.True(answer!["logged"]!.GetValue<bool>() == (written is not null) && rows.Count == (written is null ? 0 : 1), equivalenceClass);
+        if (written is not null)
+            Assert.Equal((LogTypes.Run, run, written, says, Now), (rows[0].Type, rows[0].Activity, rows[0].Level, rows[0].Message, rows[0].Timestamp));
+    }
+
+    // A model caught in a loop would fill Logs at the owner's cost, so the hour's lines have an end, and the next hour begins again.
+    [Fact]
+    public async System.Threading.Tasks.Task ALoopOfLinesIsStopped()
+    {
+        var now = Now;
+        int rows = 0;
+        var send = new maas.Functions.SendLog((_, _) => { rows++; return System.Threading.Tasks.Task.CompletedTask; }, () => now);
+        async System.Threading.Tasks.Task<bool> Sent() => (await send.RunAsync(new System.Text.Json.Nodes.JsonObject { ["run"] = "Scheduled Eve", ["message"] = "Again" }, System.Threading.CancellationToken.None))!["logged"]!.GetValue<bool>();
+
+        for (int line = 0; line < maas.Functions.SendLog.MostAnHour; line++)
+            Assert.True(await Sent());
+        Assert.False(await Sent());
+        now = Now.AddHours(1);
+        Assert.True(await Sent());
+        Assert.Equal(maas.Functions.SendLog.MostAnHour + 1, rows);
     }
 
     // A Type the model writes reaches the query only quoted, so text in it cannot become KQL.

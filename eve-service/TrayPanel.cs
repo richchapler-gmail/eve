@@ -5,11 +5,11 @@ using maas.Data;
 
 namespace maas.Service;
 
-// The panel the tray icon opens, laid out as OneDrive's: one row of eve, her build and when it was installed, and the wheel that checks for
-// a newer one; tabs for What's New, Approvals and Errors; and Open, Settings and Quit. It hides when focus leaves it. decision-the-tray-opens-a-panel-laid-out-as-onedrives
+// The panel the tray icon opens, laid out as OneDrive's: one row of eve, her build and when it was installed; tabs for
+// What's New, Approvals and Errors; and Open, Check for Updates and Quit. It hides when focus leaves it. decision-the-tray-opens-a-panel-laid-out-as-onedrives
 public sealed class TrayPanel : Form
 {
-    public sealed record Actions(Action Open, Action OpenSettings, Action CheckForUpdates, Func<bool> CopyError, Action SignIn, Action Quit, Func<Task> ReadApprovals, Func<Approval, bool, Task<string?>> AnswerApproval);
+    public sealed record Actions(Action Open, Action CheckForUpdates, Func<bool> CopyError, Action SignIn, Action Quit, Func<Task> ReadApprovals, Func<Approval, bool, Task<string?>> AnswerApproval, Func<Approval, Task<string?>> SendYes);
 
     private const int Side = 16;
     private const int Tallest = 640;
@@ -31,6 +31,9 @@ public sealed class TrayPanel : Form
     private readonly PanelButton _errorsTab;
     private readonly Panel _approvals = new() { Dock = DockStyle.Fill, Visible = false, Padding = new Padding(0, Gap, 0, 0) };
     private readonly FlowLayoutPanel _approvalRows = Rows();
+    private readonly PanelButton _approveAll;
+    // How far Approve All is, while it runs; null otherwise.
+    private string? _approvingAll;
     private readonly Panel _errors = new() { Dock = DockStyle.Fill, Visible = false, Padding = new Padding(0, Gap, 0, 0) };
     private readonly FlowLayoutPanel _errorRows = Rows();
     private readonly FlowLayoutPanel _releases = Rows(Gap);
@@ -66,15 +69,13 @@ public sealed class TrayPanel : Form
         ForeColor = PanelStyle.Foreground;
         Font = PanelStyle.Body;
 
-        // One row no taller than eve's name: the build and when it was installed share the name's height, and the wheel ends it.
-        _check = new PanelButton(string.Empty, CheckForUpdates, PanelStyle.RefreshIcon) { Dock = DockStyle.Right, Width = NameHeight, AccessibleName = "Check for Updates" };
-        var name = new Panel { Dock = DockStyle.Top, Height = NameHeight + 8, Padding = new Padding(Side, 4, Side - 8, 4) };
+        // One row no taller than eve's name: the build and when it was installed share the name's height.
+        var name = new Panel { Dock = DockStyle.Top, Height = NameHeight + 8, Padding = new Padding(Side, 4, Side, 4) };
         var installed = new Panel { Dock = DockStyle.Fill, Padding = new Padding(12, 0, 0, 0) };
         installed.Controls.Add(AtTop(_lastUpdated, NameHeight / 2));
         installed.Controls.Add(AtTop(_build, NameHeight / 2));
         name.Controls.Add(installed);
         name.Controls.Add(new Label { Text = "eve", Font = PanelStyle.Name, ForeColor = PanelStyle.Foreground, Dock = DockStyle.Left, Width = TextRenderer.MeasureText("eve", PanelStyle.Name).Width, TextAlign = ContentAlignment.MiddleLeft });
-        name.Controls.Add(_check);
 
         _copyError = new PanelButton("Copy Error", () => { if (_actions.CopyError()) _copyError!.Text = "Copied"; }, outlined: true) { Dock = DockStyle.Right, Width = 88 };
         _signIn = new PanelButton("Sign In", () => Run(_actions.SignIn), outlined: true) { Dock = DockStyle.Right, Width = 72 };
@@ -88,7 +89,12 @@ public sealed class TrayPanel : Form
 
         var answer = new Panel { Dock = DockStyle.Bottom, Height = 32, Padding = new Padding(Side, 0, Side, 0) };
         answer.Controls.Add(Line(PanelContent.HowToAnswer, PanelStyle.Caption, PanelStyle.Muted));
+        _approveAll = new PanelButton(PanelContent.ApproveAll, ApproveAllAsync, outlined: true) { Dock = DockStyle.Right, Width = 92, Visible = false };
+        var heading = new Panel { Dock = DockStyle.Top, Height = 32, Padding = new Padding(Side, 0, Side, 6) };
+        heading.Controls.Add(Line(PanelContent.ApprovalsHeading, PanelStyle.Tab, PanelStyle.Foreground));
+        heading.Controls.Add(_approveAll);
         _approvals.Controls.Add(_approvalRows);
+        _approvals.Controls.Add(heading);
         _approvals.Controls.Add(answer);
 
         _releasesTab = Tab("What's New", PanelTab.WhatsNew, 92);
@@ -100,10 +106,13 @@ public sealed class TrayPanel : Form
         tabs.Controls.Add(_releasesTab);
 
         var footer = new TableLayoutPanel { Dock = DockStyle.Bottom, Height = 60, ColumnCount = 3, Margin = Padding.Empty };
-        for (int column = 0; column < 3; column++)
-            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / 3));
+        // The middle one is wider, so Check for Updates stands whole.
+        foreach (float share in (float[])[30, 40, 30])
+            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, share));
+        // The one button here that leaves the panel open, since what it finds shows on it.
+        _check = new PanelButton("Check for Updates", CheckForUpdates, PanelStyle.RefreshIcon) { Dock = DockStyle.Fill, Margin = Padding.Empty };
         footer.Controls.Add(Footer("Open", "\uE8A7", _actions.Open), 0, 0);
-        footer.Controls.Add(Footer("Settings", "\uE713", _actions.OpenSettings), 1, 0);
+        footer.Controls.Add(_check, 1, 0);
         footer.Controls.Add(Footer("Quit", "\uE7E8", _actions.Quit), 2, 0);
 
         // Docked last to first, so the open tab fills what the rest leaves and scrolls on its own.
@@ -206,6 +215,9 @@ public sealed class TrayPanel : Form
     private void DrawApprovals()
     {
         var at = _approvalRows.AutoScrollPosition;
+        _approveAll.Text = _approvingAll ?? PanelContent.ApproveAll;
+        _approveAll.Visible = _approvingAll is not null || PanelContent.OffersApproveAll(_approvalsShown);
+        _approveAll.Enabled = !Answering;
         Fill(_approvalRows, _approvalsShown.Select(approval => new Entry(approval.Question, approval.Words, PanelStyle.Foreground, Asks: approval)), PanelStyle.Caption);
         // Kept where he had scrolled to; read as a negative and set as a positive.
         _approvalRows.AutoScrollPosition = new Point(-at.X, -at.Y);
@@ -216,8 +228,8 @@ public sealed class TrayPanel : Form
     {
         var (said, waiting) = _answers.TryGetValue(asked.ItemId, out var answer) ? answer : (string.Empty, false);
         var row = new Panel { Width = width };
-        var yes = new PanelButton("Yes", () => AnswerAsync(asked, true), outlined: true) { Size = new Size(56, 26), Location = new Point(0, 6), Enabled = !waiting, AccessibleName = "Yes: " + asked.Question };
-        var no = new PanelButton("No", () => AnswerAsync(asked, false), outlined: true) { Size = new Size(56, 26), Location = new Point(64, 6), Enabled = !waiting, AccessibleName = "No: " + asked.Question };
+        var yes = new PanelButton("Yes", () => AnswerAsync(asked, true), outlined: true) { Size = new Size(56, 26), Location = new Point(0, 6), Enabled = !waiting && _approvingAll is null, AccessibleName = "Yes: " + asked.Question };
+        var no = new PanelButton("No", () => AnswerAsync(asked, false), outlined: true) { Size = new Size(56, 26), Location = new Point(64, 6), Enabled = !waiting && _approvingAll is null, AccessibleName = "No: " + asked.Question };
         var words = Wrapped(said, PanelStyle.Caption, waiting ? PanelStyle.Muted : PanelStyle.Failing, 132, 11, width - 132);
         row.Controls.AddRange([yes, no, words]);
         row.Height = Math.Max(yes.Bottom, words.Bottom) + Gap;
@@ -227,7 +239,7 @@ public sealed class TrayPanel : Form
     // Begun off this thread, which alone draws, since starting a program can hold whoever starts it for seconds.
     private async void AnswerAsync(Approval asked, bool yes)
     {
-        if (!PanelContent.TakesPress(_approvalsDrawn, DateTimeOffset.Now) || (_answers.TryGetValue(asked.ItemId, out var standing) && standing.Waiting))
+        if (!PanelContent.TakesPress(_approvalsDrawn, DateTimeOffset.Now) || _approvingAll is not null || (_answers.TryGetValue(asked.ItemId, out var standing) && standing.Waiting))
             return;
         _tabPressed = true;
         _answers[asked.ItemId] = (PanelContent.Saving(yes), true);
@@ -241,6 +253,43 @@ public sealed class TrayPanel : Form
             _answers.Remove(asked.ItemId);
         else
             _answers[asked.ItemId] = (failure, false);
+        _approvalsShown = ServiceState.Approvals;
+        DrawApprovals();
+        ShowApprovalsTab();
+    }
+
+    // An answer is on its way, so Approve All is held rather than sending it twice.
+    private bool Answering => _approvingAll is not null || _answers.Values.Any(answer => answer.Waiting);
+
+    // This button's press is the one way in. It answers the questions drawn when it was pressed and reads the list once, after the last.
+    private async void ApproveAllAsync()
+    {
+        if (!PanelContent.TakesPress(_approvalsDrawn, DateTimeOffset.Now) || Answering)
+            return;
+        _tabPressed = true;
+        var shown = _approvalsShown;
+        _approvingAll = PanelContent.Progress(1, PanelContent.ForApproveAll(shown).Count);
+        // The press is let finish first, as a question's own is.
+        await Task.Yield();
+        await PanelContent.ApproveAllAsync(shown, asked => Task.Run(() => _actions.SendYes(asked)),
+            (asked, progress) =>
+            {
+                _approvingAll = progress;
+                _answers[asked.ItemId] = (PanelContent.Saving(true), true);
+                if (!IsDisposed)
+                    DrawApprovals();
+            },
+            (asked, failure) =>
+            {
+                if (failure is null)
+                    _answers.Remove(asked.ItemId);
+                else
+                    _answers[asked.ItemId] = (failure, false);
+            });
+        await Task.Run(_actions.ReadApprovals);
+        if (IsDisposed)
+            return;
+        _approvingAll = null;
         _approvalsShown = ServiceState.Approvals;
         DrawApprovals();
         ShowApprovalsTab();
@@ -280,7 +329,7 @@ public sealed class TrayPanel : Form
     {
         _releasesShown = releases;
         _newerShown = PanelContent.Newer(ServiceState.Available);
-        var entries = releases.Select(release => new Entry(release.Note.Title, release.Note.Detail(PanelContent.When(release.When.ToLocalTime(), DateTimeOffset.Now), release.Build), PanelStyle.Foreground, release.Note.About));
+        var entries = releases.Select(release => new Entry(release.Note.Title, release.Note.Detail(PanelContent.When(release.When.ToLocalTime(), DateTimeOffset.Now), release.Build), PanelStyle.Foreground, release.Note.About) { Category = release.Note.About, Sentence = release.Note.Sentence });
         Fill(_releases, _newerShown is { } newer ? entries.Prepend(new Entry(newer.Title, newer.Detail, newer.Failed ? PanelStyle.Failing : PanelStyle.Current, "Deploy")) : entries, PanelStyle.FinePrint);
         Fit();
     }
@@ -314,7 +363,7 @@ public sealed class TrayPanel : Form
 
     private void CheckForUpdates()
     {
-        // A look already under way is not asked for twice; the wheel stays pressable, since a disabled button shows no hover.
+        // A look already under way is not asked for twice; the button stays pressable, since a disabled button shows no hover.
         if (_checkPressed is not null)
             return;
         _checkPressed = DateTimeOffset.Now;
@@ -323,7 +372,12 @@ public sealed class TrayPanel : Form
     }
 
     // One entry of a list: its words, the muted line beneath them, and in What's New what it is about, null where a list has no icons; in Approvals the question it asks.
-    private sealed record Entry(string Title, string Detail, Color Colour, string? About = null, Approval? Asks = null);
+    private sealed record Entry(string Title, string Detail, Color Colour, string? About = null, Approval? Asks = null)
+    {
+        // The bold word that leads a change's title, and what the change does for the person, one line whole on hover; empty where there is none.
+        public string Category { get; init; } = string.Empty;
+        public string Sentence { get; init; } = string.Empty;
+    }
 
     // Every list in the panel is drawn here: a line of words and a muted line beneath it, each as tall as its own words, an icon at their left.
     private void Fill(FlowLayoutPanel rows, IEnumerable<Entry> entries, Font detailFont)
@@ -332,8 +386,8 @@ public sealed class TrayPanel : Form
         while (rows.Controls.Count > 0)
         {
             // Let go of by name, since a hover holds each control it was given after the control is gone.
-            foreach (var icon in rows.Controls[0].Controls.OfType<PictureBox>())
-                _hover.SetToolTip(icon, null);
+            foreach (Control part in rows.Controls[0].Controls)
+                _hover.SetToolTip(part, null);
             rows.Controls[0].Dispose();
         }
         int width = Width - 2 * Side - SystemInformation.VerticalScrollBarWidth;
@@ -344,12 +398,28 @@ public sealed class TrayPanel : Form
 
     private Panel Drawn(Entry entry, Font detailFont, int width)
     {
-        int left = entry.About is null ? 0 : SubjectPicture.Side + 12;
-        var title = Wrapped(entry.Title, PanelStyle.Body, entry.Colour, left, 0, width - left);
-        var detail = Wrapped(entry.Detail, detailFont, PanelStyle.Muted, left, title.Height + 1, width - left);
-        var drawn = new Panel { Width = width, Height = Math.Max(detail.Bottom, left == 0 ? 0 : SubjectPicture.Side), Margin = new Padding(0, 0, 0, Gap) };
+        int left = entry.About is null ? 0 : SubjectPicture.Side + 8;
+        var drawn = new Panel { Width = width, Margin = new Padding(0, 0, 0, Gap) };
+        int titleLeft = left;
+        if (entry.Category.Length > 0)
+        {
+            var category = Wrapped(entry.Category + ":", PanelStyle.Category, entry.Colour, left, 0, width - left);
+            drawn.Controls.Add(category);
+            titleLeft = category.Right;
+        }
+        var title = Wrapped(entry.Title, PanelStyle.Body, entry.Colour, titleLeft, 0, width - titleLeft);
         drawn.Controls.Add(title);
+        int below = title.Bottom + 1;
+        if (entry.Sentence.Length > 0)
+        {
+            var sentence = new Label { Text = entry.Sentence, Font = PanelStyle.Caption, ForeColor = PanelStyle.Muted, AutoEllipsis = true, Location = new Point(left, below), Size = new Size(width - left, PanelStyle.Caption.Height + 1), UseMnemonic = false, Padding = Padding.Empty, Margin = Padding.Empty };
+            _hover.SetToolTip(sentence, entry.Sentence);
+            drawn.Controls.Add(sentence);
+            below = sentence.Bottom;
+        }
+        var detail = Wrapped(entry.Detail, detailFont, PanelStyle.Muted, left, below, width - left);
         drawn.Controls.Add(detail);
+        drawn.Height = detail.Bottom;
         if (entry.Asks is { } asked)
         {
             var row = AnswerRow(asked, width);
@@ -359,7 +429,8 @@ public sealed class TrayPanel : Form
         }
         if (entry.About is not { } about)
             return drawn;
-        var icon = new PictureBox { Image = SubjectPicture.Of(about), Size = new Size(SubjectPicture.Side, SubjectPicture.Side), Location = new Point(0, (drawn.Height - SubjectPicture.Side) / 2), AccessibleName = about };
+        // Its middle on the middle of the title's first line, however many lines stand beneath.
+        var icon = new PictureBox { Image = SubjectPicture.Of(about), Size = new Size(SubjectPicture.Side, SubjectPicture.Side), Location = new Point(0, Math.Max(0, (PanelStyle.Body.Height - SubjectPicture.Side) / 2)), AccessibleName = about };
         if (about.Length > 0)
             _hover.SetToolTip(icon, about);
         drawn.Controls.Add(icon);

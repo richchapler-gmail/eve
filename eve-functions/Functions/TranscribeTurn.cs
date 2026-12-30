@@ -315,7 +315,8 @@ public static class TranscribeTurn
             + (Ms(steps["embedResponseMs"]) > 0 ? $"embed response {Ms(steps["embedResponseMs"])} ms, " : string.Empty)
             + $"embed prompt {Ms(steps["embedPromptMs"])} ms, "
             + (steps["summarizeMs"] is not null ? $"summarize and embed summaries {Ms(steps["summarizeMs"])} ms alongside, " : string.Empty)
-            + $"send {Ms(steps["sendMs"])} ms ({bytes.ToString("N0", CultureInfo.InvariantCulture)} bytes)";
+            + $"send {Ms(steps["sendMs"])} ms ({bytes.ToString("N0", CultureInfo.InvariantCulture)} bytes)"
+            + (JsonKinds.StringOrNull(steps["chunkedBy"]) is { } chunkedBy ? $", {chunkedBy}" : string.Empty);
 
     // A transcribe row in Logs for the turn the row records, as the Event Hub carries it to fnLogsFromEventHub.
     public static byte[] TimingsRecord(JsonObject row, string? channel, string message, long durationMs, string level = maas.Data.LogLevels.Info)

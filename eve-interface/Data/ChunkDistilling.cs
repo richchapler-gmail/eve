@@ -7,25 +7,24 @@ using System.Text.Json.Nodes;
 
 namespace maas.Data;
 
-// Gold, Distilled Chunks: Haiku is handed a person's Silver about one subject and writes the atomic facts two or more Bronze chunks in two or more turns support, appended
+// Gold, Distilled Chunks: a model is handed a person's Silver about one subject and writes the atomic facts two or more Bronze chunks in two or more turns support, appended
 // to GoldChunks through the Event Hub, a subject's newest distillation its current Gold. decision-gold-chunks-are-distilled-by-subject
 public static class ChunkDistilling
 {
     public const string FunctionName = "distill_chunks";
     public const string Caller = "distill-chunks";
-    public const string Model = TurnSummary.RestateModel;
     public const int MostChunksPerCall = 200;
     public const int MaxTokens = 4000;
     public const string SubjectField = "subject";
 
     // Every chunking step is concise, faithful, never over-asserting or adding anything new, one fact a chunk.
-    public const string Instruction =
+    public static ModelPrompt Instruction { get; } = new("Distill Chunks", "Boils one subject's memories down to what was said more than once.", JobModels.Distill,
         "You are given numbered statements from one person's past conversations with eve, all about one subject, each marked with who said it: "
         + "the person, eve, or both for a turn's summary. Write the facts two or more statements of one speaker support, "
         + "each as a short atomic sentence: one fact, naming its subject, never he, she, it or that. Split a statement holding two facts into two. "
         + "Say no more than the statements say and add nothing. Prefer a lasting fact to one that ages (a birth date, not an age). Leave out a fact whose date, name or detail no statement gives rather than write 'a certain date' or 'someone'. Where statements "
         + "disagree over time, write how often each holds rather than choosing one. A statement may support more than one fact. Leave out what only "
-        + "one statement says. Never join statements of different speakers in one fact: what eve advised stays eve's. Reply with JSON alone: {\"facts\":[{\"fact\":\"...\",\"kind\":\"fact|opinion|plan\",\"statements\":[1,2]}]}";
+        + "one statement says. Never join statements of different speakers in one fact: what eve advised stays eve's. Reply with JSON alone: {\"facts\":[{\"fact\":\"...\",\"kind\":\"fact|opinion|plan\",\"statements\":[1,2]}]}") { Caller = Caller, Paused = true };
 
     // A person's subject to distill next, the first of PicksQuery, so a call with no subject given takes it.
     public static string PickQuery(string userId) => PicksQuery(userId, 1);
@@ -67,6 +66,24 @@ public static class ChunkDistilling
         => string.Join("\n",
             $"{EveTables.GoldChunks} | where isnotempty(Chunk)",
             $"| join kind=inner ({EveTables.GoldChunks} | where isnotempty(Chunk) | summarize Distilled = max(Distilled) by UserId, Subject) on UserId, Subject, Distilled");
+
+    // The same fact found under two subjects is a Gold row for each, so whoever lists Gold keeps one, the one the most turns said: first where the words are
+    // the same but for case, marks and articles, then where the same last turn told it again with who is named before it, never one name for another's.
+    // decision-a-gold-fact-is-shown-once
+    public static string OncePerFact(string also = "")
+        => string.Join("\n",
+            $"| extend Behind = array_length(TranscriptIds), Speaker = tostring(split(tostring(ChunkKeys[0]), '|')[1]), Said = {PlainWords("Chunk")}",
+            $"| summarize arg_max(Behind, *) by UserId, Speaker, Said{also}",
+            $"| extend Named = extract(@\"{NamedFirst}\", 1, Chunk), Told = {PlainWords($"replace_regex(Chunk, @\"{NamedFirst}\", \"\")")}",
+            $"| summarize arg_max(Behind, *) by UserId, LastSaid, Told, Named{also}",
+            $"| order by UserId asc, LastSaid asc, Told asc{also}{(also.Length > 0 ? " asc" : string.Empty)}, Named desc",
+            $"| extend ToldBefore = Named == \"\" and prev(UserId) == UserId and prev(LastSaid) == LastSaid and prev(Told) == Told{(also.Length > 0 ? $" and prev({also.Trim(',', ' ')}) == {also.Trim(',', ' ')}" : string.Empty)}",
+            "| where not(ToldBefore)");
+
+    private const string NamedFirst = "^(\\p{Lu}\\w+ \\p{Lu}\\w+)(?:['\u2019]s| says| said)(?: that)? ";
+
+    private static string PlainWords(string text)
+        => $"trim(\" \", replace_regex(replace_regex(tolower({text}), @\"['\u2019]s\\b|\\b(the|a|an)\\b\", \"\"), @\"[^\\p{{L}}\\p{{N}}]+\", \" \"))";
 
     // A statement is a Bronze chunk, or a Silver fact carrying its SilverId and the Bronze and turns behind it, its speaker read from those Bronze keys.
     public sealed record Statement(string TranscriptId, string Author, int Position, string Kind, string Chunk, DateTime Created,
@@ -148,14 +165,30 @@ public static class ChunkDistilling
     // Another list of the same reply, by its name, empty when the reply gives none.
     internal static IReadOnlyList<JsonObject> List(string response, string name) => (Whole(response)?[name] as JsonArray)?.OfType<JsonObject>().ToList() ?? [];
 
-    private static JsonObject? Whole(string response)
+    internal static JsonObject? Whole(string response)
     {
         int start = response.IndexOf('{');
         int end = response.LastIndexOf('}');
         if (start < 0 || end <= start)
             return null;
-        try { return JsonNode.Parse(response[start..(end + 1)]) as JsonObject; }
+        try { return NamedOnce(System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(response[start..(end + 1)])) as JsonObject; }
         catch (System.Text.Json.JsonException) { return null; }
+    }
+
+    // A model now and then writes one name twice in a reply, which a JsonObject refuses only once it is read, and the whole run fails with it: two lists
+    // of one name are one list, so nothing the reply says is lost, and of anything else the last stands.
+    private static JsonNode? NamedOnce(System.Text.Json.JsonElement element)
+    {
+        if (element.ValueKind == System.Text.Json.JsonValueKind.Array)
+            return new JsonArray(element.EnumerateArray().Select(NamedOnce).ToArray());
+        if (element.ValueKind != System.Text.Json.JsonValueKind.Object)
+            return JsonValue.Create(element);
+        var whole = new JsonObject();
+        foreach (var named in element.EnumerateObject())
+            whole[named.Name] = named.Value.ValueKind == System.Text.Json.JsonValueKind.Array && whole[named.Name] is JsonArray earlier
+                ? new JsonArray(earlier.Select(item => item?.DeepClone()).Concat(named.Value.EnumerateArray().Select(NamedOnce)).ToArray())
+                : NamedOnce(named.Value);
+        return whole;
     }
 
     internal static IReadOnlyList<int> Numbers(JsonNode? node)
@@ -168,20 +201,20 @@ public static class ChunkDistilling
 
     // The row a distillation that made no fact leaves, a Gold row of no words, so the subject waits for new Silver instead of taking a place in every run.
     // It names the turns it read, so a purge of them takes it too. decision-a-barren-subject-waits-for-new-silver
-    public static GoldRow DistilledThrough(string userId, string subject, IReadOnlyList<Statement> statements, DateTime distilled, string model = Model)
+    public static GoldRow DistilledThrough(string userId, string subject, IReadOnlyList<Statement> statements, DateTime distilled, string model)
         => new(userId, subject.Trim().ToLowerInvariant(), string.Empty, string.Empty, 0, distilled, distilled,
             statements.SelectMany(statement => statement.TranscriptIds).Where(id => id.Length > 0).Distinct(StringComparer.Ordinal).ToList(), [], model, distilled);
 
     // Each fact two or more Bronze chunks of one speaker in two or more turns stand behind, through the statements it cites, one row a fact; a statement may stand behind
     // several facts, since a compound one is split; a fact the model joined across speakers is dropped, so eve's advice is never the person's, and so is one
     // standing on a placeholder, which says nothing.
-    public static IReadOnlyList<GoldRow> Rows(string userId, string subject, IReadOnlyList<Statement> statements, IReadOnlyList<Distillate> distillates, DateTime distilled)
-        => Distill(userId, subject, statements, distillates, distilled).Select(gold => gold.Row).ToList();
+    public static IReadOnlyList<GoldRow> Rows(string userId, string subject, IReadOnlyList<Statement> statements, IReadOnlyList<Distillate> distillates, DateTime distilled, string model)
+        => Distill(userId, subject, statements, distillates, distilled, model).Select(gold => gold.Row).ToList();
 
     // A Gold row beside the Silver facts it cites, so distill_chunks lists what each fact was made from and never a neighbour sharing one Bronze chunk.
     public sealed record Distilled(GoldRow Row, IReadOnlyList<Statement> Silver);
 
-    public static IReadOnlyList<Distilled> Distill(string userId, string subject, IReadOnlyList<Statement> statements, IReadOnlyList<Distillate> distillates, DateTime distilled, string model = Model)
+    public static IReadOnlyList<Distilled> Distill(string userId, string subject, IReadOnlyList<Statement> statements, IReadOnlyList<Distillate> distillates, DateTime distilled, string model)
     {
         var rows = new List<Distilled>();
         foreach (var distillate in distillates)

@@ -16,6 +16,7 @@ public static class RoleAssignmentTemplate
     private static readonly IReadOnlyDictionary<string, string> Files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
         ["Microsoft.KeyVault/vaults"] = "eve.Deploy.azure-role-assignment-key-vault.json",
+        ["Microsoft.KeyVault/vaults/keys"] = "eve.Deploy.azure-role-assignment-key-vault-key.json",
         ["Microsoft.Storage/storageAccounts"] = "eve.Deploy.azure-role-assignment-storage-account.json",
         ["Microsoft.EventHub/namespaces"] = "eve.Deploy.azure-role-assignment-event-hub-namespace.json",
         ["Microsoft.EventHub/namespaces/eventhubs"] = "eve.Deploy.azure-role-assignment-event-hub.json",
@@ -51,7 +52,7 @@ public static class RoleAssignmentTemplate
         if (parts.Length == 4)
             return new Deployment(ResourceGroupFile, parts[3], $"role-{assignmentName}", parameters);
 
-        // One hub in a namespace, or one database on a cluster, is a child of it, whose id adds its own type and name.
+        // One hub in a namespace, one database on a cluster or one key in a vault is a child of it, whose id adds its own type and name.
         bool child = parts.Length == 10;
         if ((parts.Length != 8 && !child) || !parts[4].Equals("providers", StringComparison.OrdinalIgnoreCase)
             || !Files.TryGetValue($"{parts[5]}/{parts[6]}{(child ? $"/{parts[8]}" : string.Empty)}", out string? template))

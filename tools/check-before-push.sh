@@ -11,22 +11,27 @@ git fetch --quiet origin main
 bash tools/check-skip-marks.sh
 python3 tools/join-changelog.py --check
 
-if ! command -v dotnet >/dev/null 2>&1; then
-    # SDK 10 by apt, since the compiler GitHub uses accepts calls SDK 8 refuses; tzdata so the time zone list is the real one.
-    apt-get update -qq
-    apt-get install -y -qq dotnet-sdk-10.0 tzdata >/dev/null
-fi
+bash tools/install-dotnet.sh
 
 python3 tools/check-linked-source.py
 # Said rather than failed until the Query Optimizer runs, since nobody else may pass a query; then both here and on GitHub it takes --strict.
 python3 tools/check-query-reader.py
 python3 tools/check-queries.py
-# Said rather than failed, since a commit can still be made: without the line the change is a plain dot in What's New.
-git log --format=%B origin/main..HEAD | grep -qE '^About: [A-Za-z]+$' || echo "about: no commit here says what the change is about; add a line such as 'About: Interface' to one, its words in eve-interface/Deploy/SubjectIcons.cs"
+# Said rather than failed, since a commit can still be made: without the lines What's New names nobody, and a title that
+# names no category draws eve's own e.
+git log --format=%B origin/main..HEAD | grep -qE "^About: [A-Za-z' ]+$" || echo "about: no commit here says what the change is about; add a line such as 'About: Interface' to one, its words in eve-interface/Deploy/SubjectIcons.cs"
+git log --format=%B origin/main..HEAD | grep -qE '^By: [A-Za-z0-9 ]+$' || echo "by: no commit here says who made the change; add a line such as 'By: Developer 1' to one"
+# The branch's pull request, once there is one GitHub will tell of; before that its title is checked by whoever writes it.
+title=$(gh api "repos/{owner}/{repo}/pulls?state=open&head={owner}:$(git branch --show-current)" --jq '.[0].title // ""' 2>/dev/null || true)
+[ -z "$title" ] || bash tools/check-short-title.sh "$title"
 bash tools/check-wait-for-test-instance.sh
 bash tools/check-level-branches.sh
 bash tools/check-mark-ready-to-merge.sh
+bash tools/check-finish-change.sh
+bash tools/check-put-approved-live.sh
 dotnet build eve-tests/eve-tests.csproj -nologo -v q
+# The repository is public, so a private detail or a key is stopped here; once pushed, anybody can read it.
+dotnet run --project eve-deploy/eve-deploy.csproj --no-build -- check-governance
 dotnet build eve-functions/eve-functions.csproj -nologo -v q
 # Compiles on Linux against the Windows reference pack from the package site.
 dotnet build eve-service/eve-service.csproj -nologo -v q -p:EnableWindowsTargeting=true
@@ -41,8 +46,7 @@ sed -e 's#<ImplicitUsings>enable#<ImplicitUsings>disable#' -e 's#<OutputType>Exe
     -e 's#</PropertyGroup>#  <EnableDefaultCompileItems>false</EnableDefaultCompileItems>\n  </PropertyGroup>#' eve-deploy/eve-deploy.csproj > "$twin/$twin.csproj"
 dotnet build "$twin/$twin.csproj" -nologo -v q
 
-# eve-tests targets net8.0 and apt installs only the .NET 10 runtime; the graph's browser tests use the Chromium Playwright installs, if there is one.
-export DOTNET_ROLL_FORWARD=Major
+# The graph's browser tests use the Chromium Playwright installs, if there is one.
 if [ -z "${EVE_GRAPH_BROWSER:-}" ]; then
     browser=$(ls -d /opt/pw-browsers/chromium-*/chrome-linux64/chrome 2>/dev/null | head -1 || true)
     [ -n "$browser" ] && export EVE_GRAPH_BROWSER="$browser"

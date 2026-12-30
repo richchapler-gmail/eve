@@ -57,7 +57,7 @@ public static class Program
         // Prepare is asked for only once a call meets a stopped cluster, since Prepare is itself built over this client.
         services.AddSingleton(provider => new NonRetryingKustoClient(http, credential, settings.KustoQueryUri, settings.KustoDatabase)
         {
-            FoundStopped = () => _ = provider.GetRequiredService<PrepareEntryPoints>().StartIfStoppedAsync(),
+            AskClusterState = () => provider.GetRequiredService<PrepareEntryPoints>().StartIfStoppedAsync(),
         });
         services.AddSingleton(_ => new AnthropicKeyCache(CreateKeyVaultSecretReader(settings, credential)));
         services.AddSingleton(_ => SendEvent.WithoutRetries(
@@ -74,7 +74,7 @@ public static class Program
             provider.GetRequiredService<SendEvent>().SendAsync));
 
         // embed_text, the one online embedding call, shared by Enrich, Transcribe and a trial's history load.
-        var embed = new EmbedText(http, credential, settings.FoundryEmbeddingsUri);
+        var embed = new EmbedText(http, credential, settings.FoundryEmbeddingsUri, message => log.Warn(message, LogTypes.Function));
         services.AddSingleton(embed);
 
         services.AddSingleton(provider => new EnrichEntryPoints(
@@ -84,6 +84,7 @@ public static class Program
 
         // read_logs reads what the Logs page reads, through the same client every Data Explorer read uses.
         services.AddSingleton(provider => ReadLogs.Over(provider.GetRequiredService<NonRetryingKustoClient>()));
+        services.AddSingleton(provider => new SendLog((row, token) => provider.GetRequiredService<SendEvent>().SendAsync(SendEvent.Encode(row, SendEvent.LogKind), token)));
         // get_cost reads the Costs, Rates, AzureCosts, AnthropicCosts and Transcripts tables as the function app's identity, as the desktop's Costs page reads them as the person.
         // Its store reads through the one client every Data Explorer read uses, as get_prices' does.
         DataExplorerCostStore? CostStore(IServiceProvider provider) => settings.KustoQueryUri is { Length: > 0 } && settings.KustoDatabase is { Length: > 0 } costDatabase
@@ -91,8 +92,11 @@ public static class Program
             : null;
         services.AddSingleton(provider => new GetCost(() => CostStore(provider), settings.TestResourceGroup));
 
-        // find_answer reads what was said, the queue and Decisions for a question before it is asked, and weighs what it finds by the one embedder.
-        services.AddSingleton(provider => new FindAnswer(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), new EmbedTexts(embed.EmbedAsync)));
+        // find_answer reads what was said, the queue and Decisions for a question before it is asked, and weighs what it finds by the one embedder,
+        // each line embedded once, since a day's count reads the same hundreds again.
+        services.AddSingleton(provider => new FindAnswer(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()),
+            EmbedOnce.Over(provider.GetRequiredService<EnrichEntryPoints>().QueryRowsAsync, embed.EmbedAsync, provider.GetRequiredService<SendEvent>().SendAsync,
+                message => log.Warn(message, LogTypes.Function))));
 
         // get_citation reads the caller's own exchange behind a memory, through the same client.
         services.AddSingleton(provider => GetCitation.Over(provider.GetRequiredService<NonRetryingKustoClient>()));
@@ -108,6 +112,7 @@ public static class Program
         // get_data_size reads the cluster's own statistics through that command call.
         services.AddSingleton(provider => new GetDataSize(provider.GetRequiredService<DataExplorerCalls>().Command));
         services.AddSingleton(provider => new GetFunctions(provider.GetRequiredService<DataExplorerCalls>().Command));
+        services.AddSingleton(provider => new SearchCode(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>())));
         services.AddSingleton(provider => new ValidateQuery(provider.GetRequiredService<DataExplorerCalls>().Command));
         DownloadStorage Store(string container) => new(
             FunctionSettings.Required(Environment.GetEnvironmentVariable(FunctionSettings.StorageAccountSetting), FunctionSettings.StorageAccountSetting), StorageContainers.Named(container, Environment.GetEnvironmentVariable(StorageContainers.PrefixSetting)), credential, http);
@@ -154,14 +159,34 @@ public static class Program
                 sendMany: sender.SendAsync,
                 // No restate model: a turn's memory is its atomic chunks alone, one call per side, since the one-line restatement was compound.
                 // decision-a-turns-memory-is-its-atomic-chunks
-                summarize: SummarizeThrough(provider, TurnSummary.Instruction),
+                summarize: SummarizeThrough(provider),
+                silverFollows: Followed(provider),
+                chunkPrompts: token => provider.GetRequiredService<PromptTools>().InUseAsync(PromptTable.BronzeChunk, token),
                 modelFor: (instruction, token) => SummaryModelAsync(provider, instruction, token));
         });
+        // Whether Silver follows Bronze, read once a minute, so a history load costs a read a minute; one that can't be read is off, as it is until the owner turns it on.
+        static Func<CancellationToken, Task<bool>> Followed(IServiceProvider provider)
+        {
+            var query = DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>());
+            (bool On, DateTimeOffset At) last = (false, DateTimeOffset.MinValue);
+            return async token =>
+            {
+                if (DateTimeOffset.UtcNow - last.At < PromptTools.WordsKept)
+                    return last.On;
+                last = (RecallRankSetting.SilverFollowsBronze.Count(await query(RecallRankSetting.SilverFollowsBronze.LiveQuery, token).ConfigureAwait(false)) == 1, DateTimeOffset.UtcNow);
+                return last.On;
+            };
+        }
+
         // The model each of eve's jobs is chosen to run on, the deployed one while none is chosen.
         services.AddSingleton(provider => new JobModelTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>()),
             EvaluationTools.EmbeddedCatalog(), job => job == JobModels.Chunk ? settings.SummaryModelFor(TurnSummary.Instruction)
-                : job == JobModels.SecurityManager ? EvaluationTools.EmbeddedCatalog().DefaultModel : settings.RestateModelInForce,
+                : settings.RestateModelInForce,
             warn: line => provider.GetRequiredService<AppLog>().Warn(line, "get_models")));
+        // The prompts whose words are data, read by the job that sends them and changed by a press on the web page.
+        services.AddSingleton(provider => new PromptTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>()),
+            provider.GetRequiredService<JobModelTools>().RunsOnAsync, warn: line => provider.GetRequiredService<AppLog>().Warn(line, PromptTable.GetFunctionName),
+            rates: DataExplorerCalls.Rates(provider.GetRequiredService<NonRetryingKustoClient>())));
         // Restating is not one of the chosen jobs, since no turn is restated; it keeps its deployed model.
         static Task<string> SummaryModelAsync(IServiceProvider provider, string instruction, CancellationToken token)
             => TurnSummary.IsRestate(instruction)
@@ -170,8 +195,8 @@ public static class Program
 
         // A speaker's words cut into chunks on the job's model with its own Costs row, at the lowest effort: it files wishes, plans and jokes as
         // such where thinking off called nearly all of them fact. decision-every-summary-job-runs-on-haiku
-        static Func<string, string, CancellationToken, Task<(string Summary, string Error)>> SummarizeThrough(IServiceProvider provider, string instruction)
-            => async (turnId, text, token) =>
+        static Func<string, string, string, CancellationToken, Task<(string Summary, string Error)>> SummarizeThrough(IServiceProvider provider)
+            => async (instruction, turnId, text, token) =>
             {
                 try
                 {
@@ -239,7 +264,8 @@ public static class Program
         // The queue's and the journal's tools read and append their tables through the same Kusto client, a write the cluster refuses thrown, not swallowed.
         services.AddSingleton(provider => new QueueItems(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>()),
             ask: (model, instruction, prompt, token) => ModelWithUsageThrough(provider, model, QueueAsks.MaxTokens, QueueAsks.Caller)(instruction, prompt, token),
-            askModel: token => provider.GetRequiredService<JobModelTools>().ForAsync(JobModels.QueueAsks, token)));
+            askModel: token => provider.GetRequiredService<JobModelTools>().ForAsync(JobModels.QueueAsks, token),
+            warn: message => AnswerInvoke.FailureLog?.Warn(message, LogTypes.Function), fail: message => AnswerInvoke.FailureLog?.Error(message, LogTypes.Function)));
         services.AddSingleton(provider => new TriageErrors(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>()),
             (rows, token) => provider.GetRequiredService<SendEvent>().SendAsync(SendEvent.LogKind, rows, token),
             readRuns: token => EvaluationTools.ReadJobRunsAsync(http, credential, settings.DataExplorerClusterId, DateTimeOffset.UtcNow, token)));
@@ -250,13 +276,33 @@ public static class Program
         services.AddSingleton(new AddUser(
             async token => (await credential.GetTokenAsync(new TokenRequestContext(["https://graph.microsoft.com/.default"]), token).ConfigureAwait(false)).Token,
             http,
-            Environment.GetEnvironmentVariable("WEBSITE_SITE_NAME"), settings.DefaultDomain, settings.EveUsersGroupId));
+            Environment.GetEnvironmentVariable("WEBSITE_SITE_NAME"), settings.DefaultDomain, settings.EveUsersGroupId,
+            message => AnswerInvoke.FailureLog?.Info(message, LogTypes.Function)));
         // Eve Remote's requests and answers wait in the app's own storage account, as the downloads do, in a container of their own.
         services.AddSingleton(provider => new HearthWork(
             new HearthWorkStorage(FunctionSettings.Required(Environment.GetEnvironmentVariable(FunctionSettings.StorageAccountSetting), FunctionSettings.StorageAccountSetting), StorageContainers.Named(HearthWork.ContainerName, Environment.GetEnvironmentVariable(StorageContainers.PrefixSetting)), credential),
             () => DateTimeOffset.UtcNow,
             Task.Delay,
             message => AnswerInvoke.FailureLog?.Info(message, LogTypes.Function)));
+        // The home backup reads the export container alone, signs in the vault, and keeps its list beside what else is kept about Hearth.
+        services.AddSingleton(provider =>
+        {
+            string account = FunctionSettings.Required(Environment.GetEnvironmentVariable(FunctionSettings.StorageAccountSetting), FunctionSettings.StorageAccountSetting);
+            string Container(string name) => StorageContainers.Named(name, Environment.GetEnvironmentVariable(StorageContainers.PrefixSetting));
+            string instance = FunctionSettings.Required(maas.Data.AddUser.InstanceName(Environment.GetEnvironmentVariable("WEBSITE_SITE_NAME")), "WEBSITE_SITE_NAME");
+            return new HomeBackup(
+                provider.GetRequiredService<HearthWork>(),
+                new HearthWorkStorage(account, Container(HearthWork.ContainerName), credential),
+                new BackupExportStorage(account, Container(StorageContainers.Export), credential),
+                new KeyVaultBackupListKey(http, credential, FunctionSettings.Required(settings.KeyVaultUri, FunctionSettings.KeyVaultUriSetting), BackupList.SigningKeyName(instance)),
+                () => Environment.GetEnvironmentVariable(HomeBackup.CertificateSetting),
+                () => Environment.GetEnvironmentVariable(HomeBackup.GatewaySetting),
+                () => DateTimeOffset.UtcNow,
+                message => AnswerInvoke.FailureLog?.Info(message, LogTypes.Function),
+                message => AnswerInvoke.FailureLog?.Error(message, LogTypes.Function));
+        });
+        services.AddSingleton(provider => new SendDeviceLog(provider.GetRequiredService<HearthWork>(), () => Environment.GetEnvironmentVariable(HomeBackup.GatewaySetting),
+            (row, token) => provider.GetRequiredService<SendEvent>().SendAsync(SendEvent.Encode(row, SendEvent.LogKind), token)));
         // A manager's reading keeps its place in the same account between two ticks of the factory's clock.
         services.AddSingleton(provider => new RunWaitingJobs(
             async token =>
@@ -271,12 +317,21 @@ public static class Program
             new ReadingStorage(FunctionSettings.Required(Environment.GetEnvironmentVariable(FunctionSettings.StorageAccountSetting), FunctionSettings.StorageAccountSetting), StorageContainers.Named(ReadingStorage.ContainerName, Environment.GetEnvironmentVariable(StorageContainers.PrefixSetting)), credential),
             repository => new ReadRepository(http, repository),
             provider.GetRequiredService<GenerateEntryPoints>().GenerateAsync,
-            async (family, token) => family.Length == 0 ? await provider.GetRequiredService<JobModelTools>().ForAsync(JobModels.SecurityManager, token).ConfigureAwait(false)
-                : EvaluationTools.EmbeddedCatalog() is var catalog && catalog.Families.FirstOrDefault(each => string.Equals(each, family, StringComparison.OrdinalIgnoreCase)) is { } known ? catalog.Newest(known).Model : null,
+            async (job, family, token) => family.Length == 0 ? await provider.GetRequiredService<JobModelTools>().ForAsync(job.Model, token).ConfigureAwait(false)
+                : EvaluationTools.EmbeddedCatalog() is var catalog && catalog.OfSize(family) is { } sized ? sized.Model
+                : catalog.Families.FirstOrDefault(each => string.Equals(each, family, StringComparison.OrdinalIgnoreCase)) is { } known ? catalog.Newest(known).Model : null,
             DataExplorerCalls.Rates(provider.GetRequiredService<NonRetryingKustoClient>()),
             line => provider.GetRequiredService<AppLog>().Info(line, LogTypes.Function),
             line => provider.GetRequiredService<AppLog>().Error(line, LogTypes.Function),
-            findBottlenecks: provider.GetRequiredService<FindBottlenecks>().RunAsync));
+            findBottlenecks: provider.GetRequiredService<FindBottlenecks>().RunAsync,
+            gather: provider.GetRequiredService<HearthWork>().GatherChangeAsync,
+            looks: ManagerJobs.All,
+            shortenNotes: provider.GetRequiredService<QueueItems>().ShortenNotesAsync,
+            releaseQuietWork: new ReleaseQuietWork(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), provider.GetRequiredService<QueueItems>().SetAsync).RunAsync,
+            // No stepUp: every job on the clock stays on the model chosen for it, so one a small model cannot do comes back to eve and never moves to a dearer one by itself.
+            readCosts: provider.GetRequiredService<GetCost>().ReadAsync,
+            readLogs: provider.GetRequiredService<ReadLogs>().ReadAsync,
+            putLive: provider.GetRequiredService<QueueItems>().PutLiveAsync));
         // What a chat asked for waits in the same account for a person's press on the web page, which alone starts these.
         services.AddSingleton(provider => new OwnerPress(
             new WaitingAskStorage(FunctionSettings.Required(Environment.GetEnvironmentVariable(FunctionSettings.StorageAccountSetting), FunctionSettings.StorageAccountSetting), StorageContainers.Named(OwnerPress.ContainerName, Environment.GetEnvironmentVariable(StorageContainers.PrefixSetting)), credential),
@@ -285,9 +340,12 @@ public static class Program
             {
                 [HearthWork.StartFunctionName] = provider.GetRequiredService<HearthWork>().StartAsync,
                 [ConfigureAnswer.SetInstructionFunctionName] = provider.GetRequiredService<ConfigureTools>().SetInstructionAsync,
+                [PromptTable.SetFunctionName] = provider.GetRequiredService<PromptTools>().SetAsync,
+                [AddUser.FunctionName] = provider.GetRequiredService<AddUser>().RunAsync,
                 [maas.Purge.PurgeRecordedData.ToolName] = async (body, token) => await provider.GetRequiredService<SharedPurgeEntryPoints>().PurgeDataAsync(body, token).ConfigureAwait(false),
             },
-            message => AnswerInvoke.FailureLog?.Info(message, LogTypes.Function)));
+            message => AnswerInvoke.FailureLog?.Info(message, LogTypes.Function),
+            provider.GetRequiredService<QueueItems>().GetApprovalsAsync, provider.GetRequiredService<QueueItems>().AnswerApprovalAsync));
         // The photos' pictures wait in the same account, in a private container of their own; their rows go through the records hub as every record does.
         services.AddSingleton(provider => new Photos(
             DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()),
@@ -295,9 +353,34 @@ public static class Program
             new EmbedTexts(embed.EmbedAsync),
             provider.GetRequiredService<SendEvent>().SendAsync));
         services.AddSingleton(provider => new Journal(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
-        services.AddSingleton(provider => new Decisions(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
+        services.AddSingleton(provider => new Decisions(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>()),
+            warn: message => AnswerInvoke.FailureLog?.Warn(message, LogTypes.Function)));
         services.AddSingleton(provider => new ExcludedWords(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
         services.AddSingleton(provider => new DictionaryWords(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
+        services.AddSingleton(provider => new NodeTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()),
+            (model, instruction, prompt, token) => ModelWithUsageThrough(provider, model, NodeMaking.MaxTokens, instruction.Caller, ModelThinking.Low)(instruction, prompt, token),
+            provider.GetRequiredService<JobModelTools>().ForAsync, new EmbedTexts(embed.EmbedAsync),
+            provider.GetRequiredService<SendEvent>().SendAsync, provider.GetRequiredService<SendEvent>().SendWholeAsync, prompts: provider.GetRequiredService<PromptTools>().InForceAsync));
+        // Small, the owner's choice of December 29, 2026, whatever Re-Chunk is set to, at the effort its words were tried at.
+        services.AddSingleton(provider =>
+        {
+            string model = EvaluationTools.EmbeddedCatalog().OfSize(ModelSizes.Small)?.Model ?? throw new InvalidOperationException("No model is behind the size Small, so no Silver can be made.");
+            return new SilverTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()),
+                // A prompt whose row names a size of its own runs on that.
+                (prompt, given, token) => ModelThrough(provider, JobModels.HeldModel(prompt.Job, EvaluationTools.EmbeddedCatalog()) ?? model, SilverMaking.MaxTokens, SilverMaking.Caller, ModelThinking.Low)(prompt, given, token),
+                model, new EmbedTexts(embed.EmbedAsync), provider.GetRequiredService<SendEvent>().SendWholeAsync, provider.GetRequiredService<PromptTools>().InForceAsync,
+                nodes: provider.GetRequiredService<NodeTools>().FollowAsync,
+                claims: new TurnClaims(new ReadingStorage(FunctionSettings.Required(Environment.GetEnvironmentVariable(FunctionSettings.StorageAccountSetting), FunctionSettings.StorageAccountSetting),
+                    StorageContainers.Named(TurnClaims.ContainerName, Environment.GetEnvironmentVariable(StorageContainers.PrefixSetting)), credential)));
+        });
+        // The words typed on the Prompts page, put through the same steps; what it is given can write a Costs row and nothing else.
+        services.AddSingleton(provider => new TryPrompts(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), provider.GetRequiredService<PromptTools>().InForceAsync,
+            provider.GetRequiredService<JobModelTools>().RunsOnAsync, DataExplorerCalls.Rates(provider.GetRequiredService<NonRetryingKustoClient>()),
+            async (model, maxTokens, instruction, given, token) =>
+            {
+                var (text, error, usage) = await ModelWithEveryTokenThrough(provider, model, maxTokens, PromptTrial.Caller, ModelThinking.Low)(instruction, given, token).ConfigureAwait(false);
+                return new TryPrompts.Reply(text, error, Tokens(usage, "inputTokens"), Tokens(usage, "cacheWriteInputTokens"), Tokens(usage, "cacheReadInputTokens"), Tokens(usage, "outputTokens"));
+            }));
         services.AddSingleton(provider => new Metadata(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>())));
         services.AddSingleton(provider => new ConfigureTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
         services.AddSingleton(provider => new BenchmarkTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
@@ -312,19 +395,25 @@ public static class Program
             readNightly: token => EvaluationTools.ReadNightlyAsync(http, credential, settings.DataExplorerClusterId, DateTimeOffset.UtcNow, token),
             distill: (model, instruction, prompt, token) => ModelThrough(provider, model, ChunkDistilling.MaxTokens, ChunkDistilling.Caller)(instruction, prompt, token),
             sendRecords: provider.GetRequiredService<SendEvent>().SendAsync,
+            sendWhole: provider.GetRequiredService<SendEvent>().SendWholeAsync,
             rechunk: (model, instruction, prompt, token) => ModelThrough(provider, model, ChunkRechunking.MaxTokens, ChunkRechunking.Caller)(instruction, prompt, token),
             compare: (model, thinking, instruction, prompt, token) => ModelWithUsageThrough(provider, model, TurnSummary.MaxTokens, ChunkingComparison.Caller, thinking)(instruction, prompt, token),
+            judgeNodes: (model, instruction, prompt, token) => ModelWithUsageThrough(provider, model, NodeJudging.MaxTokens, NodeJudging.Caller, ModelThinking.Low)(instruction, prompt, token),
+            suspectJokes: (model, instruction, prompt, token) => ModelWithUsageThrough(provider, model, KeptJokes.MaxTokens, KeptJokes.Caller, ModelThinking.Low)(instruction, prompt, token),
             modelFor: provider.GetRequiredService<JobModelTools>().ForAsync,
             clusterState: provider.GetRequiredService<PrepareEntryPoints>().StartIfStoppedAsync,
             embed: new EmbedTexts(embed.EmbedAsync),
             readPortraits: provider.GetRequiredService<Photos>().ReadPortraitsAsync,
-            readRuns: token => EvaluationTools.ReadJobRunsAsync(http, credential, settings.DataExplorerClusterId, DateTimeOffset.UtcNow, token)));
+            readRuns: token => EvaluationTools.ReadJobRunsAsync(http, credential, settings.DataExplorerClusterId, DateTimeOffset.UtcNow, token),
+            silver: provider.GetRequiredService<SilverTools>(),
+            chunkPrompt: async token => (await provider.GetRequiredService<PromptTools>().InUseAsync(PromptTable.BronzeChunk, token).ConfigureAwait(false)).FirstOrDefault() ?? TurnSummary.Instruction,
+            judgePrompt: token => provider.GetRequiredService<PromptTools>().KeptAsync(NodeJudging.Instruction, token)));
     }
 
-    // A model call through fnGenerate, so it writes its own Costs row under its Caller, distill-chunks or rechunk-chunks.
-    static Func<string, string, CancellationToken, Task<(string Text, string Error)>> ModelThrough(IServiceProvider provider, string model, int maxTokens, string caller)
+    // A model call through fnGenerate, so it writes its own Costs row under its Caller, such as distill-chunks.
+    static Func<string, string, CancellationToken, Task<(string Text, string Error)>> ModelThrough(IServiceProvider provider, string model, int maxTokens, string caller, string thinking = ModelThinking.Off)
     {
-        var call = ModelWithUsageThrough(provider, model, maxTokens, caller);
+        var call = ModelWithUsageThrough(provider, model, maxTokens, caller, thinking);
         return async (instruction, prompt, token) =>
         {
             var (text, error, _, _) = await call(instruction, prompt, token).ConfigureAwait(false);
@@ -336,6 +425,19 @@ public static class Program
     // Haiku thinks by default, and its thinking spent the whole of MaxTokens, leaving Re-Chunk an empty or cut-off reply.
     static Func<string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>> ModelWithUsageThrough(IServiceProvider provider, string model, int maxTokens, string caller,
         string thinking = ModelThinking.Off)
+    {
+        var call = ModelWithEveryTokenThrough(provider, model, maxTokens, caller, thinking);
+        return async (instruction, prompt, token) =>
+        {
+            var (text, error, usage) = await call(instruction, prompt, token).ConfigureAwait(false);
+            return (text, error, Tokens(usage, "inputTokens"), Tokens(usage, "outputTokens"));
+        };
+    }
+
+    private static long Tokens(System.Text.Json.Nodes.JsonObject? usage, string name) => usage?[name] is System.Text.Json.Nodes.JsonValue value && value.TryGetValue(out long count) ? count : 0;
+
+    // The same call with its whole usage, those read from the cache and written to it apart, since each has a price of its own.
+    static Func<string, string, CancellationToken, Task<(string Text, string Error, System.Text.Json.Nodes.JsonObject? Usage)>> ModelWithEveryTokenThrough(IServiceProvider provider, string model, int maxTokens, string caller, string thinking)
         => async (instruction, prompt, token) =>
         {
             try
@@ -343,14 +445,14 @@ public static class Program
                 var output = await provider.GetRequiredService<GenerateEntryPoints>().GenerateAsync(new GenerateArguments(
                     Prompt: prompt, Interpretation: string.Empty, Context: string.Empty, Model: model, MaxTokens: maxTokens,
                     Instruction: instruction, Caller: caller, Channel: CostChannels.Automated, TurnId: null, Thinking: thinking), token).ConfigureAwait(false);
-                long Tokens(string name) => output["usage"]?[name] is System.Text.Json.Nodes.JsonValue value && value.TryGetValue(out long count) ? count : 0;
+                var usage = output["usage"] as System.Text.Json.Nodes.JsonObject;
                 if (!JsonKinds.IsTruthy(output["ok"]))
-                    return (string.Empty, JsonKinds.StringOrNull(output["failure"]?["message"]) ?? "the model call failed", Tokens("inputTokens"), Tokens("outputTokens"));
-                return (JsonKinds.StringOrNull(output["response"]) ?? string.Empty, string.Empty, Tokens("inputTokens"), Tokens("outputTokens"));
+                    return (string.Empty, JsonKinds.StringOrNull(output["failure"]?["message"]) ?? "the model call failed", usage);
+                return (JsonKinds.StringOrNull(output["response"]) ?? string.Empty, string.Empty, usage);
             }
             catch (Exception error) when (error is not OperationCanceledException || !token.IsCancellationRequested)
             {
-                return (string.Empty, ExceptionText.Of(error), 0L, 0L);
+                return (string.Empty, ExceptionText.Of(error), null);
             }
         };
 

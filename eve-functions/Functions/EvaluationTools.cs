@@ -329,7 +329,10 @@ public sealed class EvaluationTools
             var (trigger, triggerError) = await Send(HttpMethod.Get, NightlyRuns.TriggerUri(pipeline.FactoryId, prefix + triggerSuffix, DataFactoryApiVersion), null).ConfigureAwait(false);
             item["trigger"] = prefix + triggerSuffix;
             item["triggerState"] = triggerError ?? NightlyRuns.TriggerState(trigger);
-            item["next"] = NightlyRuns.NextRun(trigger, now)?.UtcDateTime.ToString("O", System.Globalization.CultureInfo.InvariantCulture);
+            string? paused = NightlyRuns.Paused(name);
+            if (paused is not null)
+                item["paused"] = paused;
+            item["next"] = paused is not null ? null : NightlyRuns.NextRun(trigger, now)?.UtcDateTime.ToString("O", System.Globalization.CultureInfo.InvariantCulture);
             var (runs, runsError) = await Send(HttpMethod.Post, NightlyRuns.QueryRunsUri(pipeline.FactoryId, DataFactoryApiVersion), NightlyRuns.QueryRunsBody(name, now)).ConfigureAwait(false);
             if (runsError is not null)
                 item["error"] = runsError;
@@ -379,8 +382,8 @@ public sealed class EvaluationTools
             return ([], $"the function app's {FunctionSettings.DataExplorerClusterIdSetting} names no cluster, so the factory cannot be found");
         string prefix = pipeline.PipelineName[..^"pipeline_trial".Length];
         var token = (await credential.GetTokenAsync(new TokenRequestContext([PrepareEntryPoints.ArmScope]), cancellationToken).ConfigureAwait(false)).Token;
-        var (answer, error) = await AskFactoryAsync(http, token, HttpMethod.Post, NightlyRuns.QueryRunsUri(pipeline.FactoryId, DataFactoryApiVersion), QuietJobs.RunsBody(prefix, now), cancellationToken).ConfigureAwait(false);
-        return (QuietJobs.ReadRuns(answer), error);
+        string uri = NightlyRuns.QueryRunsUri(pipeline.FactoryId, DataFactoryApiVersion);
+        return await QuietJobs.ReadRunsAsync(body => AskFactoryAsync(http, token, HttpMethod.Post, uri, body, cancellationToken), prefix, now).ConfigureAwait(false);
     }
 
     // The model catalog the desktop reads from the deploy manifest, embedded in the function app, so both resolve a family to the same model.

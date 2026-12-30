@@ -46,6 +46,9 @@ public sealed class PhotosTests
     private static Photo Words(string place = "Test Beach", string taken = "2026-12")
         => new("photo-1", Now, "person-1", "Biscuit and Waffle - Test Beach", ["Alex Example"], ["Biscuit", "Waffle"], place, taken, PhotosTable.About, "Two dogs & a <ball>", "f", PhotosTable.AzureStore, "person-1/photo-1.jpg", 0);
 
+    private static JsonObject OnHearth(string keptAt)
+        => new() { ["userId"] = "person-1", ["fingerprint"] = Fingerprint(Drawn), ["keptAt"] = keptAt, ["description"] = "Two dogs on the dock", ["pets"] = new JsonArray("Biscuit") };
+
     private static (Photos Photos, HeldPhotos Store, List<JsonObject> Sent, List<string> Queries) Eve(Func<JsonObject?>? row = null)
     {
         var store = new HeldPhotos();
@@ -116,6 +119,89 @@ public sealed class PhotosTests
 
         var given = await photos.GetAsync(new JsonObject { ["userId"] = "person-1", ["photoId"] = id }, CancellationToken.None);
         Assert.Equal(store.Files[$"photos/person-1/{id}.jpg"], Convert.FromBase64String(given!["content"]!.ToString()));
+    }
+
+    // A picture left on Hearth is found by its words like any other, and no picture is stored; asked for, it says where it is.
+    [Fact]
+    public async Task APhotoKeptOnHearthTakesItsWordsAndPathAndNoPicture()
+    {
+        JsonObject? row = null;
+        var (photos, store, sent, _) = Eve(() => row);
+
+        var added = await photos.AddAsync(OnHearth("Photos/beach-day.jpg"), CancellationToken.None);
+
+        Assert.True(added!["added"]!.GetValue<bool>(), added.ToJsonString());
+        row = Assert.Single(sent);
+        Assert.Empty(store.Files);
+        Assert.Equal(("Hearth", "Photos/beach-day.jpg", 0L), (row["StoredIn"]!.ToString(), row["StoredAt"]!.ToString(), row["Bytes"]!.GetValue<long>()));
+        var found = await photos.FindAsync(new JsonObject { ["userId"] = "person-1" }, CancellationToken.None);
+        Assert.Equal(("Hearth", "Photos/beach-day.jpg"), (found!["photos"]![0]!["storedIn"]!.ToString(), found["photos"]![0]!["keptAt"]!.ToString()));
+        var given = await photos.GetAsync(new JsonObject { ["userId"] = "person-1", ["photoId"] = PhotosTable.IdOf(Fingerprint(Drawn)) }, CancellationToken.None);
+        Assert.Equal("Biscuit's picture is kept on Hearth, at Photos/beach-day.jpg in its Storage share; eve holds its words, not the picture.", given!["message"]!.ToString());
+        Assert.Null(given["content"]);
+        Assert.True((await photos.AddAsync(OnHearth("Photos/moved.jpg"), CancellationToken.None))!["added"]!.GetValue<bool>()); // moved on Hearth
+    }
+
+    // A path that could name a file outside Hearth's Storage share is refused, as is a call that sends both a path and a picture.
+    [Theory]
+    [InlineData("/srv/beach.jpg", "", "a rooted path")]
+    [InlineData("C:/beach.jpg", "", "a drive letter")]
+    [InlineData("\\\\hearth\\storage\\beach.jpg", "", "a network path")]
+    [InlineData("Photos/../../beach.jpg", "", "a step up")]
+    [InlineData("Photos//beach.jpg", "", "an empty part")]
+    [InlineData("Photos/bea\u0007ch.jpg", "", "a control character")]
+    [InlineData("long", "", "a path past the longest")]
+    [InlineData("beach.jpg", "AAAA", "a picture sent with a path")]
+    public async Task APathOutsideHearthsStorageIsRefused(string keptAt, string content, string equivalenceClass)
+    {
+        var (photos, store, sent, _) = Eve();
+        var body = OnHearth(keptAt == "long" ? new string('a', PhotosTable.MostKeptAtCharacters + 1) : keptAt);
+        body["content"] = content;
+
+        var answer = await photos.AddAsync(body, CancellationToken.None);
+
+        Assert.False(answer!["added"]!.GetValue<bool>(), equivalenceClass);
+        Assert.Empty(store.Files);
+        Assert.Empty(sent);
+    }
+
+    // Naming a picture eve already keeps as one on Hearth would lose eve's copy, so it is refused, even before its row can be read.
+    [Theory]
+    [InlineData(null, false, "its row not yet readable")]
+    [InlineData("Azure", false, "kept in Azure")]
+    [InlineData("Deleted", true, "deleted, then found on Hearth again")]
+    public async Task AKeptPictureIsNotLostToAPathOnHearth(string? latest, bool taken, string equivalenceClass)
+    {
+        var (photos, store, sent, _) = Eve(() => latest is null ? null : PhotosTable.Row(Words() with { StoredIn = latest }, [0.5]));
+        var azure = Piece(Drawn, 1, 1, Fingerprint(Drawn));
+        azure["description"] = "Two dogs";
+        await photos.AddAsync(azure, CancellationToken.None);
+        sent.Clear();
+
+        var answer = await photos.AddAsync(OnHearth("beach.jpg"), CancellationToken.None);
+
+        Assert.True(taken == answer!["added"]!.GetValue<bool>(), $"{equivalenceClass}: {answer.ToJsonString()}");
+        Assert.Equal(taken ? 1 : 0, sent.Count);
+        Assert.Equal(2, store.Files.Count);
+    }
+
+    // A deleted photo is gone by its latest row: left out after the latest is taken, so a later row brings it back, and get_photo says it went.
+    [Fact]
+    public async Task ADeletedPhotoIsNeitherFoundNorGivenUntilALaterRow()
+    {
+        var latest = Words() with { StoredIn = PhotosTable.DeletedStore };
+        var (photos, _, _, queries) = Eve(() => PhotosTable.Row(latest, [0.5]));
+        var ask = new JsonObject { ["userId"] = "person-1", ["photoId"] = "photo-1" };
+
+        var gone = await photos.GetAsync((JsonObject)ask.DeepClone(), CancellationToken.None);
+        await photos.FindAsync(new JsonObject { ["userId"] = "person-1" }, CancellationToken.None);
+        await photos.FindAsync(new JsonObject { ["userId"] = "person-1", ["search"] = "dogs" }, CancellationToken.None);
+
+        Assert.Equal("Biscuit and Waffle - Test Beach was deleted.", gone!["message"]!.ToString());
+        foreach (string query in new[] { queries[^2], queries[^1], PhotosTable.DrawnQuery("person-1") })
+            Assert.True(query.IndexOf("StoredIn != \"Deleted\"", StringComparison.Ordinal) > query.IndexOf("arg_max(SavedAt", StringComparison.Ordinal), query);
+        latest = Words() with { StoredIn = PhotosTable.HearthStore, StoredAt = "beach.jpg" };
+        Assert.Equal("beach.jpg", (await photos.GetAsync(ask, CancellationToken.None))!["keptAt"]!.ToString());
     }
 
     // A portrait is its own person's alone, stands on the node named whatever case it was said in, and comes off when no picture is sent.

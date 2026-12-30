@@ -10,13 +10,13 @@ using maas.Diagnostics;
 
 namespace maas.Deploy;
 
-// What add_user needs on the test copy alone: its function app's identity may make an account, and owns the copy's own Eve Users, so it may change that one
-// group. Once the one pretend person it made is there, they are deleted, both are taken away and neither is given again, since the copy runs any pushed
-// branch before anyone reads it. Refused for any other instance, since the owner's yes was for the copy.
+// What add_user needs and nothing wider: the function app's identity may make an account, and owns its own instance's Eve Users, so it may change that one
+// group. The live eve keeps both. On the test copy, once the one pretend person it made is there, they are deleted, both are taken away and neither is given
+// again, since the copy runs any pushed branch before anyone reads it.
 // decision-eve-adds-people-as-her-own-identity
 public sealed class DeployAddUserPermission : IDeployStep
 {
-    public const string StepId = "test-deploy-add-user-permission";
+    public const string StepId = "github-deploy-add-user-permission";
     public const string Permission = "User.Create";
 
     // Microsoft Graph's own application id, the same in every tenant.
@@ -26,8 +26,6 @@ public sealed class DeployAddUserPermission : IDeployStep
     // The pretend person the copy adds once; the tag on its group says they were added and deleted, so they are not added again.
     public const string PretendPerson = "eve-pretend-person";
     public const string TriedTag = "maas-add-user-tried";
-
-    public const string OnlyTheTestCopy = "Only the test copy may be given this, since the live eve's is a yes of its own";
 
     private readonly Func<string, TokenCredential> _credentialFactory;
 
@@ -43,10 +41,11 @@ public sealed class DeployAddUserPermission : IDeployStep
     public enum Work { Grant, Own, Tag, Delete, TakeBack, Disown }
 
     // What a run does, in order. The try is over once the person is there or the tag says so; from then on holding nothing is what is right. The tag goes
-    // on first, so a run that fails after it never gives anything again, and what it left undone is done by the next.
-    public static IReadOnlyList<Work> Next(bool tried, bool personThere, Holding holding)
+    // on first, so a run that fails after it never gives anything again, and what it left undone is done by the next. The live eve's lasts: she has no try, so
+    // nothing there is ever taken back and nobody deleted.
+    public static IReadOnlyList<Work> Next(bool lasts, bool tried, bool personThere, Holding holding)
     {
-        if (!tried && !personThere)
+        if (lasts || (!tried && !personThere))
             return [.. holding.MayCreate ? Array.Empty<Work>() : [Work.Grant], .. holding.OwnsGroup ? Array.Empty<Work>() : [Work.Own]];
         return [.. tried ? Array.Empty<Work>() : [Work.Tag], .. holding.MayCreate ? [Work.TakeBack] : Array.Empty<Work>(),
             .. holding.OwnsGroup ? [Work.Disown] : Array.Empty<Work>(), .. personThere ? [Work.Delete] : Array.Empty<Work>()];
@@ -70,9 +69,11 @@ public sealed class DeployAddUserPermission : IDeployStep
 
     private static string? Text(JsonElement item, string name) => DeployAzureApplicationRegistration.GetString(item, name);
 
-    private sealed record Found(string Token, string PrincipalId, string GroupId, string GraphId, string PermissionId, Holding Holding, string? PretendPersonId, bool Tried)
+    private sealed record Found(string Token, string PrincipalId, string GroupId, string GraphId, string PermissionId, Holding Holding, string? PretendPersonId, bool Tried, bool Lasts)
     {
-        public IReadOnlyList<Work> Next => DeployAddUserPermission.Next(Tried, PretendPersonId is not null, Holding);
+        public IReadOnlyList<Work> Next => DeployAddUserPermission.Next(Lasts, Tried, PretendPersonId is not null, Holding);
+
+        public bool Over => !Lasts && (Tried || PretendPersonId is not null);
     }
 
     private static async Task<JsonElement> GetAsync(string token, string path, CancellationToken cancellationToken)
@@ -83,8 +84,6 @@ public sealed class DeployAddUserPermission : IDeployStep
 
     private async Task<Found> FindAsync(DeployContext context, CancellationToken cancellationToken)
     {
-        if (!context.SharesParents)
-            throw new InvalidOperationException(OnlyTheTestCopy);
         var credential = _credentialFactory(context.TenantId);
         var identity = await RoleAssignmentGrantee.CallHandler.ReadAsync(credential, context, waitForDirectory: true, cancellationToken);
         string principal = identity.Principal?.ObjectId ?? throw new InvalidOperationException($"{context.CallHandlerName}'s identity was not found: {identity.Detail}");
@@ -102,7 +101,7 @@ public sealed class DeployAddUserPermission : IDeployStep
         if (await DeployEveUsers.ResolveDefaultDomainAsync(credential, cancellationToken) is { } domain)
             person = Values(await GetAsync(token, $"users?$filter=userPrincipalName eq '{PretendPerson}@{domain}'&$select=id", cancellationToken), "value").Select(item => Text(item, "id")).FirstOrDefault();
         bool tried = (await GroupAsync(context, cancellationToken)).Data.Tags.ContainsKey(TriedTag);
-        return new Found(token, principal, group, graphId, permission, holding, person, tried);
+        return new Found(token, principal, group, graphId, permission, holding, person, tried, !context.SharesParents);
     }
 
     public Task<DeployStepPresence> CheckAsync(DeployContext context, CancellationToken cancellationToken)
@@ -115,7 +114,7 @@ public sealed class DeployAddUserPermission : IDeployStep
                 return DeployStepPresence.Differs($"{name} holds more than it was given: {string.Join(", ", found.Holding.Beyond)}");
             if (found.Next.Count > 0)
                 return DeployStepPresence.Differs($"{name} is not as it should be yet: {string.Join(", ", found.Next.Select(Words))}");
-            return DeployStepPresence.Exists(found.Tried ? $"{name} | the try is over and it holds nothing in the directory" : $"{name} | {Permission}, owner of {DeployEveUsers.Name(context)}, nothing more, until the try is over");
+            return DeployStepPresence.Exists(found.Over ? $"{name} | the try is over and it holds nothing in the directory" : $"{name} | {Permission}, owner of {DeployEveUsers.Name(context)}, nothing more{UntilTried(context)}");
         });
 
     public async Task<DeployStepResult> RunAsync(DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)
@@ -137,24 +136,25 @@ public sealed class DeployAddUserPermission : IDeployStep
                 return DeployStepResult.Failed(more);
             }
 
-            bool over = found.Tried || found.PretendPersonId is not null;
-            string summary = over
+            string summary = found.Over
                 ? $"{name}'s try is over: {(found.PretendPersonId is null ? "nobody was left to delete" : $"{PretendPerson} is deleted")}, and it holds nothing in the directory"
-                : $"{name} may make an account and change who is in {group}, and nothing more, until it has added {PretendPerson}";
+                : $"{name} may make an account and change who is in {group}, and nothing more{UntilTried(context)}";
             log.Success(summary);
             return DeployStepResult.Ok(summary, new Dictionary<string, string> { ["Name"] = name, ["Permission"] = Permission, ["Group"] = group });
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            log.Error($"{Id} was cancelled.");
+            log.Error($"{name}'s permission to add people was cancelled.");
             return DeployStepResult.Failed("Cancelled");
         }
         catch (Exception ex) when (!FailureChain.IsConnectionFailure(ex))
         {
-            log.Error($"{Id} failed: {FailureChain.Describe(ex)}");
+            log.Error($"{name}'s permission to add people failed: {FailureChain.Describe(ex)}");
             return DeployStepResult.Failed(FailureChain.Describe(ex));
         }
     }
+
+    private static string UntilTried(DeployContext context) => context.SharesParents ? $", until it has added {PretendPerson}" : string.Empty;
 
     private static string Words(Work work) => work switch
     {

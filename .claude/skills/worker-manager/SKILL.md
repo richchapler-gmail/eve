@@ -34,7 +34,7 @@ Read this whole page before judging any item. Every yes, no or assignment you wr
 
 ## How a run uses this
 
-- **On an item a developer added**: W3, then W1, then W15; write "Sniffed by Developer Manager:" with the reason, or drop it with the reason.
+- **On an item a developer added**: W3, then W1, then W15; write "Sniffed by Developer Manager: yes" with the reason, since the clock starts an item only on that word, or drop it with the reason.
 - **On handing out work**: W6 first, then W5, W9, W8 and W7 in that order.
 - **On what is in progress**: W11, then W12; W13 before touching anything claimed.
 - **On every report**: Items read, approved and dropped, what is in progress and the oldest of it, and what each developer was given.

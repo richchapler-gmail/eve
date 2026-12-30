@@ -16,8 +16,8 @@ public static class RecallPackedTurns
     public const int Most = 20;
 
     public const string Text =
-        "The most memories Enrich packs for each Prompt Chunk: the best of its recall list, each scored by its words or by how close the Prompt Chunk " +
-        "came; the rest are cut and shown as cut.";
+        "The most memories Enrich packs for each Prompt Chunk: the best of its recall list, each scored by how close it is in meaning to the Prompt " +
+        "Chunk; the rest are cut and shown as cut.";
 
     public static string LiveQuery { get; } = RecallSetting.LiveQuery(HeuristicId);
 

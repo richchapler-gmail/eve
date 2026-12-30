@@ -38,12 +38,20 @@ public sealed class SendEvent : IAsyncDisposable
     public const string SummaryKind = "summary";
     public const string GoldChunkKind = "goldchunk";
     public const string SilverChunkKind = "silverchunk";
+    // A turn whose Bronze was just kept, with that Bronze, for follow_bronze; Data Explorer routes no table from it.
+    public const string BronzeLandedKind = "bronzelanded";
     public const string SilverQuarantineKind = "silverquarantine";
     public const string PhotoKind = "photo";
+    public const string NodeVerdictKind = "nodeverdict";
+    public const string SilverNodeKind = "silvernode";
+    public const string GoldNodeKind = "goldnode";
+    public const string PromptStepKind = "promptstep";
 
     // embed_turn's own reading of the hub, beside Data Explorer's, and the setting prefix its trigger connects by, EmbedTurnRecords__fullyQualifiedNamespace,
     // so it reads as the function app's identity with no key; Deploy All declares both.
     public const string EmbedTurnConsumerGroup = "embedturn";
+    // follow_bronze's own reading of it, so making Silver never holds up the next turn.
+    public const string FollowBronzeConsumerGroup = "followbronze";
     public const string EmbedTurnConnection = "EmbedTurnRecords";
 
     // The hub a lexicon tool sends its job to and run_lexicon_job reads, on the same namespace and connection, so a step that outlasts any call
@@ -160,6 +168,29 @@ public sealed class SendEvent : IAsyncDisposable
         {
             batch.Dispose();
         }
+    }
+
+    // Records that mean something only together, in one batch, which the hub takes or refuses whole; false, with nothing sent, when one batch can't hold them.
+    public async Task<bool> SendWholeAsync(IReadOnlyList<byte[]> bodies, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(bodies);
+        if (bodies.Count == 0)
+            return true;
+        using var batch = await _producer.Value.CreateBatchAsync(cancellationToken).ConfigureAwait(false);
+        if (!HoldsAll(batch, bodies))
+            return false;
+        await _producer.Value.SendAsync(batch, cancellationToken).ConfigureAwait(false);
+        return true;
+    }
+
+    public static bool HoldsAll(EventDataBatch batch, IReadOnlyList<byte[]> bodies)
+    {
+        ArgumentNullException.ThrowIfNull(batch);
+        ArgumentNullException.ThrowIfNull(bodies);
+        foreach (var body in bodies)
+            if (!batch.TryAdd(new EventData(body) { ContentType = "application/json" }))
+                return false;
+        return true;
     }
 
     // Opens the link under the identity and reads the hub's properties, sending nothing, so a refused identity fails here rather than on a send.

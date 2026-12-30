@@ -56,8 +56,4 @@ public static class PluralForms
                 joined[word] = singular;
         return joined;
     }
-
-    // A node's words as they were said, its own first.
-    public static IReadOnlyList<string> SaidAs(string node, IReadOnlyDictionary<string, string>? joined)
-        => [node, .. (joined ?? new Dictionary<string, string>()).Where(pair => pair.Value == node).Select(pair => pair.Key).Order(StringComparer.Ordinal)];
 }

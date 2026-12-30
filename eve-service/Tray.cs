@@ -8,6 +8,7 @@ namespace maas.Service;
 // everything the right-click menu once did. decision-the-tray-opens-a-panel-laid-out-as-onedrives
 public sealed class Tray : ApplicationContext
 {
+    private const string NoSignIn = "Not saved: eve's sign-in is not set on this device";
     private readonly NotifyIcon _icon;
     private readonly string? _webInterface;
     private readonly Action _stop;
@@ -19,9 +20,10 @@ public sealed class Tray : ApplicationContext
         _webInterface = webInterface;
         _signIn = signIn;
         _stop = stop;
-        _panel = new TrayPanel(new TrayPanel.Actions(() => OpenWebInterface(), () => OpenWebInterface("/#settings"), RunJobs.RunNow, CopyError, async () => await SignInAsync(), Exit,
+        _panel = new TrayPanel(new TrayPanel.Actions(OpenWebInterface, RunJobs.RunNow, CopyError, async () => await SignInAsync(), Exit,
             () => approvals?.RunAsync(CancellationToken.None) ?? Task.CompletedTask,
-            (shown, yes) => approvals?.AnswerAsync(shown, yes, CancellationToken.None) ?? Task.FromResult<string?>("Not saved: eve's sign-in is not set on this device")), repository);
+            (shown, yes) => approvals?.AnswerAsync(shown, yes, CancellationToken.None) ?? Task.FromResult<string?>(NoSignIn),
+            shown => approvals?.SendAsync(shown, true, CancellationToken.None) ?? Task.FromResult<string?>(NoSignIn)), repository);
         _icon = new NotifyIcon { Icon = LoadIcon(), Text = "eve", Visible = true };
         _icon.MouseClick += (_, _) => { if (_panel.Visible) _panel.Hide(); else if (DateTimeOffset.Now - _panel.Hidden > TimeSpan.FromMilliseconds(400)) _panel.ShowBesideTray(); };
         // Hovered, the icon says the build and whether it is current, read as the pointer arrives rather than on a timer.
@@ -58,10 +60,10 @@ public sealed class Tray : ApplicationContext
     }
 
     // eve's application is the web interface; this panel is all of her that lives on the device.
-    private void OpenWebInterface(string page = "")
+    private void OpenWebInterface()
     {
         if (!string.IsNullOrWhiteSpace(_webInterface))
-            Process.Start(new ProcessStartInfo(_webInterface.TrimEnd('/') + (page.Length > 0 ? page : "/")) { UseShellExecute = true });
+            Process.Start(new ProcessStartInfo(_webInterface.TrimEnd('/') + "/") { UseShellExecute = true });
     }
 
     private void Exit()

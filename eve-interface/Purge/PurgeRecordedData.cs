@@ -31,6 +31,7 @@ public static class PurgeRecordedData
             EveTables.SilverChunks,
             EveTables.SilverQuarantine,
             EveTables.GoldChunks,
+            EveTables.PromptSteps,
             // Says whose each row is and no turn, so one person's go by PersonPredicate.
             EveTables.PackedPrompts
         ]);
@@ -40,7 +41,7 @@ public static class PurgeRecordedData
     public static readonly PurgeGroup Graph = new(
         "Graph",
         "the nouns, links and places taken from past turns, and their vectors",
-        [EveTables.Nodes, EveTables.Edges, EveTables.TranscriptEntities, EveTables.EntityVectors]);
+        [EveTables.Nodes, EveTables.NodeVerdicts, EveTables.SilverNodes, EveTables.GoldNodes, EveTables.Edges, EveTables.TranscriptEntities, EveTables.EntityVectors]);
 
     public static readonly PurgeGroup Logs = new(
         "Logs",
@@ -73,9 +74,10 @@ public static class PurgeRecordedData
     // In the order they are emptied, Transcripts first so the landing table goes before anything it could route to.
     public static readonly IReadOnlyList<PurgeGroup> Groups = [Transcripts, Graph, Logs, Costs, Rejected, Scheduled];
 
-    // Said wherever a kind the backup copies is erased: the export only ever adds, so its copy outlives the erase. Null for a kind it does not copy.
+    // Said wherever a kind the backup copies is erased: the export only ever adds, so its copy outlives the erase. Null for a kind it does not copy; a group
+    // that names no table of its own deletes rows from those that are copied.
     public static string? KeptInBackup(PurgeGroup group)
-        => group.Tables.Any(EveTables.ExportedTables.Contains)
+        => group.Tables.Count == 0 || group.Tables.Any(table => !EveTables.NotExported.ContainsKey(table))
             ? "The hourly backup keeps its copy until somebody removes it, and restoring it would bring them back"
             : null;
 
@@ -101,15 +103,11 @@ public static class PurgeRecordedData
     // Written by a person on the Testing tab or on Enrich's Instructions page, or by a run started there; a purge isolates one run from the next, so the cases, the measurements and the instructions must outlive it.
     // decision-test-telemetry-survives-the-purge
     // ContestedQuestions among them, because a contest is a person's judgment of the benchmark and no run should erase it.
-    public static readonly IReadOnlyList<string> AuthoredTables = [EveTables.Evaluations, EveTables.Runs, EveTables.Reports, EveTables.Trials, EveTables.TrialSteps, EveTables.Judgments, EveTables.Instructions, EveTables.AssistantNames, EveTables.DictionaryWords, EveTables.ContestedQuestions, EveTables.ExcludedWords, EveTables.QueueItems, EveTables.Journal, EveTables.Decisions, EveTables.Thumbs, EveTables.Photos];
+    public static readonly IReadOnlyList<string> AuthoredTables = [EveTables.Evaluations, EveTables.Runs, EveTables.Reports, EveTables.Trials, EveTables.TrialSteps, EveTables.Judgments, EveTables.Instructions, EveTables.Prompts, EveTables.AssistantNames, EveTables.DictionaryWords, EveTables.ContestedQuestions, EveTables.ExcludedWords, EveTables.QueueItems, EveTables.Journal, EveTables.Decisions, EveTables.Thumbs, EveTables.Photos];
 
-    // A benchmark's questions made ready by Stage, and the summaries of their turns kept once, master data no purge box empties; Purge on
+    // Code is made from the repository by every deploy; a benchmark's questions made ready by Stage, and the summaries of their turns kept once, master data no purge box empties; Purge on
     // Benchmarks takes a set's with its questions. decision-a-benchmark-is-staged-once-and-copied-on-demand
-    public static readonly IReadOnlyList<string> StagedTables = [EveTables.StagedBenchmarkTurns, EveTables.SummaryCache];
-
-    // What Learn wrote, kept whole and unread until Learn comes back, so no box empties it.
-    // decision-learn-is-buried-until-it-comes-back-with-a-purpose
-    public static readonly IReadOnlyList<string> BuriedTables = [EveTables.Learnings, EveTables.LearnState, EveTables.HeuristicScores];
+    public static readonly IReadOnlyList<string> StagedTables = [EveTables.StagedBenchmarkTurns, EveTables.SummaryCache, EveTables.Code];
 
     // The view over Nodes keeps its own materialized rows, so the graph would still show the old nouns without this.
     public const string NodesView = EveTables.NodeFirstAndLastSeen;
@@ -162,10 +160,10 @@ public static class PurgeRecordedData
     public static string? TurnPredicate(string table, string quotedIds) => table switch
     {
         EveTables.EventHubRecords => $"tostring(Record.TranscriptId) in ({quotedIds}) or tostring(Record.TurnId) in ({quotedIds})",
-        EveTables.Transcripts or EveTables.Nodes or EveTables.Edges or EveTables.TranscriptEntities or EveTables.Chunks or EveTables.TurnConfigurations or EveTables.Logs => $"TranscriptId in ({quotedIds})",
+        EveTables.Transcripts or EveTables.Nodes or EveTables.NodeVerdicts or EveTables.Edges or EveTables.TranscriptEntities or EveTables.Chunks or EveTables.TurnConfigurations or EveTables.Logs => $"TranscriptId in ({quotedIds})",
         EveTables.Costs => $"TranscriptId in ({quotedIds})",
-        // A Silver or Gold chunk goes when any turn behind it goes, since its words came from that turn too; it is made again from what is left.
-        EveTables.SilverChunks or EveTables.SilverQuarantine or EveTables.GoldChunks => $"array_length(set_intersect(TranscriptIds, dynamic([{quotedIds}]))) > 0",
+        // A Silver or Gold chunk or node goes when any turn behind it goes, since its words came from that turn too; it is made again from what is left.
+        EveTables.SilverChunks or EveTables.SilverQuarantine or EveTables.GoldChunks or EveTables.SilverNodes or EveTables.GoldNodes or EveTables.PromptSteps => $"array_length(set_intersect(TranscriptIds, dynamic([{quotedIds}]))) > 0",
         _ => null
     };
 
@@ -178,9 +176,9 @@ public static class PurgeRecordedData
         {
             EveTables.EventHubRecords => "(isnotempty(tostring(Record.TranscriptId)) or isnotempty(tostring(Record.TurnId)))"
                 + (any ? $" and not(tostring(Record.TranscriptId) in ({kept}) or tostring(Record.TurnId) in ({kept}))" : string.Empty),
-            EveTables.Transcripts or EveTables.Nodes or EveTables.Edges or EveTables.TranscriptEntities or EveTables.Chunks or EveTables.TurnConfigurations or EveTables.Logs => "isnotempty(TranscriptId)" + (any ? $" and TranscriptId !in ({kept})" : string.Empty),
+            EveTables.Transcripts or EveTables.Nodes or EveTables.NodeVerdicts or EveTables.Edges or EveTables.TranscriptEntities or EveTables.Chunks or EveTables.TurnConfigurations or EveTables.Logs => "isnotempty(TranscriptId)" + (any ? $" and TranscriptId !in ({kept})" : string.Empty),
             EveTables.Costs => "isnotempty(TranscriptId)" + (any ? $" and TranscriptId !in ({kept})" : string.Empty),
-            EveTables.SilverChunks or EveTables.SilverQuarantine or EveTables.GoldChunks => any ? $"array_length(set_difference(TranscriptIds, dynamic([{kept}]))) > 0" : "true",
+            EveTables.SilverChunks or EveTables.SilverQuarantine or EveTables.GoldChunks or EveTables.SilverNodes or EveTables.GoldNodes or EveTables.PromptSteps => any ? $"array_length(set_difference(TranscriptIds, dynamic([{kept}]))) > 0" : "true",
             _ => null
         };
     }
@@ -230,11 +228,11 @@ public static class PurgeRecordedData
         return commands;
     }
 
-    // The cached texts no turn's nouns or places hold, as their hashes, so no command and no Logs row carries the words: every sentence and piece
+    // The cached texts no turn's nouns or places and no Silver or Gold memory or node hold, as their hashes, so no command and no Logs row carries the words: every sentence and piece
     // of one, whoever typed it, since a piece is kept with its spelling corrected and so cannot be found by the prompt it came from.
     // decision-an-erase-empties-the-cache-of-every-text-the-graph-does-not-hold
-    public const string UnheldTextsQuery =
-        $"{EveTables.EntityVectors} | distinct Entity | join kind=leftanti ({EveTables.TranscriptEntities} | distinct Entity) on Entity | project Id = hash_sha256(Entity)";
+    public static string UnheldTextsQuery =>
+        $"{EveTables.EntityVectors} | distinct Entity | join kind=leftanti (union ({EveTables.TranscriptEntities} | project Entity), ({maas.Data.MemoryVectors.TextsQuery} | project Entity), ({EveTables.SilverNodes} | project Entity = Words), ({EveTables.GoldNodes} | project Entity = Words) | distinct Entity) on Entity | project Id = hash_sha256(Entity)";
 
     // The landing table's copies go whole, since each was routed as it landed.
     public static IReadOnlyList<(string Description, string Command)> UnheldTextCommands(IReadOnlyList<string> hashes)
@@ -352,10 +350,10 @@ public static class PurgeRecordedData
     // The tables a report's turn left rows in, Transcripts last so a purge stopped part way still finds the turns when run again; Logs and Costs
     // keep theirs, since what ran and what it cost happened whatever is remembered.
     public static readonly IReadOnlyList<string> ScheduledTurnTables =
-        [EveTables.EventHubRecords, EveTables.TurnConfigurations, EveTables.Chunks, EveTables.Nodes, EveTables.Edges, EveTables.TranscriptEntities, EveTables.Transcripts];
+        [EveTables.EventHubRecords, EveTables.TurnConfigurations, EveTables.Chunks, EveTables.Nodes, EveTables.NodeVerdicts, EveTables.Edges, EveTables.TranscriptEntities, EveTables.Transcripts];
 
     // Silver and Gold made from these turns alone go; one that also stands on the person's words stays, for distilling again.
-    public static readonly IReadOnlyList<string> ScheduledDistilledTables = [EveTables.SilverChunks, EveTables.SilverQuarantine, EveTables.GoldChunks];
+    public static readonly IReadOnlyList<string> ScheduledDistilledTables = [EveTables.SilverChunks, EveTables.SilverQuarantine, EveTables.GoldChunks, EveTables.SilverNodes, EveTables.GoldNodes, EveTables.PromptSteps];
 
     // A distilled row whose every turn is among these, named in one command so no row is judged against part of the list.
     public static string WhollyFromPredicate(IReadOnlyList<string> turnIds)

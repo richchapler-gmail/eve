@@ -20,6 +20,23 @@ public static class DeployAll
 {
     private sealed record Outcome(string Id, string Title, string State, string Summary, TimeSpan Elapsed);
 
+    private static async Task<LogEntry> IndexCodeAsync(TokenCredential credential, DeployContext context, string root)
+    {
+        try
+        {
+            var client = new DataExplorerClient(DataExplorerCopy.QueryUri(context), DeployAzureDataExplorer.DatabaseName(context), credential, DeployProbe.SilentLog);
+            string said = await IndexCode.RunAsync(client, root, Environment.GetEnvironmentVariable("GITHUB_SHA") ?? string.Empty);
+            Console.WriteLine(said);
+            return Entry(LogLevels.Info, said);
+        }
+        catch (Exception exception)
+        {
+            string failed = $"Code index not written, the last one stands: {FailureChain.Describe(exception)}";
+            Console.WriteLine($"::warning title=Code index::{OneLine(failed)}");
+            return Entry(LogLevels.Error, failed);
+        }
+    }
+
     public static async Task<int> RunAsync(string? folder, bool asPerson = false)
     {
         string tenant = Required("AZURE_TENANT_ID");
@@ -30,7 +47,7 @@ public static class DeployAll
         string objectId = await SignedInObjectIdAsync(credential);
         var (context, administrator, unreadable) = await ContextReadAsync(credential, tenant, subscription);
         if (asPerson)
-            context = WithOwnersCertificate(context, UpdateDesktop.OwnersClone().Root);
+            context = WithOwnersCertificates(context, UpdateDesktop.OwnersClone().Root);
         if (!asPerson && StoppedByUnreadableGroup(unreadable))
             return 1;
         // The test instance not made yet deploys nothing and fails nothing; the names step gave the one notice saying so.
@@ -117,6 +134,8 @@ public static class DeployAll
                     ex =>
                     {
                         triedAgain = true;
+                        lock (gate)
+                            LeaveToTheSecondTry(narration);
                         sink.Detail(ex is null
                             ? "Trying again once, Data Explorer stopped during the first try and runs again"
                             : $"Trying again once, the first try failed on the connection: {FailureChain.Describe(ex)}");
@@ -154,6 +173,10 @@ public static class DeployAll
                 (_, _) => { }),
             CancellationToken.None);
 
+        // After the rows, whose schema makes its table. An index that could not be made leaves the last one standing, so it is told and fails no deploy.
+        if (!asPerson && only.Count == 0 && ReleaseNotes.Root() is { } root)
+            log.Add(await IndexCodeAsync(credential, context, root));
+
         int failedCount = outcomes.Count(outcome => outcome.State is "Failed" or "Not attempted");
         string verdict = $"Deploy of {context.PermanentPrefix}{(asPerson ? " as the person" : string.Empty)}: {outcomes.Count - failedCount} of {selected.Length} rows done, {failedCount} not";
         Console.WriteLine(verdict);
@@ -178,14 +201,30 @@ public static class DeployAll
     internal static IEnumerable<LogEntry> ForLogs(IEnumerable<LogEntry> narration, bool whole)
         => narration.Where(entry => whole || entry.Level != LogLevels.Info);
 
-    // eve-service runs from its own copy of the repository, which holds no local settings, so Hearth's certificate is read from the owner's clone;
-    // that one value alone, since the rest of his file aims the desktop and would change what every other row deploys.
-    public static DeployContext WithOwnersCertificate(DeployContext context, string? clone)
+    // A row tried again is judged by its second try, so what the first one failed on is told as a warning, or a stop that was waited out reads as errors.
+    internal static void LeaveToTheSecondTry(List<LogEntry> narration)
     {
-        if (context.TrustedDeviceCertificate is not null || clone is null)
+        for (int at = 0; at < narration.Count; at++)
+        {
+            if (narration[at].Level == LogLevels.Error)
+                narration[at] = narration[at] with { Level = LogLevels.Warn };
+        }
+    }
+
+    // eve-service runs from its own copy of the repository, which holds no local settings, so the two certificates are read from the owner's clone;
+    // those values alone, since the rest of his file aims the desktop and would change what every other row deploys.
+    public static DeployContext WithOwnersCertificates(DeployContext context, string? clone)
+    {
+        if (clone is null)
             return context;
         string path = Path.Combine(clone, DeclaredSettings.LocalFileName);
-        return context with { OwnerSettingsFile = path, TrustedDeviceCertificate = DeclaredSettings.Text(DeclaredSettings.LoadFrom(path).Root, HearthDevice.TrustedCertificateSetting) };
+        var own = DeclaredSettings.LoadFrom(path).Root;
+        return context with
+        {
+            OwnerSettingsFile = path,
+            TrustedDeviceCertificate = context.TrustedDeviceCertificate ?? DeclaredSettings.Text(own, HearthDevice.TrustedCertificateSetting),
+            BackupCertificate = context.BackupCertificate ?? DeclaredSettings.Text(own, DeployBackupCertificate.CertificateSetting)
+        };
     }
 
     // The person run's first row names the group and the settings file it read, so a run aimed at the wrong group is read in Logs, not guessed.

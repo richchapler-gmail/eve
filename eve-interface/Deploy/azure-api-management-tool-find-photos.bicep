@@ -39,7 +39,7 @@ resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = 
   name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${findPhotosName}'
   properties: {
     displayName: 'find_photos'
-    description: 'Finds the person\'s photos by what is in them, in plain words, nearest first, or the newest when nothing is searched for: each photo\'s name, who is in it, where, when and how sure, and what is going on; the picture itself is shown on eve\'s web page under Memory, Photos. Only an admin may call it. Call it when the person asks for a photo or picture of someone, somewhere or something.'
+    description: 'Finds the person\'s photos by what is in them, in plain words, nearest first, or the newest when nothing is searched for: each photo\'s name, who is in it, where, when and how sure, and what is going on; the picture itself is shown on eve\'s web page under Memory, Photos, or, where it stays on Hearth, the home computer, is at keptAt in its Storage share. Only an admin may call it. Call it when the person asks for a photo or picture of someone, somewhere or something.'
     operationId: resourceId('Microsoft.ApiManagement/service/apis/operations', serviceName, restApiName, findPhotosName)
   }
   dependsOn: [

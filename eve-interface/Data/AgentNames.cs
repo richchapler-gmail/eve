@@ -13,6 +13,8 @@ public static class AgentNames
     public const string ManagerPattern = "(?:[A-Z][A-Za-z']* )+(?:Manager|Advocate|Optimizer|Expert)";
     public const string ForThemPattern = "For the (developers|workers):";
 
+    // The one the clock calls every five minutes, with whatever skill its item names. decision-one-pool-of-workers-any-skill-every-five-minutes
+    public const string Worker = "Worker";
     public const string Developers = "Developers";
     public const string Testers = "Testers";
 

@@ -20,6 +20,7 @@ public sealed class DeployAzureEventHub : IDeployStep
     public const string EventHubName = maas.Data.SendEvent.RecordsHubName;
     public const string ConsumerGroupName = "dataexplorer";
     public const string EmbedTurnConsumerGroupName = maas.Data.SendEvent.EmbedTurnConsumerGroup;
+    public const string FollowBronzeConsumerGroupName = maas.Data.SendEvent.FollowBronzeConsumerGroup;
     public const string LexiconJobsHubName = maas.Data.SendEvent.LexiconJobsHubName;
     public const string BenchmarkJobsHubName = maas.Data.SendEvent.BenchmarkJobsHubName;
 
@@ -94,11 +95,11 @@ public sealed class DeployAzureEventHub : IDeployStep
                     return DeployStepPresence.Differs($"{path}: {string.Join("; ", differences)}").Showing([.. evidence]);
             }
 
-            return DeployStepPresence.Exists($"{FullyQualifiedNamespace(context)}/{RecordsHub(context)}, consumer groups {ConsumerGroupName} and {EmbedTurnConsumerGroupName}, {LexiconJobsHub(context)} and {BenchmarkJobsHub(context)}").Showing([.. evidence]);
+            return DeployStepPresence.Exists($"{FullyQualifiedNamespace(context)}/{RecordsHub(context)}, consumer groups {ConsumerGroupName}, {EmbedTurnConsumerGroupName} and {FollowBronzeConsumerGroupName}, {LexiconJobsHub(context)} and {BenchmarkJobsHub(context)}").Showing([.. evidence]);
         });
 
     // Each resource its own template and deployment, in the order each needs the one before: the namespace, its three hubs, then the
-    // records hub's two consumer groups. decision-infrastructure-is-bicep-one-file-per-resource
+    // records hub's three consumer groups. decision-infrastructure-is-bicep-one-file-per-resource
     public static IReadOnlyList<(string Template, string DeploymentName, string ResourceId, string Type, Dictionary<string, JsonNode?> Parameters)> Deployments(DeployContext context)
     {
         string ns = NamespaceName(context);
@@ -109,7 +110,7 @@ public sealed class DeployAzureEventHub : IDeployStep
         };
         foreach (string hub in new[] { RecordsHub(context), LexiconJobsHub(context), BenchmarkJobsHub(context) })
             deployments.Add((HubTemplate, $"{ns}-{hub}", $"{id}/eventhubs/{hub}", "Microsoft.EventHub/namespaces/eventhubs", new() { ["namespaceName"] = ns, ["eventHubName"] = hub }));
-        foreach (string group in new[] { ConsumerGroupName, EmbedTurnConsumerGroupName })
+        foreach (string group in new[] { ConsumerGroupName, EmbedTurnConsumerGroupName, FollowBronzeConsumerGroupName })
             deployments.Add((ConsumerGroupTemplate, $"{ns}-{RecordsHub(context)}-{group}", $"{EventHubResourceId(context)}/consumergroups/{group}",
                 "Microsoft.EventHub/namespaces/eventhubs/consumergroups", new() { ["namespaceName"] = ns, ["eventHubName"] = RecordsHub(context), ["consumerGroupName"] = group }));
         return deployments;
@@ -156,6 +157,6 @@ public sealed class DeployAzureEventHub : IDeployStep
         ["Name"] = NamespaceName(context),
         ["Namespace"] = FullyQualifiedNamespace(context),
         ["Event hub"] = RecordsHub(context),
-        ["Consumer groups"] = $"{ConsumerGroupName}, {EmbedTurnConsumerGroupName}"
+        ["Consumer groups"] = $"{ConsumerGroupName}, {EmbedTurnConsumerGroupName}, {FollowBronzeConsumerGroupName}"
     };
 }

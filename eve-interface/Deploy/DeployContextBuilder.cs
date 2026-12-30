@@ -68,7 +68,8 @@ public static class DeployContextBuilder
         ArgumentNullException.ThrowIfNull(configure);
 
         var catalog = DeployManifest.Catalog();
-        var declared = DeclaredSettings.Load().Root;
+        var settings = DeclaredSettings.Load();
+        var declared = settings.Root;
 
         return new DeployContext(
             tenantId,
@@ -85,6 +86,7 @@ public static class DeployContextBuilder
             PublisherName = DeclaredSettings.Text(declared, "apiManagementPublisherName") ?? "eve",
             PublisherEmail = DeclaredSettings.Text(declared, "apiManagementPublisherEmail") ?? signedInUser,
             TrustedDeviceCertificate = DeclaredSettings.Text(declared, HearthDevice.TrustedCertificateSetting),
+            BackupCertificate = DeployBackupCertificate.Named(settings),
 
             // Declared when the group is not named for the prefix, so the desktop can be pointed at an instance like the one GitHub deploys.
             DeclaredResourceGroupName = DeclaredSettings.Text(declared, "resourceGroup"),

@@ -6,26 +6,31 @@ using System.Text.RegularExpressions;
 
 namespace maas.Data;
 
-// One packed memory's score against each Prompt Chunk, in the order said, and their sum, as its Equation line wrote them; Scores is empty where
-// the line kept no sum, a memory packed before Prompt Chunks were added up.
-public sealed record PromptChunkMemory(int Place, string Kind, string Chunk, IReadOnlyList<string> Scores, string Sum);
+// One packed memory's score against each Prompt Chunk, in the order said, and the one it was packed for, as its Equation line wrote them; Summed is
+// true for a memory packed when the scores were added up, and Scores is empty for one packed before either was kept.
+public sealed record PromptChunkMemory(int Place, string Kind, string Chunk, IReadOnlyList<string> Scores, string Sum, string MatchReason = "", bool Summed = false);
 
 // One Prompt Chunk as its line in the Packed Prompt says it, and the memories packed under it.
 public sealed record PromptChunkShown(int Number, string Text, IReadOnlyList<PromptChunkMemory> Memories);
 
 // A Packed Prompt of several Prompt Chunks read back for the Transcripts page: each chunk, the memories recalled for it and every one's score for
-// each chunk with its sum, so the page shows the math the pack was ranked by. decision-each-prompt-chunk-is-recalled-for
+// each chunk, so the page shows the math the pack was ranked by. decision-each-prompt-chunk-is-recalled-for
 public static class PromptChunkSums
 {
     private static readonly Regex ChunkLine = new(@"^Prompt Chunk (?<number>\d+): (?<text>.*)$", RegexOptions.Compiled);
 
-    // "Σ Sᵢ = 0.62 + 0.41 + 0.1 = 1.13", as RecallList.SumEquation writes it; null for an equation of any other shape.
+    // "Sᵢ = 0.62, 0.41, 0.1 | S1 = 0.62", as RecallList.Equation writes it.
+    private static readonly Regex Each = new(@"^Sᵢ = (?<scores>.+) \| S\d+ = (?<sum>[\d.]+)$", RegexOptions.Compiled);
+
+    // "Σ Sᵢ = 0.62 + 0.41 + 0.1 = 1.13", as a turn kept it while scores were added up.
     private static readonly Regex Sum = new(@"^Σ Sᵢ = (?<scores>.+) = (?<sum>[\d.]+)$", RegexOptions.Compiled);
 
     public static (IReadOnlyList<string> Scores, string Sum)? Parts(string? equation)
-        => Sum.Match((equation ?? string.Empty).Trim()) is { Success: true } sum
-            ? (sum.Groups["scores"].Value.Split(" + ").Select(score => score.Trim()).ToArray(), sum.Groups["sum"].Value)
-            : null;
+    {
+        string said = (equation ?? string.Empty).Trim();
+        var parts = Each.Match(said) is { Success: true } each ? each : Sum.Match(said);
+        return parts.Success ? (parts.Groups["scores"].Value.Split([" + ", ", "], StringSplitOptions.TrimEntries), parts.Groups["sum"].Value) : null;
+    }
 
     // None for a prompt of one chunk, since its memories' scores are already their own.
     public static IReadOnlyList<PromptChunkShown> Of(string? packedPrompt, IReadOnlyList<RecallScoreLine> lines)
@@ -50,6 +55,6 @@ public static class PromptChunkSums
             : (PackedMemoryPills.ConversationKind, memory.Rows.FirstOrDefault().Said ?? string.Join(" ", memory.Lines));
         var sum = Parts(line?.Equation);
         string total = sum?.Sum ?? (line is null ? string.Empty : line.Score.ToString("0.####", CultureInfo.InvariantCulture));
-        return new PromptChunkMemory(memory.Place, kind, text, sum?.Scores ?? [], total);
+        return new PromptChunkMemory(memory.Place, kind, text, sum?.Scores ?? [], total, line?.MatchReason ?? string.Empty, line?.Equation.StartsWith("Σ", StringComparison.Ordinal) == true);
     }
 }

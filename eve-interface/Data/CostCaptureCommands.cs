@@ -62,6 +62,29 @@ print Rows = Response.rows
     Cost = toreal(Row[toint(Positions.PreTaxCost)]),
     Currency = tostring(Row[toint(Positions.Currency)])";
 
+    // One WARN row in Logs, in the table's column order because .append matches by position. The refusal is embedded as JSON, so no quote in it can end the
+    // command, and goes straight to Data Explorer as the appends do, a row a skipped copy, since the factory holds no Event Hub grant.
+    public static string TellSkippedCosts(string logsTable, string activity, string refusedActivity, string message)
+        => $@".append {logsTable} <|
+let Refusal = dynamic(@{{string(activity('{refusedActivity}').error)}});
+print
+    LogId = tostring(new_guid()),
+    Timestamp = now(),
+    Type = '{LogTypes.Function}',
+    Activity = '{activity}',
+    Outcome = 'skipped',
+    Level = '{LogLevels.Warn}',
+    ConversationId = '',
+    ExchangeId = '',
+    SourceTranscriptIds = dynamic([]),
+    Message = '{message}',
+    Reason = tostring(Refusal.message),
+    DurationMs = long(null),
+    Detail = bag_pack('refusal', Refusal, 'pipelineRunId', '@{{pipeline().RunId}}'),
+    Channel = 'system',
+    TranscriptId = '',
+    Source = 'data-factory'";
+
     // Anthropic states amounts in cents as decimal strings, so Cost is divided into dollars; Raw keeps the line item as it was sent.
     public static string AppendAnthropicCosts(string anthropicCostsTable, string queryActivity)
         => $@".append {anthropicCostsTable} <|
