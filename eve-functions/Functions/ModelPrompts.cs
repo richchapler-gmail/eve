@@ -15,7 +15,7 @@ public static class ModelPrompts
     // Those whose words are still in the code, after which a tier's own come from the Prompts table.
     private static readonly IReadOnlyList<(string Group, IReadOnlyList<ModelPrompt> Prompts)> InTheCode =
     [
-        ("Bronze", [KeptJokes.Instruction]),
+        ("Bronze", []),
         ("Silver", [ChunkRechunking.Instruction]),
         (PromptTable.SilverNode.Group, []),
         ("Gold", [ChunkDistilling.Instruction]),

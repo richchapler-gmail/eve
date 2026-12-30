@@ -404,7 +404,6 @@ public static class Program
             rechunk: (model, instruction, prompt, token) => ModelThrough(provider, model, ChunkRechunking.MaxTokens, ChunkRechunking.Caller)(instruction, prompt, token),
             compare: (model, thinking, instruction, prompt, token) => ModelWithUsageThrough(provider, model, TurnSummary.MaxTokens, ChunkingComparison.Caller, thinking)(instruction, prompt, token),
             judgeNodes: (model, instruction, prompt, token) => ModelWithUsageThrough(provider, model, NodeJudging.MaxTokens, NodeJudging.Caller, ModelThinking.Low)(instruction, prompt, token),
-            suspectJokes: (model, instruction, prompt, token) => ModelWithUsageThrough(provider, model, KeptJokes.MaxTokens, KeptJokes.Caller, ModelThinking.Low)(instruction, prompt, token),
             modelFor: provider.GetRequiredService<JobModelTools>().ForAsync,
             clusterState: provider.GetRequiredService<PrepareEntryPoints>().StartIfStoppedAsync,
             embed: new EmbedTexts(embed.EmbedAsync),
