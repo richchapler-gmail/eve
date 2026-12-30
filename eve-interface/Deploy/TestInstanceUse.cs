@@ -118,12 +118,36 @@ public static class TestInstanceUse
             return (Outcome.Failed, $"200, without both roads: {OneLine(OutputOf(body)?.ToString())}");
 
         var nearest = words.Select(word => (Word: word?["word"]?.ToString(), Best: (word?["nearest"] as JsonArray)?.FirstOrDefault())).ToList();
-        var led = (through["packed"] as JsonArray ?? []).Select(memory => memory?["chunk"]?.ToString()).Concat((through["notPacked"] as JsonArray ?? []).Select(memory => memory?["text"]?.ToString())).ToList();
+        var led = LedTo(through);
         string told = $"{string.Join(", ", nearest.Select(each => $"{each.Word} nearest {each.Best?["node"]} {each.Best?["score"]}"))}; {through["memories"]} memories through nodes of {output["today"]?["memories"]}; {OneLine(through["why"]?.ToString())}".TrimEnd(' ', ';');
-        return nearest.Any(each => each.Word is not null && each.Word == each.Best?["node"]?.ToString()) && led.Any(memory => memory?.Contains(ship, StringComparison.OrdinalIgnoreCase) == true)
+        return nearest.Any(each => each.Word is not null && each.Word == each.Best?["node"]?.ToString()) && led.Any(memory => memory.Contains(ship, StringComparison.OrdinalIgnoreCase))
             ? (Outcome.Answered, told)
             : (Outcome.Failed, $"200, without the {ship} reached through its nodes: {told}; led to {OneLine(string.Join(" | ", led))}");
     }
+
+    // Two questions in one, since a prompt of one part never runs the read that scores each part by itself. Asked as the standing person, who has heard of the harbor lamp on every try.
+    public static Call TryRecallInParts(string ship) => new(NodeRecall.FunctionName, new JsonObject { ["userId"] = UserId, [NodeRecall.PromptField] = $"{Question(ship)} What colour is the harbor lamp?" });
+
+    // Each part has a line of its own, which is 0 for one that led to nothing, and the harbor lamp's memory is reached though the ship is asked about first.
+    public static (Outcome Outcome, string Detail) JudgeInParts(int status, string body)
+    {
+        var verdict = Judge(status, body);
+        if (verdict.Outcome != Outcome.Answered)
+            return verdict;
+        if (OutputOf(body)?["throughNodes"] is not JsonObject through)
+            return (Outcome.Failed, $"200, without the road through nodes: {OneLine(OutputOf(body)?.ToString())}");
+
+        var lines = (through["lines"] as JsonArray ?? []).Select(line => line is JsonValue value && value.TryGetValue(out double at) ? at : 0).ToList();
+        var led = LedTo(through);
+        string told = $"a prompt in two parts, lines {string.Join(" and ", lines)}; {OneLine(through["why"]?.ToString())}".TrimEnd(' ', ';');
+        return lines.Count == 2 && lines.All(line => line > 0) && led.Any(memory => memory.Contains("harbor lamp", StringComparison.OrdinalIgnoreCase))
+            ? (Outcome.Answered, told)
+            : (Outcome.Failed, $"200, without memories for both parts: {told}; led to {OneLine(string.Join(" | ", led))}");
+    }
+
+    // What the road through nodes brought back, then what just missed.
+    private static List<string> LedTo(JsonObject through)
+        => [.. (through["packed"] as JsonArray ?? []).Select(memory => memory?["chunk"]?.ToString() ?? string.Empty), .. (through["notPacked"] as JsonArray ?? []).Select(memory => memory?["text"]?.ToString() ?? string.Empty)];
 
     // Searched for by its own words, since the spoken call's turns stand beside it.
     public static Call ReadBack() => new(TranscriptTurnView.FunctionName, new JsonObject { ["userId"] = UserId, ["search"] = Prompt });

@@ -477,6 +477,27 @@ public class DeploySurfaceTests
         Assert.Equal(expected, TestInstanceUse.JudgeTryRecall(200, maas.Functions.InvokeEnvelope.Succeeded(output).ToJsonString(), "Brave Lisbon Otter").Outcome);
     }
 
+    // One part scored alone, or a part that led to nothing, is the split not run.
+    [Theory]
+    [InlineData("Eve says the harbor lamp is green.", TestInstanceUse.Outcome.Answered, 0.41, 0.52)]
+    [InlineData("Eve says the harbor lamp is green.", TestInstanceUse.Outcome.Failed, 0.41)]
+    [InlineData("Eve says the harbor lamp is green.", TestInstanceUse.Outcome.Failed, 0.41, 0.0)]
+    [InlineData("The lamp aboard the ship Brave Lisbon Otter is amber.", TestInstanceUse.Outcome.Failed, 0.41, 0.52)]
+    [InlineData("", TestInstanceUse.Outcome.Failed)]
+    public void ATryFailsWhenAPromptInTwoPartsIsNotScoredPartByPart(string missed, TestInstanceUse.Outcome expected, params double[] lines)
+    {
+        string asked = TestInstanceUse.TryRecallInParts("Brave Lisbon Otter").Body[maas.Data.NodeRecall.PromptField]!.ToString();
+        Assert.Equal(2, maas.Data.RecallRules.Parts(asked, maas.Data.NodeRecall.PageRules).Count);
+
+        var through = new System.Text.Json.Nodes.JsonObject
+        {
+            ["packed"] = new System.Text.Json.Nodes.JsonArray(), ["notPacked"] = new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject { ["text"] = missed }),
+            ["lines"] = new System.Text.Json.Nodes.JsonArray(lines.Select(line => (System.Text.Json.Nodes.JsonNode?)System.Text.Json.Nodes.JsonValue.Create(line)).ToArray()), ["why"] = "",
+        };
+        string envelope = maas.Functions.InvokeEnvelope.Succeeded(new System.Text.Json.Nodes.JsonObject { ["throughNodes"] = through }).ToJsonString();
+        Assert.Equal(expected, TestInstanceUse.JudgeInParts(200, envelope).Outcome);
+    }
+
     // A look up that could not read one place must fail the try, though it answered 200.
     [Theory]
     [InlineData(null, TestInstanceUse.Outcome.Answered)]           // everywhere searched

@@ -126,7 +126,8 @@ public static class CheckHealth
                     forgot = await AskBackAsync(context, TestInstanceUse.Remember(ship, TestInstanceUse.Newcomer(ship)), (status, body) => TestInstanceUse.JudgeRemembered(status, body, ship, writtenDown), token);
                     if (forgot > 0)
                         Console.WriteLine($"::error title=Use::somebody new, asked for the {ship}: {await ReadPicksAsync(credential, context, ship, TestInstanceUse.Newcomer(ship))}");
-                    notReached = await AskBackAsync(context, TestInstanceUse.TryRecall(ship, TestInstanceUse.Newcomer(ship)), (status, body) => TestInstanceUse.JudgeTryRecall(status, body, ship), token);
+                    notReached = await AskBackAsync(context, TestInstanceUse.TryRecall(ship, TestInstanceUse.Newcomer(ship)), (status, body) => TestInstanceUse.JudgeTryRecall(status, body, ship), token)
+                        + await AskBackAsync(context, TestInstanceUse.TryRecallInParts(ship), TestInstanceUse.JudgeInParts, token);
                     // Told and never failed on: what recall does for somebody who has heard nearly the same thing many times.
                     await CallAsync(context, TestInstanceUse.Remember(ship, TestInstanceUse.UserId), token);
                     Console.WriteLine($"::notice title=Use::somebody told of a lamp on every try, asked for the {ship}: {await ReadPicksAsync(credential, context, ship, TestInstanceUse.UserId)}");
