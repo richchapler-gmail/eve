@@ -526,10 +526,10 @@ window.addEventListener("message", event => {
   .flow-view { border-radius: var(--corner-radius); background: #0b1622; overflow: auto; cursor: grab; } .flow-view.dragging, .flow-view.dragging * { cursor: grabbing; user-select: none; }
   .flow { --font-pill: var(--font-caption); --font-pill-inside-pill: var(--font-extra-small); position: relative; box-sizing: border-box; width: max-content; min-width: 100%; height: 100%; min-height: 260px; padding: var(--gap-large);
     display: grid; grid-template-columns: fit-content(320px) fit-content(180px) fit-content(320px) repeat(3, fit-content(400px)) fit-content(460px); grid-template-rows: minmax(0, max-content); place-content: start; column-gap: 72px; row-gap: 24px; font-size: var(--font-label); color: #fff; }
-  .flow[data-flow=recall] { grid-template-columns: fit-content(300px) fit-content(300px) fit-content(280px) fit-content(820px) repeat(4, fit-content(420px)) fit-content(460px); } .flow:is([data-flow=chunk], [data-flow=node]) { grid-template-columns: repeat(4, fit-content(420px)); grid-template-rows: minmax(0, 1fr) minmax(0, 1.6fr); }
+  .flow[data-flow=recall] { grid-template-columns: repeat(3, fit-content(300px)) fit-content(280px) fit-content(820px) repeat(5, fit-content(420px)) fit-content(460px); } .flow:is([data-flow=chunk], [data-flow=node]) { grid-template-columns: repeat(4, fit-content(420px)); grid-template-rows: minmax(0, 1fr) minmax(0, 1.6fr); }
   /* In detail every box takes the whole height, so as little as can be is scrolled to. */
   .flow[data-flow=recall] { grid-template-rows: minmax(0, 1fr); } .flow:not([data-flow=all]) { align-content: stretch; } .flow:not([data-flow=all]) .flow-box { align-self: stretch; } .flow:is([data-flow=chunk], [data-flow=node]) .flow-box:not([data-box=prompt], [data-box=response]) { grid-row: 1 / span 2 !important; }
-  .flow[data-flow=all] { width: 100%; min-width: 1080px; height: auto; min-height: 100%; grid-template-columns: repeat(9, minmax(0, 1fr)); grid-template-rows: repeat(3, max-content); place-content: center stretch; column-gap: 14px; row-gap: 14px; padding-block: var(--gap-medium); } .flow[data-flow=all] .flow-box { width: 100%; align-self: stretch; cursor: pointer; } .flow[data-flow=all] .flow-box:is(:hover, :focus-visible) { background: #1c3a57; } .flow[data-flow=all] .flow-name { font-size: var(--font-label); font-weight: 600; } .flow[data-flow=all] .flow-text { cursor: inherit; line-height: 1.3; }
+  .flow[data-flow=all] { width: 100%; min-width: calc(1240px * var(--magnification, 1)); height: auto; min-height: 100%; grid-template-columns: repeat(11, minmax(0, 1fr)); grid-template-rows: repeat(3, max-content); place-content: center stretch; column-gap: 12px; row-gap: 14px; padding-block: var(--gap-medium); } .flow[data-flow=all] .flow-box { width: 100%; align-self: stretch; cursor: pointer; } .flow[data-flow=all] .flow-box:is(:hover, :focus-visible) { background: #1c3a57; } .flow[data-flow=all] .flow-name { font-size: var(--font-label); font-weight: 600; } .flow[data-flow=all] .flow-text { cursor: inherit; line-height: 1.3; }
   /* Match Nodes runs to a page of words in a long prompt, so its pills stand closer. */
   .flow .flow-box.of-words[data-box=match] .flow-list { row-gap: 5px; column-gap: var(--gap-small); padding-top: 4px; }
   .flow > svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -4267,7 +4267,8 @@ function openOperationalTab(tab) {
   $("opCache").hidden = tab !== "cache";
   $("opSpike").hidden = !FLOW_TABS[tab];
   // The turn, or the try, in hand is drawn the new way; the newest is read again once what is in hand has had time to be old.
-  if (FLOW_TABS[tab] && spikeTurn && (spikePage || spikeTurn.steps || Date.now() - spikeReadAt < AUTO_REFRESH_MILLISECONDS)) return showFlow(FLOW_TABS[tab]);
+  if (FLOW_TABS[tab] && $("spikeTry").disabled) { spikeFlow = FLOW_TABS[tab]; if (spikeTurn) showFlow(spikeFlow); return; }
+  if (FLOW_TABS[tab] && spikeTurn && (flowOpened || spikePage || spikeTurn.steps || Date.now() - spikeReadAt < AUTO_REFRESH_MILLISECONDS)) return showFlow(FLOW_TABS[tab]);
   loadOperational();
 }
 
@@ -4522,15 +4523,15 @@ async function loadTurn(quiet) {
 // holds every box and how much is in it, and each of the others one way through in full: how the turn was recalled for, its chunks, and its nodes. flowOf says
 // what is in each box and what leads where, from the turn alone; drawFlow lays a drawing out, and flowLines draws the lines where the things stand.
 const FLOW_BOXES = {
-  prompt: ["User Prompt"], spell: ["Correct Spelling"], parse: ["Parse Words"],
+  prompt: ["User Prompt"], spell: ["Correct Spelling"], split: ["Split"], parse: ["Parse Words"],
   match: ["Match Nodes"], pull: ["Pull Associated"],
-  score: ["Scoring"], cut: ["Thresholding"], pack: ["Pack Prompt"], response: ["Response"],
+  score: ["Scoring"], cut: ["Thresholding"], shuffle: ["Shuffle"], pack: ["Pack Prompt"], response: ["Response"],
   bronzeChunk: ["Bronze Chunk", "Bronze"], silverChunk: ["Silver Chunk", "Silver"], goldChunk: ["Gold Chunk", "Gold"],
   bronzeNode: ["Bronze Node", "Bronze"], silverNode: ["Silver Node", "Silver"], goldNode: ["Gold Node", "Gold"]
 };
 const FLOWS = Object.fromEntries(Object.entries({
-  all: [["", "", "bronzeChunk", "silverChunk", "goldChunk"], ["prompt", "spell", "parse", "match", "pull", "score", "cut", "pack", "response"], ["", "", "bronzeNode", "silverNode", "goldNode"]],
-  recall: [["prompt", "spell", "parse", "match", "pull", "score", "cut", "pack", "response"]],
+  all: [["", "", "", "bronzeChunk", "silverChunk", "goldChunk"], ["prompt", "spell", "split", "parse", "match", "pull", "score", "cut", "shuffle", "pack", "response"], ["", "", "", "bronzeNode", "silverNode", "goldNode"]],
+  recall: [["prompt", "spell", "split", "parse", "match", "pull", "score", "cut", "shuffle", "pack", "response"]],
   chunk: [["prompt", "bronzeChunk", "silverChunk", "goldChunk"], ["response"]],
   node: [["prompt", "bronzeNode", "silverNode", "goldNode"], ["response"]]
 }).map(([drawing, lanes]) => [drawing, lanes.flatMap((lane, row) => lane.map((box, column) => ({ box, lane: row + 1, column: column + 1 })).filter(({ box }) => box))
@@ -4540,12 +4541,12 @@ const FLOW_STEPS = { chunk: ["prompt", "Bronze Chunk", "bronzeChunk", "Silver Ch
 const flowBoxes = (turn, drawing) => !turn.steps || !FLOW_STEPS[drawing] ? FLOWS[drawing] : FLOW_STEPS[drawing].flatMap(box => FLOW_BOXES[box] ? [FLOWS[drawing].find(each => each.box === box)]
   : turn.steps.filter(step => step.tier === box).map(step => ({ box: step.box, name: step.name, step }))).map((each, at) => ({ ...each, lane: 1, column: at + 1 }));
 // How the boxes of the high level lead to one another, as the Recall Rule Set draws them.
-const FLOW_WAYS = [["prompt", "spell"], ["spell", "parse"], ["parse", "match"], ["match", "pull"], ["pull", "score"], ["score", "cut"], ["cut", "pack"], ["pack", "response"], ["prompt", "bronzeChunk"], ["bronzeChunk", "silverChunk"], ["silverChunk", "goldChunk"], ["parse", "bronzeNode"], ["bronzeNode", "silverNode"], ["silverNode", "goldNode"]];
+const FLOW_WAYS = [["prompt", "spell"], ["spell", "split"], ["split", "parse"], ["parse", "match"], ["match", "pull"], ["pull", "score"], ["score", "cut"], ["cut", "shuffle"], ["shuffle", "pack"], ["pack", "response"], ["prompt", "bronzeChunk"], ["bronzeChunk", "silverChunk"], ["silverChunk", "goldChunk"], ["parse", "bronzeNode"], ["bronzeNode", "silverNode"], ["silverNode", "goldNode"]];
 // How many memories of a tier are listed beside those that went on to be matched.
 const FLOW_PULLED = 6;
 // The boxes whose things are a word or two, drawn as lines of text are instead of one beneath another.
 const FLOW_WORDS = new Set(["parse", "match", "bronzeNode", "silverNode", "goldNode"]);
-const FLOW_EMPTY = { spell: "Nothing to put right", parse: "No nouns or locations found", match: "No nouns or locations to match", pull: "No node to pull from", score: "Nothing was scored", cut: "Nothing to let in or keep out", pack: "Nothing was packed", bronzeChunk: "None yet", silverChunk: "None yet", goldChunk: "None yet", bronzeNode: "None", silverNode: "None yet", goldNode: "None yet" };
+const FLOW_EMPTY = { spell: "Nothing to put right", parse: "No nouns or locations found", match: "No nouns or locations to match", pull: "No node to pull from", score: "Nothing was scored", cut: "Nothing to let in or keep out", shuffle: "Nothing was let in", pack: "Nothing was packed", bronzeChunk: "None yet", silverChunk: "None yet", goldChunk: "None yet", bronzeNode: "None", silverNode: "None yet", goldNode: "None yet" };
 
 // Memories go by their words here, since a pulled one is kept without its key and cut at two hundred letters.
 const flowKey = words => String(words).trim().toLowerCase().replace(/…$/, "").slice(0, 180).trim();
@@ -4562,9 +4563,10 @@ function flowOf(turn) {
   const words = turn.prompt.entities.map(entity => entity.entity);
   turn.prompt.entities.forEach(entity => {
     const word = flowWord(entity.entity);
-    known.add(`prompt:${word}`); known.add(`spell:${word}`);
+    ["prompt", "spell", "split"].forEach(box => known.add(`${box}:${word}`));
     link(`prompt:${word}`, `spell:${word}`);
-    link(`spell:${word}`, add("parse", word, { words: entity.entity, badge: entity.kind }));
+    link(`spell:${word}`, `split:${word}`);
+    link(`split:${word}`, add("parse", word, { words: entity.entity, badge: entity.kind }));
     link(`prompt:${word}`, add("bronzeNode", `prompt|${word}`, { words: entity.entity, side: "Prompt" }));
   });
   turn.response.entities.forEach(entity => link("response:whole", add("bronzeNode", `response|${flowWord(entity.entity)}`, { words: entity.entity, side: "Response" })));
@@ -4599,7 +4601,7 @@ function flowOf(turn) {
   const scored = [...packed, ...turn.packed.notPacked.map(whole)];
   // Scoring makes the number and no more, the closest first; Thresholding says what each number was let in or kept out by.
   [...scored].sort((a, b) => (b.score || 0) - (a.score || 0)).forEach(memory => addMemory("score", memory, { score: memory.score }));
-  scored.forEach(memory => link(memoryAt("score", memory), addMemory("cut", memory, { score: memory.score, out: !memory.packed, group: memory.packed ? `Kept${under[flowKey(memory.words)] ? `, for “${under[flowKey(memory.words)]}”` : ""}` : `Left out: ${flowWhy(memory.why)}` })));
+  scored.forEach(memory => link(memoryAt("score", memory), addMemory("cut", memory, { score: memory.score, out: !memory.packed, group: memory.packed ? "Kept" : `Left out: ${flowWhy(memory.why)}` })));
   boxes.cut = [...new Set(boxes.cut.map(thing => thing.group))].flatMap(group => boxes.cut.filter(thing => thing.group === group));
 
   path.matched.forEach(word => word.nodes.forEach(node => link(`parse:${flowWord(word.word)}`, add("match", `${node.tier}|${node.node}`, { words: node.node, badge: node.score, tier: node.tier }))));
@@ -4616,7 +4618,7 @@ function flowOf(turn) {
   // Without nodes the whole prompt is what finds them, so its line goes straight there.
   if (path.state) scored.forEach(memory => link("prompt:whole", memoryAt("score", memory)));
 
-  packed.forEach(memory => { const id = addMemory("pack", memory, { badge: memory.badge, role: "chunk", group: "Memories" }); link(memoryAt("cut", memory), id); link(id, "response:whole"); });
+  packed.forEach(memory => { const id = addMemory("pack", memory, { badge: memory.badge, role: "chunk", group: "Memories" }), gathered = addMemory("shuffle", memory, { group: under[flowKey(memory.words)] ? `For “${flowCut(under[flowKey(memory.words)], 60)}”` : "" }); link(memoryAt("cut", memory), gathered); link(gathered, id); link(id, "response:whole"); });
   turn.packed.memories.filter(memory => memory.kind === "conversation").forEach(memory => link(add("pack", `turn|${memory.chunk}`, { words: memory.chunk, role: "conversation", group: "Past Conversations" }), "response:whole"));
   turn.packed.instructions.forEach((text, index) => add("pack", `instruction|${index}`, { words: text, badge: (turn.packed.instructionsFor[index] === "me" ? queueMe() : turn.packed.instructionsFor[index]) || "instruction", role: "instruction", group: "Instructions" }));
 
@@ -4648,6 +4650,8 @@ function flowCount(turn, flow, box) {
   if (box === "prompt" || box === "response") return cut(turn[box].text);
   if (box === "spell") { const fixes = turn.prompt.corrected ? turn.prompt.corrected.fixes : []; return fixes.length ? fixes.join(", ") : FLOW_EMPTY.spell; }
   if (box === "pull" && !flow.says.pull && turn.path.pulled.length) return many(turn.path.pulled.reduce((sum, pull) => sum + pull.count, 0), "memory", "memories");
+  if (box === "split") return turn.packed.promptChunks.length ? `${turn.packed.promptChunks.length} child prompts` : "One child prompt";
+  if (box === "shuffle" && things.length) return `${many(things.length, "memory", "memories")}, each once`;
   const numbers = things.map(thing => thing.score).filter(score => typeof score === "number");
   if (box === "score" && numbers.length) return `Closest ${Math.max(...numbers).toFixed(2)}`;
   if (box === "cut" && things.length) return `${things.filter(thing => !thing.out).length.toLocaleString()} kept, ${things.filter(thing => thing.out).length.toLocaleString()} just missed`;
@@ -4677,6 +4681,9 @@ function drawFlow(turn, view, drawing) {
   const texts = {
     prompt: `<div class="flow-text">${flowText(turn.prompt.text, flow.words, "prompt")}</div>`,
     spell: fixes.length ? `<div class="flow-side">Changed</div>${fixes.map(fix => { const [was, is] = fix.split(" → "); return `<div class="flow-fix"><s>${escapeText(was)}</s> → <b>${escapeText(is || "")}</b></div>`; }).join("")}<div class="flow-side">Read as</div><div class="flow-text">${corrected.parts.map(part => part.changed ? `<b class="flow-fixed">${flowText(part.text, flow.words, "spell")}</b>` : flowText(part.text, flow.words, "spell")).join("")}</div>` : `<div class="flow-says">${escapeText(corrected && corrected.state && corrected.state !== "no changes" ? corrected.state : FLOW_EMPTY.spell)}</div>`,
+    // The parent prompt's children, each on its own; a prompt that says one thing is its own only child.
+    split: (turn.packed.promptChunks.length ? turn.packed.promptChunks.map((chunk, at) => [`Child ${at + 1}`, chunk.text]) : [["One child", corrected && corrected.parts.length ? corrected.parts.map(part => part.text).join("") : turn.prompt.text]])
+      .map(([name, text]) => `<div class="flow-side">${name}</div><div class="flow-text">${flowText(text, flow.words, "split")}</div>`).join(""),
     response: `<div class="flow-text">${escapeText(turn.response.text)}</div>` };
   const listed = box => {
     const things = flow.boxes[box];
@@ -4795,7 +4802,7 @@ const SPIKE_TRIED = { response: "A try stops here, at what the answer would be m
 function triedTurn(turn, tried, failed) {
   const waits = failed || (!tried ? "Not asked yet" : tried.done ? tried.message || "None" : "Not made yet"), calls = tried ? tried.calls : [], prompts = tried ? tried.prompts : [];
   const steps = prompts.map((prompt, at) => { const own = calls.filter(one => one.prompt === prompt.name); return { box: `step${at}`, tier: prompt.tierName, name: prompt.name, calls: own, waits: failed || (tried.done ? "Not asked" : "Not asked yet") }; });
-  const cutting = steps.filter(step => step.tier === "Bronze Chunk" && step.calls.length).at(-1), bronze = cutting ? cutting.calls.flatMap(one => one.chunks).map((chunk, at) => ({ chunk: chunk.words, kind: chunk.kind, tier: "Bronze", key: `try|${at}` })) : [];
+  const cutting = steps.filter(step => step.tier === "Bronze Chunk" && step.calls.some(one => one.chunks.length)).at(-1), bronze = cutting ? cutting.calls.flatMap(one => one.chunks).map((chunk, at) => ({ chunk: chunk.words, kind: chunk.kind, tier: "Bronze", key: `try|${at}` })) : [];
   const from = words => bronze.filter(chunk => words.includes(chunk.chunk)).map(chunk => chunk.key), graph = tried ? tried.graph : { nodes: [], message: "" };
   return { ...turn, redrawn: !!tried, steps, prompt: { ...turn.prompt, chunks: bronze }, response: { ...turn.response, text: SPIKE_TRIED.response },
     says: { bronzeChunk: waits, silverChunk: waits, silverNode: failed || (tried && tried.done && graph.message) || waits, goldChunk: SPIKE_TRIED.goldChunk, goldNode: SPIKE_TRIED.goldNode },

@@ -34,6 +34,9 @@ public static class TestInstanceUse
     private static readonly string[] Animals = ["Otter", "Heron", "Badger", "Falcon", "Tortoise", "Dolphin", "Raven", "Walrus", "Lynx", "Pelican", "Hedgehog", "Salmon", "Beaver", "Sparrow", "Moose", "Lobster", "Camel", "Gazelle", "Panther", "Octopus"];
     private static readonly string[] Ports = ["Lisbon", "Dover", "Bergen", "Naples", "Halifax", "Osaka", "Cardiff", "Marseille", "Tangier", "Riga", "Valencia", "Galway", "Athens", "Hobart", "Savannah", "Mumbai", "Antwerp", "Seattle", "Odessa", "Durban"];
 
+    // One that shares no word with this minute's ship, as the next minute's often does.
+    public static string OtherShip(DateTimeOffset said) => Ship(said.AddMinutes(7));
+
     public const string ShipLamp = "amber";
 
     public sealed record Call(string Function, JsonObject Body, IReadOnlyDictionary<string, string>? Headers = null);
@@ -47,7 +50,9 @@ public static class TestInstanceUse
     // question, none can stand two deviations over the rest. A trial's id, so nothing learns from it and no list shows it. decision-a-try-asks-for-the-fact-it-told
     public static string Newcomer(string ship) => $"{TrialRequests.TrialIdPrefix}try-{ship.Replace(' ', '-').ToLowerInvariant()}";
 
-    public static Call Tell(string ship) => new("send_event", new JsonObject { ["UserId"] = Newcomer(ship), ["prompt"] = Prompt, ["response"] = Fact(ship), ["confidence"] = 100 });
+    public static Call Tell(string ship) => Tell(ship, Newcomer(ship));
+
+    public static Call Tell(string ship, string person) => new("send_event", new JsonObject { ["UserId"] = person, ["prompt"] = Prompt, ["response"] = Fact(ship), ["confidence"] = 100 });
 
     public static string Question(string ship) => $"What colour is the lamp aboard the ship {ship}?";
 
@@ -70,8 +75,10 @@ public static class TestInstanceUse
     }
 
     // Counts the chunks that hold the fact, which stands in Bronze alone until the learning run reads it.
-    public static string LandedQuery(string ship)
-        => $"{EveTables.Chunks} | where UserId == {KustoText.Quote(Newcomer(ship))} and Chunk contains {KustoText.Quote(ship)} | count";
+    public static string LandedQuery(string ship) => LandedQuery(ship, Newcomer(ship));
+
+    public static string LandedQuery(string ship, string person)
+        => $"{EveTables.Chunks} | where UserId == {KustoText.Quote(person)} and Chunk contains {KustoText.Quote(ship)} | count";
 
     // What the copy wrote down in place of the fact, read when it never landed, so a failed try says whether it was reworded, left out or lost.
     public static string WrittenQuery(string ship, DateTimeOffset said)
@@ -123,6 +130,30 @@ public static class TestInstanceUse
         return nearest.Any(each => each.Word is not null && each.Word == each.Best?["node"]?.ToString()) && led.Any(memory => memory?.Contains(ship, StringComparison.OrdinalIgnoreCase) == true)
             ? (Outcome.Answered, told)
             : (Outcome.Failed, $"200, without the {ship} reached through its nodes: {told}; led to {OneLine(string.Join(" | ", led))}");
+    }
+
+    // Two ships asked for in one message, by somebody told of both and nothing else. One question is never split, so the read a split prompt makes ran on no try.
+    public static string ToldOfBoth(string first, string second) => Newcomer($"{first} and {second}");
+
+    public static Call TryRecallInParts(string first, string second)
+        => new(NodeRecall.FunctionName, new JsonObject { ["userId"] = ToldOfBoth(first, second), [NodeRecall.PromptField] = $"{Question(first)} {Question(second)}" });
+
+    // A line for each part says the prompt was split and each part measured alone; both ships led to says the rows came back whole.
+    public static (Outcome Outcome, string Detail) JudgeTryRecallInParts(int status, string body, string first, string second)
+    {
+        foreach (string ship in new[] { first, second })
+        {
+            var verdict = JudgeTryRecall(status, body, ship);
+            if (verdict.Outcome != Outcome.Answered)
+                return verdict;
+        }
+
+        var through = (OutputOf(body) as JsonObject)?["throughNodes"];
+        var lines = through?["lines"] as JsonArray ?? [];
+        string measured = $"{lines.Count} parts measured, lines {string.Join(" and ", lines.Select(line => line?.ToString()))}, the first over {through?["memories"]} memories";
+        return lines.Count == 2
+            ? (Outcome.Answered, $"two questions in one message, the {first} and the {second} each reached, {measured}")
+            : (Outcome.Failed, $"200, with two questions in one message not split in two: {measured}");
     }
 
     // Searched for by its own words, since the spoken call's turns stand beside it.

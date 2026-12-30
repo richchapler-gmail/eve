@@ -64,6 +64,7 @@ public static class ChunkRecall
         string[] When(RecallRule rule, params string[] lines) => Has(rule) ? lines : [];
         var each = Enumerable.Range(1, promptVectors.Count).ToArray();
         string columns = string.Join(", ", each.Select(number => $"P{number}"));
+        bool children = through is { Children.Count: > 0 };
         // Each closeness is worked out where the vectors are read and the vectors go no further; carried on, they were most of a prompt's wait.
         // platform-a-query-that-runs-out-of-memory-answers-with-no-rows
         string closeness = string.Join(", ", promptVectors.Select((vector, index) => $"P{index + 1} = "
@@ -105,9 +106,9 @@ public static class ChunkRecall
             $"let Memories = materialize(union Bronze, (Refined | join kind=inner Close on Entity | project Tier, Chunk, Kind, Created, Evidence, TurnIds, Position = tolong(0), {columns}));",
             .. through is null ? (string[])[] : NodeRecall.PulledLets(through, userId),
             // The mean and deviation are of every score, before the low ones go. decision-recall-uses-only-what-the-recall-rule-set-shows
-            $"let Spread = {(through is null ? "Memories" : NodeRecall.Pulled)} | summarize Spreads = pack_array({string.Join(", ", each.Select(number => $"pack_array(count(), avg(P{number}), stdevp(P{number}))"))}) | extend Every = 1;",
+            $"let Spread = {(through is null ? "Memories" : NodeRecall.Pulled)} | summarize Spreads = pack_array({string.Join(", ", each.Select(number => children ? $"pack_array(countif(isnotnull(P{number})), iff(isfinite(avg(P{number})), avg(P{number}), 0.0), iff(isfinite(stdevp(P{number})), stdevp(P{number}), 0.0))" : $"pack_array(count(), avg(P{number}), stdevp(P{number}))"))}) | extend Every = 1;",
             .. through is null ? (string[])[] : [.. NodeRecall.PathLets(through), "let Pile ="],
-            $"{(through is null ? "Memories" : NodeRecall.Pulled)} | extend Closest = {closest}{(Has(RecallRules.ClosestRead) ? $" | top {most} by Closest desc" : string.Empty)} | extend Every = 1 | join kind=inner Spread on Every",
+            $"{(through is null ? "Memories" : NodeRecall.Pulled)}{(children ? $" | extend {string.Join(", ", each.Select(number => $"P{number} = coalesce(P{number}, 0.0)"))}" : string.Empty)} | extend Closest = {closest}{(Has(RecallRules.ClosestRead) ? $" | top {most} by Closest desc" : string.Empty)} | extend Every = 1 | join kind=inner Spread on Every",
             // Gold and Silver are numbered after the cut, so a number never runs past its tier's; the most said comes first, which settles a tie.
             "| order by array_length(TurnIds) desc, Created desc | serialize Row = row_number()",
             $"| project TurnId = tostring(TurnIds[-1]), Position = case(Tier == 0, {GoldPositions} + Row, Tier == 1, {SilverPositions} + Row, Position), Created, Chunk, Kind,",

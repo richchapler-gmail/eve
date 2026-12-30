@@ -6,6 +6,21 @@ Every round of work on eve, newest first. Each entry says what the round was and
 
 Queue item q-6e0f82340e. make_gold_chunks takes up to five Silver memories, looks back for the Silver and Gold closest to each, and shows the one Gold memory the Gold Chunk prompts in use would make of those that say the same, with everything behind it. It writes nothing and nothing runs it. Its two prompts, Marry Duplicates and Improve Language, are in the Prompts table and on the page from the first day.
 Substrate: Azure one tool more; Data Explorer unchanged; code about 350 lines more; tests 6 methods more.
+### 2026-12-30 · Build 1.2026.1230.904 · Error: One Thing Written Thrice
+
+Queue item q-500b536e2d. One thing said is remembered once again. When the prompt that finds what is worth remembering turned a matter down as refused and not as dropped, the matter had no words yet and still went on to the next prompt, since a refusal means that something is to be written again. Handed a memory with nothing to write, the writer gave the turn's other matters a second time, and past the checks a third: one turn kept nine memories of three things. In another turn two matters turned down as momentary were written and kept. A matter turned down before it has words is now left out there with its reason, as a dropped one is; one turned down with words is still written again. No prompt's words change, a later prompt may still add a memory, and what was kept twice before this stays until Gold joins it.
+Diagram: Silver Chunk's box matches the code.
+Substrate: Azure unchanged; Data Explorer unchanged; code 4 lines more; tests 3 cases more, 1 method more.
+
+### 2026-12-30 · Build 1.2026.1230.753 · Testing: Two Questions, One Try
+
+Queue item q-b58f558bbb. Every try now tells a made-up person of two ships and asks for both in one message, so the read a split prompt makes runs over real rows before it goes live; a prompt of one question is never split, and no try had run it. It passes when each ship is reached and each part has a line of its own. A fact the copy wrote down without its ship is said as a warning, since the one-ship question already judges that.
+Substrate: Azure and Data Explorer unchanged; code about 65 lines more; tests 2 more.
+
+### 2026-12-30 · Build 1.2026.1230.750 · Memory: Split, Map, Shuffle, Reduce
+
+Queue item q-b58f558bbb. While recall goes through nodes a long message is split into child prompts, up to eight, and each is matched to nodes by its own words, scored against the memories those lead to and no others, and held to its own mean and deviation. A memory two children want stands once, under the closer, and all of it goes into one packed prompt. It is one read, not one a child. Recall shows two boxes more, Split and Shuffle. The Recall Rule Set is drawn again with Split, Scoring, Thresholding, Shuffle, the stacked map and Ignore Figurative, and the closest 5. A try now also asks try_recall a prompt in two parts, and fails unless each part is scored by itself and has memories, since the read had never been run and one question never splits.
+Substrate: Azure unchanged; Data Explorer's recall read has three lines more when a prompt is split; code about 60 lines more; tests 2 methods more and the page's walk extended.
 
 ### 2026-12-30 · Build 1.2026.1230.713 · Memory: Each Prompt's Effect Kept
 
