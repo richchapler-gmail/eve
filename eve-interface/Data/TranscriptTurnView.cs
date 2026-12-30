@@ -66,7 +66,7 @@ public static class TranscriptTurnView
                 }).ToArray()),
                 ["text"] = hasPacked ? RunReview.PackedMarkdown(PackedMemories.Lead(PackedInstructions.Without(sent))) : TranscriptPlaceholders.PackedPromptMissing(exchange.PackerVersion.Length > 0),
                 ["why"] = notSent.Length > 0 ? TranscriptPlaceholders.WhyBrief(notSent) : TranscriptPlaceholders.WhyPacked(hasPacked),
-                ["notPacked"] = new JsonArray(RecallScoreLines.ReadNotPacked(notSent).Select(line => (JsonNode?)new JsonObject { ["score"] = line.Score, ["text"] = line.Text, ["why"] = line.Why }).ToArray())
+                ["notPacked"] = new JsonArray(RecallScoreLines.ReadNotPacked(notSent).Select(line => (JsonNode?)new JsonObject { ["score"] = line.Score, ["text"] = line.Text, ["why"] = line.Why, ["tier"] = line.Tier }).ToArray())
             },
             ["timeline"] = Timeline(timeline),
             ["footer"] = new JsonArray(string.IsNullOrWhiteSpace(exchange.Analyze) ? []

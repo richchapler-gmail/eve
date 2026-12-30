@@ -318,23 +318,36 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
     const spike = await evaluate(`(async () => {
         const side = (text, words, chunks) => ({ text, corrected: null, entities: words.map(entity => ({ entity, kind: 'noun' })), chunks: chunks.map(([chunk, key]) => ({ chunk, key, kind: 'statement', tier: 'Bronze' })) });
         const why = share => ({ share, tier: 'Silver' }), shed = 'The shed has a green door', boat = 'The boat is by the dock';
-        const turn = { timestamp: '2026-12-24T12:00:00Z', headline: '', prompt: side('Is the shed or the boat (old) in Oslo green?', ['shed', 'boat', 'Oslo'], [['Alex asked about the shed', 'U|1']]), response: side('The shed is.', ['door'], [['Eve says the shed is green', 'E|1']]),
+        const turn = { timestamp: '2026-12-24T12:00:00Z', headline: '', prompt: { ...side('Is teh shed or the boat (old) in Oslo green?', ['shed', 'boat', 'Oslo'], [['Alex asked about the shed', 'U|1']]), corrected: { state: '', fixes: ['teh → the'], parts: [{ text: 'Is ', changed: false }, { text: 'the', changed: true }, { text: ' shed or the boat (old) in Oslo green?', changed: false }] } }, response: side('The shed is.', ['door'], [['Eve says the shed is green', 'E|1']]),
             path: { state: '', matched: [{ word: 'shed', nodes: [{ node: 'shed', tier: 'Silver', score: '1.00' }] }, { word: 'boat', nodes: [{ node: 'boat', tier: 'Bronze', score: '1.00' }] }],
                 pulled: [{ node: 'shed', tier: 'Silver', count: 9, words: [0], chunks: [{ words: shed, tier: 'Silver', score: '0.70' }] }, { node: 'boat', tier: 'Bronze', count: 1, words: [1], chunks: [{ words: boat, tier: 'Bronze', score: '0.40' }] }] },
-            packed: { has: true, text: '', why: '', promptChunks: [], instructions: ['Be brief'], instructionsFor: ['all'], memories: [{ chunk: shed, kind: 'statement', why: why(0.7) }], notPacked: [{ text: boat, score: 0.4, why: 'under the 0.5 bar' }] },
+            packed: { has: true, text: '', why: '', promptChunks: [], instructions: ['Be brief'], instructionsFor: ['all'], memories: [{ chunk: shed, kind: 'statement', why: why(0.7) }], notPacked: [{ text: 'The boat is by…', score: 0.4, why: 'under the 0.5 bar', tier: 'Bronze' }] },
             made: { memories: [{ tier: 'Silver', chunk: 'The shed is green', kind: 'statement', from: ['U|1', 'E|1'] }, { tier: 'Gold', chunk: 'The shed stays green', kind: 'statement', from: ['E|1'] }],
                 nodes: [{ tier: 'Silver', id: 's1', node: 'shed', from: ['shed', 'sheds'] }, { tier: 'Silver', id: 's2', node: 'oslo', from: ['oslo'] }, { tier: 'Gold', id: 'g1', node: 'the shed', from: ['s1'] }] } };
         const before = $('turnView').innerHTML, host = document.createElement('div');
         host.className = 'flow-view'; host.style.cssText = 'position: fixed; inset: 0; height: 600px';
         document.body.appendChild(host);
         const lines = () => flowShown.links.map(link => link.from + ' > ' + link.to), settled = () => new Promise(resolve => setTimeout(resolve, 60));
-        drawFlow(turn, host); await settled();
-        const answer = { lines: lines(), drawn: host.querySelectorAll('.flow-line:not(.tail)').length, tails: [...host.querySelectorAll('.flow-line.tail')].filter(tail => tail.dataset.line === String(flowShown.links.findIndex(link => link.to === 'silverNode:s2'))).length, wrong: [...host.querySelectorAll('.flow-line')].filter(line => /NaN|undefined/.test(line.getAttribute('d'))).length,
-            boxes: [...host.querySelectorAll('.flow-name')].map(name => name.textContent), marked: [...host.querySelectorAll('.flow-word')].map(word => word.textContent),
+        const names = () => [...host.querySelectorAll('.flow-name')].map(name => name.textContent), drawn = () => host.querySelectorAll('.flow-line:not(.tail)').length, pills = () => [...host.querySelectorAll('.tpill.lit .words')].map(words => words.textContent);
+        const wrong = () => [...host.querySelectorAll('.flow-line')].filter(line => /NaN|undefined/.test(line.getAttribute('d'))).length;
+        // The high level, then the chunks, the nodes and the recall in detail, and a word's line stays in its own drawing.
+        drawFlow(turn, host, 'all'); await settled();
+        const all = { boxes: names(), drawn: drawn(), wrong: wrong(), tall: host.scrollHeight > host.clientHeight + 1, sideways: host.scrollWidth > host.clientWidth, counts: ['spell', 'match', 'pull', 'score', 'pack', 'goldChunk'].map(box => host.querySelector('[data-box=' + box + '] .flow-text').textContent) };
+        drawFlow(turn, host, 'chunk'); await settled();
+        const chunk = { boxes: names(), lines: lines(), drawn: drawn(), wrong: wrong(), tall: host.scrollHeight > host.clientHeight + 1 };
+        drawFlow(turn, host, 'node'); await settled();
+        const node = { boxes: names(), lines: lines(), drawn: drawn(), wrong: wrong(), tall: host.scrollHeight > host.clientHeight + 1, tails: [...host.querySelectorAll('.flow-line.tail')].filter(tail => tail.dataset.line === String(flowShown.links.findIndex(link => link.to === 'silverNode:s2'))).length };
+        host.querySelector('.flow-word').click(); node.lit = pills();
+        drawFlow(turn, host, 'recall'); await settled();
+        const reads = box => host.querySelector('[data-box=' + box + '] .flow-list').innerText.split('\\n').join(' ').split(' ').filter(word => word).join(' ');
+        const times = document.createElement('div');
+        times.innerHTML = turnTimes({ start: turn.timestamp, rows: [{ title: 'Real-Time: 1.0 s', steps: [{ name: 'pack prompt', startMs: 0, ms: 1000, seconds: '1.0 s', color: '#59A14F' }] }], stretches: [{ fromMs: 0, toMs: 1000, cut: '', ticks: [], start: turn.timestamp }] });
+        const answer = { times: [times.querySelector('.label').textContent, times.querySelectorAll('.step').length, !!$('spikeTimes')].join(), all, chunk, node, lines: lines(), drawn: drawn(), wrong: wrong(), spell: reads('spell'), score: reads('score'), pull: reads('pull'),
+            boxes: names(), marked: [...host.querySelectorAll('[data-box=prompt] .flow-word')].map(word => word.textContent),
             sideways: host.scrollWidth > host.clientWidth, tall: host.scrollHeight > host.clientHeight + 1 };
         const word = host.querySelector('.flow-word');
         word.click();
-        answer.lit = [...host.querySelectorAll('.tpill.lit .words')].map(words => words.textContent);
+        answer.lit = pills();
         word.click();
         answer.letGo = !host.querySelector('.following, .lit');
         // A drag moves the lanes and presses nothing, though it ends on a word; a text is left to be selected, and a still press is a press.
@@ -342,11 +355,11 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
         const mouse = (kind, target, x) => target.dispatchEvent(new PointerEvent(kind, { bubbles: true, cancelable: true, pointerType: 'mouse', button: 0, clientX: x, clientY: 300 }));
         const pill = host.querySelector('.flow .tpill'), dragged = (target, by) => { host.scrollLeft = 200; mouse('pointerdown', target, 500); mouse('pointermove', target, 500 - by); const held = host.classList.contains('dragging'); mouse('pointerup', target, 500 - by); target.click(); const pressed = !!host.querySelector('.following'); if (pressed) target.click(); return [Math.round(host.scrollLeft), held, pressed]; };
         answer.drag = { far: dragged(pill, 150), still: dragged(pill, 1), text: dragged(host.querySelector('.flow-text'), 150) };
-        drawFlow({ ...turn, made: { memories: [], nodes: [], unread: 'busy' } }, host);
+        drawFlow({ ...turn, made: { memories: [], nodes: [], unread: 'busy' } }, host, 'node');
         answer.unread = host.querySelector('[data-box=silverNode]').textContent;
-        drawFlow({ ...turn, made: null, path: { state: 'Not Used Yet', matched: [], pulled: [] } }, host); await settled();
+        drawFlow({ ...turn, made: null, path: { state: 'Not Used Yet', matched: [], pulled: [] } }, host, 'recall'); await settled();
         answer.withoutNodes = { says: host.querySelector('[data-box=match]').textContent, lines: lines().filter(line => line.startsWith('prompt:whole > score:')).length };
-        drawFlow(null, host);
+        drawFlow(null, host, 'recall');
         answer.none = host.textContent; answer.transcriptsLeftAlone = $('turnView').innerHTML === before;
         host.remove();
         return answer;

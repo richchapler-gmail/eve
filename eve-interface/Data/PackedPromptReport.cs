@@ -27,6 +27,9 @@ public sealed record PackedSelection(int Place, PackedTurnRows Turn, IReadOnlyLi
 public sealed record NotPackedMemory(bool IsChunk, string Said, string Text, double Score, double? WordScore, double? PromptScore, string Why)
 {
     public string Equation { get; init; } = string.Empty;
+
+    // Empty for one left out before its tier was kept.
+    public string Tier { get; init; } = string.Empty;
 }
 
 // What a packed prompt holds and why, read once from the packed prompt and the recall record, for every screen that shows it: Run draws it and
@@ -167,7 +170,7 @@ public sealed class PackedPromptReport
             ReadNumber(next["score"]) ?? 0,
             ReadNumber(next["wordScore"]),
             ReadNumber(next["promptScore"]),
-            next["why"]?.ToString() ?? string.Empty) { Equation = next["equation"]?.ToString() ?? string.Empty }).ToArray();
+            next["why"]?.ToString() ?? string.Empty) { Equation = next["equation"]?.ToString() ?? string.Empty, Tier = next["tier"]?.ToString() ?? string.Empty }).ToArray();
 
     private static System.Text.Json.Nodes.JsonObject? ReadRecord(string? recallJson)
     {
@@ -404,6 +407,8 @@ public sealed class PackedPromptReport
                     + $"\"{Clip(next.Text)}\"; {(next.WordScore is null ? string.Empty : $"words {Number(next.WordScore)}, ")}meaning {Number(next.PromptScore)}; {next.Why}");
                 if (next.Equation.Length > 0)
                     lines.Add($"    {EquationLabel} {next.Equation}");
+                if (next.Tier.Length > 0)
+                    lines.Add($"    {TierLabel} {next.Tier}");
             }
         }
         return string.Join("\n", lines).TrimEnd();

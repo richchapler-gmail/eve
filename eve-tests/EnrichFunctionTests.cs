@@ -21,11 +21,11 @@ public sealed class EnrichFunctionTests
     [Fact]
     public void Not_packed_lines_read_back_their_score_text_and_why()
     {
-        const string notSent = "Not packed, the next 1:\n  0.5421, a saved fact from 2026-12-08 12:46 UTC: \"Rex barks.\"; words 0.3755, meaning 0.5421; past the 3 packed\n    Equation: (0.82·3.1) / 4 = 0.64";
+        const string notSent = "Not packed, the next 1:\n  0.5421, a saved fact from 2026-12-08 12:46 UTC: \"Rex barks.\"; words 0.3755, meaning 0.5421; past the 3 packed\n    Equation: (0.82·3.1) / 4 = 0.64\n    Tier: Bronze";
 
         var next = maas.Data.RecallScoreLines.ReadNotPacked(notSent).Single();
 
-        Assert.Equal((0.5421, "Rex barks.", "past the 3 packed"), next);
+        Assert.Equal((0.5421, "Rex barks.", "past the 3 packed", "Bronze"), next);
     }
 
     [Theory]

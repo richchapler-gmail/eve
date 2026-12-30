@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-30 · Build 1.2026.1230.545 · Interface: Spike's Four Drawings
+
+Queue item q-415c44a271. The Spike draws a turn four ways: Everything on one screen, each box with how much is in it and a press to its detail, then Recall, Chunks and Nodes. Each box says what it does in a line; Correct Spelling shows each word changed; Match Chunks shows what was matched with what, a bar and a tier on every memory, and why the rest were left out; what recall read of Gold, Silver and Bronze stands in a box for each; and the time analysis stands beneath. A memory left out of a Packed Prompt now keeps its tier.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 120 lines more; tests the page's walk redone for four drawings.
+
 ### 2026-12-27 · Build 1.2026.1227.1353 · Interface: Your Pictures From Hearth
 
 Queue item q-d654fac36d. The Photos page shows the pictures in Hearth's Photos folder, newest first, eight at a time, and one pressed is drawn larger. They come straight from Hearth to the signed-in page: no chat can ask for one, and what crosses the cloud is locked to a key held only in memory, so no copy is kept there. No file is changed, and a folder beneath Photos is never looked in.
