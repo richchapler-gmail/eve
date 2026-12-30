@@ -1063,6 +1063,19 @@ module toolMakeSilverChunks 'azure-api-management-tool-make-silver-chunks.bicep'
   ]
 }
 
+module toolMakeGoldChunks 'azure-api-management-tool-make-gold-chunks.bicep' = {
+  name: '${namePrefix}-mcp-tool-make-gold-chunks'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    schemaOperational
+    toolMakeSilverChunks
+  ]
+}
+
 module toolTryRecall 'azure-api-management-tool-try-recall.bicep' = {
   name: '${namePrefix}-mcp-tool-try-recall'
   params: {
@@ -1072,7 +1085,7 @@ module toolTryRecall 'azure-api-management-tool-try-recall.bicep' = {
   }
   dependsOn: [
     schemaOperational
-    toolMakeSilverChunks
+    toolMakeGoldChunks
   ]
 }
 
@@ -1622,6 +1635,7 @@ module policyMcpServer 'azure-api-management-policy-mcp-server.bicep' = {
     toolSuspectJokes
     toolMarkJokes
     toolMakeSilverChunks
+    toolMakeGoldChunks
     toolTryRecall
     toolMakeSilverNodes
     toolMakeGoldNodes

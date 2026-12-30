@@ -30,6 +30,7 @@ public static class CostJobs
         [KeptJokes.Caller] = "Suspect Jokes",
         [NodeMaking.Caller] = "Make Nodes",
         [SilverMaking.Caller] = "Make Silver",
+        [GoldMaking.Caller] = "Make Gold",
         [PromptTrial.Caller] = "Try Prompts",
         [QueueAsks.Caller] = "Queue Manager",
         // The managers whose jobs run on the factory's clock, by the name ManagerJob.Caller gives each; the word Manager is left off, since a chart's legend names them all.

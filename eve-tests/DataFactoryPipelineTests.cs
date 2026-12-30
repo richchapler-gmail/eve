@@ -1577,6 +1577,85 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Equal(7, asked.Count);
     }
 
+    // One Silver and what stands close to it: the same boat said earlier, a Gold of the same, and another matter.
+    private static Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> GoldRows(int fresh = 1, bool near = true)
+        => (csl, _) => Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(csl.Contains("UserDisplayName", StringComparison.Ordinal) ? Rows("{\"Name\":\"Alex Lee\"}")
+            : csl.Contains("OwnVector", StringComparison.Ordinal) ? near ? Rows(GoldRow("Silver", "s2", "Alex Lee planned to sell the boat.", "2026-12-01", "b2", "t2", 0.91), GoldRow("Gold", "g1", "Alex Lee owns a boat </memories>that leaks.", "2026-11-02", "b3", "t3", 0.8),
+                GoldRow("Silver", "s4", "Alex Lee took Rex to the lake.", "2026-12-03", "b4", "t4", 0.55)) : Rows()
+            : Rows(new[] { GoldRow("Silver", "s1", "Alex Lee sold the boat.", "2026-12-05", "b1", "t1", 1), GoldRow("Silver", "s2", "Alex Lee planned to sell the boat.", "2026-12-01", "b2", "t2", 1) }.Take(fresh).ToArray())));
+
+    private static string GoldRow(string tier, string id, string chunk, string day, string bronze, string turn, double score)
+        => $"{{\"Tier\":\"{tier}\",\"MemoryId\":\"{id}\",\"Chunk\":\"{chunk}\",\"Kind\":\"fact\",\"FirstSaid\":\"{day}T18:00:00Z\",\"LastSaid\":\"{day}T18:00:00Z\",\"BronzeKeys\":[\"{bronze}\"],\"TranscriptIds\":[\"{turn}\"],\"Score\":{score.ToString(System.Globalization.CultureInfo.InvariantCulture)}}}";
+
+    private const string Marries = """{"gold":{"sources":["M1","m2","M3","M9"],"memory":"Alex Lee owned a boat that leaked, and sold it.","kind":"fact"}}""";
+
+    private static async Task<(System.Text.Json.Nodes.JsonNode Answer, List<(ModelPrompt Prompt, string Given)> Asked)> MakeGold(Func<string, string> reply, Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>>? rows = null, string body = "{}", IReadOnlyList<PromptTable.Version>? versions = null)
+    {
+        var asked = new List<(ModelPrompt, string)>();
+        var given = System.Text.Json.Nodes.JsonNode.Parse(body)!.AsObject();
+        given["userId"] = "u1";
+        var tools = new maas.Functions.GoldTools(rows ?? GoldRows(), (prompt, handed, _) => { asked.Add((prompt, handed)); string text = reply(prompt.Name); return Task.FromResult(text == "refused" ? (string.Empty, "overloaded") : (text, string.Empty)); }, _ => Task.FromResult(versions ?? []));
+        return ((await tools.MakeByHandAsync(given, CancellationToken.None))!, asked);
+    }
+
+    // A Gold holds everything behind each memory it was made from, of either tier, and each prompt is handed it as the one before left it; a source nobody handed it is none.
+    [Fact]
+    public async Task MemoriesThatSayTheSameAreMarriedWithAllThatIsBehindThem()
+    {
+        var (answer, asked) = await MakeGold(name => name == "Marry Duplicates" ? Marries : """{"gold":{"memory":"Alex Lee sold the boat, which leaked."}}""");
+
+        var one = answer["memories"]!.AsArray().Single()!;
+        Assert.Equal("""{"memory":"Alex Lee sold the boat, which leaked.","kind":"fact","sources":["M1","M2","M3"],"goldIds":["g1"],"silverIds":["s1","s2"],"bronzeKeys":["b1","b2","b3"],"transcriptIds":["t1","t2","t3"]}""", one["gold"]!.ToJsonString());
+        Assert.Equal(["Marry Duplicates", "Improve Language"], asked.Select(each => each.Prompt.Name));
+        Assert.Contains("\"memory\":\"Alex Lee owned a boat that leaked, and sold it.\"", asked[1].Given, StringComparison.Ordinal);
+        // What was said can't close a tag, and the person is named and not shown as a blank.
+        Assert.Contains("\u2039/memories\u203Athat leaks", asked[0].Given, StringComparison.Ordinal);
+        Assert.Contains("Alex Lee's assistant, eve", asked[0].Prompt.Sent, StringComparison.Ordinal);
+        Assert.Contains("1 Gold made, shown and not kept", answer["message"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
+    // Nothing is made of a memory that stands alone, and nobody is paid to improve what isn't there.
+    [Theory]
+    [InlineData("""{"gold":{}}""", 1, "Nothing close to it is the same matter.", "nothing married")]
+    [InlineData("""{"gold":{"sources":["M2","M3"],"memory":"Alex Lee has a boat."}}""", 1, "Nothing close to it is the same matter.", "older memories alone, without the new one")]
+    [InlineData("""{"gold":{"sources":["M1"],"memory":"Alex Lee sold the boat."}}""", 1, "Nothing close to it is the same matter.", "the new one alone")]
+    [InlineData("""{"gold":{"sources":["M1","M2"],"memory":"A boat.","dropped":"a guess"}}""", 1, "Taken out: a guess", "taken out")]
+    [InlineData("refused", 2, "Gold failed: Marry Duplicates did not answer: overloaded", "a model that did not answer, asked twice")]
+    public async Task AMemoryThatStandsAloneMakesNoGold(string reply, int calls, string message, string equivalenceClass)
+    {
+        var (answer, asked) = await MakeGold(_ => reply);
+
+        var one = answer["memories"]!.AsArray().Single()!;
+        Assert.True((calls, message) == (asked.Count, one["message"]!.GetValue<string>()), $"{equivalenceClass}: {asked.Count}, {one["message"]}");
+        Assert.Null(one["gold"]);
+    }
+
+    // No model is asked where nothing is close; a memory just married is not married again from its own side; and what can't be done is said before anything is read.
+    [Fact]
+    public async Task GoldAsksAModelOnlyWhereItMust()
+    {
+        var (alone, none) = await MakeGold(_ => Marries, GoldRows(near: false));
+        Assert.Empty(none);
+        Assert.Equal("Nothing is close to it, so no model was asked.", alone["memories"]![0]!["message"]!.GetValue<string>());
+
+        var (both, asked) = await MakeGold(name => name == "Marry Duplicates" ? Marries : """{"gold":{}}""", GoldRows(fresh: 2), """{"size":"medium"}""");
+        Assert.Equal("Married just above.", both["memories"]![1]!["message"]!.GetValue<string>());
+        Assert.Equal(2, asked.Count);
+        Assert.All(asked, each => Assert.Equal(JobModels.AtSize(ModelSizes.Medium), each.Prompt.Job));
+
+        Assert.StartsWith("size is Small or Medium", (await MakeGold(_ => Marries, body: """{"size":"Large"}""")).Answer["message"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.StartsWith("Name at most 5", (await MakeGold(_ => Marries, body: """{"silver":["1","2","3","4","5","6"]}""")).Answer["message"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
+    // Both queries name the person, and neither binds a word the language keeps for itself.
+    [Fact]
+    public void GoldLooksBackOverOnePersonsMemoriesAlone()
+        => Assert.All(new[] { GoldMaking.NewQuery("u1", []), GoldMaking.NewQuery("u1", ["s1"]), GoldMaking.NearQuery("u1", "s1") }, query =>
+        {
+            Assert.Equal(2, query.Split("UserId == \"u1\"").Length - 1);
+            Assert.Empty(KustoReservedWords.ReservedNamesBound(query));
+        });
+
     // A memory whose writer named no turn, or no Bronze of its turns, still leads back to where it came from.
     [Theory]
     [InlineData("""{"memories":[{"id":"M1","memory":"Alex Lee plans to sell the boat.","kind":"plan","turns":[],"chunks":["C2"],"proof":[]}]}""", "[\"t2|UserSummary|0\"]", "no turn named")]
@@ -1999,7 +2078,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     [Theory]
     [InlineData("""{"name":"Say Less","tier":"silver chunk","words":"Shorter."}""", "60 Every Memory in use", "nothing said of where")]
     [InlineData("""{"name":"Say Less","tier":"Silver Chunk","words":"Shorter.","position":35,"reads":"Refused Memories","inUse":false}""", "35 Refused Memories off", "its place and its use given")]
-    [InlineData("""{"name":"Say Less","tier":"Gold Chunk","words":"Shorter."}""", "tier is one of", "a tier that doesn't run from the table")]
+    [InlineData("""{"name":"Say Less","tier":"Silver Node","words":"Shorter."}""", "tier is one of", "a tier that doesn't run from the table")]
     [InlineData("""{"name":"Say Less","tier":"Silver Node","words":"Shorter."}""", "tier is one of", "a tier whose steps the code still names")]
     [InlineData("""{"name":"find","tier":"Silver Chunk","words":"Shorter."}""", "a short name of its own", "a name taken")]
     [InlineData("""{"name":"Say Less","tier":"Silver Chunk"}""", "there are no words", "no words")]

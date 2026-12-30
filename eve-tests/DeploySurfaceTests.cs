@@ -565,6 +565,15 @@ public class DeploySurfaceTests
         Assert.Equal(expected, TestInstanceUse.JudgeTryRecall(200, maas.Functions.InvokeEnvelope.Succeeded(output).ToJsonString(), "Brave Lisbon Otter").Outcome);
     }
 
+    // A try of Gold passes on what a model says either way, and fails where none could be asked or read.
+    [Theory]
+    [InlineData("""{"near":[{}],"steps":[{}],"message":"Nothing close to it is the same matter."}""", TestInstanceUse.Outcome.Answered)] // asked, and nothing married
+    [InlineData("""{"near":[{}],"steps":[{}],"message":"Married with 1","gold":{"memory":"Biscuit is a parrot."}}""", TestInstanceUse.Outcome.Answered)] // married
+    [InlineData("""{"near":[],"steps":[],"message":"Nothing is close to it, so no model was asked."}""", TestInstanceUse.Outcome.Failed)] // nothing close, though every try says the same
+    [InlineData("""{"message":"Gold failed: Marry Duplicates did not answer: busy"}""", TestInstanceUse.Outcome.Failed)] // a model that did not answer
+    public void ATryOfGoldFailsWhereNoModelCouldBeAsked(string memory, TestInstanceUse.Outcome expected)
+        => Assert.Equal(expected, TestInstanceUse.JudgeGold(200, maas.Functions.InvokeEnvelope.Succeeded(System.Text.Json.Nodes.JsonNode.Parse($"{{\"message\":\"1\",\"memories\":[{memory}]}}")!).ToJsonString()).Outcome);
+
     // A word both ships held would lead each question to both memories, and the try would pass with the parts not kept apart; every minute that can name a ship.
     [Fact]
     public void TheTwoShipsOfATryShareNoWord()
