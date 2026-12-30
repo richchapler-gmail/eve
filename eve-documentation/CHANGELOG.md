@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-30 · Build 1.2026.1230.824 · Memory: Gold Shown Before Kept
+### 2026-12-30 · Build 1.2026.1230.829 · Memory: Gold Shown Before Kept
 
 Queue item q-6e0f82340e. make_gold_chunks takes up to five Silver memories, looks back for the Silver and Gold closest to each, and shows the one Gold memory the Gold Chunk prompts in use would make of those that say the same, with everything behind it. It writes nothing and nothing runs it. Its two prompts, Marry Duplicates and Improve Language, are in the Prompts table and on the page from the first day.
 Substrate: Azure one tool more; Data Explorer unchanged; code about 350 lines more; tests 6 methods more.
