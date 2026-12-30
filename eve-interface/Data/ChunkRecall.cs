@@ -69,8 +69,6 @@ public static class ChunkRecall
         // platform-a-query-that-runs-out-of-memory-answers-with-no-rows
         string closeness = string.Join(", ", promptVectors.Select((vector, index) => $"P{index + 1} = "
             + (vector.Count == 0 ? "0.0" : $"round(coalesce(series_cosine_similarity(Embedding, PromptVector{index + 1}), 0.0), 4)")));
-        // Through nodes only what they lead to is scored, once it is known.
-        string scores = through is null ? $", {closeness}" : string.Empty;
         string closest = promptVectors.Count > 1 ? $"max_of({columns})" : columns;
         string most = (MostShown * promptVectors.Count).ToString(CultureInfo.InvariantCulture);
         var kinds = ChunkKinds.NeverRecalled.Where(kind => (rules ?? RecallRules.All).Any(rule => rule.Kind == ChunkKinds.Shown(kind))).ToList();
@@ -85,15 +83,17 @@ public static class ChunkRecall
             .. When(RecallRules.GoldOnce, ChunkDistilling.OncePerFact()),
             $"| project Tier = 0, Chunk, Kind, Created = LastSaid, Evidence = ChunkKeys, TurnIds = TranscriptIds, Entity = {MemoryVectors.Text("Chunk")});",
             "let Refined = union CurrentGold, CurrentSilver;",
-            .. through is null ? [RefinedClose("Refined", closeness, each)] : (string[])[],
+            $"let Close = {EveTables.EntityVectors} | where Entity in ((Refined | distinct Entity))",
+            $"| project Entity, {closeness} | summarize {string.Join(", ", each.Select(number => $"P{number} = max(P{number})"))} by Entity;",
             $"let Mine = materialize({EveTables.Chunks}",
             $"| where UserId == {KustoText.Quote(userId)} and Author in (\"{TranscriptLanes.UserSummaryAuthor}\", \"{TranscriptLanes.EveSummaryAuthor}\")" + (Has(RecallRules.NotItself) ? $" and TranscriptId != {KustoText.Quote(currentTurnId)}" : string.Empty)
-                + (through is null ? string.Empty : $" and TranscriptId in ({NodeRecall.LedTurns})"),
+                // Through nodes only the turns they lead to are read, so a prompt's wait doesn't grow with all that was ever said.
+                + (through is null ? string.Empty : $" and TranscriptId in (({NodeRecall.LedNodes} | distinct TranscriptId))"),
             // Each side numbers its chunks from 1, so the answer's are set past the person's or the two sides would collapse into one.
-            $"| extend Written = ingestion_time(), Position = iff(Author == \"{TranscriptLanes.EveSummaryAuthor}\", Position + {AnswerPositions}, Position){scores}",
+            $"| extend Written = ingestion_time(), Position = iff(Author == \"{TranscriptLanes.EveSummaryAuthor}\", Position + {AnswerPositions}, Position), {closeness}",
             "| project-away Embedding);",
             $"let Latest = materialize({Chunks.LatestWrite("Mine")}",
-            $"| summarize arg_max(Written, Created, Chunk{(through is null ? $", {columns}" : string.Empty)}, Kind, Author) by TranscriptId, Position",
+            $"| summarize arg_max(Written, Created, Chunk, {columns}, Kind, Author) by TranscriptId, Position",
             // A question asked before matches a question best and answers nothing, and a figure of speech is no fact, so neither comes back as a memory.
             (kinds.Count > 0 ? $"| where {ChunkKinds.LeavesOut("Kind", kinds)}" : string.Empty) + ");",
             // An answer recorded as not known is no memory; how sure any other was changes nothing. decision-every-answer-carries-its-confidence
@@ -105,10 +105,9 @@ public static class ChunkRecall
             .. When(RecallRules.NotKnown, $"| where Author != \"{TranscriptLanes.EveSummaryAuthor}\" or TranscriptId !in (NotKnown)"),
             $"| extend Key = strcat(TranscriptId, \"|\", Author, \"|\", tostring(iff(Author == \"{TranscriptLanes.EveSummaryAuthor}\", Position - {AnswerPositions}, Position)))",
             .. When(RecallRules.Misread, "| extend ChunkText = trim(@\"\\s+\", Chunk) | join kind=leftanti Misread on Key, ChunkText"),
-            $"| project Tier = 2, Chunk, Kind, Created, Evidence = pack_array(Key), TurnIds = pack_array(TranscriptId), Position = tolong(Position), {(through is null ? columns : "Entity = \"\"")};",
-            through is null ? $"let Memories = materialize(union Bronze, (Refined | join kind=inner Close on Entity | project Tier, Chunk, Kind, Created, Evidence, TurnIds, Position = tolong(0), {columns}));"
-                : "let Memories = materialize(union Bronze, (Refined | extend Position = tolong(0)));",
-            .. through is null ? (string[])[] : NodeRecall.PulledLets(through, ScoredLets(userId, closeness, each)),
+            $"| project Tier = 2, Chunk, Kind, Created, Evidence = pack_array(Key), TurnIds = pack_array(TranscriptId), Position = tolong(Position), {columns};",
+            $"let Memories = materialize(union Bronze, (Refined | join kind=inner Close on Entity | project Tier, Chunk, Kind, Created, Evidence, TurnIds, Position = tolong(0), {columns}));",
+            .. through is null ? (string[])[] : NodeRecall.PulledLets(through, each.Select(number => $"P{number}").ToList()),
             // The mean and deviation are of every score, before the low ones go. decision-recall-uses-only-what-the-recall-rule-set-shows
             $"let Spread = {(through is null ? "Memories" : NodeRecall.Pulled)} | summarize Spreads = pack_array({string.Join(", ", each.Select(number => children ? $"pack_array(countif(isnotnull(P{number})), iff(isfinite(avg(P{number})), avg(P{number}), 0.0), iff(isfinite(stdevp(P{number})), stdevp(P{number}), 0.0))" : $"pack_array(count(), avg(P{number}), stdevp(P{number}))"))}) | extend Every = 1;",
             .. through is null ? (string[])[] : [.. NodeRecall.PathLets(through), "let Pile ="],
@@ -119,26 +118,6 @@ public static class ChunkRecall
             $"  PromptSimilarities = pack_array({columns}), Evidence, TurnIds = iff(Tier == 2, dynamic(null), TurnIds), Spreads" + (through is null ? string.Empty : ";"),
             .. through is null ? (string[])[] : [$"union Pile, {NodeRecall.PathRows}"],
         ]);
-    }
-
-    private static string RefinedClose(string from, string closeness, int[] each)
-        => $"let Close = {EveTables.EntityVectors} | where Entity in (({from} | distinct Entity))"
-            + $"\n| project Entity, {closeness} | summarize {string.Join(", ", each.Select(number => $"P{number} = max(P{number})"))} by Entity;";
-
-    // The memories nodes lead to, NodeRecall.Chosen, each with its scores as NodeRecall.Scored. A Bronze chunk's vector is its newest row's of the same words, the
-    // row it was itself read from; a Silver or Gold memory with no vector yet drops out, as it does when every memory is scored.
-    private static string[] ScoredLets(string userId, string closeness, int[] each)
-    {
-        string columns = string.Join(", ", each.Select(number => $"P{number}"));
-        return
-        [
-            RefinedClose($"{NodeRecall.Chosen} | where Tier < 2", closeness, each),
-            $"let BronzeClose = {EveTables.Chunks} | where UserId == {KustoText.Quote(userId)} and TranscriptId in (({NodeRecall.Chosen} | where Tier == 2 | project TranscriptId = tostring(TurnIds[0]) | distinct TranscriptId))",
-            $"| project Key = strcat(TranscriptId, \"|\", Author, \"|\", tostring(Position)), Chunk, Written = ingestion_time(), {closeness}",
-            $"| summarize arg_max(Written, {columns}) by Key, Chunk;",
-            $"let {NodeRecall.Scored} = materialize(union ({NodeRecall.Chosen} | where Tier == 2 | extend Key = tostring(Evidence[0]) | join kind=inner BronzeClose on Key, Chunk),",
-            $"  ({NodeRecall.Chosen} | where Tier < 2 | join kind=inner Close on Entity) | project MemoryId, Tier, Chunk, Kind, Created, Evidence, TurnIds, Position, {columns});",
-        ];
     }
 
     // How each Prompt Chunk's scores spread, the same on every row of the pile; none for a pile with no rows.

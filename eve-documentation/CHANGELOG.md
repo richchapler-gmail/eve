@@ -4,11 +4,12 @@ Every round of work on eve, newest first. Each entry says what the round was and
 
 ### 2026-12-30 · Build 1.2026.1230.1501 · Error: Recall Reads Led Turns
 
-Queue item q-9611de3b4e. Build 1.2026.1230.1439 scored only the memories the nodes lead to and gave the same rows, but asked live it was no quicker: 4.6, 5.8 and 6.3 seconds for three prompts in try_recall, against 4.8, 5.3 and 6.2 before. Scoring was not the wait, and nothing here could say what was. So two things: with timed true, try_recall runs the search through nodes cut off after each part it keeps, one at a time, and says how long each took; and that search now matches the nodes first and reads only the chunks of the turns they lead to, where it read all 82,000, brought each to its newest writing and hashed it before asking the nodes. With Recall Through Nodes off nothing changes.
-The rows are meant to be the same, and that it is quicker is not yet shown: the test copy is too small to tell. Both are to be read live with the three prompts on the item, and timed says where any wait still is.
+Queue item q-9611de3b4e. Build 1.2026.1230.1439 gave the same rows and was no quicker live: 4.6, 5.8 and 6.3 seconds for three prompts in try_recall, against 4.8, 5.3 and 6.2 before. Nothing here could say where the wait was, so try_recall, asked with timed true, now runs the search through nodes cut off after each part it keeps, one at a time, and gives the times.
+The first try with it, on a copy holding one memory, took 7.5 seconds whole, and up to each part about a millisecond for every operator the query unfolds to: Data Explorer works a name out again wherever it is used, kept by materialize or not. Unfolded, the search was 1,158 operators before 1.2026.1230.1439 and 3,315 after it, which spent what the scoring had saved.
+So the search matches the nodes first, reads only the chunks of the turns they lead to, where it read all 82,000, scores them as they are read, and carries on each memory the nodes that led to it. It is 1,424 operators now, and a test holds it under 1,500. With Recall Through Nodes off the query is unchanged to the letter. The rows are meant to be the same; that, and the time, are to be read live with the three prompts on the item.
 README said recall does not go through nodes yet; it has since December 30, 2026, and now says so.
 Diagram: the Recall Rule Set draws Match Nodes, Pull Associated, then Scoring, and the query runs in that order; no change.
-Substrate: Azure unchanged but one field on try_recall; Data Explorer unchanged; code about 45 lines more; tests 1 more and two cases extended.
+Substrate: Azure unchanged but one field on try_recall; Data Explorer unchanged; code about 161 lines more; tests 2 more (3 cases) and two extended.
 
 ### 2026-12-30 · Build 1.2026.1230.1428 · Error: Recall Scores Fewer Memories
 
