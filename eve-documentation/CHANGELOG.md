@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-29 · Build 1.2026.1229.1803 · Documentation: Diagram The Medallion
+
+Queue item q-50b189452a. The drawings show what Bronze, Silver and Gold each do, for memories and for nodes on one road: a Medallion lane at the foot of the prompted page, where Silver takes out errors, Gold joins duplicates and an unsure pair is left for a person, with what runs by itself drawn solid and what is paused or asked by hand dashed. The triggers page shows follow_bronze, and names embed_turn where it still said transcribe_turn, which is gone. Every other box naming a tier or pipeline_medallion was read against the code: three said recall matches against the graph's nodes, or left the new tables out, and are mended, and two pages where words ran over their boxes are laid out again where this round touched them. The README says the same in words. The Recall Rule Set, the owner's own page, is not touched.
+Substrate: Azure unchanged; Data Explorer unchanged; code unchanged; tests unchanged.
+
 ### 2026-12-29 · Build 1.2026.1229.1800 · Error: Silver Tool Went Missing
 
 Queue item q-775b7049b8. make_silver_chunks, the tool that makes the Silver of a few named turns by hand, answered Not Found after main's deploy of 1.2026.1229.1712. Its name was retired at 1.2026.1229.710 and offered again at 1.2026.1229.1514 without coming off the retired list, so each deploy that wrote the gateway deleted it, and wrote it back only when its own module had changed. The name is off the list, its module is changed by a word so this deploy writes it again, and a test holds that no name eve offers is a retired one. Silver made as its Bronze lands never went by the tool and was not touched.

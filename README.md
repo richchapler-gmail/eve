@@ -10,7 +10,7 @@ Eve is a memory that any chat reaches through her MCP tools, with a web interfac
 
 ## Architecture diagrams
 
-The current architecture and deployment paths are drawn in `eve-documentation/eveDiagram.drawio`. It includes the Ant Trails update policies, the trial pipeline in Azure Data Factory, and the shared Azure resources. Open it at [app.diagrams.net](https://app.diagrams.net) or with the draw.io extension in VS Code. A dashed box means not built yet. The first page, recall rule set, is the design recall is being built toward, and only its Node Attributes box is dashed though more of it is not built. As of December 29, 2026:
+The current architecture and deployment paths are drawn in `eve-documentation/eveDiagram.drawio`. It includes the Ant Trails update policies, the trial pipeline in Azure Data Factory, and the shared Azure resources. Open it at [app.diagrams.net](https://app.diagrams.net) or with the draw.io extension in VS Code. A dashed box is not built yet, or is built and does not run by itself; its words say which. The first page, recall rule set, is the design recall is being built toward, and only its Node Attributes box is dashed though more of it is not built. As of December 29, 2026:
 
 - **Built and running**: User Prompt with its spelling correction, Extract Words, Bronze Chunk, Bronze Node, Silver Chunk, Silver Node and Response. Both Silvers are made of each thing said as soon as its Bronze is kept, while Silver Follows Bronze is on under Settings, Packing.
 - **Running another way**: Match Nodes, Pull Associated, Match Chunks and Pack Prompt are one step today: every chunk is scored by its cosine similarity with each part of the prompt and by nothing else, though not yet through its nodes, and the best three for each part that pass the page's two tests are packed. The page's own road, through nodes and by its rules alone, is built and shown beside today's by try_recall, and nothing else reads by it
@@ -59,6 +59,14 @@ Recall is what Enrich does. It searches the chunks of every recorded turn except
 
 The current graph is Ant Trails: update policies in Azure Data Explorer produce noun and verb occurrences in `Nodes` and `Edges` from each new transcript, and `NodeFirstAndLastSeen` materializes noun entities. Governing what memory holds — accepted facts, preferences, corrections, and provenance — remains future work.
 
+What was said climbs three tiers, one road for memories and for nodes, drawn as the Medallion lane on the diagram's prompted page. The transcript itself is never changed.
+
+- **Bronze** is fast and may be wrong: embed_turn cuts a turn into single statements, and an update policy picks its nouns and places with no model. Nothing is taken away
+- **Silver takes out errors**, right after, by follow_bronze. A memory that is not so is refused. A word that was no thing where it was said makes no node, and why is kept in `NodeVerdicts`; the forms of one word are put together. It looks up nothing older, so a thing said twice may stand twice
+- **Gold joins duplicates**: every name for one thing in one node, and a pair it is unsure of is left apart and listed for a person. Neither Gold runs by itself: make_gold_nodes is asked by hand, and Gold memories are paused and still made by an older prompt
+
+Each Silver and Gold keeps the ids of everything beneath it, which get_node_lineage reads back for a node.
+
 ## Where things actually stand
 
 | Stage | State | Detail |
@@ -70,9 +78,9 @@ The current graph is Ant Trails: update policies in Azure Data Explorer produce 
 | Use | Partial | Enriched memories reach the final prompt, but nothing proves the answer used them well |
 | Explain | Partial | What enrich_prompt packed and why, and how long each step took, are shown in the chat with every answer |
 | Resolve | Missing | `yes`, `same`, `do that` are not resolved against context before recall |
-| Update | Working, early | Each side of a turn is cut into single statements, Bronze; refine_chunks, which Data Factory asks through MCP each quarter hour unless the owner has paused it, makes whole memories of what was said since, Silver, by five prompts: find the matters, write one, check its details, check that it is so, and write it again if refused; Gold, distilled from Silver, is paused; each has its vector |
+| Update | Working, early | Each side of a turn is cut into single statements, Bronze; follow_bronze makes whole memories of the turn right after, Silver, by five prompts: find the matters, write one, check its details, check that it is so, and write it again if refused, and beside them its Silver nodes; refine_chunks, which made Silver on a clock, and Gold, distilled from Silver, are paused by the owner; each has its vector |
 | Govern | Missing | No accepted/rejected/superseded lifecycle |
-| Graph | Working, early | Update policies write `Nodes` and `Edges` from each transcript, `NodeFirstAndLastSeen` materializes nouns |
+| Graph | Working, early | Update policies write `Nodes` and `Edges` from each transcript, `NodeFirstAndLastSeen` materializes nouns; follow_bronze makes a turn's Silver nodes from them, with the errors out; Gold nodes, duplicates joined, are made by hand alone |
 
 The honest summary: Eve **remembers, retrieves and has begun to distill**; nothing yet marks a memory accepted, rejected or superseded. `eve-interface/README.md` describes each stage of a turn.
 
