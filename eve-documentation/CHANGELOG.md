@@ -11,6 +11,18 @@ README said recall does not go through nodes yet; it has since December 30, 2026
 Diagram: the Recall Rule Set draws Match Nodes, Pull Associated, then Scoring, and the query runs in that order; no change.
 Substrate: Azure unchanged but one field on try_recall; Data Explorer unchanged; code about 161 lines more; tests 2 more (3 cases) and two extended.
 
+### 2026-12-30 · Build 1.2026.1230.1215 · Interface: Every Button Is One
+
+Queue item q-abc7526351, its second and last part, after 1.2026.1230.1056. The 47 buttons still written by hand, on Metadata, Settings, Benchmarks, Evaluations, Photos, Documents, Hearth, Dashboard and the popovers, are drawn by the one Button Primitive, and so are Go on the graph, Save on a price and an evaluation's Edit and Run. Every button on 20 views was measured before and after at two widths, and those that differ differ on purpose: Words pages with the pager every other table has; Add Widget, Edit and Run wear drawn icons at the standard size; Go is three pixels taller; Not a Name and a price's Save are the size of any button in a row. What a button does has not changed. A test now lets none be written by hand, and another finds one whose press was wired before it was drawn. Tabs, links, the side bar, pills, the thumbs, a chevron, a search's cross, a widget's ✕ and the graph's collapse are not this button and stay as they are.
+Diagram: no box touched.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 30 lines more; tests 2 cases more.
+
+### 2026-12-30 · Build 1.2026.1230.1114 · Memory: Erased Pairs Go Whole
+
+Queue item q-6e0f82340e. When Gold compares a memory with others, the row that remembers it now names the turns behind every one of them, not only the first. An erase of any of those turns takes the row, so no id of an erased memory is left in it; the pairs that remain can be compared again, which is the price. Found by the Security Manager's reading of #987. Nothing keeps Gold yet.
+Diagram: no box names this column; no change.
+Substrate: Azure unchanged; Data Explorer unchanged; code 1 line more; tests one check more in a method there was.
+
 ### 2026-12-30 · Build 1.2026.1230.1428 · Error: Recall Scores Fewer Memories
 
 Queue item q-9611de3b4e. Since Recall Through Nodes was switched on at 5:26 AM Central on December 30, the middle search went from 1.5 seconds to 3.3. That road worked out how close all 82,000 memories were to the prompt, and then kept the few dozen to two thousand its nodes lead to. Now the nodes are matched and the memories they lead to are found first, and those alone are scored (ChunkRecall.ScoredLets, NodeRecall.PulledLets). The rows and scores it gives are meant to be the same; the road that scores everything, used when the switch is off, is unchanged to the letter.

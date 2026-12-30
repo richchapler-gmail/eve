@@ -1681,6 +1681,8 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.True(golds[0] == current.Replace("??", id[..2], StringComparison.Ordinal) && string.Join("", golds.Skip(1)) == ended, $"{equivalenceClass}: {string.Join(" / ", golds)}");
         Assert.Equal(married ? "g1" : id, id);
         Assert.Equal([$"s1 with [\"s2\",\"g1\",\"s4\"] gave {id[..2]}"], KeptOf(sent, SendEvent.GoldComparisonKind));
+        // The turns behind each memory it names, t4's too though that one was not married, so an erase of any of them takes the row.
+        Assert.Equal("[\"t1\",\"t2\",\"t3\",\"t4\"]", sent.First(row => row[SendEvent.RecordKindField]!.GetValue<string>() == SendEvent.GoldComparisonKind)["TranscriptIds"]!.ToJsonString());
         Assert.Equal("Alex Lee owned a boat that leaked, and sold it.", Assert.Single(sent, row => row[SendEvent.RecordKindField]!.GetValue<string>() == SendEvent.EntityVectorKind)["Entity"]!.GetValue<string>());
         // Every column is filled by what is sent, in either table.
         foreach (var (table, kind) in new[] { (EveTables.GoldChunks, SendEvent.GoldChunkKind), (EveTables.GoldComparisons, SendEvent.GoldComparisonKind) })
