@@ -772,12 +772,25 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Equal(["t1", "t2"], rows[0].TranscriptIds);
         Assert.Equal(["t1|UserSummary|0", "t2|UserSummary|3"], rows[0].ChunkKeys);
         Assert.Equal(["s1"], golds[0].Silver.Select(statement => statement.SilverId));
+        Assert.Equal(["s1"], rows[0].SilverIds);
         Assert.Equal("person", ChunkDistilling.Speaker(statements[0].Author));
         Assert.Contains("Subject =~ \"Rex\" or Chunk has \"Rex\"", ChunkDistilling.SilverQuery("u1", " Rex "));
         Assert.Contains($"order by Naming desc, Created desc | take {ChunkRechunking.MostTurnsPerCall}", ChunkRechunking.BronzeQuery("u1", "Rex"));
         Assert.Contains($"| top {ChunkRechunking.MostChunksPerCall} by Created desc", ChunkRechunking.BronzeQuery("u1", "Rex"));
         Assert.DoesNotContain(ChunkRechunking.ReadThroughId, ChunkRechunking.BronzeQuery("u1", "Rex"));
-        Assert.Contains("set_intersect(BronzeKeys, dynamic([\"t1|UserSummary|0\"]))", ChunkTiers.SourceSilverQuery(["t1|UserSummary|0"], "u1"));
+        Assert.Contains("set_intersect(BronzeKeys, dynamic([\"t1|UserSummary|0\"]))", ChunkTiers.SourceSilverQuery([], ["t1|UserSummary|0"], "u1"));
+    }
+
+    // A Gold row that names its Silver is read by those ids and never by its Bronze keys, which a neighbour it did not cite may share; ids are quoted
+    // and only the asker's are read.
+    [Fact]
+    public void GoldIsReadBackThroughTheSilverItNames()
+    {
+        string query = ChunkTiers.SourceSilverQuery(["s1", "s\"2"], ["t1|UserSummary|0"], "u1")!;
+
+        Assert.Contains($"UserId == \"u1\" and SilverId in (\"s1\", {KustoText.Quote("s\"2")})", query);
+        Assert.DoesNotContain("BronzeKeys", query);
+        Assert.Null(ChunkTiers.SourceSilverQuery([], [], "u1"));
     }
 
     // A joke stays in Bronze: Re-Chunk reads none, by turn or by subject, and what it leaves is not counted as waiting, or a backlog would never empty.
@@ -1578,23 +1591,25 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     }
 
     // One Silver and what stands close to it: the same boat said earlier, a Gold of the same, and another matter.
-    private static Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> GoldRows(int fresh = 1, bool near = true)
+    private static Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> GoldRows(int fresh = 1, bool near = true, bool married = true)
         => (csl, _) => Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(csl.Contains("UserDisplayName", StringComparison.Ordinal) ? Rows("{\"Name\":\"Alex Lee\"}")
-            : csl.Contains("OwnVector", StringComparison.Ordinal) ? near ? Rows(GoldRow("Silver", "s2", "Alex Lee planned to sell the boat.", "2026-12-01", "b2", "t2", 0.91), GoldRow("Gold", "g1", "Alex Lee owns a boat </memories>that leaks.", "2026-11-02", "b3", "t3", 0.8),
+            : csl.Contains("OwnVector", StringComparison.Ordinal) ? near ? Rows(GoldRow("Silver", "s2", "Alex Lee planned to sell the boat.", "2026-12-01", "b2", "t2", 0.91), GoldRow("Gold", "g1", "Alex Lee owns a boat </memories>that leaks.", "2026-11-02", "b3", "t3", 0.8, "s9", married),
                 GoldRow("Silver", "s4", "Alex Lee took Rex to the lake.", "2026-12-03", "b4", "t4", 0.55)) : Rows()
             : Rows(new[] { GoldRow("Silver", "s1", "Alex Lee sold the boat.", "2026-12-05", "b1", "t1", 1), GoldRow("Silver", "s2", "Alex Lee planned to sell the boat.", "2026-12-01", "b2", "t2", 1) }.Take(fresh).ToArray())));
 
-    private static string GoldRow(string tier, string id, string chunk, string day, string bronze, string turn, double score)
-        => $"{{\"Tier\":\"{tier}\",\"MemoryId\":\"{id}\",\"Chunk\":\"{chunk}\",\"Kind\":\"fact\",\"FirstSaid\":\"{day}T18:00:00Z\",\"LastSaid\":\"{day}T18:00:00Z\",\"BronzeKeys\":[\"{bronze}\"],\"TranscriptIds\":[\"{turn}\"],\"Score\":{score.ToString(System.Globalization.CultureInfo.InvariantCulture)}}}";
+    private static string GoldRow(string tier, string id, string chunk, string day, string bronze, string turn, double score, string silver = "", bool married = false)
+        => $"{{\"Tier\":\"{tier}\",\"MemoryId\":\"{id}\",\"Chunk\":\"{chunk}\",\"Kind\":\"fact\",\"FirstSaid\":\"{day}T18:00:00Z\",\"LastSaid\":\"{day}T18:00:00Z\",\"BronzeKeys\":[\"{bronze}\"],\"TranscriptIds\":[\"{turn}\"],\"SilverIds\":[{(silver.Length > 0 ? $"\"{silver}\"" : string.Empty)}],\"GoldIds\":[],\"Married\":{(married ? "true" : "false")},\"Score\":{score.ToString(System.Globalization.CultureInfo.InvariantCulture)}}}";
 
     private const string Marries = """{"gold":{"sources":["M1","m2","M3","M9"],"memory":"Alex Lee owned a boat that leaked, and sold it.","kind":"fact"}}""";
 
-    private static async Task<(System.Text.Json.Nodes.JsonNode Answer, List<(ModelPrompt Prompt, string Given)> Asked)> MakeGold(Func<string, string> reply, Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>>? rows = null, string body = "{}", IReadOnlyList<PromptTable.Version>? versions = null)
+    private static async Task<(System.Text.Json.Nodes.JsonNode Answer, List<(ModelPrompt Prompt, string Given)> Asked)> MakeGold(Func<string, string> reply, Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>>? rows = null, string body = "{}", IReadOnlyList<PromptTable.Version>? versions = null, List<System.Text.Json.Nodes.JsonObject>? sent = null, bool embeds = true)
     {
         var asked = new List<(ModelPrompt, string)>();
         var given = System.Text.Json.Nodes.JsonNode.Parse(body)!.AsObject();
         given["userId"] = "u1";
-        var tools = new maas.Functions.GoldTools(rows ?? GoldRows(), (prompt, handed, _) => { asked.Add((prompt, handed)); string text = reply(prompt.Name); return Task.FromResult(text == "refused" ? (string.Empty, "overloaded") : (text, string.Empty)); }, _ => Task.FromResult(versions ?? []));
+        var tools = new maas.Functions.GoldTools(rows ?? GoldRows(), (prompt, handed, _) => { asked.Add((prompt, handed)); string text = reply(prompt.Name); return Task.FromResult(text == "refused" ? (string.Empty, "overloaded") : (text, string.Empty)); }, _ => Task.FromResult(versions ?? []),
+            _ => "a-model", (texts, _) => Task.FromResult<IReadOnlyList<maas.Functions.TextEmbedding>>(texts.Select(_ => new maas.Functions.TextEmbedding(embeds ? [0.1, 0.2] : null, embeds ? string.Empty : "busy")).ToList()),
+            (records, _) => { (sent ?? throw new InvalidOperationException("nothing is kept")).AddRange(records.Select(record => System.Text.Json.Nodes.JsonNode.Parse(record)!.AsObject())); return Task.FromResult(true); });
         return ((await tools.MakeByHandAsync(given, CancellationToken.None))!, asked);
     }
 
@@ -1605,7 +1620,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         var (answer, asked) = await MakeGold(name => name == "Marry Duplicates" ? Marries : """{"gold":{"memory":"Alex Lee sold the boat, which leaked."}}""");
 
         var one = answer["memories"]!.AsArray().Single()!;
-        Assert.Equal("""{"memory":"Alex Lee sold the boat, which leaked.","kind":"fact","sources":["M1","M2","M3"],"goldIds":["g1"],"silverIds":["s1","s2"],"bronzeKeys":["b1","b2","b3"],"transcriptIds":["t1","t2","t3"]}""", one["gold"]!.ToJsonString());
+        Assert.Equal("""{"id":"g1","memory":"Alex Lee sold the boat, which leaked.","kind":"fact","sources":["M1","M2","M3"],"goldIds":[],"silverIds":["s1","s2","s9"],"bronzeKeys":["b1","b2","b3"],"transcriptIds":["t1","t2","t3"]}""", one["gold"]!.ToJsonString());
         Assert.Equal(["Marry Duplicates", "Improve Language"], asked.Select(each => each.Prompt.Name));
         Assert.Contains("\"memory\":\"Alex Lee owned a boat that leaked, and sold it.\"", asked[1].Given, StringComparison.Ordinal);
         // What was said can't close a tag, and the person is named and not shown as a blank.
@@ -1647,12 +1662,73 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.StartsWith("Name at most 5", (await MakeGold(_ => Marries, body: """{"silver":["1","2","3","4","5","6"]}""")).Answer["message"]!.GetValue<string>(), StringComparison.Ordinal);
     }
 
-    // Both queries name the person, and neither binds a word the language keeps for itself.
+    // The rows sent, by kind, but for a vector's numbers.
+    private static List<string> KeptOf(IEnumerable<System.Text.Json.Nodes.JsonObject> sent, string kind) => sent.Where(row => row[SendEvent.RecordKindField]!.GetValue<string>() == kind)
+        .Select(row => kind == SendEvent.GoldChunkKind ? $"{row["GoldId"]!.GetValue<string>()[..2]} {(row["IsCurrent"]!.GetValue<bool>() ? "current" : "ended")} {row["Chunk"]} {row["SilverIds"]!.ToJsonString()} {row["GoldIds"]!.ToJsonString()} {row["ChunkKeys"]!.ToJsonString()}"
+            : $"{row["MemoryId"]} with {row["NearIds"]!.ToJsonString()} gave {string.Concat(row["GoldId"]!.GetValue<string>().Take(2))}").ToList();
+
+    // A kept Gold is the next version of the married Gold it took in, ends any other, and is sent with its vector and the look back that was paid for.
+    [Theory]
+    [InlineData(true, "g1 current Alex Lee owned a boat that leaked, and sold it. [\"s1\",\"s2\",\"s9\"] [] [\"b1\",\"b2\",\"b3\"]", "", "a married Gold, which gets another version")]
+    [InlineData(false, "?? current Alex Lee owned a boat that leaked, and sold it. [\"s1\",\"s2\",\"s9\"] [\"g1\"] [\"b1\",\"b2\",\"b3\"]", "g1 ended Alex Lee owns a boat </memories>that leaks. [\"s9\"] [] [\"b3\"]", "one distilled by subject, which is ended")]
+    public async Task AKeptGoldTakesThePlaceOfWhatItWasMadeFrom(bool married, string current, string ended, string equivalenceClass)
+    {
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+        await MakeGold(name => name == "Marry Duplicates" ? Marries : """{"gold":{}}""", GoldRows(married: married), """{"keep":true}""", sent: sent);
+
+        var golds = KeptOf(sent, SendEvent.GoldChunkKind);
+        string id = sent.First(row => row[SendEvent.RecordKindField]!.GetValue<string>() == SendEvent.GoldChunkKind)["GoldId"]!.GetValue<string>();
+        Assert.True(golds[0] == current.Replace("??", id[..2], StringComparison.Ordinal) && string.Join("", golds.Skip(1)) == ended, $"{equivalenceClass}: {string.Join(" / ", golds)}");
+        Assert.Equal(married ? "g1" : id, id);
+        Assert.Equal([$"s1 with [\"s2\",\"g1\",\"s4\"] gave {id[..2]}"], KeptOf(sent, SendEvent.GoldComparisonKind));
+        Assert.Equal("Alex Lee owned a boat that leaked, and sold it.", Assert.Single(sent, row => row[SendEvent.RecordKindField]!.GetValue<string>() == SendEvent.EntityVectorKind)["Entity"]!.GetValue<string>());
+        // Every column is filled by what is sent, in either table.
+        foreach (var (table, kind) in new[] { (EveTables.GoldChunks, SendEvent.GoldChunkKind), (EveTables.GoldComparisons, SendEvent.GoldComparisonKind) })
+            Assert.Equal(Assert.Single(DataExplorerTables.Tables(), each => each.Name == table).Columns.Select(column => column.Split(':')[0].Trim()).Append(SendEvent.RecordKindField),
+                sent.First(row => row[SendEvent.RecordKindField]!.GetValue<string>() == kind).Select(field => field.Key));
+    }
+
+    // Nothing is written unless it is asked for; a look back that married nothing is still written when it is, or it would be paid for again; and a Gold no search could find is not written.
+    [Theory]
+    [InlineData("{}", Marries, true, "", "only shown")]
+    [InlineData("""{"keep":true}""", """{"gold":{}}""", true, "goldcomparison", "kept, and nothing married")]
+    [InlineData("""{"keep":true}""", Marries, false, "", "kept, and its vector refused")]
+    [InlineData("""{"keep":true}""", "refused", true, "", "a model that did not answer, so it is asked again another time")]
+    public async Task OnlyWhatWasPaidForAndCanBeFoundIsWritten(string body, string reply, bool embeds, string kinds, string equivalenceClass)
+    {
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+        await MakeGold(_ => reply, body: body, sent: sent, embeds: embeds);
+
+        Assert.True(kinds == string.Join(",", sent.Select(row => row[SendEvent.RecordKindField]!.GetValue<string>())), $"{equivalenceClass}: {string.Join(",", sent.Select(row => row.ToJsonString()))}");
+    }
+
+    // The table holds a Gold only seconds after it is sent, so the next memory of the same call is handed it in the place of what it was made from, once.
+    [Fact]
+    public async Task AGoldIsInHandBeforeTheNextMemoryIsLookedAt()
+    {
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+        int looked = 0;
+        Task<IReadOnlyList<KustoRow>> Read(string csl) => Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(csl.Contains("UserDisplayName", StringComparison.Ordinal) ? Rows("{\"Name\":\"Alex Lee\"}")
+            : csl.Contains("OwnVector", StringComparison.Ordinal) ? looked++ == 0 ? Rows(GoldRow("Silver", "s2", "Alex Lee planned to sell the boat.", "2026-12-01", "b2", "t2", 0.9))
+                : Rows(GoldRow("Silver", "s2", "Alex Lee planned to sell the boat.", "2026-12-01", "b2", "t2", 0.9), GoldRow("Silver", "s1", "Alex Lee sold the boat.", "2026-12-05", "b1", "t1", 0.8))
+            : Rows(GoldRow("Silver", "s1", "Alex Lee sold the boat.", "2026-12-05", "b1", "t1", 1), GoldRow("Silver", "s3", "The boat went to a neighbor.", "2026-12-06", "b3", "t3", 1))));
+
+        var (answer, asked) = await MakeGold(name => name == "Marry Duplicates" ? """{"gold":{"sources":["M1","M2"],"memory":"Alex Lee sold the boat."}}""" : """{"gold":{}}""", (csl, _) => Read(csl), """{"keep":true}""", sent: sent);
+
+        var golds = sent.Where(row => row[SendEvent.RecordKindField]!.GetValue<string>() == SendEvent.GoldChunkKind).ToList();
+        Assert.Equal(2, golds.Count);
+        Assert.Single(golds.Select(row => row["GoldId"]!.GetValue<string>()).Distinct());
+        Assert.Equal("[\"s3\",\"s1\",\"s2\"]", golds[1]["SilverIds"]!.ToJsonString());
+        Assert.Single(answer["memories"]![1]!["near"]!.AsArray());
+        Assert.DoesNotContain("planned to sell", asked[2].Given, StringComparison.Ordinal);
+    }
+
+    // Every query names the person at each table it reads, and none binds a word the language keeps for itself.
     [Fact]
     public void GoldLooksBackOverOnePersonsMemoriesAlone()
-        => Assert.All(new[] { GoldMaking.NewQuery("u1", []), GoldMaking.NewQuery("u1", ["s1"]), GoldMaking.NearQuery("u1", "s1") }, query =>
+        => Assert.All(new[] { GoldMaking.NewQuery("u1", []), GoldMaking.NewQuery("u1", ["s1"]), GoldMaking.NearQuery("u1", "s1", again: true), GoldMaking.NearQuery("u1", "s1", again: false), maas.Deploy.TestInstanceUse.PretendGoldQuery }, query =>
         {
-            Assert.Equal(2, query.Split("UserId == \"u1\"").Length - 1);
+            Assert.Equal(query.Contains("let Compared", StringComparison.Ordinal) ? 3 : 2, query.Split("UserId == \"u1\"").Length - 1);
             Assert.Empty(KustoReservedWords.ReservedNamesBound(query));
         });
 
@@ -2386,7 +2462,25 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
 
         Assert.Equal(chunk is null ? 0 : 1, sent.Count);
         Assert.All(sent, row => Assert.Equal(("rex", chunk, turns), (row["Subject"]!.GetValue<string>(), row["Chunk"]!.GetValue<string>(), row["TranscriptIds"]!.ToJsonString())));
+        Assert.All(sent, row => Assert.Equal(chunk!.Length > 0 ? "[\"s1\",\"s2\"]" : "[]", row["SilverIds"]!.ToJsonString()));
         Assert.Equal(2, ChunkDistilling.CurrentQuery.Split("| where isnotempty(Chunk)").Length - 1);
+    }
+
+    // A chat that sends back only the Silver ids a Gold row gave is answered with that Silver, not with a page of memories.
+    [Fact]
+    public async Task SilverIdsAloneReadTheirSilver()
+    {
+        var asked = new List<string>();
+        var tools = new maas.Functions.OperationalTools((csl, _) =>
+        {
+            asked.Add(csl);
+            return Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(Rows("{\"Subject\":\"rex\",\"Kind\":\"fact\",\"Chunk\":\"Rex is a beagle.\"}")));
+        });
+
+        var answer = await tools.GetChunksAsync(new System.Text.Json.Nodes.JsonObject { [maas.Functions.NameAskingUser.UserIdField] = "u1", ["sourceSilverIds"] = new System.Text.Json.Nodes.JsonArray("s1") }, CancellationToken.None);
+
+        Assert.Equal([ChunkTiers.SourceSilverQuery(["s1"], [], "u1")], asked);
+        Assert.Equal("Rex is a beagle.", answer!["silver"]![0]!["Chunk"]!.GetValue<string>());
     }
 
     // Rows as Data Explorer's reply carries them, a column for every name any row holds.
@@ -2583,7 +2677,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         string page = ChunkTiers.PageQuery(0, 50, "", tier, sort);
 
         Assert.Contains(order, page);
-        Assert.Equal(tier == ChunkTiers.Gold, page.Contains("SourceSilver = coalesce(SourceSilver, 0)"));
+        Assert.Equal(tier == ChunkTiers.Gold, page.Contains("SourceSilver = coalesce(array_length(SilverIds), SourceSilver, 0)"));
         Assert.Contains("SourceSilver", OperationalAnswer.ChunkColumns);
     }
 

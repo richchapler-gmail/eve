@@ -37,6 +37,7 @@ public sealed class SendEvent : IAsyncDisposable
     public const string ChunkKind = "chunk";
     public const string SummaryKind = "summary";
     public const string GoldChunkKind = "goldchunk";
+    public const string GoldComparisonKind = "goldcomparison";
     public const string SilverChunkKind = "silverchunk";
     // A turn whose Bronze was just kept, with that Bronze, for follow_bronze; Data Explorer routes no table from it.
     public const string BronzeLandedKind = "bronzelanded";

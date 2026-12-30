@@ -458,8 +458,70 @@ public static class TestInstanceUse
 
     public static bool Marries(string? changedFiles) => string.IsNullOrWhiteSpace(changedFiles) || Touches(changedFiles, GoldFiles);
 
-    // The newest Silver of the standing person, who tells of one parrot on every try and so has many memories that say the same.
-    public static Call MakeGold() => new(GoldMaking.ToolName, new JsonObject { ["userId"] = UserId });
+    // The standing person tells of one parrot on every try and so has many memories that say the same; only those are married, so no Gold is made of what another check asks for.
+    public static string ToMarryQuery { get; } = $"{GoldMaking.Held(UserId)}\nHeld | where Tier == '{GoldMaking.Silver}' and Chunk has 'Biscuit' | top 3 by Made desc | project MemoryId";
+
+    public static Call MakeGold(IEnumerable<string> silverIds) => new(GoldMaking.ToolName, new JsonObject { ["userId"] = UserId, [GoldMaking.SilverField] = new JsonArray(silverIds.Select(id => (JsonNode?)id).ToArray()), [GoldMaking.KeepField] = true });
+
+    // What was kept since: how many look backs, and each current Gold with how much of the Silver behind it is still offered beside it.
+    public static string GoldKeptQuery(DateTimeOffset since)
+        => string.Join("\n", GoldMaking.Held(UserId),
+            $"let Offered = toscalar(Held | where Tier == '{GoldMaking.Silver}' | summarize make_set(MemoryId));",
+            $"union ({EveTables.GoldComparisons} | where UserId == {KustoText.Quote(UserId)} and Compared >= {KustoText.Time(since)} | summarize Looks = count()),",
+            $"  (Golds | where isempty(Subject) and Distilled >= {KustoText.Time(since)} | project GoldId, Chunk, SilverIds, ChunkKeys, TranscriptIds, StillOffered = array_length(set_intersect(SilverIds, Offered)))");
+
+    // Null while a look back or a Gold the call says it kept is still to land.
+    public static (Outcome Outcome, string Detail)? JudgeGoldKept(string body, IReadOnlyList<KustoRow> rows)
+    {
+        var looked = (OutputOf(body)?["memories"] as JsonArray ?? []).Where(memory => memory?["near"] is JsonArray { Count: > 0 }).ToList();
+        var made = looked.Select(memory => memory!["gold"]).OfType<JsonObject>().ToList();
+        var taken = made.SelectMany(gold => (gold["goldIds"] as JsonArray ?? []).Select(id => id?.ToString() ?? string.Empty)).ToHashSet(StringComparer.Ordinal);
+        var standing = made.Select(gold => gold["id"]?.ToString() ?? string.Empty).Distinct(StringComparer.Ordinal).Where(id => !taken.Contains(id)).ToList();
+        var kept = rows.Where(row => row.Text("GoldId") is { Length: > 0 }).ToList();
+        double looks = rows.Select(row => row.Number("Looks")).FirstOrDefault(count => count is not null) ?? 0;
+        if (looks < looked.Count || standing.Any(id => kept.All(row => row.Text("GoldId") != id)))
+            return null;
+        bool whole = kept.Select(row => row.Text("GoldId")).Distinct(StringComparer.Ordinal).Count() == kept.Count && !kept.Any(row => taken.Contains(row.Text("GoldId") ?? string.Empty))
+            && kept.All(row => row.Strings("SilverIds").Count > 0 && row.Strings("ChunkKeys").Count > 0 && row.Strings("TranscriptIds").Count > 0 && row.Number("StillOffered") == 0);
+        return (whole ? Outcome.Answered : Outcome.Failed,
+            $"{looks} look backs kept, {kept.Count} Gold: {string.Join(" / ", kept.Select(row => $"{OneLine(row.Text("Chunk") ?? string.Empty)} [{row.Strings("SilverIds").Count} Silver, {row.Strings("ChunkKeys").Count} Bronze, {row.Strings("TranscriptIds").Count} turns, {row.Number("StillOffered")} still offered]"))}");
+    }
+
+    private static readonly string TakenDistilled = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes("perch|distilled and taken"))).ToLowerInvariant();
+
+    // Made-up memories in place of the tables, each named for what it is and all with one vector, so a real cluster says which are looked back over.
+    public static string PretendGoldQuery { get; } = $"""
+        let SilverChunks = datatable(UserId:string, SilverId:string, Subject:string, Chunk:string, Kind:string, BronzeKeys:dynamic, TranscriptIds:dynamic, ValidFrom:datetime, IsCurrent:bool, Rechunked:datetime)[
+            'u1', 's1', '', 'the one looked back from', 'fact', dynamic(['b1']), dynamic(['t1']), datetime(2026-12-10), true, datetime(2026-12-10),
+            'u1', 's2', '', 'in a Gold', 'fact', dynamic(['b2']), dynamic(['t2']), datetime(2026-12-01), true, datetime(2026-12-01),
+            'u1', 's3', '', 'compared before', 'fact', dynamic(['b3']), dynamic(['t3']), datetime(2026-12-02), true, datetime(2026-12-02),
+            'u1', 's4', '', 'written again since compared', 'fact', dynamic(['b4']), dynamic(['t4']), datetime(2026-12-02), true, datetime(2026-12-12),
+            'u1', 's5', '', 'written again since married', 'fact', dynamic(['b5']), dynamic(['t5']), datetime(2026-12-02), true, datetime(2026-12-06),
+            'u1', 's6', '', 'its Gold erased', 'fact', dynamic(['b6']), dynamic(['t6']), datetime(2026-12-02), true, datetime(2026-12-02),
+            'u2', 's7', '', 'somebody else', 'fact', dynamic(['b7']), dynamic(['t7']), datetime(2026-12-02), true, datetime(2026-12-02)];
+        let GoldChunks = datatable(UserId:string, Subject:string, Chunk:string, Kind:string, FirstSaid:datetime, LastSaid:datetime, TranscriptIds:dynamic, ChunkKeys:dynamic, Distilled:datetime, SilverIds:dynamic, GoldId:string, GoldIds:dynamic, IsCurrent:bool)[
+            'u1', '', 'first version', 'fact', datetime(2026-12-01), datetime(2026-12-02), dynamic(['t2']), dynamic(['b2']), datetime(2026-12-04), dynamic(['s2']), 'g1', dynamic([]), true,
+            'u1', '', 'second version', 'fact', datetime(2026-12-01), datetime(2026-12-02), dynamic(['t2', 't5']), dynamic(['b2', 'b5']), datetime(2026-12-05), dynamic(['s2', 's5']), 'g1', dynamic([]), true,
+            'u1', '', 'taken into another', 'fact', datetime(2026-12-01), datetime(2026-12-01), dynamic(['t2']), dynamic(['b2']), datetime(2026-12-03), dynamic([]), 'g2', dynamic([]), true,
+            'u1', '', 'taken into another', 'fact', datetime(2026-12-01), datetime(2026-12-01), dynamic(['t2']), dynamic(['b2']), datetime(2026-12-05), dynamic([]), 'g2', dynamic([]), false,
+            'u1', '', 'ended and made again', 'fact', datetime(2026-12-01), datetime(2026-12-01), dynamic(['t8']), dynamic(['b8']), datetime(2026-12-03), dynamic([]), 'g3', dynamic([]), false,
+            'u1', '', 'ended and made again', 'fact', datetime(2026-12-01), datetime(2026-12-01), dynamic(['t8']), dynamic(['b8']), datetime(2026-12-06), dynamic([]), 'g3', dynamic([]), true,
+            'u1', 'boat', 'distilled', 'fact', datetime(2026-12-01), datetime(2026-12-01), dynamic(['t9']), dynamic(['b9']), datetime(2026-12-01), dynamic(null), '', dynamic(null), bool(null),
+            'u1', 'perch', 'distilled and taken', 'fact', datetime(2026-12-01), datetime(2026-12-01), dynamic(['t9']), dynamic(['b9']), datetime(2026-12-01), dynamic(null), '', dynamic(null), bool(null),
+            'u1', '', 'distilled and taken', 'fact', datetime(2026-12-01), datetime(2026-12-01), dynamic(['t9']), dynamic(['b9']), datetime(2026-12-05), dynamic([]), '{TakenDistilled}', dynamic([]), false];
+        let GoldComparisons = datatable(UserId:string, MemoryId:string, NearIds:dynamic, GoldId:string, Compared:datetime)[
+            'u1', 's1', dynamic(['s3', 's4']), '', datetime(2026-12-11), 'u1', 's6', dynamic(['s1']), 'gone', datetime(2026-12-11)];
+        let EntityVectors = union (SilverChunks | project Chunk), (GoldChunks | project Chunk) | distinct Chunk | project Entity = Chunk, Embedding = dynamic([1.0, 0.0]), Created = datetime(2026-12-12);
+
+        """ + GoldMaking.NearQuery("u1", "s1", again: false);
+
+    private static readonly IReadOnlyList<string> LookedBackOver = ["distilled", "ended and made again", "its Gold erased", "second version", "written again since compared", "written again since married"];
+
+    public static (Outcome Outcome, string Detail) JudgePretendGold(IReadOnlyList<KustoRow> rows)
+    {
+        var found = rows.Select(row => row.Text("Chunk") ?? string.Empty).Order(StringComparer.Ordinal).ToList();
+        return (found.SequenceEqual(LookedBackOver) ? Outcome.Answered : Outcome.Failed, $"looked back over: {string.Join(", ", found)}");
+    }
 
     // Whether two memories are one is a model's to say, so it is told and not judged: what fails is a call that could not be made or read, or no memory with another close to it.
     public static (Outcome Outcome, string Detail) JudgeGold(int status, string body)

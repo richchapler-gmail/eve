@@ -61,11 +61,14 @@ public static class ChunkDistilling
     public const int FewestTurns = 2;
     public const string OneTurn = "was said in one turn only";
 
-    // A subject's current Gold is its newest distillation that made any; older rows stay as its history, and a distilled-through mark is no Gold.
+    // Two kinds stand until the older is retired: a married Gold's newest version by its id, and a distilled one by its subject's newest distillation, whose id is worked out
+    // from its words. Either is gone once its id's newest row ends it; a distilled-through mark is no Gold.
     public static string CurrentQuery
         => string.Join("\n",
             $"{EveTables.GoldChunks} | where isnotempty(Chunk)",
-            $"| join kind=inner ({EveTables.GoldChunks} | where isnotempty(Chunk) | summarize Distilled = max(Distilled) by UserId, Subject) on UserId, Subject, Distilled");
+            $"| join kind=inner ({EveTables.GoldChunks} | where isnotempty(Chunk) | summarize Distilled = max(Distilled) by UserId, Subject, GoldId) on UserId, Subject, GoldId, Distilled",
+            "| extend GoldId = iff(isempty(GoldId), hash_sha256(strcat(Subject, '|', Chunk)), GoldId)",
+            $"| join kind=leftanti ({EveTables.GoldChunks} | where isnotempty(GoldId) | summarize arg_max(Distilled, IsCurrent) by UserId, GoldId | where IsCurrent == false) on UserId, GoldId");
 
     // The same fact found under two subjects is a Gold row for each, so whoever lists Gold keeps one, the one the most turns said: first where the words are
     // the same but for case, marks and articles, then where the same last turn told it again with who is named before it, never one name for another's.
@@ -197,13 +200,21 @@ public static class ChunkDistilling
     internal static string Text(JsonNode? node) => node is JsonValue value && value.TryGetValue(out string? text) ? text.Trim() : string.Empty;
 
     public sealed record GoldRow(string UserId, string Subject, string Chunk, string Kind, long Count, DateTime FirstSaid, DateTime LastSaid,
-        IReadOnlyList<string> TranscriptIds, IReadOnlyList<string> ChunkKeys, string Model, DateTime Distilled);
+        IReadOnlyList<string> TranscriptIds, IReadOnlyList<string> ChunkKeys, string Model, DateTime Distilled, IReadOnlyList<string> SilverIds)
+    {
+        // A married Gold's own id, which every version of it shares, and every other Gold behind it; a distilled one has neither.
+        public string GoldId { get; init; } = string.Empty;
+        public IReadOnlyList<string> GoldIds { get; init; } = [];
+
+        // False on the row that ends a Gold married into another.
+        public bool IsCurrent { get; init; } = true;
+    }
 
     // The row a distillation that made no fact leaves, a Gold row of no words, so the subject waits for new Silver instead of taking a place in every run.
     // It names the turns it read, so a purge of them takes it too. decision-a-barren-subject-waits-for-new-silver
     public static GoldRow DistilledThrough(string userId, string subject, IReadOnlyList<Statement> statements, DateTime distilled, string model)
         => new(userId, subject.Trim().ToLowerInvariant(), string.Empty, string.Empty, 0, distilled, distilled,
-            statements.SelectMany(statement => statement.TranscriptIds).Where(id => id.Length > 0).Distinct(StringComparer.Ordinal).ToList(), [], model, distilled);
+            statements.SelectMany(statement => statement.TranscriptIds).Where(id => id.Length > 0).Distinct(StringComparer.Ordinal).ToList(), [], model, distilled, []);
 
     // Each fact two or more Bronze chunks of one speaker in two or more turns stand behind, through the statements it cites, one row a fact; a statement may stand behind
     // several facts, since a compound one is split; a fact the model joined across speakers is dropped, so eve's advice is never the person's, and so is one
@@ -223,10 +234,11 @@ public static class ChunkDistilling
             var bronze = behind.SelectMany(statement => statement.BronzeKeys).Distinct(StringComparer.Ordinal).ToList();
             if (bronze.Count < FewestBehind || Turns(behind) < FewestTurns || behind.Select(statement => Speaker(statement.Author)).Distinct().Count() > 1 || Refused(distillate.Fact, subject).Length > 0)
                 continue;
+            var silver = behind.Where(statement => statement.SilverId.Length > 0).Distinct().ToList();
             string kind = distillate.Kind.Length > 0 ? distillate.Kind : behind[^1].Kind;
             rows.Add(new Distilled(new GoldRow(userId, subject.Trim().ToLowerInvariant(), distillate.Fact, kind, bronze.Count, behind.Min(statement => statement.Created),
                 behind.Max(statement => statement.Created), behind.SelectMany(statement => statement.TranscriptIds).Distinct(StringComparer.Ordinal).ToList(),
-                bronze, model, distilled), behind.Where(statement => statement.SilverId.Length > 0).Distinct().ToList()));
+                bronze, model, distilled, silver.Select(statement => statement.SilverId).Distinct(StringComparer.Ordinal).ToList()), silver));
         }
         return rows;
     }

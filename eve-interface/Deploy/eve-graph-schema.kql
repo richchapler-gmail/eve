@@ -42,7 +42,7 @@
 	Judged: datetime
 )
 
-// Silver nodes: one thing said in one turn, its word's forms together, with all behind it; a SilverNodeId's newest Made is its current version. Its vector is
+// Silver nodes: one thing, its word's forms together, said in one turn, or in the few make_silver_nodes was given, with all behind it; a SilverNodeId's newest Made is its current version. Its vector is
 // EntityVectors' for its Words. Written by follow_bronze, or by hand: decision-silver-and-gold-nodes-are-versions-with-their-whole-lineage
 .create-merge table SilverNodes (
 	UserId: string,
@@ -153,7 +153,9 @@
 
 // Gold, Distilled Chunks: an atomic fact two or more of a person's chunks about one subject support, how many and when, every turn and chunk
 // behind it; appended through the Event Hub, a subject's rows with the newest Distilled are its current Gold, older ones its history. A row of no
-// words marks a distillation that made nothing, so the subject waits for new Silver.
+// words marks a distillation that made nothing, so the subject waits for new Silver. SilverIds is null on a row made before it was kept.
+// A Gold married from memories that say the same has no Subject and a GoldId every version of it shares, the newest current; IsCurrent is false on the row that
+// ends one taken into another, and null on a row made before Gold had ids.
 .create-merge table GoldChunks (
 	UserId: string,
 	Subject: string,
@@ -165,7 +167,22 @@
 	TranscriptIds: dynamic,
 	ChunkKeys: dynamic,
 	Model: string,
-	Distilled: datetime
+	Distilled: datetime,
+	SilverIds: dynamic,
+	GoldId: string,
+	GoldIds: dynamic,
+	IsCurrent: bool
+)
+
+// Each look back from a memory for others of the same matter: those it was compared with and the Gold it gave, so no pair is paid for twice.
+.create-merge table GoldComparisons (
+	UserId: string,
+	MemoryId: string,
+	NearIds: dynamic,
+	GoldId: string,
+	TranscriptIds: dynamic,
+	Model: string,
+	Compared: datetime
 )
 
 // What enrich_prompt packed for each prompt, kept for the record and shown beside the turn that prompt became.
@@ -997,14 +1014,15 @@ Heuristics
 // What each table is for, in the words the Tables tab on Documentation shows; a table made without one fails a test.
 .alter table Nodes docstring "One row per noun or place occurrence, linked to its turn and speaker."
 .alter table NodeVerdicts docstring "Silver's verdicts: whether each word read where it was said was a thing there, and why not."
-.alter table SilverNodes docstring "Silver nodes: one thing said in one turn, the forms of its word together, a version a row, the newest current."
+.alter table SilverNodes docstring "Silver nodes: one thing said in one turn, or in a few taken together by hand, the forms of its word together, a version a row, the newest current."
 .alter table GoldNodes docstring "Gold nodes: the thing itself, every name for it joined, made from Silver nodes, a version a row, the newest current."
 .alter table PromptSteps docstring "What each prompt did to a turn's memories and words, a step a row in the order they ran."
 .alter table TranscriptEntities docstring "Each turn's nouns and places as it said them, a row each."
 .alter table Chunks docstring "Bronze: each fact of each speaker's summary, a row each with its own vector."
 .alter table SilverChunks docstring "Silver: each Bronze chunk made to stand alone, a version a row, the newest current."
 .alter table SilverQuarantine docstring "What was kept out of Silver, each with the gate it failed."
-.alter table GoldChunks docstring "Gold: each fact two or more of a person's chunks about one subject support, a subject's newest rows current."
+.alter table GoldChunks docstring "Gold: one memory for several that say the same, a version a row, the newest current; and each older fact distilled by subject."
+.alter table GoldComparisons docstring "Each look back from a memory for others of the same matter, with those it was compared with and the Gold it gave."
 .alter table PackedPrompts docstring "What enrich_prompt packed for each prompt, a row each."
 .alter table SummaryCache docstring "A model's summary of a benchmark's history turn, kept so it is summarized once ever."
 .alter table EntityVectors docstring "Each distinct text a turn said and each Silver and Gold memory's words, with its vector once."

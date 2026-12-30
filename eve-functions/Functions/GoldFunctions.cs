@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging;
 
 namespace maas.Functions;
 
-// make_gold_chunks, by hand for a few Silver memories, shown and not kept.
+// make_gold_chunks, by hand for a few Silver memories, shown, and kept only when told to.
 public sealed class GoldFunctions
 {
     private readonly GoldTools _gold;

@@ -14,8 +14,8 @@ The current architecture and deployment paths are drawn in `eve-documentation/ev
 
 - **Built and running**: User Prompt with its spelling correction, Parse Words, Bronze Chunk, Bronze Node, Silver Chunk, Silver Node and Response. Both Silvers are made of each thing said as soon as its Bronze is kept, while Silver Follows Bronze is on under Settings, Packing.
 - **Running another way**: Match Nodes, Pull Associated, Match Chunks and Pack Prompt are one step today: every chunk is scored by its cosine similarity with each part of the prompt and by nothing else, though not yet through its nodes, and the best three for each part that pass the page's two tests are packed. The page's own road, through nodes and by its rules alone, is built and runs while Recall Through Nodes is on under Settings, Packing, which it is not yet; try_recall shows it beside today's
-- **Built and not turned on**: Gold Node, made only for a few turns or nodes named by hand; and Gold Chunk, whose two prompts make_gold_chunks runs for a few memories named by hand, shown and not kept; what kept Gold before, by an older prompt, is paused
-- **Not built**: Gold Chunk looking back at similar Silver and Gold, with its two prompts, and Node Attributes
+- **Built and not turned on**: Gold Node, made only for a few turns or nodes named by hand; and Gold Chunk, whose two prompts make_gold_chunks runs for a few memories named by hand, looking back at similar Silver and Gold not compared before, shown, and kept with every version only when asked; what kept Gold before, by an older prompt, is paused
+- **Not built**: Gold Chunk on a schedule, and Node Attributes
 
 ## Project layout
 

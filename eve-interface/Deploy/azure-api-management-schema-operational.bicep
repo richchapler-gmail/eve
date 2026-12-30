@@ -65,6 +65,13 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                 }
                 description: 'A row\'s SourceKeys, to read the Bronze chunks behind it instead of a page.'
               }
+              sourceSilverIds: {
+                type: 'array'
+                items: {
+                  type: 'string'
+                }
+                description: 'A Gold row\'s SourceSilverIds, to read the Silver it was made from instead of a page.'
+              }
               sourceTurnIds: {
                 type: 'array'
                 items: {
@@ -287,6 +294,10 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               size: {
                 type: 'string'
                 description: 'Small when left out, or Medium, to compare the two on the same memories.'
+              }
+              keep: {
+                type: 'boolean'
+                description: 'True to keep the Gold that is made; false when left out, which only shows it.'
               }
             }
           }
