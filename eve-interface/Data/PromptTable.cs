@@ -189,13 +189,13 @@ public static class PromptTable
     private static readonly string[] SaidHowToReply =
     [
         "252acefabf7061cb667cd23ecc622d6ff2fabaf2f56cb5a1b1a7395e3806cf61", "9c01815c8fac623ace4b479ed3eed7a0448717d8fe19ef75806eab3a82437fb3", "03230ba9d05f9a46e622de75d0c34148e1b125f6b529b661059b2b5e7fead98c",
-        "3be29496d39fec3627e27fd3159966b376d703bf27cde49c629967234a30e1ca", "dfeab4a72a753e90d86b77503873c99d25d0cb117b760155115be3157b58c683",
+        "3be29496d39fec3627e27fd3159966b376d703bf27cde49c629967234a30e1ca", "dfeab4a72a753e90d86b77503873c99d25d0cb117b760155115be3157b58c683", "2233247e42aec81e32e46f788522cc641705d7f3c9245b0c505bd2bfac9326e1",
     ];
 
     // The next version of each whose newest words are still those, without that part; words a person changed are left as they are, and so is an old version put back once this was done.
     // An int and 1 add up to a long, which the table refuses.
     public static string MoveCommand { get; } = $".set-or-append {EveTables.Prompts} <|\n"
-        + Rows(All.Where(kept => kept.Tier == SilverChunk).Select(kept => Built(kept, 0, new DateTimeOffset(2026, 12, 29, 20, 0, 0, TimeSpan.Zero), "How to reply is said by eve's code now, the same for every prompt")))
+        + Rows(All.Where(kept => kept.Tier == SilverChunk || kept.Tier == GoldChunk).Select(kept => Built(kept, 0, new DateTimeOffset(2026, 12, 29, 20, 0, 0, TimeSpan.Zero), "How to reply is said by eve's code now, the same for every prompt")))
         + $"\n| lookup kind=inner ({EveTables.Prompts} | summarize arg_max(Version, Sha256) by PromptId | where Sha256 in ({string.Join(", ", SaidHowToReply.Select(KustoText.Quote))}) | project PromptId, Was = Version) on PromptId"
         + $"\n| where Sha256 !in (({EveTables.Prompts} | distinct Sha256))"
         + "\n| project PromptId, Version = toint(Was + 1), SavedAt, SavedBy, Kind, Name, Purpose, Text, UsedBy, Source, Sha256, Retired, Position, Reads, Size";
