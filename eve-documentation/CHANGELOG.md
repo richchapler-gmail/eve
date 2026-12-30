@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-30 · Build 1.2026.1230.641 · Interface: Recall, Chunks, Nodes, Raw
+
+Queue items q-d1d30d4bf9 and q-d85ad7a53b. The Spike tab is gone: Everything, Recall, Chunks and Nodes are tabs of Conversations, and Transcripts is Raw, after them. An old link opens the new tab. The line beneath each box's name is gone. Match Chunks is two boxes: Scoring, each memory's number, the closest first, and Thresholding, which were kept and why each of the others was left out.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 10 lines fewer; tests brought along.
+
 ### 2026-12-30 · Build 1.2026.1230.637 · Memory: Ignore Figurative
 
 Queue item q-a18801c9a1. What is not meant word for word, a joke, sarcasm, a saying or an exaggeration, is one kind, figurative, in place of joke. It is kept in Bronze with its badge, and nothing that remembers reads it: not Silver, not Gold, and not recall, which let jokes through while it goes through nodes. A row already filed as a joke reads as figurative, and none is rewritten. On the Spike such a piece is dashed and says it goes no further. The prompt that marks them is a row of its own, Ignore Figurative, waiting for the owner's press.
