@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-30 · Build 1.2026.1230.1407 · Interface: Photo Primitive
+### 2026-12-30 · Build 1.2026.1230.1415 · Interface: Photo Primitive
 
 Queue item q-df4ffb92f5. Every photo is one Polaroid, drawn by photoPrimitive: the page's dark blue for its frame in Dark and Light alike, a square window the picture fills, and its words small beneath, all of one size. Pressed, it opens to the whole picture and all its words, and pressed again it is small. A photo of eve's own kept on Hearth shows its picture whichever page of Hearth's it is on, and in a search too, since it is asked for by name; before, its card only said where the file was. One that can't be shown says why in its window. A date reads as every page writes one, and a file's own name is on hover alone. Put on the graph shows once a photo is opened, where the whole face can be pressed. Interface has a Photo tab.
 Diagram: no box touched; Hearth's two photo jobs are asked as before.
