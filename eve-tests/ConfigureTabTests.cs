@@ -432,10 +432,11 @@ public sealed class InstructionsTabTests
     {
         var answered = ConfigureAnswer.SettingQueries.Select((_, index) => (IReadOnlyList<KustoRow>)[SavedThreshold(index + 1)]).ToList();
         string[] queries = [RecallSimilarity.LiveQuery, RecallPackedTurns.LiveQuery,
-            RecallRankSetting.BronzePadding.LiveQuery, RecallRankSetting.SilverPaddingBefore.LiveQuery, RecallRankSetting.SilverPaddingAfter.LiveQuery, RecallRankSetting.SilverFollowsBronze.LiveQuery];
+            RecallRankSetting.BronzePadding.LiveQuery, RecallRankSetting.SilverPaddingBefore.LiveQuery, RecallRankSetting.SilverPaddingAfter.LiveQuery, RecallRankSetting.SilverFollowsBronze.LiveQuery,
+            RecallRankSetting.ThroughNodes.LiveQuery, RecallRankSetting.NodeScore.LiveQuery];
 
         Assert.Equal(queries, ConfigureAnswer.SettingQueries);
-        Assert.Equal([("similarityThreshold", 1), ("mostPacked", 2), ("bronzePadding", 3), ("silverPaddingBefore", 4), ("silverPaddingAfter", 5), ("silverFollowsBronze", 6)],
+        Assert.Equal([("similarityThreshold", 1), ("mostPacked", 2), ("bronzePadding", 3), ("silverPaddingBefore", 4), ("silverPaddingAfter", 5), ("silverFollowsBronze", 6), ("recallThroughNodes", 7), ("nodeScore", 8)],
             ConfigureAnswer.Settings(answered).Select(setting => (setting.Key, setting.Value)));
     }
 

@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-29 · Build 1.2026.1229.2054 · Memory: Recall Keeps Its Path
+
+Queue items q-395efe7097 and q-643da75baa. Recall can go through the nodes, as the Recall Rule Set draws it, by one switch under Settings, Packing: Recall Through Nodes, off, with Node Score beside it, 0.7. On, the prompt's nouns and places are matched to nodes, only the memories tied to those are scored, by the page's rules alone and against the whole prompt, and the turn keeps which word matched which node and which memories each node led to, for its Matched and Pulled rows. Off, the query is the one that ran before. A prompt that names nothing asks for no memory.
+Substrate: Azure two settings more in one tool's schema; Data Explorer unchanged, two Heuristics rows once set; code about 130 lines more; tests as the pull request lists.
+
 ### 2026-12-29 · Build 1.2026.1229.1920 · Interface: Transcripts Follow The Diagram
 
 Queue item q-e861769a53. A conversation on Transcripts reads as the Recall Rule Set does. The prompt is on the left half, Prompt, Corrected, Chunked, Parsed, Matched, Pulled, Packed, and the answer on the right, Response, Chunked, Parsed; where the turn is too narrow for both, the answer goes beneath. Matched shows each parsed word with its nodes and how close each came, and Pulled each node with the chunks it led to, the first three and a count; a word pressed leaves lit only what it led to. Both are drawn from what recall kept with that Packed Prompt, one line RecallPath writes and reads, never from today's memory, and recall writes none yet, so today both say Not Used Yet. Of a node's chunks the 20 closest are kept, with how many there were. In half a page a memory of several Prompt Chunks has its own line with its scores beneath, as on a phone, and Match Reason still to the right of them for up to three. Extract Words is Parse Words on the drawing and in the README, and nothing else on that page moved.

@@ -397,6 +397,9 @@ public sealed class EnrichEntryPoints
         // A chunk read that failed packs no memories, so the reason is shown rather than read as nothing matching.
         if (steps.FirstOrDefault(step => step.Name == EnrichPrompt.StepEnrich).Detail is { } packStep && JsonKinds.StringOrNull(packStep["chunksError"]) is { Length: > 0 } chunksError)
             shown[ChunksErrorKey] = chunksError;
+        // Which nodes the prompt's words matched and which chunks those led to, kept with the turn for its Matched and Pulled rows.
+        if (JsonKinds.StringOrNull(steps.FirstOrDefault(step => step.Name == EnrichPrompt.StepEnrich).Detail?[maas.Data.RecallPath.Key]) is { Length: > 0 } recallPath)
+            shown[maas.Data.RecallPath.Key] = recallPath;
         return shown;
     }
 
