@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
+using System.Threading;
 using System.Threading.Tasks;
 using maas.Data;
 
@@ -101,6 +102,27 @@ public static class TestInstanceUse
             await pause();
         }
         return false;
+    }
+
+    // The same question down the road through nodes: a query only read and never run says nothing of what it leads to.
+    public static Call TryRecall(string ship, string person) => new(NodeRecall.FunctionName, new JsonObject { ["userId"] = person, [NodeRecall.PromptField] = Question(ship) });
+
+    // The ship's own words are nodes of the turn that told of it, so one is found exactly and leads to the memory that holds it. Whether that is packed is not
+    // judged: over a handful, none can stand two deviations from the rest.
+    public static (Outcome Outcome, string Detail) JudgeTryRecall(int status, string body, string ship)
+    {
+        var verdict = Judge(status, body);
+        if (verdict.Outcome != Outcome.Answered)
+            return verdict;
+        if (OutputOf(body) is not JsonObject output || output["throughNodes"] is not JsonObject through || output["words"] is not JsonArray words)
+            return (Outcome.Failed, $"200, without both roads: {OneLine(OutputOf(body)?.ToString())}");
+
+        var nearest = words.Select(word => (Word: word?["word"]?.ToString(), Best: (word?["nearest"] as JsonArray)?.FirstOrDefault())).ToList();
+        var led = (through["packed"] as JsonArray ?? []).Select(memory => memory?["chunk"]?.ToString()).Concat((through["notPacked"] as JsonArray ?? []).Select(memory => memory?["text"]?.ToString())).ToList();
+        string told = $"{string.Join(", ", nearest.Select(each => $"{each.Word} nearest {each.Best?["node"]} {each.Best?["score"]}"))}; {through["memories"]} memories through nodes of {output["today"]?["memories"]}; {OneLine(through["why"]?.ToString())}".TrimEnd(' ', ';');
+        return nearest.Any(each => each.Word is not null && each.Word == each.Best?["node"]?.ToString()) && led.Any(memory => memory?.Contains(ship, StringComparison.OrdinalIgnoreCase) == true)
+            ? (Outcome.Answered, told)
+            : (Outcome.Failed, $"200, without the {ship} reached through its nodes: {told}; led to {OneLine(string.Join(" | ", led))}");
     }
 
     // Searched for by its own words, since the spoken call's turns stand beside it.
@@ -312,9 +334,69 @@ public static class TestInstanceUse
             : (Outcome.Answered, $"a plain fact was kept as a {plain[0]} and a joke was filed as a {joke[0]}");
     }
 
+    // A small made-up graph standing in for the tables, so the page's own two queries are run by a real cluster and nothing is written: a Silver node made from two
+    // words, one taken apart since, one of another person's, and a word judged no thing.
+    private const string PretendGraph = """
+        let Transcripts = datatable(UserId:string, Payload:dynamic, TranscriptId:string)['u1', dynamic({}), 't1', 'u1', dynamic({}), 't2', 'u2', dynamic({}), 't3'];
+        let Nodes = datatable(NodeId:string, TranscriptId:string, Author:string, Created:datetime)['knob', 't1', 'User', datetime(2026-12-01), 'coat', 't1', 'User', datetime(2026-12-01), 'fall', 't1', 'User', datetime(2026-12-01),
+            'button', 't2', 'User', datetime(2026-12-02), 'coat', 't2', 'User', datetime(2026-12-02), 'lamp', 't2', 'User', datetime(2026-12-02), 'coat', 't3', 'User', datetime(2026-12-03)];
+        let Edges = datatable(SourceId:string, TargetId:string, Type:string, TranscriptId:string, Author:string, Created:datetime)['knob', 'coat', 'on', 't1', 'User', datetime(2026-12-01), 'fall', 'coat', 'on', 't1', 'User', datetime(2026-12-01),
+            'button', 'coat', 'on', 't2', 'User', datetime(2026-12-02)];
+        let NodeVerdicts = datatable(UserId:string, NodeId:string, TranscriptId:string, IsThing:bool, Judged:datetime)['u1', 'fall', 't1', false, datetime(2026-12-03)];
+        let SilverNodes = datatable(UserId:string, SilverNodeId:string, Words:string, BronzeNodeIds:dynamic, IsCurrent:bool, Made:datetime)['u1', 's1', 'button', dynamic(['t1|User|knob', 't2|User|button']), true, datetime(2026-12-04),
+            'u1', 's2', 'light', dynamic(['t2|User|lamp']), true, datetime(2026-12-04), 'u1', 's2', 'light', dynamic(['t2|User|lamp']), false, datetime(2026-12-05), 'u2', 's3', 'jacket', dynamic(['t1|User|coat', 't2|User|coat']), true, datetime(2026-12-04)];
+        let GoldNodes = datatable(UserId:string, GoldNodeId:string, Words:string, BronzeNodeIds:dynamic, IsCurrent:bool, Made:datetime)[];
+
+        """;
+
+    private static Task<string> NothingRead(string query, CancellationToken token) => Task.FromResult(string.Empty);
+
+    public static string TieredNodesQuery { get; } = PretendGraph + new GraphNodesReader(NothingRead, userIds: ["u1"]).BuildNodesQuery();
+    public static string TieredEdgesQuery { get; } = PretendGraph + new GraphTrailsReader(NothingRead, userIds: ["u1"]).BuildTrailsQuery();
+
+    public static (Outcome Outcome, string Detail) JudgeTiers(IReadOnlyList<KustoRow> nodes, IReadOnlyList<KustoRow> edges)
+    {
+        string drawn = string.Join(", ", nodes.Select(row => $"{row.Text("name")} {GraphTiers.Named(row.Text("Rank"))} of {string.Join("+", row.Strings("Words").Order(StringComparer.Ordinal))}")
+            .Concat(edges.Select(row => $"{row.Text("SourceId")}>{row.Text("TargetId")} {row.Text("RelationshipCount")}")));
+        return drawn == "button Silver of button+knob, coat Bronze of coat, lamp Bronze of lamp, button>coat 2"
+            ? (Outcome.Answered, "a Silver node drawn in place of the two words it was made from, their edges with it")
+            : (Outcome.Failed, $"the graph's tiers drawn wrong: {drawn}");
+    }
+
     // The Silver the copy made since a moment, in its own words, so a try shows what the prompts made of a turn a person can check.
     public static string SilverQuery(DateTimeOffset since)
         => $"{ChunkRechunking.CurrentRows} | where UserId == {KustoText.Quote(UserId)} and Rechunked >= {KustoText.Time(since)} and Subject == '' | project Chunk, BronzeKeys, TranscriptIds | order by Chunk asc";
+
+    // Silver Follows Bronze on the copy, turned on for the one turn that tries it and off again, since a turn followed is not left for the learning run.
+    public static Call FollowBronze(bool on) => new(ConfigureAnswer.SetEnrichSettingsFunctionName, new JsonObject { ["silverFollowsBronze"] = on ? 1 : 0 }, SignedInFrom(OwnerPress.FromPage));
+
+    // What follow_bronze said of the turns it followed, and the nodes it kept of them.
+    public static string FollowedLinesQuery(DateTimeOffset since)
+        => $"{EveTables.Logs} | where Timestamp >= {KustoText.Time(since)} and Message startswith {KustoText.Quote(SilverMaking.FollowFunctionName + ": turn")} | project Level, Message";
+
+    public static string FollowedNodesQuery(DateTimeOffset since)
+        => $"{EveTables.SilverNodes} | where UserId == {KustoText.Quote(UserId)} and Made >= {KustoText.Time(since)} | summarize arg_max(Made, *) by SilverNodeId | project Words, Type, BronzeNodeIds, ChunkIds, TranscriptIds";
+
+    // Null while the line or a node is still to land.
+    public static (Outcome Outcome, string Detail)? JudgeFollowed(IReadOnlyList<KustoRow> lines, IReadOnlyList<KustoRow> nodes)
+    {
+        string said = OneLine(string.Join(" / ", lines.Select(row => row.Text("Message"))));
+        if (lines.Any(row => row.Text("Level") == LogLevels.Error))
+            return (Outcome.Failed, $"a turn was not followed whole: {said}");
+        if (lines.Count == 0 || nodes.Count == 0)
+            return null;
+        string kept = string.Join(", ", nodes.Select(row => $"{row.Text("Words")} {row.Text("Type")} [{row.Strings("BronzeNodeIds").Count} Bronze, {row.Strings("ChunkIds").Count} chunks]"));
+        return (nodes.All(row => row.Strings("BronzeNodeIds").Count > 0 && row.Strings("TranscriptIds").Count > 0) ? Outcome.Answered : Outcome.Failed, $"{nodes.Count} Silver nodes made by themselves: {kept}; {said}");
+    }
+
+    // What follow_bronze runs, by file.
+    private static readonly string[] FollowingFiles = ["SilverFunctions.cs", "SilverTools.cs", "SilverMaking.cs", "NodeTools.cs", "NodeMaking.cs", "NodeJudging.cs", "TurnClaims.cs"];
+
+    // Whether this try follows a turn: for a change to what follows one, or one whose files are not known, since it adds minutes.
+    public static bool Follows(string? changedFiles) => string.IsNullOrWhiteSpace(changedFiles) || Touches(changedFiles, FollowingFiles);
+
+    private static bool Touches(string changedFiles, IReadOnlyList<string> files)
+        => changedFiles.Split('\n', StringSplitOptions.TrimEntries).Any(file => files.Contains(file[(file.LastIndexOf('/') + 1)..], StringComparer.Ordinal));
 
     // How many Silver memories a learning run says it wrote, and 0 when it says none, since what to keep is a model's choice.
     public static int SilverWritten(string learned)
@@ -325,10 +407,11 @@ public static class TestInstanceUse
         => (rows.All(row => row.Strings("TranscriptIds").Count > 0 && row.Strings("BronzeKeys") is { Count: > 0 } keys && keys.All(key => row.Strings("TranscriptIds").Any(turn => key.StartsWith(turn + "|", StringComparison.Ordinal)))) ? Outcome.Answered : Outcome.Failed,
             $"{rows.Count} Silver made: {string.Join(" / ", rows.Select(row => $"{row.Text("Chunk")} [{row.Strings("BronzeKeys").Count} Bronze, {row.Strings("TranscriptIds").Count} turns]"))}");
 
-    // What the third saying's chunker would be shown of the second, handed in as it is before either lands, so the query is run by a real cluster.
+    // What the third saying's chunker would be shown of the second, handed in as it is before either lands, so the query is run by a real cluster. One turn is asked for by
+    // name, since the setting shows none until somebody raises it.
     public static string CallPaddingQuery(IReadOnlyList<DateTimeOffset> times)
         => ChunkPadding.BronzeQuery(UserId, "no such conversation", "none", times[^1],
-            [new ChunkRechunking.PriorTurn(CallSayings[^2].Prompt, CallSayings[^2].Response, times[^2].UtcDateTime)]);
+            [new ChunkRechunking.PriorTurn(CallSayings[^2].Prompt, CallSayings[^2].Response, times[^2].UtcDateTime)], turns: 1);
 
     // The Silver a call of two chunks would be shown, run by a real cluster too, since a live call goes on without it when it cannot be read.
     public static string KnownSilverQuery(DateTimeOffset now)
@@ -400,18 +483,20 @@ public static class TestInstanceUse
             : (Outcome.Failed, $"200, a misread memory not caught: {MisreadSaying}");
     }
 
+    // Trip has a capital because the copy holds no lexicons, where only a name is taken as a word.
     // One step of the prompts tried on made-up words, as the Prompts page asks for it, every reply so far handed back.
     public static Call TryPrompts(DateTimeOffset saidAt, string replies)
         => new(PromptTrial.FunctionName, new JsonObject
         {
-            ["userId"] = UserId, [PromptTrial.SaidField] = "Yesterday I sold my boat Marigold to my neighbor because the sails were torn.",
+            ["userId"] = UserId, [PromptTrial.SaidField] = "Yesterday I sold my boat Marigold to my neighbor because the sails were torn. By the way, our Trip to New Mexico is on Friday.",
             [PromptTrial.SaidAtField] = saidAt.ToString("O", System.Globalization.CultureInfo.InvariantCulture), [PromptTrial.UnsavedField] = "{}", [PromptTrial.RepliesField] = replies,
         });
 
     // More asks than a try's steps, so one that never ends fails.
-    public const int MostTrySteps = 12;
+    public const int MostTrySteps = 30;
 
-    // Null while steps are left, with the replies to hand back; what a real model makes of the words is its own, but both tiers must have been asked and answered.
+    // Null while steps are left, with the replies to hand back; what a real model makes of the words is its own, but every tier must have been asked and answered,
+    // and the trip must stand apart from the city it goes to, which a real model once made one thing of.
     public static ((Outcome Outcome, string Detail)? Verdict, string Replies) JudgeTryPrompts(int status, string body)
     {
         var verdict = Judge(status, body);
@@ -423,7 +508,12 @@ public static class TestInstanceUse
             return (null, calls.ToJsonString());
         var asked = calls.OfType<JsonObject>().ToList();
         string told = $"{asked.Count} calls, {OneLine(output["message"]?.ToString())} {string.Join(" / ", (output["silver"] as JsonArray ?? []).Select(silver => silver?["memory"]?.ToString()))}".Trim();
-        bool ran = asked.Any(call => call["prompt"]?.ToString() == TurnSummary.Instruction.Name) && asked.Any(call => call["prompt"]?.ToString() == SilverMaking.Find.Name) && asked[^1]["error"]?.ToString() == string.Empty;
+        var nodes = (output["graph"]?["nodes"] as JsonArray ?? []).Select(node => (node?["forms"] as JsonArray ?? []).Select(form => form?.ToString() ?? string.Empty).ToList()).ToList();
+        told += $", nodes {string.Join(" / ", nodes.Select(forms => string.Join(" + ", forms)))}, left out {string.Join(", ", (output["graph"]?["wrong"] as JsonArray ?? []).Select(word => $"{word?["word"]} {word?["why"]}"))}"
+            + $", not read {(output["graph"]?["unread"] as JsonArray)?.Count ?? 0}";
+        if (!nodes.Any(forms => forms is ["trip"]))
+            return ((Outcome.Failed, $"{told}: the trip is not a thing of its own"), "[]");
+        bool ran = asked.Any(call => call["prompt"]?.ToString() == NodeMaking.GroupWords.Name) && asked.Select(call => call["prompt"]?.ToString()).Distinct().Count() > NodeMaking.SilverPrompts.Count + 1 && asked[^1]["error"]?.ToString() == string.Empty;
         return ((ran ? Outcome.Answered : Outcome.Failed, told), "[]");
     }
 
@@ -491,12 +581,12 @@ public static class TestInstanceUse
         => $"{EveTables.Logs} | where Timestamp > {KustoText.Time(since)} and Message contains {KustoText.Quote(holding ?? QuietJobs.AnsweredLine(function))} | count";
 
     // What refine_chunks runs, by file.
-    private static readonly string[] LearningFiles = ["ChunkRefining.cs", "SilverMaking.cs", "SilverTools.cs", "PromptTable.cs", "PromptTools.cs", "ChunkRechunking.cs", "ChunkDistilling.cs", "MemoryVectors.cs", "OperationalTools.cs", "JobServer.cs"];
+    private static readonly string[] LearningFiles = ["ChunkRefining.cs", "SilverMaking.cs", "SilverTools.cs", "PromptTable.cs", "BronzeSteps.cs", "SilverFunctions.cs", "PromptTools.cs", "ChunkRechunking.cs", "ChunkDistilling.cs", "MemoryVectors.cs", "OperationalTools.cs", "JobServer.cs"];
 
     // Whether this try makes the copy learn: always while learning is not paused, else only for a change to what learns, or one whose files are not known.
     public static bool Learns(string? changedFiles, bool paused)
         => !paused || string.IsNullOrWhiteSpace(changedFiles)
-            || changedFiles.Split('\n', StringSplitOptions.TrimEntries).Any(file => LearningFiles.Contains(file[(file.LastIndexOf('/') + 1)..], StringComparer.Ordinal));
+            || Touches(changedFiles, LearningFiles);
 
     // One run of the medallion pipeline: refine_chunks says Succeeded whatever became of each person's Silver and Gold, so what it says of each is read.
     public static (Outcome Outcome, string Detail) JudgeLearning(string? status, string message, IReadOnlyList<DataFactoryActivityRun> activities)

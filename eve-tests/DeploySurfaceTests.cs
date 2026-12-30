@@ -457,6 +457,26 @@ public class DeploySurfaceTests
         Assert.Equal(expected, TestInstanceUse.JudgeRemembered(200, envelope, "Brave Lisbon Otter").Outcome);
     }
 
+    // The road through nodes answers 200 with nothing found too, so only the fact reached by a node of its own passes; packed or just missed is the same to it.
+    [Theory]
+    [InlineData("lisbon", "The lamp aboard the ship Brave Lisbon Otter is amber.", "", TestInstanceUse.Outcome.Answered)] // reached and packed
+    [InlineData("lisbon", "", "The lamp aboard the ship Brave Lisbon Otter is amber.", TestInstanceUse.Outcome.Answered)] // reached, and too few to stand out
+    [InlineData("harbor", "The lamp aboard the ship Brave Lisbon Otter is amber.", "", TestInstanceUse.Outcome.Failed)]   // the word's own node not found
+    [InlineData("lisbon", "The harbor lamp is green.", "", TestInstanceUse.Outcome.Failed)]                               // led somewhere else
+    [InlineData("", "", "", TestInstanceUse.Outcome.Failed)]                                                              // no node at all
+    public void ATryFailsWhenTheFactIsNotReachedThroughItsNodes(string node, string packed, string missed, TestInstanceUse.Outcome expected)
+    {
+        static System.Text.Json.Nodes.JsonArray Of(string name, string text) => text.Length == 0 ? [] : [new System.Text.Json.Nodes.JsonObject { [name] = text }];
+        var output = new System.Text.Json.Nodes.JsonObject
+        {
+            ["words"] = new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject { ["word"] = "lisbon", ["nearest"] = Of("node", node) }),
+            ["throughNodes"] = new System.Text.Json.Nodes.JsonObject { ["packed"] = Of("chunk", packed), ["notPacked"] = Of("text", missed), ["memories"] = 1, ["why"] = "" },
+            ["today"] = new System.Text.Json.Nodes.JsonObject { ["memories"] = 2 },
+        };
+
+        Assert.Equal(expected, TestInstanceUse.JudgeTryRecall(200, maas.Functions.InvokeEnvelope.Succeeded(output).ToJsonString(), "Brave Lisbon Otter").Outcome);
+    }
+
     // A look up that could not read one place must fail the try, though it answered 200.
     [Theory]
     [InlineData(null, TestInstanceUse.Outcome.Answered)]           // everywhere searched
@@ -637,6 +657,30 @@ public class DeploySurfaceTests
     public void APausedCopyLearnsOnlyForAChangeToWhatLearns(string changedFiles, bool paused, bool learns)
         => Assert.Equal(learns, TestInstanceUse.Learns(changedFiles, paused));
 
+    // A try follows a turn only for a change to what follows one, since it waits minutes for it.
+    [Theory]
+    [InlineData("README.md\neve-functions/Functions/NodeTools.cs", true)] // what makes the nodes
+    [InlineData("eve-interface/Deploy/WebInterface.cs", false)] // elsewhere
+    [InlineData("", true)] // the files could not be read
+    public void ATryFollowsATurnOnlyForAChangeToWhatFollows(string changedFiles, bool follows)
+        => Assert.Equal(follows, TestInstanceUse.Follows(changedFiles));
+
+    // Followed is a line in Logs and a node with its Bronze behind it; while either is to land the try waits, and an error said of the turn ends it.
+    [Theory]
+    [InlineData("INFO", "[\"t1|User|biscuit\"]", TestInstanceUse.Outcome.Answered)] // made, and it leads back
+    [InlineData("INFO", "[]", TestInstanceUse.Outcome.Failed)] // a node with nothing behind it
+    [InlineData("INFO", null, null)] // no node yet
+    [InlineData(null, "[\"t1|User|biscuit\"]", null)] // no line yet
+    [InlineData("ERROR", null, TestInstanceUse.Outcome.Failed)] // given up on
+    public void ATryFailsWhenATurnIsNotFollowed(string? level, string? bronze, TestInstanceUse.Outcome? expected)
+    {
+        var lines = maas.Data.KustoTable.Read(RoutedKustoScript.Frames(["Level", "Message"], level is null ? Array.Empty<System.Text.Json.Nodes.JsonNode?[]>() : new[] { new System.Text.Json.Nodes.JsonNode?[] { level, "follow_bronze: turn t1, 9 ms: 1 Silver written; nodes: 1 words judged" } }));
+        var nodes = maas.Data.KustoTable.Read(RoutedKustoScript.Frames(["Words", "Type", "BronzeNodeIds", "ChunkIds", "TranscriptIds"], bronze is null ? Array.Empty<System.Text.Json.Nodes.JsonNode?[]>() : new[] { new System.Text.Json.Nodes.JsonNode?[] { "biscuit", "animal", bronze, "[]", "[\"t1\"]" } }));
+
+        Assert.Equal(expected, TestInstanceUse.JudgeFollowed(lines, nodes)?.Outcome);
+        Assert.All([TestInstanceUse.FollowedLinesQuery(DateTimeOffset.UnixEpoch), TestInstanceUse.FollowedNodesQuery(DateTimeOffset.UnixEpoch)], query => Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(query)));
+    }
+
     // A change that called true memories misread passed its try, since the copy had nothing left to read: a run that read nothing proves nothing.
     [Theory]
     [InlineData(0, TestInstanceUse.Outcome.Failed)]   // nothing new had been said to it
@@ -720,6 +764,20 @@ public class DeploySurfaceTests
 
         Assert.Equal(expected, TestInstanceUse.JudgeJoke(maas.Data.KustoTable.Read(RoutedKustoScript.Frames(["Chunk", "Kind"], rows.ToArray())))?.Outcome);
         Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(TestInstanceUse.JokeQuery(DateTimeOffset.UnixEpoch)));
+    }
+
+    // The try draws a made-up graph with the page's own queries: a Silver node takes the place of the words it was made from, and nothing else does.
+    [Theory]
+    [InlineData(1, "[\"knob\",\"button\"]", TestInstanceUse.Outcome.Answered)] // both words in one Silver node
+    [InlineData(0, "[\"button\"]", TestInstanceUse.Outcome.Failed)]             // Silver never drawn
+    public void ATryFailsWhenSilverIsNotDrawn(int rank, string words, TestInstanceUse.Outcome expected)
+    {
+        static System.Text.Json.Nodes.JsonNode?[] Node(string name, int rank, string words) => [name, rank.ToString(System.Globalization.CultureInfo.InvariantCulture), System.Text.Json.Nodes.JsonNode.Parse(words)];
+        var nodes = maas.Data.KustoTable.Read(RoutedKustoScript.Frames(["name", "Rank", "Words"], [Node("button", rank, words), Node("coat", 0, "[\"coat\"]"), Node("lamp", 0, "[\"lamp\"]")]));
+        var edges = maas.Data.KustoTable.Read(RoutedKustoScript.Frames(["SourceId", "TargetId", "RelationshipCount"], [new System.Text.Json.Nodes.JsonNode?[] { "button", "coat", "2" }]));
+
+        Assert.Equal(expected, TestInstanceUse.JudgeTiers(nodes, edges).Outcome);
+        Assert.All([TestInstanceUse.TieredNodesQuery, TestInstanceUse.TieredEdgesQuery], query => Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(query)));
     }
 
     // The try reads back the Silver its own run made: one that leads back to no turn, or to another turn's Bronze, fails it.
@@ -1113,6 +1171,7 @@ public class DeploySurfaceTests
     [Theory]
     [InlineData("tenant = 3a3a3a3a-1111-2222-3333-444455556666", "Privacy")] // a value the local settings file holds, audit-fixture
     [InlineData("mail alex.doe@hotmail.example.co", "Privacy")] // an address that is no placeholder, audit-fixture
+    [InlineData("mail alex.doe@mycontoso.com", "Privacy")] // a real domain that only ends in a placeholder's letters, audit-fixture
     [InlineData("key = sk-ant-api03-AbCdEfGhIjKlMnOpQrStUvWx", "Secrets")] // a real-looking key, audit-fixture
     [InlineData("the owner, 2026-11-23, on the pager", "Attribution")] // who said it when, audit-fixture
     [InlineData("this is shitty", "Language")] // not fit to publish, audit-fixture
@@ -1125,11 +1184,33 @@ public class DeploySurfaceTests
     // What a placeholder, a test's stand-in or plain code says is not a finding.
     [Theory]
     [InlineData("alex@contoso.com and noreply@anthropic.com")] // placeholder and service addresses
+    [InlineData("alex@tests.invalid, sam@mail.test and kim@shop.example")] // the endings nobody can own
     [InlineData("const string FakeKey = \"sk-ant-api03-AbCdEfGhIjKlMnOpQrStUvWx\";")] // a stand-in that says it is one
     [InlineData("var tenant = \"00000000-0000-0000-0000-000000000000\";")] // a zero id
     [InlineData("public static string Enrich(string prompt) => prompt;")] // plain code
     public void APlaceholderOrStandInIsNoFinding(string line)
         => Assert.Empty(GovernanceAudit.Scan("file.cs", line, GovernanceAudit.PrivateValues(new System.Text.Json.Nodes.JsonObject { ["tenantId"] = "00000000-0000-0000-0000-000000000000" })));
+
+    // Before a change goes live one finding fails it and every finding is named, past the ten a Logs row holds; nothing read is no pass either.
+    [Fact]
+    public void AFindingOrNothingReadFailsAChangeBeforeItGoesLive()
+    {
+        var clean = new GovernanceResult(GovernanceAudit.Secrets, 3, []);
+        var found = new GovernanceResult(GovernanceAudit.Privacy, 3, Enumerable.Range(1, 11).Select(line => new GovernanceFinding(GovernanceAudit.Privacy, $"file.cs:{line}", "an address")).ToArray());
+
+        Assert.Equal((true, "Secrets: clean in 3 files"), Said([clean]));
+        var (passed, lines) = maas.DeployFromGitHub.CheckGovernance.Verdict([clean, found]);
+        Assert.False(passed);
+        Assert.Equal(13, lines.Count);
+        Assert.Equal("Privacy: file.cs:11 an address", lines[^1]);
+        Assert.False(Said([new(GovernanceAudit.Privacy, 0, [])]).Passed);
+
+        static (bool Passed, string Lines) Said(IReadOnlyList<GovernanceResult> results)
+        {
+            var verdict = maas.DeployFromGitHub.CheckGovernance.Verdict(results);
+            return (verdict.Passed, string.Join('\n', verdict.Lines));
+        }
+    }
 
     // A Silver chunk goes with any turn behind it, and a purge of everyone but some keeps only the Silver chunks wholly theirs.
     [Fact]

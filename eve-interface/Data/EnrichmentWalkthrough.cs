@@ -97,7 +97,18 @@ public static class QuestionWords
     // corpora do not mostly use as another part ("think", "going"), and long enough to name a thing. The rule Nodes, Edges, compounds and recall ask.
     public static string IsNounKql => $"{TagsInclude(NounParts)} and {NoGrammarKql} and Leans in (\"\", \"NOUN\") and strlen(Word) >= {ShortestWord}";
 
-    // A name is a kind of noun: a capitalized word no lexicon knows and the stop list does not hold, such as Blu or XOXO.
+    // The parts that make a word an ordinary one, though no noun: "queued" opening a sentence is no name.
+    public static readonly IReadOnlyList<string> OrdinaryParts = ["VERB", "ADJ", "ADV", "NUM", "INTJ"];
+    public const string NamePart = "PROPN";
+
+    // What parse_nouns reads a lexicon for: the noun rule's parts, and the ones that tell an ordinary word from a name.
+    public static readonly IReadOnlyList<string> KnownParts = [.. NounParts, .. GrammarParts, .. OrdinaryParts, NamePart];
+
+    // Whether a lexicon decides the word. One it holds as a name, and as no noun or grammar, is left to the name rule: else Juliet and London go.
+    public static string TaggedByKql
+        => $"iff(isnull(Tags) or (set_has_element(Tags, \"{NamePart}\") and not({TagsInclude([.. NounParts, .. GrammarParts])})), \"none\", \"lexicon\")";
+
+    // A name is a kind of noun: a capitalized word no lexicon knows as anything but a name, off the stop list, such as Blu or XOXO.
     // decision-a-name-is-a-capitalized-word-no-lexicon-knows
     public const int ShortestName = 2;
     public static string IsNameKql => $"TaggedBy == \"none\" and Capitalized and strlen(Word) >= {ShortestName}";

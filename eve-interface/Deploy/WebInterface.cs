@@ -225,6 +225,7 @@ window.addEventListener("message", event => {
             .Replace("__DIAGRAM__", DiagramUrl(repository), StringComparison.Ordinal)
             .Replace("__DOCUMENTATION__", DocumentationUrl(repository), StringComparison.Ordinal)
             .Replace("__FONTSIZES__", FontScale.CssSizes(), StringComparison.Ordinal)
+            .Replace("__TIERMETALS__", maas.Data.TierMetals.Css, StringComparison.Ordinal)
             .Replace("__SUBJECTICONS__", SubjectIcons.Json(), StringComparison.Ordinal)
             .Replace("__MAGNIFICATIONS__", FontScale.MagnificationsJson(), StringComparison.Ordinal)
             .Replace("__STORAGELAYOUT__", StorageLayout.Json(), StringComparison.Ordinal)
@@ -261,7 +262,7 @@ window.addEventListener("message", event => {
           --font-navigation-heading: var(--font-medium); --font-caption: var(--font-extra-small); --font-fine-print: var(--font-extra-extra-small); --font-pill: var(--font-small); --font-pill-inside-pill: var(--font-extra-small);
           --font-control: var(--font-small); --font-compact-control: var(--font-small); --font-table: var(--font-medium); --font-code: var(--font-medium);
           /* The three tiers of memory are the metals they are named for, in Dark and Light alike, and Transcripts a pale blue that is none of them. */
-          --bronze: #9c5f26; --bronze-ink: #ffffff; --silver: #c0c0c0; --gold: #d4af37; --transcripts: #dbe8f7; --metal-ink: #0f1720;
+          __TIERMETALS__ --transcripts: #dbe8f7;
           /* A kind's badge is a shade deeper than any pill's fill, so it shows on every one: decision-a-pill-inside-a-pill-is-light-with-a-black-line */
           --kind-blue: #a9c8ee; --kind-green: #a8d8a8; --kind-lavender: #d2b4ea; --kind-yellow: #f7da7c; --kind-peach: #f6bd9c; --kind-pink: #f2aec6; --kind-teal: #97d9d2; --kind-orange: #ffb45c;
           /* Packed Prompt's parts, each a pale fill by what it is, its legend's dots and its pills alike. */
@@ -458,13 +459,27 @@ window.addEventListener("message", event => {
   .pill[draggable="true"] { cursor: grab; user-select: none; }
   /* A pill that can be pressed brightens under the pointer over whatever colour it has, and its outline stays, so nothing moves or fades. */
   .pill:is([data-open], [data-toggle], [data-who], [data-why], [draggable="true"]):hover, .tier-pills > .pill:hover { background-image: linear-gradient(var(--lift), var(--lift)); }
-  .tier-pills { display: flex; flex-wrap: wrap; gap: var(--gap-medium); flex: 0 0 auto; margin-bottom: var(--gap-medium); }
+  .tier-pills { display: flex; flex-wrap: wrap; gap: var(--gap-medium); flex: 0 0 auto; }
   /* :where keeps a page's pill below .pill .pill, so the pill inside a pill is the same small size on every page. */
   .tier-pills > .pill { cursor: pointer; } .tier-pills .pill.chosen { outline: 2px solid var(--foreground); outline-offset: 1px; }
   .chunk-table { display: flex; flex-direction: column; } .chunk-table[hidden] { display: none; }
   .tier-Transcripts { background: var(--transcripts); } .tier-Bronze, .pill .pill.tier-Bronze { background: var(--bronze); color: var(--bronze-ink); } .tier-Silver, .pill .pill.tier-Silver { background: var(--silver); } .tier-Gold, .pill .pill.tier-Gold { background: var(--gold); }
-  .turn { position: relative; margin: 2px 3px var(--gap-large); padding: var(--gap-small) var(--gap-medium) var(--gap-large); background: #1f4466; border-radius: var(--corner-radius); }
-  .turn .headline { text-align: right; font-size: var(--font-panel-heading); line-height: 1.375; font-weight: 400; color: #fff; }
+  .turn { position: relative; margin: 2px 3px var(--gap-medium); padding: var(--gap-small) var(--gap-medium) calc(var(--gap-small) * 3); background: #1f4466; border-radius: var(--corner-radius); }
+  .turn .headline { text-align: right; font-size: var(--font-panel-heading); line-height: 1.1; font-weight: 400; color: #fff; }
+  /* The prompt's half beside the answer's, or above it where a turn is too narrow for both; measured on the turn, since the side bar takes its share. */
+  .turn { container: turn / inline-size; }
+  .turn .halves { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: var(--gap-large); row-gap: var(--gap-small); align-items: start; margin-bottom: var(--gap-small); }
+  @container turn (max-width: 800px) { .turn .halves { grid-template-columns: minmax(0, 1fr); } }
+  .turn .halves .tpill.half { max-width: 100%; }
+  /* Matched and Pulled: a word or a node, then what it led to; a word pressed leaves lit only its own. */
+  .turn .path { display: flex; flex-direction: column; gap: var(--gap-small); flex: 1; min-width: 0; margin: 1px 0; }
+  .turn .path-line { display: flex; gap: var(--gap-medium); align-items: baseline; }
+  .turn .path-line > .tpill { flex: none; max-width: 40%; }
+  .turn .path-line .pills { margin: 0; }
+  .turn .path-line .not-packed { flex-basis: 100%; margin: 0; } .turn .not-packed { font-size: var(--font-caption); }
+  @container turn (max-width: 500px) { .turn .path.pulled .path-line { flex-wrap: wrap; row-gap: var(--gap-small); } .turn .path.pulled .path-line > .tpill { max-width: 100%; } .turn .path.pulled .path-line > .pills { flex: 1 0 100%; padding-left: var(--gap-medium); box-sizing: border-box; } }
+  .turn .path-line.unlit { opacity: 0.25; }
+  .tpill[data-word] { cursor: pointer; }
   .turn .sections { display: grid; grid-template-columns: 112px minmax(0, 1fr); column-gap: var(--gap-medium); row-gap: var(--gap-small); }
   .turn .label { font-size: var(--font-label); line-height: 1.15; color: #d6e2ee; margin-top: 2px; }
   /* A name beneath another is a size down, which is also the size of the words it stands beside. */
@@ -475,7 +490,9 @@ window.addEventListener("message", event => {
   .tpill[data-why] { cursor: pointer; }
   .turn .value { background: var(--field); border-radius: var(--corner-radius); padding: 2px var(--gap-large) 2px var(--gap-small); display: flex; gap: var(--gap-medium); align-items: flex-start; min-width: 0; cursor: pointer; }
   .turn .value .text { flex: 1; min-width: 0; font-size: var(--font-caption); line-height: 1.15; color: var(--panel-ink); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
-  .turn .value .text.one { max-height: 38px; overflow-y: auto; }
+  /* Every box of a turn grows to three lines, of words or of pills, then scrolls, so a whole turn fits a screen; what stands beside the lines stays in view. */
+  .turn .lines { --line: calc(var(--font-caption) * 1.15); display: flex; gap: var(--gap-medium); align-items: flex-start; flex: 1; min-width: 0; max-height: calc(3 * var(--line)); overflow: auto; scrollbar-width: thin; }
+  .turn .lines:has(.tpill) { --line: calc(var(--font-pill) * 1.3 + 2 * var(--pill-inset) + 2px + var(--gap-small)); }
   .turn .value .text.response { color: var(--response-ink); }
   .turn .value .text.packed { color: var(--panel-quiet); }
   .turn .value .text.missing { color: var(--panel-quiet); }
@@ -491,6 +508,8 @@ window.addEventListener("message", event => {
   .pill .pill.kind-blue { background: var(--kind-blue); } .pill .pill.kind-green { background: var(--kind-green); } .pill .pill.kind-lavender { background: var(--kind-lavender); } .pill .pill.kind-yellow { background: var(--kind-yellow); }
   .pill .pill.kind-peach { background: var(--kind-peach); } .pill .pill.kind-pink { background: var(--kind-pink); } .pill .pill.kind-teal { background: var(--kind-teal); } .pill .pill.kind-orange { background: var(--kind-orange); }
   .tpill b { font-weight: 400; }
+  /* One whose words are read where they stand, all of them, on as many lines as they take. */
+  .tpill.whole { white-space: normal; } .tpill.whole .words { overflow: visible; overflow-wrap: anywhere; }
   .tpill[data-copy] { cursor: copy; } .tpill.copied { background: #d9f0dc; border-color: #2e7d32; }
   /* Packed Prompt's parts in a pastel by what each is, named by the legend in the corner, so an instruction never reads as a memory. */
   .tpill.packed-instruction { background: var(--packed-instruction); } .tpill.packed-chunk { background: var(--packed-chunk); }
@@ -498,11 +517,37 @@ window.addEventListener("message", event => {
   /* A legend is one outlined pill of dots and their names, wherever one shows. */
   .legend { display: flex; flex-wrap: wrap; column-gap: var(--gap-medium); box-sizing: border-box; border: var(--outline); border-radius: var(--corner-radius); padding: 1px var(--gap-small) 2px; font-size: var(--font-caption); line-height: 1.3; color: var(--panel-ink); white-space: nowrap; max-width: 100%; }
   .legend i { display: inline-block; box-sizing: border-box; width: 9px; height: 9px; border: var(--outline); border-radius: var(--corner-radius); margin-right: 3px; vertical-align: middle; }
-  /* Packed's legend sits in its upper right corner. Its pills are laid as words are, so only the rows beside the legend stop short of it. */
-  .turn .packed { flex: 1; min-width: 0; } .turn .packed > .legend { float: right; margin: 1px 0 var(--gap-small) var(--gap-medium); }
-  .turn .packed > .pills { display: block; line-height: 0; margin: 1px 0 0; } .turn .packed > .pills > .pill { vertical-align: top; margin: 0 var(--gap-small) var(--gap-small) 0; }
-  .turn .packed > .chunk-math { margin-bottom: var(--gap-small); }
-  @media (max-width: 700px) { .turn .packed > .legend { float: none; width: fit-content; margin-left: 0; } }
+  /* Packed's legend stands at its right, a name to a line, or above it on a phone. */
+  .turn .value > .legend { flex: none; flex-direction: column; margin: 1px 0; }
+  .turn .packed { flex: 1; min-width: 0; container: packed / inline-size; display: flex; flex-direction: column; gap: var(--gap-small); }
+  .turn .packed > .pills { flex: none; margin: 1px 0 0; } .turn .packed > .pills:empty { display: none; }
+  @container turn (max-width: 500px) { .turn .value:has(> .legend) { flex-wrap: wrap; row-gap: var(--gap-small); } .turn .value > .legend { order: -1; flex-direction: row; } .turn .lines:has(~ .legend) { flex-basis: 100%; } }
+  /* The Spike: one turn drawn as the Recall Rule Set is, left to right in three lanes, wider than the screen and scrolled sideways, its lines behind its boxes. */
+  .flow-view { border-radius: var(--corner-radius); background: #0b1622; overflow: auto; cursor: grab; } .flow-view.dragging, .flow-view.dragging * { cursor: grabbing; user-select: none; }
+  .flow { --font-pill: var(--font-caption); --font-pill-inside-pill: var(--font-extra-small); position: relative; box-sizing: border-box; width: max-content; min-width: 100%; height: 100%; min-height: 460px; padding: 34px 28px;
+    display: grid; grid-template-columns: 320px 180px 320px 400px 400px 400px 460px; column-gap: 96px; row-gap: 26px; grid-template-rows: minmax(0, 5fr) minmax(0, 7fr) minmax(0, 4fr); font-size: var(--font-label); color: #fff; }
+  .flow > svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  /* A node is a word or two, so a box of them reads as lines of text do; each line in and out runs between the rows to its own word, over the box. */
+  .flow-box[data-box$="Node"] .flow-list { flex-flow: row wrap; align-content: flex-start; align-items: center; column-gap: var(--gap-medium); row-gap: 9px; padding-top: 7px; } .flow-box[data-box$="Node"] .flow-side { margin: 0; }
+  .flow-line { fill: none; stroke: #fff; stroke-width: 1; opacity: .3; } .flow-line.far { opacity: .12; }
+  .flow-box { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; border: 1px solid rgba(255, 255, 255, .55); border-radius: var(--corner-radius); background: #13263a; }
+  .flow-box.tier-line-Bronze { border-color: var(--bronze); } .flow-box.tier-line-Silver { border-color: var(--silver); } .flow-box.tier-line-Gold { border-color: var(--gold); }
+  .flow-name { flex: none; text-align: center; font-size: var(--font-panel-heading); padding: var(--gap-small) var(--gap-medium) 0; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+  .flow-list { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .4) transparent; padding: var(--gap-small) var(--gap-medium) var(--gap-medium); display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-small); }
+  .flow-says { color: #b9c8d8; font-size: var(--font-caption); } .flow-side { color: #b9c8d8; font-size: var(--font-caption); margin-top: 2px; }
+  .flow-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; user-select: text; cursor: text; } .flow-text.typed { color: #b9c8d8; font-size: var(--font-caption); }
+  .flow-word { border-bottom: 1px solid #ffe08a; color: #ffe9b0; }
+  .flow .tpill.kind { flex: none; max-width: 100%; white-space: normal; } .flow .tpill .words { overflow: visible; overflow-wrap: anywhere; }
+  .flow .tpill.left-out { border-style: dashed; } .flow [data-thing] { cursor: pointer; } .flow [data-thing]:focus-visible { outline: 2px solid #ffe08a; outline-offset: 1px; }
+  .flow :is(.tpill, .flow-word, .flow-line) { transition: opacity .15s; }
+  /* One thing pointed at or pressed: its whole way through stays, moving the way the words went, and the rest goes dim. */
+  .flow.following :is(.tpill, .flow-line):not(.lit) { opacity: .16; } .flow.following .flow-line:not(.lit) { opacity: .05; } .flow.following .flow-word:not(.lit) { opacity: .5; }
+  .flow.following .flow-line.lit { opacity: 1; stroke: #ffe08a; stroke-width: 1.75; stroke-dasharray: 10 5; animation: flow-along .8s linear infinite; }
+  @keyframes flow-along { to { stroke-dashoffset: -15; } }
+  /* A turn just opened comes in from the left, a column after a column. */
+  .flow.opening .flow-box { animation: flow-in .35s ease-out backwards; animation-delay: calc(var(--column) * 110ms); } .flow.opening > svg { animation: flow-in .5s ease-out .85s backwards; }
+  @keyframes flow-in { from { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .flow, .flow * { animation: none !important; } }
   .spin { width: 12px; height: 12px; border: 2px solid #c7d6e6; border-top-color: var(--accent); border-radius: 50%; animation: spin 0.9s linear infinite; flex: none; margin-top: 1px; }
   @keyframes spin { to { transform: rotate(360deg); } }
   .score { display: grid; grid-template-columns: 72px 160px auto minmax(0, 1fr); column-gap: var(--gap-medium); align-items: center; font-size: var(--font-label); line-height: 1.15; }
@@ -518,11 +563,11 @@ window.addEventListener("message", event => {
   .chunk-math .tpill { max-width: 560px; justify-self: start; }
   .chunk-math > .tpill { grid-column: 1; } .chunk-math .heading { align-self: end; } .chunk-math .heading.each { width: min-content; justify-self: end; }
   /* What matched a memory, in the column past its Sum; on a phone, beneath its scores and named there, since no heading stands over it. */
-  /* As wide as its columns at least, so one too wide to sit beside the legend goes beneath it rather than under it. */
+  /* As wide as its columns at least, so one too wide for its box is scrolled to rather than squeezed. */
   .chunk-math { grid-auto-columns: minmax(180px, auto); min-width: min-content; }
   .chunk-math .reason { grid-column: calc(var(--prompt-chunks) + 3); justify-self: start; color: var(--panel-ink); overflow-wrap: anywhere; }
   .chunk-math .reason.named { align-self: end; color: var(--panel-quiet); }
-  @media (max-width: 700px) {
+  @container packed (max-width: 700px) {
     .chunk-math { min-width: 0; } .chunk-math .reason { grid-column: 1 / -1; } .chunk-math .reason.named { display: none; }
     .chunk-math .reason::before { content: "Match Reason: "; color: var(--panel-quiet); }
   }
@@ -530,12 +575,16 @@ window.addEventListener("message", event => {
   .chunk-math .number.own { color: var(--panel-ink); font-weight: 600; }
   .chunk-math .number.sum { color: var(--panel-ink); border-left: var(--outline); padding-left: var(--gap-medium); }
   .chunk-math .heading { text-align: right; color: var(--panel-quiet); }
-  /* On a phone a memory has its own line and its scores the next, going on to another when there are many, headings and scores alike. */
-  @media (max-width: 700px) {
-    .tpill.half { max-width: 100%; }
+  @media (max-width: 700px) { .tpill.half { max-width: 100%; } }
+  /* In half a page or on a phone a memory has its own line and its scores the next, going on to another when there are many, headings and scores alike. */
+  @container packed (max-width: 700px) {
     .chunk-math { grid-template-columns: repeat(auto-fill, 50px); column-gap: var(--gap-small); }
     .chunk-math > .tpill { grid-column: 1 / -1; max-width: 100%; } .chunk-math > span:empty:first-child { display: none; }
     .chunk-math .number.sum { padding-left: 0; }
+  }
+  /* Up to three Prompt Chunks leave room beside the score in half a desk, so what matched keeps its place there. */
+  @container packed (min-width: 421px) and (max-width: 700px) {
+    .chunk-math.few .reason { grid-column: calc(var(--prompt-chunks) + 2) / -1; padding-left: var(--gap-small); } .chunk-math.few .reason.named { display: block; } .chunk-math.few .reason::before { content: none; }
   }
   .timeline { background: var(--field); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); display: flex; align-items: flex-start; min-width: 0; }
   .timeline .stretch { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -576,6 +625,7 @@ window.addEventListener("message", event => {
   .graph-frequent { flex: none; margin-top: var(--gap-medium); } .graph-frequent .bars { max-height: calc(180px * var(--magnification)); overflow-y: auto; }
   .graph-kinds { flex: none; display: flex; flex-direction: column; gap: var(--gap-small); }
   .graph-kinds label.checkbox { font-size: var(--font-label); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+  .graph-kinds .tier-line { padding-left: calc(1.6em + var(--gap-small)); }
   .graph-kinds .count { margin-left: auto; font-variant-numeric: tabular-nums; } .graph-kinds img { width: 1.6em; height: 1.6em; }
   .graph-rule { height: 1px; background: rgba(255, 255, 255, .2); margin: var(--gap-small) 0; }
   .graph-selection .heading { font-weight: 400; color: #fff; margin: var(--gap-medium) 0 2px; overflow-wrap: anywhere; }
@@ -602,11 +652,12 @@ window.addEventListener("message", event => {
   td .row-buttons { display: inline-flex; gap: var(--gap-small); }
   td .row-buttons button { background: var(--field); color: var(--control-ink); border: var(--outline); border-radius: var(--corner-radius); padding: 2px var(--gap-medium); font-size: var(--font-compact-control); }
   /* Configure: an instruction a card with its words and who saved it, and a setting a slider with its value and what it does. */
-  /* The desktop's standard buttons: 28 high at the body size, 22 high a size down inside a row of content, the accent for a box's one action. */
+  /* The Button Primitive, drawn by buttonPrimitive: 28 high at the body size, 22 high a size down inside a row of content, the accent for a box's one action. */
   .std { height: 28px; padding: 0 var(--gap-medium); font-size: var(--font-control); background: var(--field); color: var(--control-ink); border: var(--outline); border-radius: var(--corner-radius); display: inline-flex; align-items: center; gap: var(--gap-small); white-space: nowrap; }
   .std.small { height: 22px; padding: 0 var(--gap-small); font-size: var(--font-compact-control); gap: var(--gap-small); }
   .std.accent { background: var(--accent); border-color: var(--accent); color: #fff; }
   .std:disabled { opacity: .5; }
+  .std > .drawn { display: block; width: 14px; height: 14px; }
   /* The desktop's icons themselves, Windows' own icon font, on the machines the owner uses. */
   .mdl { font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets"; font-size: 1em; line-height: 1; }
   /* Metadata as the desktop drew it: Words' table framed beside its filters, Locations' lines of pills, Exclusions' two drop areas of pills. */
@@ -625,6 +676,9 @@ window.addEventListener("message", event => {
   .description-view { padding: var(--gap-small) var(--gap-small); font-size: var(--font-body); line-height: 1.45; cursor: text; min-height: 40px; border: var(--outline); border-radius: var(--corner-radius); }
   /* Each document's summary, read before the wall of text below it. */
   .rules .summary { margin: 0 0 var(--gap-large); padding: var(--gap-medium); background: var(--tint); border-left: 3px solid var(--link); color: var(--panel-ink); }
+  .rules .rule.numbered { display: flex; gap: var(--gap-small); padding-left: 0; border-left: 0; } .rules .rule.numbered > span:last-child { min-width: 0; }
+  .rules pre { margin: var(--gap-small) 0; padding: var(--gap-small) var(--gap-medium); overflow-x: auto; background: var(--tint); border: var(--outline); border-radius: var(--corner-radius); font-size: var(--font-code); }
+  .rules .markdown-table { overflow-x: auto; margin: var(--gap-small) 0; } .rules table { border-collapse: collapse; } .rules th, .rules td { border: var(--outline); padding: 2px var(--gap-medium); text-align: left; vertical-align: top; }
   .rules .rule-name { color: var(--link); } .rules code { font-size: var(--font-code); color: var(--code-ink); } .rules .match { background: #fff1a8; }
   .reading { padding: 24px; font-size: var(--font-body); color: var(--panel-quiet); }
   .words-pager { display: flex; align-items: center; padding: var(--gap-small) var(--gap-medium); border-top: 1px solid var(--panel-line); font-size: var(--font-body); color: var(--panel-quiet); }
@@ -825,24 +879,48 @@ window.addEventListener("message", event => {
   #modelSizes, #jobModels, #heldModels { display: flex; flex-direction: column; gap: var(--gap-medium); } #jobModels, #heldModels { margin-top: var(--gap-medium); }
   .callout select { width: 270px; max-width: none; flex: none; }
   @media (max-width: 700px) { .callout select { flex: 0 1 270px; min-width: 0; max-width: 100%; } .callout { flex-wrap: wrap; } .callout .meaning { flex-basis: 100%; } }
+  /* The rules recall goes by: cosine similarity large over the rest, each with whose word it stands on, and the decision behind it expanded by a press. */
+  #recallRules { display: flex; flex-direction: column; gap: var(--gap-small); }
+  .callout.rule { flex-wrap: wrap; } .callout.rule .does { flex: 1 1 320px; min-width: 0; font-size: var(--font-body); color: #000; } .callout.rule .word { flex: none; width: 190px; font-size: var(--font-label); color: #000; }
+  .callout.rule .word.open { color: #a33a00; } .callout.rule .word .since { display: block; opacity: .65; } .callout.rule details { flex-basis: 100%; margin: 0; font-size: var(--font-label); } .callout.rule details div { white-space: pre-line; user-select: text; overflow-wrap: anywhere; }
+  .callout.rule.first .name, .callout.rule.first .does { font-size: var(--font-panel-heading); }
+  @media (max-width: 700px) { .callout.rule .name, .callout.rule .word { width: 100%; } }
   .hint-line { font-size: var(--font-label); color: var(--panel-ink); opacity: .65; }
   .body-line { font-size: var(--font-body); color: var(--panel-ink); }
   .add-box { background: var(--tint); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); display: flex; gap: var(--gap-medium); align-items: flex-start; }
   .add-box input, .instruction-card textarea { flex: 1; font: inherit; font-size: var(--font-control); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-small); }
-  /* The prompts: a box for each tier or team, and in it a prompt's name, what it does and its size, with its words expanded by a press. */
-  #promptGroups { display: flex; flex-direction: column; gap: var(--gap-medium); } #promptGroups .white-box { display: flex; flex-direction: column; gap: var(--gap-small); }
-  .callout.prompt { flex-wrap: wrap; align-items: baseline; } .callout.prompt .does { flex: 1 1 320px; min-width: 0; font-size: var(--font-body); color: #000; } .callout.prompt .size { flex: none; width: 190px; font-size: var(--font-label); color: #000; }
-  .callout.prompt .also { flex-basis: 100%; font-size: var(--font-label); color: #a33a00; } .callout.prompt .cost { flex-basis: 100%; font-size: var(--font-label); color: #000; }
-  .callout.prompt, .callout.prompt .version { position: relative; padding-right: 34px; } .callout.prompt .chevron { position: absolute; top: var(--gap-small); right: var(--gap-small); border: 0; background: transparent; cursor: pointer; font-family: "Segoe MDL2 Assets", "Segoe Fluent Icons"; font-size: var(--font-caption); color: #000; padding: var(--gap-small); }
-  .callout.prompt .words { flex-basis: 100%; min-width: 0; font-size: var(--font-label); white-space: pre-wrap; user-select: text; overflow-wrap: anywhere; color: #000; }
-  @media (max-width: 700px) { .callout.prompt .name, .callout.prompt .size { width: 100%; } }
-  .callout.prompt .change { flex-basis: 100%; min-width: 0; display: flex; flex-direction: column; gap: var(--gap-small); font-size: var(--font-label); color: #000; } .callout.prompt .foot { display: flex; flex-wrap: wrap; gap: var(--gap-small); align-items: center; }
-  .callout.prompt .foot span:first-child, .callout.prompt .foot input { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; } .callout.prompt .foot button .mdl { flex: none; }
-  .callout.prompt textarea, .callout.prompt .foot input { box-sizing: border-box; font: inherit; font-size: var(--font-control); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small); } .callout.prompt textarea { width: 100%; }
-  #promptTry { margin-bottom: var(--gap-medium); } #tryShown { display: flex; flex-direction: column; gap: var(--gap-small); margin-top: var(--gap-small); } #tryShown:empty { display: none; } #tryStatus { font-size: var(--font-label); color: #000; } .callout.prompt .foot { flex-basis: 100%; }
-  .try-lanes { flex-basis: 100%; min-width: 0; display: grid; gap: var(--gap-medium); font-size: var(--font-label); color: #000; } .try-lanes.two { grid-template-columns: repeat(2, minmax(0, 1fr)); } .try-lanes > div { min-width: 0; }
-  .try-lanes .gave { white-space: pre-wrap; user-select: text; overflow-wrap: anywhere; } @media (max-width: 700px) { .try-lanes.two { grid-template-columns: minmax(0, 1fr); } }
-  .callout.prompt .version { border-top: var(--outline); padding-top: var(--gap-small); overflow-wrap: anywhere; } .callout.prompt .version .out { color: #a33a00; } .callout.prompt .version .in { color: #1b6b2f; }
+  /* The prompts no try runs: a widget for each tier or team, and in it a pill for each prompt on one grid, so every column lines up from pill to pill. */
+  #promptGroups { display: flex; flex-direction: column; gap: var(--gap-medium); container: prompts / inline-size; } #promptGroups .panel-title { justify-content: flex-start; align-items: center; gap: var(--gap-medium); } #promptGroups .prompt-row + .prompt-row { margin-top: var(--gap-small); }
+  .prompt-pill { display: grid; grid-template-columns: minmax(0, 1fr) 210px 80px 190px 24px; align-items: center; } .prompt-pill .pill-sentence { white-space: normal; } .prompt-pill .length { white-space: nowrap; }
+  .prompt-pill .length, .prompt-cost { text-align: right; font-size: var(--font-label); font-weight: 400; } .prompt-pill label.dropdown > span { display: none; } .prompt-pill select { width: 100%; min-width: 0; }
+  @container prompts (max-width: 800px) { .prompt-pill { grid-template-columns: minmax(0, 1fr) 70px 145px; } .prompt-pill .pill-text { grid-column: 1 / 3; } .prompt-pill .chevron { grid-area: 1 / 3; } .prompt-pill .prompt-cost { grid-column: 3; } }
+  .prompt-cost > span { display: block; }
+  /* What a prompt says, drawn from its Markdown, or as the model is sent it once that is pressed. */
+  .as-sent, .show-sent .as-read { display: none; } .show-sent .as-sent { display: block; white-space: pre-wrap; } .as-read, .as-sent { user-select: text; overflow-wrap: anywhere; }
+  .as-read.rules { padding: 0; font-size: var(--font-label); line-height: inherit; } .as-read.rules > :first-child { margin-top: 0; } .as-read.rules .rule-heading { margin-top: var(--gap-medium); font-weight: 700; } .as-read.rules .rule-heading.level-1 { font-size: var(--font-panel-heading); } .as-read.rules .rule-heading.level-2 { font-size: var(--font-body); } .as-read.rules .rule-heading.level-3 { font-size: var(--font-label); }
+  .words-frame { box-sizing: border-box; margin-top: var(--gap-small); padding: var(--gap-small) var(--gap-medium); max-height: min(420px, 50vh); overflow: auto; overscroll-behavior: contain; border: var(--outline); border-radius: var(--corner-radius); background: var(--field); font-size: var(--font-label); line-height: 1.4; } .words-frame > .step-keys { margin-bottom: var(--gap-small); }
+  .prompt-step .version { position: relative; padding-right: 34px; } .prompt-step .version > .words-frame { width: 100%; } .prompt-step .version > .chevron { position: absolute; top: var(--gap-small); right: var(--gap-small); } #configurePrompts .chevron { border: 0; background: transparent; cursor: pointer; font-family: "Segoe MDL2 Assets", "Segoe Fluent Icons"; font-size: var(--font-caption); color: inherit; padding: var(--gap-small); }
+  #configurePrompts textarea, .prompt-step input { box-sizing: border-box; width: 100%; font: inherit; font-size: var(--font-control); color: var(--control-ink); background: var(--field); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small); }
+  .prompt-foot { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: var(--gap-small); align-items: center; } .prompt-foot > span:first-child { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+  #tryStatus { font-size: var(--font-label); color: #000; } #promptTry { margin-bottom: var(--gap-medium); } #promptTry .callout { flex-wrap: wrap; } #promptSteps, #tryResult { display: flex; flex-direction: column; gap: var(--gap-medium); margin-bottom: var(--gap-medium); } #promptSteps:empty, #tryResult:empty { display: none; }
+  /* A step of a try: a widget's heading, then the prompt's own words beside what they gave, or above it where the step is too narrow for both. Every box is
+     one height and scrolls inside itself, so the page behind stands still. */
+  .prompt-step { container: step / inline-size; font-size: var(--font-label); } .prompt-step > .panel-title { justify-content: flex-start; align-items: center; gap: var(--gap-small) var(--gap-medium); }
+  .prompt-step > .panel-title .prompt-cost { margin-left: auto; } .step-spend { margin-left: auto; }
+  .tier-heading { background: none; border: 0; padding: 0; } .tier-heading > .panel-title { justify-content: flex-start; align-items: center; gap: var(--gap-small) var(--gap-medium); margin-bottom: 0; }
+  /* Three rows the two sides share, so their boxes stand level however tall the keys above them are. */
+  .step-sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap-small) var(--gap-medium); } .step-sides > div { display: grid; grid-row: span 3; grid-template-rows: subgrid; min-width: 0; } .step-sides > [hidden] { display: none; }
+  /* While it is edited, how the words will read stands beside them, and what they gave beside both, or beneath where there isn't room for three. */
+  .step-sides.editing { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  @container step (max-width: 1100px) { .step-sides.editing { grid-template-columns: repeat(2, minmax(0, 1fr)); } .step-sides.editing > [data-side=answer] { grid-column: 1 / -1; } }
+  .step-below { display: flex; flex-direction: column; gap: var(--gap-small); min-width: 0; }
+  .step-keys { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-small); min-height: 24px; }
+  .prompt-step .step-box { box-sizing: border-box; height: 260px; overflow: auto; overscroll-behavior: contain; resize: none; border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); background: var(--field); font-size: var(--font-label); line-height: 1.4; }
+  @container step (max-width: 700px) { .step-sides, .step-sides.editing { grid-template-columns: minmax(0, 1fr); } }
+  .step-lanes.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap-medium); }
+  .step-pills { display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-small); }
+  .prompt-step .version { overflow-wrap: anywhere; display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-small); min-height: 24px; } .prompt-step .version + .version { border-top: var(--outline); padding-top: var(--gap-small); margin-top: var(--gap-small); }
+  .prompt-step .gave, .prompt-step .step-adds { white-space: pre-wrap; user-select: text; overflow-wrap: anywhere; } .prompt-step .version .out { color: var(--mark-bad); } .prompt-step .version .in { color: var(--mark-good); }
   .instruction-card { margin: 2px 0; padding: var(--gap-small) var(--gap-medium); background: #e8f1fa; border: var(--outline); border-radius: var(--corner-radius); display: flex; flex-direction: column; gap: var(--gap-small); }
   .instruction-card .row { display: flex; gap: var(--gap-medium); align-items: flex-start; }
   .instruction-card .text { flex: 1; font-size: var(--font-body); color: var(--panel-ink); white-space: pre-wrap; user-select: text; }
@@ -898,7 +976,7 @@ window.addEventListener("message", event => {
   #nav .motto { font-size: var(--font-body); color: var(--ink-strong); text-align: center; white-space: normal; max-width: 140px; margin: 0 auto var(--gap-medium); }
   /* A box on Surface takes Surface's ink, even inside a blue box whose words are white, so its words follow Dark or Light. */
   .test-box, .turn .value, .tpill, .pill, .timeline, .turn .when, .hf-pop, tr.chosen td, .log-detail, .badge-hang, .qs-row, .widget-picker,
-  .subject-head, .white-box, .add-box, .set-detail .qs-row, .answer-card .bubble {
+  .subject-head, .white-box, .step-box, .add-box, .set-detail .qs-row, .answer-card .bubble {
     --panel-ink: var(--surface-ink); --panel-quiet: var(--surface-quiet); --panel-line: var(--control-line); color: var(--panel-ink);
   }
   /* A pale box keeps the dark ink in Dark and Light alike, since its own colour does not change with them. */
@@ -987,12 +1065,12 @@ __BORROWED__
         <div id="locationsTree" class="location-lines"></div>
       </div>
       <div class="page-part fill" id="metadataNames" hidden>
-        <div class="lead">Names are a kind of noun: a capitalized word no lexicon knows, found in your own transcripts. Press Not a Name on an ordinary word that is here by mistake; it joins the Exclusions and leaves the graph.</div>
+        <div class="lead">Names are a kind of noun: a capitalized word no lexicon knows as anything but a name, found in your own transcripts. Press Not a Name on an ordinary word that is here by mistake; it joins the Exclusions and leaves the graph.</div>
         <div class="body-line quiet-line" id="namesStatus"></div>
         <div class="fill" id="namesTable"></div>
       </div>
       <div class="page-part fill scroll" id="metadataExclusions" hidden>
-        <div class="lead">Words fnParse leaves untagged whatever the lexicons say, so they never become a node or an edge: a shout, a stray letter, anything ridiculous. Found as they come; each row says who excluded it and why, and Include brings it back.</div>
+        <div class="lead">Words fnParse leaves untagged whatever the lexicons say, so they never become a node or an edge: a shout, a stray letter, anything ridiculous. One already on the graph leaves it at once. Found as they come; each row says who excluded it and why, and Include brings it back whole.</div>
         <div class="exclusion-add"><input id="exclusionsWord" placeholder="A word"><input id="exclusionsReason" placeholder="Why it is out, in plain words"><button class="std accent" id="exclusionsAdd"><span class="mdl">&#xE711;</span>Exclude</button></div>
         <div class="lead" id="metadataStatus"></div>
         <div class="exclusion-heading">Excluded</div>
@@ -1025,6 +1103,8 @@ __BORROWED__
         <div class="lead">How Enrich chooses the memories packed into every prompt after your words. Changes apply on the next transcript once saved.</div>
         <div class="blue-box"><div class="box-head"><span class="title">Packing</span><button class="std accent" id="packingSave"><span class="mdl">&#xE74E;</span>Save</button></div>
           <div class="white-box"><div id="packingSettings"></div><div class="hint-line" id="packingHistory"></div><div class="body-line" id="packingStatus"></div></div></div>
+        <div class="blue-box"><div class="box-head"><span class="title">Rules</span></div>
+          <div class="white-box"><div class="hint-line">Everything that decides which memories come back, read from what runs. A rule taken off this list stops acting.</div><div id="recallRules"></div></div></div>
       </div>
       <div class="page-part fill scroll" id="configureModels" hidden>
         <div class="lead">How big a model each of eve's own jobs runs on: Small, unless there is a reason not to. Choose a size and it is saved, and in use within a minute. The first three lines say which model each size is.</div>
@@ -1032,11 +1112,12 @@ __BORROWED__
           <div class="white-box"><div id="modelSizes"></div><div id="jobModels"></div><div id="heldModels"></div><div class="hint-line">Prices are the maker's list prices for a million tokens, about 750,000 words.</div><div class="hint-line" id="modelsHistory"></div><div class="body-line" id="modelsStatus"></div></div></div>
       </div>
       <div class="page-part fill scroll" id="configurePrompts" hidden>
-        <div class="lead">Every prompt eve sends to a model, each with what it does. The caret at the upper right of a box shows its words, exactly as they are sent. One marked in orange does more than one job. One with Edit is changed here and in use within a minute; the others follow.</div>
+        <div class="lead">Every prompt eve sends to a model. First the ones that make a memory, in their order: each one's words on the left, to read or change, and what they gave on the right once you try something. A change is in use within a minute. The rest are beneath, each with a caret that shows its words. A prompt reads as a page; As It Is Sent shows it character for character, as a model gets it.</div>
         <div class="blue-box" id="promptTry"><div class="box-head"><span class="title">Try</span></div><div class="white-box">
-          <div class="callout prompt"><textarea id="tryWords" rows="3" maxlength="20000" placeholder="Type something, as you would say it to eve" aria-label="Words to try"></textarea>
-            <div class="foot"><span id="tryStatus" role="status">Each prompt that makes a memory is shown with what it was given and what it gave back. Words you are editing below are tried beside the saved ones. Nothing is kept.</span><button class="std small accent" id="tryRun"><span class="mdl">&#xE768;</span>Try</button></div></div>
-          <div id="tryShown"></div></div></div>
+          <div class="callout"><textarea id="tryWords" rows="3" maxlength="20000" placeholder="Type something, as you would say it to eve" aria-label="Words to try"></textarea>
+            <div class="prompt-foot"><span id="tryStatus" role="status">Each prompt below is asked in turn. Words you are editing are tried beside the saved ones. Nothing is kept.</span><button class="std small accent" id="tryRun"><span class="mdl">&#xE768;</span>Try</button></div></div></div></div>
+        <div id="promptSteps"></div>
+        <div id="tryResult"></div>
         <div id="promptGroups"></div>
         <div class="body-line" id="promptsStatus"></div>
       </div>
@@ -1089,7 +1170,7 @@ __BORROWED__
       <div class="updated" data-updated></div>
     </section>
     <section id="page-memory" class="page" hidden>
-      <div class="tabs" id="memoryTabs"><button class="current" data-tab="transcripts">Transcripts</button><button data-tab="cache">Cache</button></div>
+      <div class="tabs" id="memoryTabs"><button class="current" data-tab="transcripts">Transcripts</button><button data-tab="spike">Spike</button><button data-tab="cache">Cache</button></div>
       <div class="tier-pills" id="tierPills"></div>
       <div class="page-part fill" id="opTranscripts">
         <div class="toolbar">
@@ -1108,6 +1189,10 @@ __BORROWED__
         <div class="chunk-table fill" id="chunksTableFrame"><div class="panel fill" id="chunksTable"></div></div>
         <div class="table-footer"><span class="status" id="chunksStatus"></span><button id="chunksNewer" class="std small">‹ Newer</button><button id="chunksOlder" class="std small">Older ›</button></div>
       </div>
+      <div class="page-part fill" id="opSpike" hidden>
+        <div class="fill flow-view" id="spikeView"></div>
+        <div class="table-footer"><span class="status" id="spikeStatus"></span><button id="spikeNewer" class="std small">‹ Newer</button><button id="spikeOlder" class="std small">Older ›</button><span data-refresh="spikeRefresh" data-what="the transcript"></span></div>
+      </div>
       <div class="page-part fill" id="opCache" hidden>
         <div class="panel fill" id="cacheTable"></div>
         <div class="table-footer"><span class="status" id="cacheStatus"></span><button id="cacheNewer" class="std small">‹ Newer</button><button id="cacheOlder" class="std small">Older ›</button></div>
@@ -1121,7 +1206,7 @@ __BORROWED__
           <div class="graph-overlay" id="graphOverlay"><div><div class="title" id="graphOverlayTitle">Not read yet</div><div id="graphOverlayDetail">Select Go to read the graph.</div></div></div></div>
         <div class="graph-side" id="graphSide"><button class="graph-collapse" id="graphCollapse" title="Collapse the search">›</button><div class="graph-side-name" id="graphSideName">Search</div>
           <div class="graph-side-content" id="graphSideContent">
-            <div class="graph-search"><input id="graphSearch" placeholder="Search"><label class="graph-hops">Hops<input id="graphHops" type="number" min="1" step="1" value="1" title="Hops: how far from the matched nodes to draw. 1 is direct connections, 2 is the neighbourhood. The walk reaches the &quot;user&quot; node but does not cross it, because it touches most of the graph."></label>
+            <div class="graph-search"><input id="graphSearch" placeholder="Search, or +word exactly" title="A word finds every name that holds it. A + before it, such as +work, finds that word alone."><label class="graph-hops">Hops<input id="graphHops" type="number" min="1" step="1" value="1" title="Hops: how far from the matched nodes to draw. 1 is direct connections, 2 is the neighbourhood. The walk reaches the &quot;user&quot; node but does not cross it, because it touches most of the graph."></label>
               <div class="graph-search-line" id="graphSearchLine" hidden></div><button id="graphGo">Go</button></div>
             <div class="graph-selection" id="graphSelection"></div>
             <div class="graph-rule"></div>
@@ -1199,7 +1284,7 @@ __BORROWED__
       <div class="fill" id="functionsRows" hidden></div>
     </section>
     <section id="page-interface" class="page" hidden>
-      <div class="tabs" id="interfaceTabs"><button class="current" data-tab="spacing">Spacing</button><button data-tab="pill">Pill</button><button data-tab="gap">Gap</button><button data-tab="filter">Filter</button><button data-tab="font">Fonts</button><button data-tab="colour">Colours</button></div>
+      <div class="tabs" id="interfaceTabs"><button class="current" data-tab="spacing">Spacing</button><button data-tab="pill">Pill</button><button data-tab="gap">Gap</button><button data-tab="filter">Filter</button><button data-tab="button">Button</button><button data-tab="font">Fonts</button><button data-tab="colour">Colours</button></div>
       <div class="toolbar"><span class="cassette" id="spacingSteps"><button class="std small" data-step="-1">Tight</button><button class="std small" data-step="0">Normal</button><button class="std small" data-step="1">Roomy</button></span><span class="cassette" id="cornerSteps"><button class="std small" data-step="-1">Square</button><button class="std small" data-step="0">Soft</button><button class="std small" data-step="1">Round</button></span><span class="cassette" id="outlineSteps"><button class="std small" data-step="-1">Thin</button><button class="std small" data-step="0">Fine</button><button class="std small" data-step="1">Bold</button></span><span class="status" id="interfaceStatus"></span></div>
       <div class="fill scroll" id="interfaceView"></div>
     </section>
@@ -2103,19 +2188,41 @@ const DOCUMENTATION = [
   ["Tables", "tablesRows", "", loadTables],
   ["Functions", "functionsRows", "", loadFunctions]];
 let documentationTab = 0, documentationText = "";
-// The one Markdown drawing, for Documentation and a queue item's description alike: headings, bullets, a name in colour and code; a search,
-// when given, keeps the headings and the lines that hold it, and marks those lines.
+// The one Markdown drawing, for Documentation, a queue item and a prompt alike. A tag, a link and a picture show as the characters they are, so nothing in
+// the text can run or be fetched. A search keeps the headings and the lines that hold it.
 function markdownHtml(text, search) {
   search = (search || "").toLowerCase();
   const inline = part => escapeText(part).replace(/\*\*(.+?)\*\*/g, `<span class="rule-name">$1</span>`).replace(/`([^`]+)`/g, `<code>$1</code>`);
   const mark = (line, html) => search && line.toLowerCase().includes(search) ? html.replace(/^<div class="/, `<div class="match `) : html;
-  return (text || "").split("\n").filter(line => !search || line.toLowerCase().includes(search) || /^#{1,3}\s/.test(line)).map(line => {
-    const heading = line.match(/^(#{1,3})\s+(.*)$/);
-    if (heading) return mark(line, `<div class="rule-heading level-${heading[1].length}">${inline(heading[2])}</div>`);
+  const one = line => {
+    const heading = line.match(/^(#{1,6})\s+(.*)$/);
+    if (heading) return mark(line, `<div class="rule-heading level-${Math.min(3, heading[1].length)}">${inline(heading[2])}</div>`);
     const bullet = line.match(/^(\s*)[-*]\s+(.*)$/);
     if (bullet) return mark(line, `<div class="rule${bullet[1].length ? " sub" : ""}">${inline(bullet[2])}</div>`);
+    const numbered = line.match(/^(\s*)(\d+[.)])\s+(.*)$/);
+    if (numbered) return mark(line, `<div class="rule numbered${numbered[1].length ? " sub" : ""}"><span>${numbered[2]}</span><span>${inline(numbered[3])}</span></div>`);
     return line.trim() ? mark(line, `<div class="rule-text">${inline(line)}</div>`) : "";
-  }).join("");
+  };
+  const lines = (text || "").split(/\r?\n/);
+  // A search keeps single lines, so a table or a block of code it cuts through is drawn a line at a time.
+  if (search) return lines.filter(line => line.toLowerCase().includes(search) || /^#{1,6}\s/.test(line)).map(one).join("");
+  const cells = line => line.trim().replace(/^\||\|$/g, "").split(/(?<!\\)\|/).map(cell => inline(cell.trim().replace(/\\\|/g, "|")));
+  let html = "";
+  for (let at = 0; at < lines.length; at++) {
+    const fence = lines[at].match(/^\s*(```+)[^`]*$/);
+    if (fence) {
+      const close = lines.findIndex((line, index) => index > at && line.trim() === fence[1]), end = close < 0 ? lines.length : close;
+      html += `<pre>${escapeText(lines.slice(at + 1, end).join("\n"))}</pre>`;
+      at = end;
+    } else if (lines[at].includes("|") && /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)+\|?\s*$/.test(lines[at + 1] || "")) {
+      const row = (line, tag) => `<tr>${cells(line).map(cell => `<${tag}>${cell}</${tag}>`).join("")}</tr>`, head = row(lines[at], "th");
+      let end = at + 2;
+      while (end < lines.length && lines[end].includes("|")) end++;
+      html += `<div class="markdown-table"><table>${head}${lines.slice(at + 2, end).map(line => row(line, "td")).join("")}</table></div>`;
+      at = end - 1;
+    } else html += one(lines[at]);
+  }
+  return html;
 }
 
 // A queue item's words are the person's down to a line starting "For the developers:", or "For the workers:" as it was first written; what follows is how it is built, for the runs that build it.
@@ -2247,11 +2354,12 @@ const askChanges = (ask, instructions) => {
 function drawWaitingAsks(says) {
   const box = $("waitingAsks"), status = $("waitingAsksStatus");
   if (!box) return;
-  const all = waitingAsks.filter(askInAll), held = askBusy ? " disabled" : "";
-  status.innerHTML = all.length > 1 ? `<button class="std small accent"${held}>Approve All</button>` : "";
+  const all = waitingAsks.filter(askInAll);
+  status.innerHTML = all.length > 1 ? buttonPrimitive({ words: "Approve All", main: true, disabled: askBusy }) : "";
   if (all.length > 1) status.querySelector("button").onclick = () => answerWaitingAsks(all, true);
   box.innerHTML = waitingAsks.map(ask => `<div data-ask="${escapeText(ask.id)}"><div class="ask-line"><span class="says" title="${escapeText(ask.says)}">${escapeText(ask.says)}</span>`
-      + `<button class="std small accent" data-yes${held}>${askArmed === ask.id ? "Press again, this cannot be undone" : "Approve"}</button><button class="std small" data-no${held}>No</button></div>`
+      + buttonPrimitive({ words: askArmed === ask.id ? "Press again, this cannot be undone" : "Approve", main: true, disabled: askBusy, data: { yes: "" } })
+      + buttonPrimitive({ words: "No", disabled: askBusy, data: { no: "" } }) + `</div>`
       + `<div class="ask-exact"${asksOpen.has(ask.id) ? "" : " hidden"}><div>${escapeText(ask.says)}</div><div data-now></div>`
       + (ask.action === "question" ? `<div class="says-words">${escapeText(ask.input.words)}</div>` : `<div>Asked in a chat ${escapeText(stamp(ask.askedAt))}, exactly as it would run:</div><pre>${escapeText(ask.action + " " + JSON.stringify(ask.input, null, 2))}</pre>`) + "</div></div>").join("")
     + (says ? `<div class="widget-line">${escapeText(says)}</div>` : waitingAsks.length ? "" : `<div class="note">Nothing is pending.</div>`);
@@ -2853,6 +2961,8 @@ function dataTable(element, columns, rows, options) {
 // Every dashboard is gridstack.js's grid, its widgets panels with a title and a body, placed where the owner last left them in this browser.
 let dashboard = null;
 
+// A phone shows one column, and only the twelve-column layout is kept, so a move there never narrows the widgets on a wide page.
+const WIDGET_COLUMNS = { breakpointForWindow: true, breakpoints: [{ w: 700, c: 1 }] };
 function addWidgets(element, key, widgets) {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(key) || "{}"); } catch (error) { saved = {}; }
@@ -2877,12 +2987,15 @@ function addWidgets(element, key, widgets) {
     if (widget.remove) content.querySelector(".widget-remove").onclick = () => widget.remove(widget.id);
   });
   const keep = () => {
+    if (grid.getColumn() !== 12) return;
     const positions = {};
     grid.getGridItems().forEach(item => { const node = item.gridstackNode; positions[node.id] = { x: node.x, y: node.y, w: node.w, h: node.h }; });
     try { localStorage.setItem(key, JSON.stringify(positions)); } catch (error) { }
   };
   // A widget just added is kept where it landed at once, so it comes back small on the next visit rather than at its full size.
   if (arrived) keep();
+  // Told once every widget is in its twelve-column place, so a phone stacks them in the order the wide page reads.
+  grid.updateOptions({ columnOpts: WIDGET_COLUMNS });
   grid.off("change");
   grid.on("change", () => {
     keep();
@@ -3267,10 +3380,11 @@ async function saveInstruction(change) {
 }
 
 let enrichSettings = [];
-const settingShown = (setting, value) => setting.percent ? Math.round(value * 100) + "%" : setting.step >= 1 ? String(Math.round(value)) : String(Math.round(value * 100) / 100);
+const settingShown = (setting, value) => setting.most === 1 && setting.step === 1 ? (value >= 1 ? "On" : "Off") : setting.percent ? Math.round(value * 100) + "%" : setting.step >= 1 ? String(Math.round(value)) : String(Math.round(value * 100) / 100);
 
 function drawEnrichSettings(answer) {
   enrichSettings = answer.settings || [];
+  drawRecallRules(answer.rules || []);
   $("packingSettings").innerHTML = enrichSettings.map(setting => `<div class="callout">`
     + sliderPrimitive({ label: setting.name, least: setting.least, most: setting.most, step: setting.step, value: setting.value, key: setting.key, shown: settingShown(setting, setting.value) })
     + `<span class="meaning">${escapeText(setting.meaning)}</span></div>`).join("");
@@ -3281,6 +3395,13 @@ function drawEnrichSettings(answer) {
   });
   $("packingHistory").textContent = "Last saved: " + enrichSettings.map(setting => setting.savedAt
     ? `${setting.historyName} ${savedStamp(setting.savedAt)} by ${setting.source || "nobody named"}` : `${setting.historyName} not saved, its default in force`).join(" · ");
+}
+
+// Every rule recall goes by, from the entries recall reads, with the recorded decision beneath the ones that have one.
+function drawRecallRules(rules) {
+  $("recallRules").innerHTML = rules.map(rule => `<div class="callout rule${rule.first ? " first" : ""}"><span class="name">${escapeText(rule.name)}</span><span class="does">${escapeText(rule.does)}</span>`
+    + `<span class="word${/^(Waiting|Nobody)/.test(rule.word) ? " open" : ""}">${escapeText(rule.word)}<span class="since">${rule.since ? "Since " + escapeText(rule.since) : "Day Not Known"}</span></span>`
+    + (rule.decision ? `<details class="developers-part" title="Press to expand or collapse"><summary>${escapeText(rule.decision.title)}</summary><div>${escapeText(rule.decision.decided + (rule.decision.why ? "\n\nWhy: " + rule.decision.why : ""))}</div></details>` : "") + `</div>`).join("");
 }
 
 function drawModels(answer) {
@@ -3303,76 +3424,292 @@ async function loadModels() {
   await readPage($("modelsStatus"), "the models", async () => drawModels(await callTool("get_models", {})));
 }
 
-// The caret at the upper right of a prompt's box, or of one of its versions, which shows and hides the words beside it.
-const wordsCaret = (name, words) => `<button class="chevron" aria-expanded="false" title="Press to expand or collapse" aria-label="The words of ${escapeText(name)}">&#xE70D;</button><div class="words" hidden>${escapeText(words)}</div>`;
+// The caret of a prompt's pill, of one of its versions or of one call of it, which shows and hides the frame of words in the same row.
+const caretButton = name => `<button class="chevron" aria-expanded="false" title="Press to expand or collapse" aria-label="The words of ${escapeText(name)}">&#xE70D;</button>`;
+const wordsFrame = inner => `<div class="words-frame" tabindex="0" hidden>${inner}</div>`;
+// A prompt's words both ways, as its Markdown reads and as they are sent; show-sent on what is around them says which is seen.
+const promptWords = words => `<div class="as-read rules">${markdownHtml(words)}</div><div class="as-sent">${escapeText(words)}</div>`;
+const sentKey = sent => buttonPrimitive({ words: "As It Is Sent", title: "Every character as a model gets it", pressed: sent, data: { sent: "" } });
 $("configurePrompts").addEventListener("click", pressed => {
+  const key = pressed.target.closest("[data-sent]");
+  if (key) {
+    const around = key.closest('[data-side="words"], .words-frame'), step = key.closest("[data-prompt]"), sent = around.classList.toggle("show-sent");
+    key.classList.toggle("down", sent);
+    key.setAttribute("aria-pressed", String(sent));
+    if (step && around.dataset.side) stepState(step.dataset.prompt).sent = sent;
+    return;
+  }
   const caret = pressed.target.closest(".chevron");
   if (!caret) return;
-  const words = caret.nextElementSibling;
+  const words = caret.closest(".prompt-row, .version").querySelector(":scope > .words-frame");
   words.hidden = !words.hidden;
   caret.setAttribute("aria-expanded", String(!words.hidden));
   caret.innerHTML = words.hidden ? "&#xE70D;" : "&#xE70E;";
 });
 
-// Every prompt as get_prompts gives it, which is the one eve sends, under the tier or team it works for.
+// A prompt as it is sent: its own words, then what the code adds beneath every prompt of its tier.
+const sentPrompt = prompt => prompt.words + (prompt.adds ? `\n\nAdded by eve to every one of these:\n\n${prompt.adds}` : "");
+
+// The sizes of model and what each is now, as get_models gives them; without them a size is shown by its name alone.
+let modelSizes = [], modelsHeld = [];
+const shortModel = name => name.replace("Claude ", "");
+const lengthWords = prompt => `${Number(prompt.length).toLocaleString()} words`;
+// Where a prompt's size is chosen: its own, or its job's, which every prompt of that job runs on. One that is held says what it is and offers nothing.
+function sizeControl(prompt, busy) {
+  const named = size => { const model = modelSizes.find(each => each.size === size); return size + (model ? `, ${shortModel(model.name)}` : ""); };
+  if (!prompt.sized && !prompt.job) {
+    const model = modelSizes.find(each => each.model === prompt.model), held = modelsHeld.find(each => each.model === prompt.model);
+    return `<span class="pill sub-pill">${escapeText(prompt.size + (model ? `, ${shortModel(model.name)}` : held ? `, ${shortModel(held.displayName)}` : ""))}</span>`;
+  }
+  const sharing = prompt.sized ? [] : [...promptSteps, ...promptList].filter(each => each.job === prompt.job && each.name !== prompt.name).map(each => each.name);
+  return `<label class="dropdown"${sharing.length ? ` title="${escapeText(`The same size for ${sharing.join(" and ")}`)}"` : ""}><span>Size</span><select class="filter-control" data-size="${escapeText(prompt.name)}" aria-label="Size of model for ${escapeText(prompt.name)}"${busy ? " disabled" : ""}>`
+    + [...new Set(["Small", "Medium", "Large", prompt.size])].map(size => `<option value="${escapeText(size)}"${size === prompt.size ? " selected" : ""}>${escapeText(named(size))}</option>`).join("") + `</select></label>`;
+}
+// What a call costs above the last day's calls, whole on hover.
+const promptCost = prompt => `<span class="prompt-cost" title="${escapeText(prompt.cost ? prompt.cost.says : "")}">${prompt.cost ? `<span>${escapeText(prompt.cost.call)}</span><span>${escapeText(prompt.cost.day)}</span>` : ""}</span>`;
+
+// The prompts no try runs, each as get_prompts gives it, which is the one eve sends, under the tier or team it works for.
+let promptList = [];
+function drawPromptList() {
+  const groups = [...new Set(promptList.map(prompt => prompt.group))];
+  $("promptGroups").innerHTML = groups.map(group => `<div class="panel widget"><div class="panel-title">${groupTitle(group)}</div>`
+    + promptList.filter(prompt => prompt.group === group).map(prompt => `<div class="prompt-row"><div class="pill pill-full queue-pill prompt-pill"><span class="pill-text"><span class="pill-title">${escapeText(prompt.name)}</span><span class="pill-sentence">${escapeText(prompt.does)}</span></span>`
+      + sizeControl(prompt) + `<span class="length">${lengthWords(prompt)}</span>` + promptCost(prompt) + caretButton(prompt.name) + `</div>`
+      + wordsFrame(`<div class="step-keys">${sentKey(false)}</div>${prompt.also.length ? `<div>Also: ${escapeText(prompt.also.join(" "))}</div>` : ""}${promptWords(sentPrompt(prompt))}`) + `</div>`).join("") + `</div>`).join("");
+}
+
+// A tier or team by its name, with its metal's badge; one that is only a metal is its badge.
+const METALS = ["Bronze", "Silver", "Gold"];
+function groupTitle(group) {
+  const metal = METALS.find(each => group.startsWith(each));
+  return (group === metal ? "" : `<span>${escapeText(group)}</span>`) + tierBadge(metal);
+}
+
 function drawPrompts(prompts) {
-  const groups = [...new Set(prompts.map(prompt => prompt.group))];
-  $("promptGroups").innerHTML = groups.map(group => `<div class="blue-box"><div class="box-head"><span class="title">${escapeText(group)}</span></div><div class="white-box">`
-    + prompts.filter(prompt => prompt.group === group).map(prompt => `<div class="callout prompt"><span class="name">${escapeText(prompt.name)}</span><span class="does">${escapeText(prompt.does)}</span>`
-      + `<span class="size">${escapeText(prompt.size)}, ${Number(prompt.length).toLocaleString()} words</span>`
-      + (prompt.also.length ? `<span class="also">Does ${prompt.also.length + 1} jobs. Also: ${escapeText(prompt.also.join(" "))}</span>` : "")
-      + `<span class="cost">${escapeText(prompt.cost ? prompt.cost.says : "")}</span>` + (prompt.tried === false ? `<span class="size">Left alone by Try</span>` : "") + wordsCaret(prompt.name, prompt.words)
-      + (prompt.changeable ? `<div class="change" data-prompt="${escapeText(prompt.name)}"></div>` : "") + `</div>`).join("") + `</div></div>`).join("");
-  $("promptGroups").querySelectorAll("[data-prompt]").forEach(box => drawPromptChange(box, prompts.find(prompt => prompt.name === box.dataset.prompt)));
+  const shown = prompts.filter(prompt => !prompt.paused);
+  promptSteps = shown.filter(prompt => prompt.changeable);
+  promptList = shown.filter(prompt => !prompt.changeable);
+  drawPromptSteps();
+  drawPromptList();
+}
+
+// A size chosen for a job is every one of its prompts', so each is drawn again with what it now runs on and costs; what is typed in one stays.
+async function saveJobSize(prompt, size) {
+  $("configurePrompts").querySelectorAll("[data-size]").forEach(select => select.disabled = true);
+  $("promptsStatus").textContent = "Saving";
+  try {
+    const answer = await callTool("set_model", { job: prompt.job, size: size });
+    const now = (await callTool("get_prompts", {})).prompts || [];
+    [...promptSteps, ...promptList].filter(each => each.job === prompt.job).forEach(each => {
+      const { size, model, cost } = now.find(one => one.name === each.name) || each;
+      Object.assign(each, { size, model, cost });
+    });
+    $("promptsStatus").textContent = answer.message || "";
+  } catch (error) { sayFailed($("promptsStatus"), "The size may not be saved, choose it again", error); }
+  drawPromptSteps();
+  drawPromptList();
 }
 
 const promptSaver = by => by === "deploy" ? "the deploy" : by === tokenClaims().oid ? "you" : by === "eve" ? "eve, with your press" : "somebody else";
-const promptVersion = version => `Version ${version.version}, saved ${savedStamp(version.savedAt)} by ${promptSaver(version.savedBy)}${version.because ? `: ${version.because}` : ""}`;
+const promptVersion = version => `v${version.version}, ${savedStamp(version.savedAt)}, ${promptSaver(version.savedBy)}`;
 
-// The foot of a prompt that can be changed: its version with Edit and Versions, then its words in a box, or every version with what it changed and Put Back.
-function drawPromptChange(box, prompt, mode, versions, says) {
-  const button = (name, glyph, words, accent) => `<button class="std small${accent ? " accent" : ""}" data-${name}><span class="mdl">&#x${glyph};</span>${words}</button>`;
+// The prompts a try runs, in the order they are asked, those turned off among them. What is being done to each is kept here by its name and never read off
+// the page, so a step drawn again loses nothing that was typed.
+let promptSteps = [], tryLanes = [];
+const stepStates = {};
+const stepState = name => stepStates[name] || (stepStates[name] = {});
+const addState = tier => stepState(`Add ${tier}`);
+const stepElement = name => [...$("promptSteps").querySelectorAll("[data-prompt]")].find(step => step.dataset.prompt === name);
+const tierSteps = tier => promptSteps.filter(prompt => prompt.tier === tier);
+
+// The left of a step: its keys, its words in their box, to read, to change or as every version, and what is so of it beneath.
+function stepWords(prompt) {
+  const state = stepState(prompt.name), beside = tierSteps(prompt.tier), at = beside.indexOf(prompt);
+  const key = (press, drawn, title, more) => buttonPrimitive({ drawn: drawn, title: title, data: { press: press }, disabled: state.busy, ...more });
   const sentences = (kind, lines) => lines.map(line => `<div class="${kind}">${kind === "out" ? "Out" : "In"}: ${escapeText(line)}</div>`).join("");
-  box.innerHTML = `<div class="foot"><span>${escapeText(prompt.saved ? promptVersion(prompt.saved) : "The words in the code")}</span>`
-    + (mode ? button("cancel", "E711", mode === "edit" ? "Cancel" : "Close") : button("versions", "E81C", "Versions") + button("edit", "E70F", "Edit")) + `</div>`
-    + (mode === "edit" && prompt.beforeSaving ? `<div>${escapeText(prompt.beforeSaving)}</div>` : "")
-    + (mode === "edit" ? `<textarea rows="18" aria-label="${escapeText(prompt.name)} words">${escapeText(prompt.words)}</textarea>`
-      + `<div class="foot"><input placeholder="Why, in a few words" maxlength="300" aria-label="Why">${button("try", "E768", "Try")}${button("save", "E74E", "Save", true)}</div>` : "")
-    + (mode === "versions" ? versions.map((version, at) => `<div class="version"><div class="foot"><span>${escapeText(promptVersion(version))}</span>${at ? `<button class="std small" data-back="${version.version}"><span class="mdl">&#xE7A7;</span>Put Back</button>` : "<b>In use</b>"}</div>`
-      + sentences("out", version.out) + sentences("in", version.in) + (at ? wordsCaret(`${prompt.name}, version ${version.version}`, version.words) : "") + `</div>`).join("") : "")
-    + `<div class="says" role="status">${escapeText(says || "")}</div>`;
-  const press = (name, action) => { const found = box.querySelector(`[data-${name}]`); if (found) found.onclick = action; };
-  const status = box.querySelector(".says");
-  press("cancel", () => drawPromptChange(box, prompt));
-  press("edit", () => { drawPromptChange(box, prompt, "edit"); box.querySelector("textarea").focus(); });
-  press("try", () => { $("promptTry").scrollIntoView({ block: "start" }); runTry(); });
-  press("versions", async () => {
-    status.textContent = "Reading the versions";
-    try { drawPromptChange(box, prompt, "versions", (await callTool("get_prompts", { name: prompt.name, history: true })).history || []); }
-    catch (error) { sayFailed(status, "The versions could not be read, press Versions again", error); }
-  });
-  // One that is refused or fails leaves what was typed where it is.
-  const save = async (change, again) => {
-    box.querySelectorAll("button").forEach(each => each.disabled = true);
-    status.textContent = "Saving";
-    try {
-      const answer = await callTool("set_prompt", { name: prompt.name, readVersion: prompt.saved ? prompt.saved.version : undefined, ...change });
-      if (answer.saved) {
-        const now = answer.prompts[0], card = box.closest(".prompt");
-        card.querySelector(".words").textContent = now.words;
-        card.querySelector(".cost").textContent = now.cost ? now.cost.says : "";
-        card.querySelector(".does").textContent = now.does;
-        card.querySelector(".size").textContent = `${now.size}, ${Number(now.length).toLocaleString()} words`;
-        drawPromptChange(box, now, "", [], answer.message);
-        return;
-      }
-      status.textContent = answer.message || "Not saved";
-    } catch (error) { sayFailed(status, `The prompt may not be saved, press ${again} again`, error); }
-    box.querySelectorAll("button").forEach(each => each.disabled = false);
-  };
-  press("save", () => save({ words: box.querySelector("textarea").value, because: box.querySelector("input").value }, "Save"));
-  box.querySelectorAll("[data-back]").forEach(back => back.onclick = () => save({ version: Number(back.dataset.back) }, "Put Back"));
+  const keys = state.mode === "edit" ? key("save", "save", "Save", { main: true }) + key("cancel", "cancel", "Cancel") + (prompt.inUse ? key("try", "tryIt", "Try These Words") : "")
+    : state.mode === "versions" ? key("cancel", "cancel", "Close Versions")
+    : key("edit", "edit", "Edit") + key("versions", "versions", "Versions") + key("copy", "copy", "Copy")
+      + (prompt.movable ? key("up", "up", "Move Up", { disabled: state.busy || at === 0 }) + key("down", "down", "Move Down", { disabled: state.busy || at === beside.length - 1 })
+        + (prompt.inUse ? key("off", "off", "Turn Off") : key("on", "on", "Turn On")) : "") + sizeControl(prompt, state.busy);
+  const sent = state.mode === "edit" ? "" : sentKey(state.sent);
+  const words = state.mode === "edit" ? `<textarea class="step-box" data-typed="words" aria-label="${escapeText(prompt.name)} words"${state.busy ? " readonly" : ""}>${escapeText(state.words)}</textarea>`
+    : `<div class="step-box" tabindex="0" role="region" aria-label="${escapeText(prompt.name)} ${state.mode === "versions" ? "versions" : "words"}">` + (state.mode !== "versions" ? promptWords(prompt.words)
+      : state.versions.map((version, index) => `<div class="version"><div class="prompt-foot"><span>${escapeText(promptVersion(version))}</span>`
+        + (index ? buttonPrimitive({ words: "Put Back", data: { press: "back", version: version.version }, disabled: state.busy }) : "<b>In use</b>") + `</div>`
+        + (version.because ? `<div>${escapeText(version.because)}</div>` : "") + sentences("out", version.out) + sentences("in", version.in)
+        + (index ? caretButton(`${prompt.name}, version ${version.version}`) + wordsFrame(promptWords(version.words)) : "") + `</div>`).join("")) + `</div>`;
+  const facts = [prompt.saved ? promptVersion(prompt.saved) : "The words in the code", lengthWords(prompt)];
+  const why = state.mode !== "edit" ? "" : `<input data-typed="because" placeholder="Why, in a few words" maxlength="300" aria-label="Why" value="${escapeText(state.because || "")}"${state.busy ? " readonly" : ""}>` + (prompt.beforeSaving ? `<div>${escapeText(prompt.beforeSaving)}</div>` : "");
+  return `<div class="step-keys">${keys}${sent}</div>${words}<div class="step-below">${why}`
+    + (prompt.adds ? `<details class="developers-part" title="Press to expand or collapse"><summary>Added by eve beneath these words</summary><div class="step-adds">${escapeText(prompt.adds)}</div></details>` : "")
+    + `<div>${escapeText(facts.join(" | "))}</div><div class="says" role="status">${state.says || ""}</div></div>`;
 }
+
+// A widget as the Dashboard draws one, its tier in its metal beside its name; a tier of nodes wears the metal its name opens with.
+const stepPanel = (tier, name, inner, more = {}) => `<div class="panel widget prompt-step"${more.prompt ? ` data-prompt="${escapeText(more.prompt)}"` : ""}><div class="panel-title"><span>${escapeText(name)}</span>${tierBadge(tier.split(" ")[0])}`
+  + (more.off ? `<span class="state-badge none">Off</span>` : "") + `${more.cost || ""}${more.does ? `<span class="heading-status">${escapeText(more.does)}</span>` : ""}</div>${inner}</div>`;
+
+function addingStep(tier) {
+  const state = addState(tier);
+  const typed = (field, tag, more) => `<${tag} data-typed="${field}" ${more}${state.busy ? " readonly" : ""}`;
+  return `<div data-tier="${escapeText(tier)}">` + (!state.mode ? buttonPrimitive({ words: `Add a ${tier} Prompt`, icon: "E710", data: { press: "add" } })
+    : stepPanel(tier, `New ${tier} Prompt`, `<div class="step-keys">${buttonPrimitive({ drawn: "save", title: "Save", main: true, data: { press: "saveNew" }, disabled: state.busy })}${buttonPrimitive({ drawn: "cancel", title: "Cancel", data: { press: "cancelNew" }, disabled: state.busy })}</div>`
+      + typed("name", "input", `placeholder="Its name, two words as a guide" maxlength="40" aria-label="Its name" value="${escapeText(state.name || "")}"`) + ">"
+      + typed("words", "textarea", `class="step-box" placeholder="What it is to do. It goes last, and is in use within a minute of saving." aria-label="Its words"`) + `>${escapeText(state.words || "")}</textarea>`
+      + `<div class="says" role="status">${state.says || ""}</div>`)) + `</div>`;
+}
+
+// The three sides of a step: its words, how they will read while they are edited, and what they gave.
+const stepSides = prompt => `<div class="step-sides"><div data-side="words"></div><div data-side="preview" hidden><div class="step-keys">As it reads</div><div class="step-box" tabindex="0" role="region" aria-label="How ${escapeText(prompt.name)} reads"><div class="as-read rules"></div></div></div>`
+  + `<div data-side="answer"><div class="step-keys">What it gave<span class="step-spend"></span></div><div class="step-box" data-side="gave" tabindex="0" role="region" aria-label="What ${escapeText(prompt.name)} gave"></div></div></div>`;
+// A tier's heading over its steps, which says once what they do between them.
+const tierHeading = (tier, does) => `<div class="widget tier-heading"><div class="panel-title">${groupTitle(tier)}<span class="heading-status">${escapeText(does || "")}</span></div></div>`;
+
+// Every step again, and the button pressed last still the one a keyboard is on.
+function drawPromptSteps() {
+  const focused = document.activeElement && document.activeElement.closest && document.activeElement.closest("#promptSteps [data-press]");
+  const [on, press] = focused ? [(focused.closest("[data-prompt]") || { dataset: {} }).dataset.prompt, focused.dataset.press] : [];
+  $("promptSteps").innerHTML = [...new Set(promptSteps.map(prompt => prompt.tier))].map(tier => tierHeading(tier, tierSteps(tier)[0].tierDoes) + tierSteps(tier).map(prompt =>
+    stepPanel(prompt.tier, prompt.name, stepSides(prompt), { prompt: prompt.name, does: prompt.does, off: !prompt.inUse, cost: promptCost(prompt) })).join("") + (tierSteps(tier).some(prompt => prompt.movable) ? addingStep(tier) : "")).join("");
+  promptSteps.forEach(prompt => drawStepWords(prompt.name));
+  drawTry();
+  const again = on && stepElement(on) && stepElement(on).querySelector(`[data-press="${press}"]`);
+  if (again) again.focus({ preventScroll: true });
+}
+
+function drawStepWords(name) {
+  const step = stepElement(name), prompt = promptSteps.find(each => each.name === name);
+  if (!step || !prompt) return;
+  const state = stepState(name), side = step.querySelector('[data-side="words"]'), editing = state.mode === "edit";
+  side.innerHTML = stepWords(prompt);
+  side.classList.toggle("show-sent", state.sent === true && !editing);
+  step.querySelector(".step-sides").classList.toggle("editing", editing);
+  step.querySelector('[data-side="preview"]').hidden = !editing;
+  if (editing) drawStepPreview(step, state.words);
+}
+const drawStepPreview = (step, words) => { step.querySelector('[data-side="preview"] .as-read').innerHTML = markdownHtml(words); };
+
+// One that is refused or fails leaves what was typed where it is; true when it was saved.
+async function savePrompt(name, change, again) {
+  const prompt = promptSteps.find(each => each.name === name), state = stepState(name);
+  Object.assign(state, { busy: true, says: "Saving" });
+  drawStepWords(name);
+  let saved = false;
+  try {
+    const answer = await callTool("set_prompt", { name: name, readVersion: prompt.saved ? prompt.saved.version : undefined, ...change });
+    saved = answer.saved === true;
+    state.says = escapeText(answer.message || "Not saved");
+    if (saved) {
+      if (change.words !== undefined || change.version !== undefined) stepStates[name] = { says: state.says, sent: state.sent };
+      takePrompt(answer.prompts[0]);
+      sayOnce(name);
+    }
+  } catch (error) { state.says = failedWords(`The prompt may not be saved, press ${again} again`, error); }
+  stepState(name).busy = false;
+  if (saved) drawPromptSteps(); else drawStepWords(name);
+  return saved;
+}
+
+// What a save said goes after a while, unless something else has been said there since.
+const SAID_MILLISECONDS = 8000;
+function sayOnce(name) {
+  const said = stepState(name).says;
+  setTimeout(() => {
+    const state = stepState(name), step = stepElement(name);
+    if (state.says !== said || state.busy) return;
+    state.says = "";
+    if (step) step.querySelector('[data-side="words"] .says').textContent = "";
+  }, SAID_MILLISECONDS);
+}
+
+// A prompt as it now stands, in its place among its tier's.
+function takePrompt(now) {
+  const tiers = [...new Set(promptSteps.map(prompt => prompt.tier))];
+  promptSteps = [...promptSteps.filter(prompt => prompt.name !== now.name), now]
+    .sort((a, b) => tiers.indexOf(a.tier) - tiers.indexOf(b.tier) || a.position - b.position || (a.name < b.name ? -1 : 1));
+}
+
+// The place that puts the prompt at one place of a tier's a step up or down: a number between its new neighbors, or null when none is left between them.
+function placeBetween(places, at, up) {
+  const least = up ? places[at - 2] || 0 : places[at + 1];
+  const most = up ? places[at - 1] : places[at + 2] || Math.min(least + 20, 1001);
+  const place = Math.floor((least + most) / 2);
+  return place > least && place < most ? place : null;
+}
+
+async function movePrompt(prompt, up) {
+  const beside = tierSteps(prompt.tier), at = beside.indexOf(prompt), other = beside[at + (up ? -1 : 1)], place = placeBetween(beside.map(each => each.position), at, up);
+  const again = up ? "Move Up" : "Move Down", from = prompt.position;
+  if (place !== null) return savePrompt(prompt.name, { position: place }, again);
+  // With no number left between, the two trade theirs.
+  return await savePrompt(prompt.name, { position: other.position }, again) && savePrompt(other.name, { position: from }, again);
+}
+
+const STEP_PRESSES = {
+  edit: prompt => { Object.assign(stepState(prompt.name), { mode: "edit", words: prompt.words, because: "", says: "" }); drawStepWords(prompt.name); stepElement(prompt.name).querySelector("textarea").focus(); },
+  cancel: prompt => { stepStates[prompt.name] = { sent: stepState(prompt.name).sent }; drawStepWords(prompt.name); },
+  save: prompt => savePrompt(prompt.name, { words: stepState(prompt.name).words, because: stepState(prompt.name).because }, "Save"),
+  try: prompt => runTry(prompt.name),
+  back: (prompt, button) => savePrompt(prompt.name, { version: Number(button.dataset.version) }, "Put Back"),
+  up: prompt => movePrompt(prompt, true),
+  down: prompt => movePrompt(prompt, false),
+  on: prompt => savePrompt(prompt.name, { inUse: true }, "Turn On"),
+  off: prompt => {
+    const state = stepState(prompt.name);
+    // The only one left does all its tier's work, so that takes a second press, made while the warning still stands there.
+    const warning = escapeText(`This is the only ${prompt.tier} prompt in use. With it off, nothing is remembered. Press Turn Off again to do it.`);
+    if (state.says !== warning && tierSteps(prompt.tier).every(each => each === prompt || !each.inUse)) {
+      state.says = warning;
+      return drawStepWords(prompt.name);
+    }
+    return savePrompt(prompt.name, { inUse: false }, "Turn Off");
+  },
+  copy: async prompt => {
+    try { await navigator.clipboard.writeText(prompt.words); stepState(prompt.name).says = "Copied"; } catch (error) { stepState(prompt.name).says = "Not copied"; }
+    drawStepWords(prompt.name);
+  },
+  versions: async prompt => {
+    const state = stepState(prompt.name);
+    Object.assign(state, { busy: true, says: "Reading the versions" });
+    drawStepWords(prompt.name);
+    try { Object.assign(state, { versions: (await callTool("get_prompts", { name: prompt.name, history: true })).history || [], mode: "versions", says: "" }); }
+    catch (error) { state.says = failedWords("The versions could not be read, press Versions again", error); }
+    state.busy = false;
+    drawStepWords(prompt.name);
+  }
+};
+const ADD_PRESSES = {
+  add: tier => { addState(tier).mode = "edit"; drawPromptSteps(); [...$("promptSteps").querySelectorAll("[data-tier]")].find(box => box.dataset.tier === tier).querySelector("input").focus(); },
+  cancelNew: tier => { delete stepStates[`Add ${tier}`]; drawPromptSteps(); },
+  saveNew: async tier => {
+    const state = addState(tier);
+    Object.assign(state, { busy: true, says: "Saving" });
+    drawPromptSteps();
+    try {
+      const answer = await callTool("set_prompt", { name: state.name || "", tier: tier, words: state.words || "" });
+      if (answer.saved) { takePrompt(answer.prompts[0]); stepState(answer.prompts[0].name).says = escapeText(answer.message); delete stepStates[`Add ${tier}`]; }
+      else state.says = escapeText(answer.message || "Not saved");
+    } catch (error) { state.says = failedWords("The prompt may not be saved, press Save again", error); }
+    state.busy = false;
+    drawPromptSteps();
+  }
+};
+$("promptSteps").addEventListener("click", event => {
+  const button = event.target.closest("[data-press]"), step = button && button.closest("[data-prompt]");
+  if (!button) return;
+  if (step) STEP_PRESSES[button.dataset.press](promptSteps.find(prompt => prompt.name === step.dataset.prompt), button);
+  else ADD_PRESSES[button.dataset.press](button.closest("[data-tier]").dataset.tier);
+});
+$("promptSteps").addEventListener("input", event => {
+  const field = event.target.dataset.typed, step = event.target.closest("[data-prompt]");
+  if (field) (step ? stepState(step.dataset.prompt) : addState(event.target.closest("[data-tier]").dataset.tier))[field] = event.target.value;
+  if (step && field === "words") drawStepPreview(step, event.target.value);
+});
+$("configurePrompts").addEventListener("change", event => {
+  const name = event.target.dataset.size, prompt = name && [...promptSteps, ...promptList].find(each => each.name === name);
+  if (prompt) prompt.sized ? savePrompt(name, { size: event.target.value }, "the size") : saveJobSize(prompt, event.target.value);
+});
 
 // A model's reply as a person reads it: its JSON as named lines, and anything else as it came.
 const plainLines = (value, pad = "") => Array.isArray(value)
@@ -3384,59 +3721,93 @@ function plainReply(text) {
   catch (error) { return text; }
 }
 
-// A try as far as it has got: under each prompt what it was given and gave back, the saved words' beside the unsaved ones' where the two differ, then the Silver.
-function drawTry(lanes) {
-  const started = lanes.filter(lane => lane.answer);
-  const call = one => `<div class="version"><div class="gave">${escapeText(one.error ? `Did not answer: ${one.error}` : plainReply(one.gave))}</div>`
-    + `<div>${one.cost === null ? "An unknown price" : "$" + one.cost.toFixed(4)}, ${(one.milliseconds / 1000).toFixed(1)} seconds</div>${wordsCaret(`what ${one.prompt} was given`, `What it was given:\n${one.given}`)}</div>`;
-  const memory = one => `<div class="version"><div class="gave"><b>${escapeText(one.memory)}</b></div><div>${escapeText(one.kind)}</div>`
+// What of a try would be on the graph: each thing with its type and the forms it was said in, each word left out with why, and what of a reply could not be read.
+const graphTried = ({ nodes, wrong, unread, message }) => (message ? `<div>${escapeText(message)}</div>` : "")
+  + nodes.map(one => `<div class="version">${kindPill(one.words, one.type, { bold: true, whole: true })}`
+    + (one.forms.length > 1 ? `<div>Said as: ${escapeText(one.forms.join(", "))}</div>` : "") + one.bronze.map(chunk => `<div>From Bronze: ${escapeText(chunk)}</div>`).join("") + `</div>`).join("")
+  + wrong.map(one => `<div>Left out: ${escapeText(one.word)}, ${escapeText(one.why)}</div>`).join("") + unread.map(problem => `<div>Not read: ${escapeText(problem)}</div>`).join("");
+
+// What a prompt's calls came to: one call's cost and seconds, or how many there were and theirs in all.
+const trySpend = calls => !calls.length ? "" : (calls.length > 1 ? `${calls.length} calls, ` : "")
+  + (calls.some(one => one.cost === null) ? "an unknown price" : "$" + calls.reduce((sum, one) => sum + one.cost, 0).toFixed(4)) + `, ${(calls.reduce((sum, one) => sum + one.milliseconds, 0) / 1000).toFixed(1)} seconds${calls.length > 1 ? " in all" : ""}`;
+
+// One call's answer: each chunk in it a pill, what is no chunk in plain words, and what it was given and replied, whole, behind the caret.
+const tryCall = one => `<div class="version">` + (one.error ? `<div class="gave">${escapeText(`Did not answer: ${one.error}`)}</div>` : "")
+  + (one.chunks.length ? `<div class="step-pills">${one.chunks.map(chunk => kindPill(chunk.words, chunk.kind, { whole: true })).join("")}</div>` : "")
+  + (one.rest ? `<div class="gave">${escapeText(plainReply(one.rest))}</div>` : "")
+  + caretButton(`what ${one.prompt} was given`) + wordsFrame(`<div class="gave">${escapeText(`What it was given:\n${one.given}${one.gave ? `\n\nWhat it replied:\n${one.gave}` : ""}`)}</div>`) + `</div>`;
+
+// A try as far as it has got: beside each prompt what it gave, the saved words' beside the unsaved ones' where the two differ, then the Silver and what of it would be on the graph.
+function drawTry() {
+  const started = tryLanes.filter(lane => lane.answer);
+  const memory = one => `<div class="version">${kindPill(one.memory, one.kind, { whole: true })}`
     + one.bronze.map(chunk => `<div>From Bronze: ${escapeText(chunk)}</div>`).join("") + one.words.map(words => `<div>From your words: "${escapeText(words)}"</div>`).join("") + `</div>`;
   // Side by side unless both went the same way, when it is said once.
-  const sides = (drawn, same) => same || started.length < 2 ? `<div class="try-lanes"><div>${lanes.length > 1 && same ? "<b>The same for both</b>" : lanes.length > 1 ? `<b>${started[0].title}</b>` : ""}${drawn(started[0])}</div></div>`
-    : `<div class="try-lanes two">${started.map(lane => `<div><b>${lane.title}</b>${drawn(lane)}</div>`).join("")}</div>`;
-  const card = (tier, name, body) => `<div class="callout prompt"><span class="name">${escapeText(name)}</span><span class="does">${escapeText(tier)}</span>${body}</div>`;
-  $("tryShown").innerHTML = !started.length ? "" : started[0].answer.prompts.map(prompt => {
-    const asked = lane => lane.answer.calls.filter(one => one.prompt === prompt.name);
-    const keys = lane => asked(lane).map(one => one.key).join();
-    return card(prompt.tier, prompt.name, sides(lane => asked(lane).map(call).join("") || `<div>${lane.answer.done ? "Not asked" : "Not asked yet"}</div>`, started.length > 1 && started.every(lane => asked(lane).length && keys(lane) === keys(started[0]))));
-  }).join("") + (started.some(lane => lane.answer.done) ? card("What would be remembered", "Silver", sides(lane => lane.answer.silver.map(memory).join("") || `<div>${escapeText(lane.answer.done ? lane.answer.message : "Not made yet")}</div>`, false)) : "");
+  const sides = (drawn, same) => same || started.length < 2 ? (tryLanes.length > 1 ? `<div><b>${same ? "The same for both" : started[0].title}</b></div>` : "") + drawn(started[0])
+    : `<div class="step-lanes two">${started.map(lane => `<div><b>${lane.title}</b>${drawn(lane)}</div>`).join("")}</div>`;
+  promptSteps.forEach(prompt => {
+    const step = stepElement(prompt.name), asked = lane => lane.answer.calls.filter(one => one.prompt === prompt.name), keys = lane => asked(lane).map(one => one.key).join();
+    if (!step) return;
+    const same = started.length > 1 && started.every(lane => asked(lane).length && keys(lane) === keys(started[0]));
+    const alone = same || started.length === 1;
+    step.querySelector(".step-spend").textContent = alone ? trySpend(asked(started[0])) : "";
+    step.querySelector('[data-side="gave"]').innerHTML = !prompt.inUse ? "Off, so a try leaves it out" : !tryLanes.length ? "Nothing tried yet" : !started.length ? "Not asked yet"
+      : sides(lane => (alone ? "" : `<div>${escapeText(trySpend(asked(lane)))}</div>`) + (asked(lane).map(tryCall).join("") || `<div>${lane.answer.done ? "Not asked" : "Not asked yet"}</div>`), same);
+  });
+  $("tryResult").innerHTML = !started.some(lane => lane.answer.done) ? "" : stepPanel("Silver", "What would be remembered", sides(lane => lane.answer.silver.map(memory).join("") || `<div>${escapeText(lane.answer.done ? lane.answer.message : "Not made yet")}</div>`, false))
+    + stepPanel("Silver", "What would be on the graph", sides(lane => lane.answer.done ? graphTried(lane.answer.graph) : "<div>Not made yet</div>", false));
 }
 
-// The words being edited that differ from the saved ones, by their prompt.
-const unsavedPrompts = () => Object.fromEntries([...$("promptGroups").querySelectorAll("[data-prompt] textarea")].filter(box => box.value.trim() !== box.defaultValue.trim()).map(box => [box.closest("[data-prompt]").dataset.prompt, box.value]));
+// The words being edited that differ from the saved ones, by their prompt; one that is off is in no try.
+const unsavedPrompts = () => Object.fromEntries(promptSteps.filter(prompt => prompt.inUse && stepState(prompt.name).mode === "edit" && stepState(prompt.name).words.trim() !== prompt.words.trim())
+  .map(prompt => [prompt.name, stepState(prompt.name).words]));
 
 // Every reply so far goes back with each ask, so no call is made twice and the unsaved words are held against the very same replies up to where they differ.
-const MOST_TRY_STEPS = 12;
-async function runTry() {
-  const said = $("tryWords").value.trim(), status = $("tryStatus"), unsaved = unsavedPrompts(), saidAt = new Date().toISOString(), replies = [];
+const MOST_TRY_STEPS = 30;
+async function runTry(from) {
+  const said = $("tryWords").value.trim(), unsaved = unsavedPrompts(), saidAt = new Date().toISOString(), replies = [];
+  // Said at the top, and at the step it was pressed on, which may be a page away.
+  const tell = html => {
+    $("tryStatus").innerHTML = html;
+    if (!from) return;
+    stepState(from).says = html;
+    const says = stepElement(from) && stepElement(from).querySelector('[data-side="words"] .says');
+    if (says) says.innerHTML = html;
+  };
   if ($("tryRun").disabled) return;
-  if (!said) { status.textContent = "Type something to try first"; $("tryWords").focus(); return; }
-  const lanes = [{ title: "The saved words", unsaved: {} }].concat(Object.keys(unsaved).length ? [{ title: "Your words, not saved", unsaved: unsaved }] : []);
+  if (!said) { tell("Type something to try first"); $("tryWords").focus(); return; }
+  tryLanes = [{ title: "The saved words", unsaved: {} }].concat(Object.keys(unsaved).length ? [{ title: "Your words, not saved", unsaved: unsaved }] : []);
+  const lanes = tryLanes;
   $("tryRun").disabled = true;
-  drawTry([]);
+  drawTry();
   try {
     for (const lane of lanes) {
       for (let step = 0; step < MOST_TRY_STEPS && !(lane.answer && lane.answer.done); step++) {
         const last = lane.answer && lane.answer.calls.at(-1);
-        status.textContent = `Trying ${lanes.length > 1 ? lane.title[0].toLowerCase() + lane.title.slice(1) : "it"}${last ? `: ${last.prompt} answered` : ""}`;
+        tell(escapeText(`Trying ${lanes.length > 1 ? lane.title[0].toLowerCase() + lane.title.slice(1) : "it"}${last ? `: ${last.prompt} answered` : ""}`));
         const answer = await callTool("try_prompts", { said: said, saidAt: saidAt, unsaved: JSON.stringify(lane.unsaved), replies: JSON.stringify(replies) });
-        if (answer.refused) { status.textContent = answer.message; return; }
+        if (answer.refused) { tell(escapeText(answer.message)); return; }
         lane.answer = answer;
         const held = key => replies.filter(one => one.key === key).length, met = {};
-        for (const { given, ...one } of answer.calls) if ((met[one.key] = (met[one.key] || 0) + 1) > held(one.key)) replies.push(one);
-        drawTry(lanes);
+        for (const { given, chunks, rest, ...one } of answer.calls) if ((met[one.key] = (met[one.key] || 0) + 1) > held(one.key)) replies.push(one);
+        drawTry();
       }
     }
-    status.textContent = lanes.length > 1 ? "Tried both ways, nothing kept" : lanes[0].answer.message;
-  } catch (error) { sayFailed(status, "The try stopped, press Try again", error); }
+    tell(escapeText(lanes.length > 1 ? "Tried both ways, nothing kept" : lanes[0].answer.message));
+  } catch (error) { tell(failedWords("The try stopped, press Try again", error)); }
   finally { $("tryRun").disabled = false; }
 }
-$("tryRun").onclick = runTry;
+$("tryRun").onclick = () => runTry();
 
 async function loadPrompts() {
-  // Words being typed are never drawn over.
-  if ($("promptGroups").querySelector("textarea")) return;
-  await readPage($("promptsStatus"), "the prompts", async () => drawPrompts((await callTool("get_prompts", {})).prompts || []));
+  // What is being typed or saved is never drawn over.
+  if (Object.values(stepStates).some(state => state.mode || state.busy)) return;
+  await readPage($("promptsStatus"), "the prompts", async () => {
+    // The models' names are a help and not needed, so the prompts are shown without them when they can't be read.
+    const [answer, models] = await Promise.all([callTool("get_prompts", {}), callTool("get_models", {}).catch(() => ({}))]);
+    modelSizes = models.sizes || []; modelsHeld = models.held || [];
+    drawPrompts(answer.prompts || []);
+  });
 }
 
 // A choice is one press, so nothing else is chosen while it saves; one that fails is drawn again as it stands, never as it was asked.
@@ -3860,7 +4231,7 @@ async function runEvaluation(id) {
 let operationalTab = "transcripts";
 
 function openOperationalTab(tab) {
-  operationalTab = tab === "cache" ? tab : "transcripts";
+  operationalTab = tab === "cache" || tab === "spike" ? tab : "transcripts";
   tab = operationalTab;
   showTab("memoryTabs", tab, {});
   const tiers = tab === "transcripts";
@@ -3868,6 +4239,7 @@ function openOperationalTab(tab) {
   $("opTranscripts").hidden = !tiers || chunksTier !== "Transcripts";
   $("opChunks").hidden = !tiers || chunksTier === "Transcripts";
   $("opCache").hidden = tab !== "cache";
+  $("opSpike").hidden = tab !== "spike";
   loadOperational();
 }
 
@@ -3877,6 +4249,7 @@ function loadOperational() {
     if (chunksTier === "Transcripts") { loadTierCounts(); return loadTurn(); }
     return loadChunks();
   }
+  if (operationalTab === "spike") return loadSpike();
   return loadCache();
 }
 
@@ -3886,16 +4259,16 @@ const turnWhen = iso => formatWhen(iso);
 // A pill pressed copies its whole words, which its width may have cut short; its hover says what it is and where it came from.
 const textPill = (text, half, role) => `<span class="pill pill-fit tpill${half ? " half" : ""}${role ? " packed-" + role : ""}" data-copy="${escapeText(text)}" title="${escapeText(text)}\n\nPress to copy"><span class="words">${escapeText(text)}</span></span>`;
 // Each kind's pastel, by name, a chunk's and a word's alike; one not named here stays near white.
-const KIND_PASTELS = { fact: "blue", preference: "pink", opinion: "lavender", plan: "green", question: "yellow", joke: "orange", noun: "yellow", name: "peach", location: "teal", verb: "green", adjective: "lavender", instruction: "blue", transcript: "lavender" };
-const kindBadge = kind => `<span class="pill kindbox${KIND_PASTELS[kind] ? " kind-" + KIND_PASTELS[kind] : ""}">${escapeText(kind)}</span>`;
+const KIND_PASTELS = { statement: "blue", preference: "pink", opinion: "lavender", plan: "green", question: "yellow", joke: "orange", noun: "yellow", name: "peach", location: "teal", verb: "green", adjective: "lavender", instruction: "blue", transcript: "lavender" };
+const kindBadge = kind => !kind ? "" : `<span class="pill kindbox${KIND_PASTELS[kind] ? " kind-" + KIND_PASTELS[kind] : ""}">${escapeText(kind)}</span>`;
 const tierBadge = tier => tier ? `<span class="pill kindbox tier-${escapeText(tier)}">${escapeText(tier)}</span>` : "";
 // Whom a packed instruction was written for: all, the person by their short name, or one of eve's own by its name; none is drawn where it is not known.
 const instructionPill = (text, whose) => whose ? kindPill(text, whose === "me" ? queueMe() : whose, { half: true, role: "instruction" }) : textPill(text, true, "instruction");
 // The one pill of a chunk or a word with its badges. Of its options, role is its part of a Packed Prompt, and why, a packed memory's place, has a press
-// open its why instead of copying its words.
+// open its why instead of copying its words; whole shows every word where it stands, half cuts it at half a line.
 function kindPill(words, kind, options = {}) {
-  const { tip, bold, half, role, tier, why } = options, opens = why !== undefined, said = escapeText(words);
-  return `<span class="pill pill-fit tpill kind${half ? " half" : ""}${role ? " packed-" + role : ""}" ${opens ? `data-why="${why}"` : `data-copy="${said}"`} title="${said}${tip ? "\n\n" + escapeText(tip) : ""}\n\n${opens ? "Press for why" : "Press to copy"}">`
+  const { tip, bold, half, whole, role, tier, why } = options, opens = why !== undefined, said = escapeText(words);
+  return `<span class="pill pill-fit tpill kind${half ? " half" : ""}${whole ? " whole" : ""}${role ? " packed-" + role : ""}" ${opens ? `data-why="${why}"` : `data-copy="${said}"`} title="${said}${tip ? "\n\n" + escapeText(tip) : ""}\n\n${opens ? "Press for why" : "Press to copy"}">`
     + `<span class="words">${bold ? `<b>${said}</b>` : said}</span>${kindBadge(kind)}${tierBadge(tier)}</span>`;
 }
 // A legend in its one pill, each entry a color and its name.
@@ -3917,16 +4290,16 @@ document.addEventListener("click", async event => {
   try { await navigator.clipboard.writeText(pill.dataset.copy); pill.classList.add("copied"); setTimeout(() => pill.classList.remove("copied"), 900); } catch (error) { }
 });
 
-// One labelled section: its label at the left on the blue, its white box at the right, the whole of it shown when the box is pressed.
-function turnSection(label, sub, inner) {
-  return `<div class="label${sub ? " sub" : ""}">${escapeText(label)}</div><div class="value">${inner}</div>`;
+// One labelled section: its label at the left on the blue, its box at the right, three lines of it in view and the rest scrolled to, with what stays beside them.
+function turnSection(label, sub, inner, beside = "") {
+  return `<div class="label${sub ? " sub" : ""}">${escapeText(label)}</div><div class="value"><div class="lines">${inner}</div>${beside}</div>`;
 }
 
 // The prompt the parse read, each word the spelling pass changed in bold and pressed for its small menu, where what was typed joins the person's own
 // dictionary; otherwise why there is none.
 function turnCorrected(corrected) {
-  if (corrected.state) return `<div class="text one missing">${escapeText(corrected.state)}</div>`;
-  return `<div class="text one" title="${escapeText(corrected.fixes.join("\n"))}">${corrected.parts.map(part => part.changed ? `<button class="corrected-word" data-typed="${escapeText(typedAs(corrected.fixes, part.text))}">${escapeText(part.text)}</button>` : escapeText(part.text)).join("")}</div>`;
+  if (corrected.state) return `<div class="text missing">${escapeText(corrected.state)}</div>`;
+  return `<div class="text" title="${escapeText(corrected.fixes.join("\n"))}">${corrected.parts.map(part => part.changed ? `<button class="corrected-word" data-typed="${escapeText(typedAs(corrected.fixes, part.text))}">${escapeText(part.text)}</button>` : escapeText(part.text)).join("")}</div>`;
 }
 
 // What a corrected word was typed as, from the changes as they are kept, "taht → that".
@@ -3950,19 +4323,60 @@ document.addEventListener("click", event => {
   };
 }, true);
 
-// A side reads its text, then Corrected on the Prompt, then Parsed, then Chunked, its Bronze then the Silver and Gold made from them, each with its tier badge; the Prompt adds Packed past Chunked.
-function turnSide(side, label, response, packed) {
+// Matched, each parsed word with its nodes, and Pulled, each matched node with its chunks, both as recall kept them; or the plain words for why there is none.
+const pathLine = (words, head, pills) => `<div class="path-line" data-words="${words.join(" ")}">${head}<div class="pills">${pills}</div></div>`;
+const PATH_CHUNKS_SHOWN = 3;
+
+function turnMatched(path) {
+  if (path.state) return `<div class="text missing">${escapeText(path.state)}</div>`;
+  if (!path.matched.length) return `<div class="text missing">No nouns or locations to match</div>`;
+  return `<div class="path">${path.matched.map((word, index) => pathLine([index],
+    `<span class="pill pill-fit tpill" data-word="${index}" title="${escapeText(word.word)}\n\nPress to follow it alone"><span class="words">${escapeText(word.word)}</span></span>`,
+    word.nodes.length ? word.nodes.map(node => kindPill(node.node, node.score, { tier: node.tier, tip: "How close it came to " + word.word })).join("") : `<div class="text missing">No node close enough</div>`)).join("")}</div>`;
+}
+
+function turnPulled(path) {
+  if (path.state) return `<div class="text missing">${escapeText(path.state)}</div>`;
+  if (!path.pulled.length) return `<div class="text missing">No node to pull from</div>`;
+  const pill = chunk => kindPill(chunk.words, chunk.score, { tier: chunk.tier, half: true, tip: "How close it came to the prompt" });
+  return `<div class="path pulled">${path.pulled.map(pull => {
+    const more = pull.count - PATH_CHUNKS_SHOWN, unkept = pull.count - pull.chunks.length;
+    return pathLine(pull.words, kindPill(pull.node, "", { tier: pull.tier, tip: "A matched node" }),
+      (pull.chunks.length ? pull.chunks.slice(0, PATH_CHUNKS_SHOWN).map(pill).join("") : `<div class="text missing">No chunks</div>`)
+      + (more > 0 && pull.chunks.length ? `<details class="developers-part not-packed" title="Press to expand or collapse"><summary>More (${more.toLocaleString()})</summary><div class="pills">${pull.chunks.slice(PATH_CHUNKS_SHOWN).map(pill).join("")}</div>`
+        + (unkept > 0 ? `<div class="text missing">${unkept.toLocaleString()} further off, counted and not kept</div>` : "") + `</details>` : ""));
+  }).join("")}</div>`;
+}
+
+// The word pressed, kept through the newest turn's own refreshing and let go when another turn is shown or it is pressed again.
+let wordFollowed = null;
+function followWord(turn) {
+  turn.querySelectorAll(".path-line").forEach(line => line.classList.toggle("unlit", wordFollowed !== null && !line.dataset.words.split(" ").includes(wordFollowed)));
+}
+document.addEventListener("click", event => {
+  const pill = event.target.closest && event.target.closest(".tpill[data-word]");
+  if (!pill) return;
+  wordFollowed = pill.dataset.word === wordFollowed ? null : pill.dataset.word;
+  followWord(pill.closest(".turn"));
+  // What the word led to may be past Pulled's three lines, so its box goes to it.
+  const led = wordFollowed !== null && pill.closest(".turn").querySelector(".path.pulled .path-line:not(.unlit)");
+  if (led) led.scrollIntoView({ block: "nearest" });
+});
+
+// A side reads top to bottom as the Recall Rule Set does: its text, Corrected on the Prompt, Chunked, its Bronze then the Silver and Gold made from them, and Parsed; the Prompt goes on to Matched, Pulled and Packed.
+function turnSide(side, label, response, path, packed, legend) {
   const entities = side.entities.length
     ? `<div class="pills">${side.entities.map(entity => kindPill(entity.entity, entity.kind, { tip: entity.tip, bold: true })).join("")}</div>`
     : `<div class="text missing">No nouns or locations found</div>`;
   const chunks = (side.chunksSpinning ? `<div class="spin"></div>` : "") + (side.chunks.length
     ? `<div class="pills">${side.chunks.map(chunk => kindPill(chunk.chunk, chunk.kind, { tip: chunk.tip, half: true, tier: chunk.tier })).join("")}</div>`
-    : `<div class="text one missing">${escapeText(side.chunksText)}</div>`);
-  return turnSection(label, false, `<div class="text one${response ? " response" : ""}">${escapeText(side.text)}</div>${side.vector ? `<div class="vector" title="Its vector's first numbers, or pending until it is made">${escapeText(side.vector)}</div>` : ""}`)
+    : `<div class="text missing">${escapeText(side.chunksText)}</div>`);
+  return turnSection(label, false, `<div class="text${response ? " response" : ""}">${escapeText(side.text)}</div>`, side.vector ? `<div class="vector" title="Its vector's first numbers, or pending until it is made">${escapeText(side.vector)}</div>` : "")
     + (side.corrected ? turnSection("└ Corrected", true, turnCorrected(side.corrected)) : "")
-    + turnSection("└ Parsed", true, entities)
     + turnSection(side.chunksLabel, true, chunks)
-    + (packed ? turnSection("└ Packed", true, packed) : "");
+    + turnSection("└ Parsed", true, entities)
+    + (path ? turnSection("└ Matched", true, turnMatched(path)) + turnSection("└ Pulled", true, turnPulled(path)) : "")
+    + (packed ? turnSection("└ Packed", true, packed, legend) : "");
 }
 
 function turnScores(scores) {
@@ -3976,6 +4390,10 @@ function turnScores(scores) {
   }).join("");
 }
 
+// The memories that just missed the Packed Prompt, collapsed until pressed; nothing when none did.
+const notPackedHtml = missed => !(missed || []).length ? "" : `<details class="developers-part not-packed" title="Press to expand or collapse"><summary>Not Packed (${missed.length})</summary>`
+  + missed.map(memory => `<div class="text">${memory.score.toFixed(2)} ${escapeText(memory.text)}: ${escapeText(memory.why)}</div>`).join("") + `</details>`;
+
 const packedIndex = (memory, memories) => memories.findIndex(packed => packed.chunk === memory.chunk);
 
 // Each Prompt Chunk on its own line, the memories packed for it under it, each with its score for every chunk, the one it was packed for and what
@@ -3988,7 +4406,7 @@ function promptChunkMath(chunks, memories, role) {
       + chunks.map((_, index) => `<span class="number${index + 1 === chunk.number ? " own" : ""}">${escapeText(memory.scores[index] ?? "")}</span>`).join("")
       + `<span class="number sum">${escapeText(memory.sum)}</span><span class="reason">${escapeText(memory.matchReason || "")}</span>`).join("")
       : `<div class="text missing" style="grid-column: 1 / -1">Nothing was packed for it</div>`)).join("");
-  return `<div class="chunk-math" style="--prompt-chunks: ${count}">${headings}${rows}</div>`;
+  return `<div class="chunk-math${count > 3 ? "" : " few"}" style="--prompt-chunks: ${count}">${headings}${rows}</div>`;
 }
 
 // The turn's clock as the desktop's chart drew it: each stretch at its own scale with the time between cut out, the lanes with Real-Time above
@@ -4025,25 +4443,32 @@ let turnPage = 0, turnMore = false, turnShown = null, turnTimer = null;
 // Into Memory's Transcripts by default, or into any widget that shows a turn.
 function drawTurn(turn, host) {
   const into = host || $("turnView");
-  if (!host) turnShown = turn;
+  if (!host) {
+    // The same turn read again is left as it stands, so a box scrolled partway keeps its place.
+    if (turn && $("turnView").firstChild && JSON.stringify(turn) === JSON.stringify(turnShown)) return;
+    if (!turn || !turnShown || turn.exchangeId !== turnShown.exchangeId) wordFollowed = null;
+    turnShown = turn;
+  }
   if (!turn) { into.innerHTML = `<div class="note">No transcripts recorded${!host && $("turnSearch").value.trim() ? " that hold that" : ""}.</div>`; return; }
   const packed = turn.packed;
   const memoryRole = memory => memory.kind === "conversation" ? "conversation" : "chunk";
   const roles = [packed.instructions.length && "instruction", ...new Set(packed.memories.map(memoryRole)), packed.has && packed.text.trim() && "prompt"].filter(Boolean);
   // A memory shown under its Prompt Chunk is not shown again above it.
   const under = new Set((packed.promptChunks || []).flatMap(chunk => chunk.memories.map(memory => packedIndex(memory, packed.memories))));
-  const packedInner = `<div class="packed" title="${escapeText(packed.why)}">${roles.length ? legendPill(roles.map(role => [`var(--packed-${role})`, PACKED_ROLE_NAMES[role]])) : ""}`
+  const legend = roles.length ? legendPill(roles.map(role => [`var(--packed-${role})`, PACKED_ROLE_NAMES[role]])) : "";
+  const packedInner = `<div class="packed" title="${escapeText(packed.why)}">`
     + `${packed.instructions.length ? `<div class="pills">${packed.instructions.map((text, index) => instructionPill(text, (packed.instructionsFor || [])[index])).join("")}</div>` : ""}`
     + `${packed.memories.length ? `<div class="pills">${packed.memories.map((memory, index) => under.has(index) ? "" : packedPill(memory, index, memoryRole(memory))).join("")}</div>` : `<div class="text missing">${escapeText(packed.why)}</div>`}`
     + `${packed.promptChunks && packed.promptChunks.length ? promptChunkMath(packed.promptChunks, packed.memories, memoryRole) : ""}`
+    + notPackedHtml(packed.notPacked)
     + `${packed.text.trim() ? (packed.has ? `<div class="pills">${textPill(packed.text.trim(), false, "prompt")}</div>` : `<div class="text missing">${boldMarkdown(packed.text)}</div>`) : ""}</div>`;
   const lanes = `<div class="lanes" style="padding-top:6px">${turn.timeline.rows.map((row, index) => `<div class="label"${index === 1 ? ' style="margin-top:13px"' : ""}>${escapeText(row.title)}</div>`).join("")}</div>`;
   into.innerHTML = `<div class="turn">${turn.headline ? `<div class="headline" title="From the prompt being complete to the answer reaching the person">${escapeText(turn.headline)}</div>` : ""}`
-    + `<div class="sections">${turnSide(turn.prompt, "Prompt", false, packedInner)}`
-    + turnSide(turn.response, "Response", true)
-    + lanes + turnTimeline(turn.timeline) + `</div>`
+    + `<div class="halves"><div class="sections">${turnSide(turn.prompt, "Prompt", false, turn.path, packedInner, legend)}</div><div class="sections">${turnSide(turn.response, "Response", true)}</div></div>`
+    + `<div class="sections">${lanes}${turnTimeline(turn.timeline)}</div>`
     + (turn.footer.length ? `<div class="footer">${turn.footer.map(part => `<span class="pill pill-fit tpill"><b>${escapeText(part.header)}</b>: ${escapeText(part.value)}</span>`).join("")}</div>` : "")
     + `<div class="when" title="When this was said"><span>◷ ${escapeText(turnWhen(turn.timestamp))}</span></div></div>`;
+  if (!host) followWord(into);
 }
 
 async function loadTurn(quiet) {
@@ -4060,6 +4485,220 @@ async function loadTurn(quiet) {
   turnTimer = setTimeout(() => { if ($("turnAuto").checked && turnPage === 0 && !$("opTranscripts").hidden && !$("page-memory").hidden) loadTurn(true); }, AUTO_REFRESH_MILLISECONDS);
 }
 
+// The Spike: the same turn drawn as the Recall Rule Set is, its boxes in their places and names, and a line from each thing to what it led to. flowOf says
+// what is in each box and what leads where, from the turn alone; drawFlow lays it out, and flowLines draws the lines where the things stand.
+const FLOW_BOXES = [
+  { box: "bronzeChunk", name: "Bronze Chunk", lane: 1, column: 3, tier: "Bronze" }, { box: "silverChunk", name: "Silver Chunk", lane: 1, column: 4, tier: "Silver" }, { box: "goldChunk", name: "Gold Chunk", lane: 1, column: 5, tier: "Gold" },
+  { box: "prompt", name: "User Prompt", lane: 2, column: 1 }, { box: "parse", name: "Parse Words", lane: 2, column: 2 }, { box: "match", name: "Match Nodes", lane: 2, column: 3 }, { box: "pull", name: "Pull Associated", lane: 2, column: 4 },
+  { box: "score", name: "Match Chunks", lane: 2, column: 5 }, { box: "pack", name: "Pack Prompt", lane: 2, column: 6 }, { box: "response", name: "Response", lane: 2, column: 7 },
+  { box: "bronzeNode", name: "Bronze Node", lane: 3, column: 3, tier: "Bronze" }, { box: "silverNode", name: "Silver Node", lane: 3, column: 4, tier: "Silver" }, { box: "goldNode", name: "Gold Node", lane: 3, column: 5, tier: "Gold" }];
+const FLOW_EMPTY = { parse: "No nouns or locations found", match: "No nouns or locations to match", pull: "No node to pull from", score: "Nothing was scored", pack: "Nothing was packed", bronzeChunk: "None yet", silverChunk: "None yet", goldChunk: "None yet", bronzeNode: "None", silverNode: "None yet", goldNode: "None yet" };
+
+// Memories go by their words here, since a pulled one is kept without its key and cut at two hundred letters.
+const flowKey = words => String(words).trim().toLowerCase().replace(/…$/, "").slice(0, 180).trim();
+
+// A place keeps its capitals in a turn and has none as a node, so a word is told by its letters alone.
+const flowWord = word => String(word).toLowerCase();
+
+function flowOf(turn) {
+  const boxes = Object.fromEntries(FLOW_BOXES.map(({ box }) => [box, []])), links = [], known = new Set();
+  const add = (box, id, thing) => { const at = `${box}:${id}`; if (!known.has(at)) { known.add(at); boxes[box].push({ id: at, ...thing }); } return at; };
+  const link = (from, to, way) => { if (known.has(from) && known.has(to) && !links.some(each => each.from === from && each.to === to)) links.push({ from, to, way }); };
+  known.add("prompt:whole"); known.add("response:whole");
+
+  const words = turn.prompt.entities.map(entity => entity.entity);
+  turn.prompt.entities.forEach(entity => {
+    const word = flowWord(entity.entity);
+    known.add(`prompt:${word}`);
+    link(`prompt:${word}`, add("parse", word, { words: entity.entity, badge: entity.kind }));
+    link(`parse:${word}`, add("bronzeNode", `prompt|${word}`, { words: entity.entity, side: "Prompt" }));
+  });
+  turn.response.entities.forEach(entity => link("response:whole", add("bronzeNode", `response|${flowWord(entity.entity)}`, { words: entity.entity, side: "Response" }), "under"));
+
+  // Bronze by its key, then each Silver and Gold by what it was made from: Gold from the Silver that shares its Bronze, and from the Bronze itself where none does.
+  const bronze = {};
+  for (const [side, name] of [["prompt", "Prompt"], ["response", "Response"]])
+    turn[side].chunks.filter(chunk => chunk.tier === "Bronze").forEach(chunk => {
+      const id = add("bronzeChunk", `${side}|${chunk.chunk}`, { words: chunk.chunk, badge: chunk.kind, side: name });
+      if (chunk.key) bronze[chunk.key] = id;
+      link(`${side}:whole`, id, side === "response" ? "over" : undefined);
+    });
+  const made = turn.made || { memories: [...turn.prompt.chunks, ...turn.response.chunks].filter(chunk => chunk.tier !== "Bronze").map(chunk => ({ ...chunk, from: [] })), nodes: [] };
+  const silver = made.memories.filter(memory => memory.tier === "Silver"), gold = made.memories.filter(memory => memory.tier === "Gold");
+  silver.forEach(memory => { const id = add("silverChunk", memory.chunk, { words: memory.chunk, badge: memory.kind }); memory.from.forEach(key => link(bronze[key], id)); });
+  gold.forEach(memory => {
+    const id = add("goldChunk", memory.chunk, { words: memory.chunk, badge: memory.kind }), through = silver.filter(each => each.from.some(key => memory.from.includes(key)));
+    if (through.length) through.forEach(each => link(`silverChunk:${each.chunk}`, id)); else memory.from.forEach(key => link(bronze[key], id));
+  });
+  made.nodes.filter(node => node.tier === "Silver").forEach(node => { const id = add("silverNode", node.id, { words: node.node }); node.from.forEach(form => link(`bronzeNode:prompt|${flowWord(form)}`, id)); });
+  made.nodes.filter(node => node.tier === "Gold").forEach(node => { const id = add("goldNode", node.id, { words: node.node }); node.from.forEach(from => link(`silverNode:${from}`, id)); });
+
+  // Every memory scored against the whole prompt, closest first, the packed ones among them, each of the others with why it stayed out.
+  const packed = turn.packed.memories.filter(memory => memory.kind !== "conversation").map(memory => ({ words: memory.chunk, badge: memory.kind, tier: memory.why && memory.why.tier, score: memory.why ? memory.why.share : null, packed: true }));
+  const scored = [...packed, ...turn.packed.notPacked.map(memory => ({ words: memory.text, score: memory.score, why: memory.why }))].sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
+  scored.forEach(memory => add("score", flowKey(memory.words), { words: memory.words, badge: memory.score === null ? "" : memory.score.toFixed(2), tier: memory.tier, tip: memory.why, out: !memory.packed }));
+
+  const path = turn.path;
+  path.matched.forEach(word => word.nodes.forEach(node => link(`parse:${flowWord(word.word)}`, add("match", `${node.tier}|${node.node}`, { words: node.node, badge: node.score, tier: node.tier }))));
+  path.pulled.forEach(pull => {
+    const node = `match:${pull.tier}|${pull.node}`;
+    pull.chunks.forEach(chunk => {
+      const id = add("pull", flowKey(chunk.words), { words: chunk.words, tier: chunk.tier });
+      link(node, id);
+      link(id, `score:${flowKey(chunk.words)}`);
+    });
+    if (pull.count > pull.chunks.length) add("pull", `more|${node}`, { says: `${(pull.count - pull.chunks.length).toLocaleString()} more from ${pull.node}, further off` });
+  });
+  // Without nodes the whole prompt is what finds them, so its line goes straight there.
+  if (path.state) scored.forEach(memory => link("prompt:whole", `score:${flowKey(memory.words)}`));
+
+  packed.forEach(memory => { const id = add("pack", flowKey(memory.words), { words: memory.words, badge: memory.badge, tier: memory.tier, role: "chunk" }); link(`score:${flowKey(memory.words)}`, id); link(id, "response:whole"); });
+  turn.packed.memories.filter(memory => memory.kind === "conversation").forEach(memory => link(add("pack", `turn|${memory.chunk}`, { words: memory.chunk, role: "conversation" }), "response:whole"));
+  turn.packed.instructions.forEach((text, index) => add("pack", `instruction|${index}`, { words: text, badge: (turn.packed.instructionsFor[index] === "me" ? queueMe() : turn.packed.instructionsFor[index]) || "instruction", role: "instruction" }));
+
+  return { boxes, links, words, says: { match: path.state, pull: path.state, pack: turn.packed.has ? "" : turn.packed.text, ...(made.unread ? Object.fromEntries(["silverChunk", "goldChunk", "silverNode", "goldNode"].map(box => [box, "Could not be read, press Refresh"])) : {}) } };
+}
+
+// The words of a text a parse took from it, each marked where it stands, the longest first so a name is one thing and not its parts.
+function flowText(text, words) {
+  const said = [...words].sort((a, b) => b.length - a.length).map(word => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  if (!said.length) return escapeText(text);
+  return text.split(new RegExp(`(?<![\\p{L}\\p{N}])(${said.join("|")})(?![\\p{L}\\p{N}])`, "giu")).map((part, index) => index % 2
+    ? `<span class="flow-word" tabindex="0" role="button" data-thing="${escapeText("prompt:" + flowWord(part))}">${escapeText(part)}</span>` : escapeText(part)).join("");
+}
+
+const flowThing = thing => thing.says ? `<div class="flow-says">${escapeText(thing.says)}</div>`
+  : `<span class="pill pill-fit tpill kind${thing.role ? " packed-" + thing.role : ""}${thing.out ? " left-out" : ""}" tabindex="0" role="button" data-thing="${escapeText(thing.id)}" title="${escapeText(thing.tip || "")}"><span class="words">${escapeText(thing.words)}</span>${kindBadge(thing.badge)}${tierBadge(thing.tier)}</span>`;
+
+let spikePage = 0, spikeMore = false, flowShown = null, flowPressed = null;
+
+function drawFlow(turn, view) {
+  if (!turn) { view.innerHTML = `<div class="note">No transcripts recorded.</div>`; flowShown = null; return; }
+  const flow = flowOf(turn), corrected = turn.prompt.corrected, read = corrected && corrected.parts.length ? corrected.parts.map(part => part.text).join("") : turn.prompt.text;
+  const texts = {
+    prompt: `<div class="flow-text">${flowText(read, flow.words)}</div>` + (read.trim() !== turn.prompt.text.trim() ? `<div class="flow-side">As typed</div><div class="flow-text typed">${escapeText(turn.prompt.text)}</div>` : ""),
+    response: `<div class="flow-text">${escapeText(turn.response.text)}</div>` };
+  const listed = box => {
+    const things = flow.boxes[box];
+    if (!things.length) return `<div class="flow-says">${escapeText(flow.says[box] || FLOW_EMPTY[box])}</div>`;
+    return things.map((thing, index) => (thing.side && (!index || things[index - 1].side !== thing.side) ? `<div class="flow-side">From the ${thing.side}</div>` : "") + flowThing(thing)).join("");
+  };
+  view.innerHTML = `<div class="flow opening"><svg aria-hidden="true"></svg>` + FLOW_BOXES.map(({ box, name, lane, column, tier }) =>
+    `<section class="flow-box${tier ? " tier-line-" + tier : ""}" data-box="${box}" aria-label="${name}" style="grid-row:${lane};grid-column:${column};--column:${column - 1}"><div class="flow-name">${name}</div><div class="flow-list">${texts[box] || listed(box)}</div></section>`).join("") + `<svg class="over" aria-hidden="true"></svg></div>`;
+  const drawn = view.firstElementChild;
+  flowShown = flow; flowPressed = null;
+  let waiting = false;
+  const again = () => { if (waiting) return; waiting = true; requestAnimationFrame(() => { waiting = false; if (drawn.isConnected) flowLines(drawn, flow); }); };
+  drawn.querySelectorAll(".flow-list").forEach(list => list.addEventListener("scroll", again, { passive: true }));
+  new ResizeObserver(again).observe(drawn);
+  const thingAt = event => { const thing = event.target.closest("[data-thing]"); return thing && thing.dataset.thing; };
+  drawn.addEventListener("pointerover", event => { if (event.pointerType === "mouse" && !flowPressed) followFlow(drawn, flow, thingAt(event)); });
+  drawn.addEventListener("pointerleave", () => { if (!flowPressed) followFlow(drawn, flow, null); });
+  const press = event => { const thing = thingAt(event); flowPressed = thing === flowPressed ? null : thing; followFlow(drawn, flow, flowPressed, true); };
+  drawn.addEventListener("click", press);
+  drawn.addEventListener("keydown", event => { if (event.key === "Enter" && thingAt(event)) press(event); });
+  flowLines(drawn, flow);
+}
+
+// Everything the thing came from and everything it led to, each way on its own, so a word's line never turns back into another word's.
+// The response is where a way through ends: what was made of it has its own, from its own things.
+function flowPath(links, thing) {
+  const lit = new Set([thing]), lines = new Set();
+  for (const [here, there] of [["from", "to"], ["to", "from"]])
+    for (let next = [thing], seen = new Set(next); next.length;) {
+      const at = next.pop();
+      links.forEach((link, index) => { if (link[here] !== at) return; lines.add(index); lit.add(link[there]); if (!seen.has(link[there]) && link[there] !== "response:whole") { seen.add(link[there]); next.push(link[there]); } });
+    }
+  return { lit, lines };
+}
+
+function followFlow(drawn, flow, thing, bring) {
+  const path = thing ? flowPath(flow.links, thing) : null;
+  drawn.classList.toggle("following", !!path);
+  drawn.querySelectorAll("[data-thing]").forEach(each => each.classList.toggle("lit", !!path && path.lit.has(each.dataset.thing)));
+  drawn.querySelectorAll(".flow-line").forEach(line => line.classList.toggle("lit", !!path && path.lines.has(Number(line.dataset.line))));
+  if (!path || !bring) return;
+  // What it led to may stand past its box's edge, so each box goes to the first of it, and the page stays where it is.
+  drawn.querySelectorAll(".flow-list").forEach(list => {
+    const first = list.querySelector(".lit"), own = first && list.querySelector(`[data-thing="${CSS.escape(thing)}"]`);
+    if (!first || own) return;
+    const at = first.getBoundingClientRect(), box = list.getBoundingClientRect();
+    if (at.top < box.top || at.bottom > box.bottom) list.scrollTop += at.top - box.top - 4;
+  });
+}
+
+// A line leaves the right edge of its box at the height of its thing and enters the next at the height of its own; one scrolled out of sight is held to its
+// box's edge and drawn fainter. The response's go back over the top and under the foot, as the diagram's do.
+function flowLines(drawn, flow) {
+  const frame = drawn.getBoundingClientRect(), scale = frame.width / drawn.offsetWidth || 1, boxes = {}, things = {};
+  drawn.querySelectorAll(".flow-box").forEach(box => {
+    const at = box.getBoundingClientRect(), list = box.querySelector(".flow-list").getBoundingClientRect();
+    boxes[box.dataset.box] = { left: (at.left - frame.left) / scale, right: (at.right - frame.left) / scale, top: (at.top - frame.top) / scale, bottom: (at.bottom - frame.top) / scale, from: (list.top - frame.top) / scale, to: (list.bottom - frame.top) / scale };
+  });
+  drawn.querySelectorAll("[data-thing]").forEach(each => { if (!things[each.dataset.thing]) { const at = each.getBoundingClientRect(); things[each.dataset.thing] = { middle: ((at.top + at.bottom) / 2 - frame.top) / scale, top: (at.top - frame.top) / scale, bottom: (at.bottom - frame.top) / scale, left: (at.left - frame.left) / scale }; } });
+  // Where a line meets a box: at the height of its thing, or, among nodes, in the space over a word it goes to and under one it leaves, with the rest of the way to the word itself.
+  const end = (id, leaving) => {
+    const name = id.slice(0, id.indexOf(":")), box = boxes[name], thing = things[id], node = thing && name.endsWith("Node");
+    const at = !thing ? (box.top + box.bottom) / 2 : !node ? thing.middle : leaving ? thing.bottom + 3 : thing.top - 3, y = Math.min(box.to - 4, Math.max(box.from + 1, at)), far = y !== at;
+    return { box, y, far, tail: !node || far ? "" : leaving ? `M${thing.left + 10} ${thing.bottom}V${y}H${box.right}` : `M${box.left} ${y}H${thing.left + 10}V${thing.top}` };
+  };
+  const lit = new Set([...drawn.querySelectorAll(".flow-line.lit")].map(line => line.dataset.line));
+  const tails = [];
+  drawn.querySelector("svg").innerHTML = flow.links.map(({ from, to, way }, index) => {
+    const a = end(from, true), b = end(to, false), bend = Math.max(40, (b.box.left - a.box.right) / 2);
+    const x = (a.box.left + a.box.right) / 2, into = b.box.left - 22;
+    const drawnAs = way === "over" ? `M${x} ${a.box.top}C${x} 8 ${x - 60} 12 ${x - 120} 12L${into + 60} 12C${into - 30} 12 ${into - 30} ${b.y} ${b.box.left} ${b.y}`
+      : way === "under" ? `M${x} ${a.box.bottom}C${x} ${drawn.offsetHeight - 8} ${x - 60} ${drawn.offsetHeight - 12} ${x - 120} ${drawn.offsetHeight - 12}L${into + 60} ${drawn.offsetHeight - 12}C${into - 30} ${drawn.offsetHeight - 12} ${into - 30} ${b.y} ${b.box.left} ${b.y}`
+        : `M${a.box.right} ${a.y}C${a.box.right + bend} ${a.y} ${b.box.left - bend} ${b.y} ${b.box.left} ${b.y}`;
+    const look = `${a.far || b.far ? " far" : ""}${lit.has(String(index)) ? " lit" : ""}" data-line="${index}"`;
+    tails.push(...[a.tail, b.tail].filter(Boolean).map(tail => `<path class="flow-line tail${look} d="${tail}"/>`));
+    return `<path class="flow-line${look} d="${drawnAs}"/>`;
+  }).join("");
+  drawn.querySelector("svg.over").innerHTML = tails.join("");
+}
+
+// A wheel turned over the lanes moves along them, since there is nothing above or below to go to; over a box that scrolls it moves the box.
+function wheelAlong(event) {
+  const view = event.currentTarget, list = event.target.closest(".flow-list");
+  if (event.ctrlKey || event.shiftKey || event.deltaX || view.scrollHeight > view.clientHeight + 1 || (list && list.scrollHeight > list.clientHeight + 1)) return;
+  view.scrollLeft += event.deltaY;
+  event.preventDefault();
+}
+
+// A hand takes hold of the lanes with the mouse and drags them, from anywhere but a text, whose words can be selected, and a box's own scroll bar; a finger
+// scrolls them already. Moved a few pixels it is a drag, and the click that ends one presses nothing.
+const DRAG_PIXELS = 4;
+let dragEnded = false;
+function dragAlong(event) {
+  const view = event.currentTarget, list = event.target.closest(".flow-list"), edge = list && list.getBoundingClientRect();
+  dragEnded = false;
+  if (event.pointerType !== "mouse" || event.button !== 0 || event.target.closest(".flow-text") || event.target === view || (event.target === list && event.clientX > edge.left + list.clientWidth * edge.width / list.offsetWidth)) return;
+  const from = { x: event.clientX, y: event.clientY, left: view.scrollLeft, top: view.scrollTop };
+  const move = moved => {
+    const across = moved.clientX - from.x, down = moved.clientY - from.y;
+    if (!dragEnded && Math.hypot(across, down) < DRAG_PIXELS) return;
+    dragEnded = true;
+    view.classList.add("dragging");
+    view.scrollLeft = from.left - across; view.scrollTop = from.top - down;
+  };
+  const stop = () => { view.classList.remove("dragging"); window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", stop); window.removeEventListener("pointercancel", stop); };
+  window.addEventListener("pointermove", move); window.addEventListener("pointerup", stop); window.addEventListener("pointercancel", stop);
+  event.preventDefault();
+}
+const dropDragClick = event => { if (dragEnded) { dragEnded = false; event.stopPropagation(); event.preventDefault(); } };
+const letDrag = view => { view.addEventListener("pointerdown", dragAlong); view.addEventListener("click", dropDragClick, true); };
+
+async function loadSpike() {
+  await readPage($("spikeStatus"), "the transcript", async () => {
+    const answer = await callNewest("get_transcript_turn", { page: spikePage, made: true });
+    if (answer.message) return answer.message;
+    spikeMore = !!answer.more;
+    drawFlow(answer.turn, $("spikeView"));
+    $("spikeNewer").disabled = spikePage === 0; $("spikeOlder").disabled = !spikeMore;
+    return answer.turn ? `Transcript ${(spikePage + 1).toLocaleString()} | ${turnWhen(answer.turn.timestamp)}${answer.turn.headline ? ` | answered in ${answer.turn.headline}` : ""}` : "No rows";
+  });
+}
+
 // The graph: the desktop's page in a frame, its messages passed through, the snapshot sent once the page says it is ready.
 let graphReady = false, graphWaiting = null, graphRead = false;
 
@@ -4072,7 +4711,7 @@ function graphOverlay(title, detail, error) {
 function sendGraph(answer) {
   if (!graphReady) { graphWaiting = answer; return; }
   $("graphFrame").contentWindow.postMessage(answer.snapshot, "*");
-  $("graphFrame").contentWindow.postMessage(Object.assign({ hiddenKinds: [...graphHiddenKinds] }, answer.filter), "*");
+  $("graphFrame").contentWindow.postMessage(Object.assign({ switchedOff: [...graphSwitchedOff] }, answer.filter), "*");
 }
 
 window.addEventListener("message", event => {
@@ -4113,34 +4752,43 @@ async function loadGraph() {
   finally { $("graphGo").disabled = false; }
 }
 
-// Where the graph's nodes came from, beside it, each source a switch with how many of what is drawn are its own; what a node is, a noun or a name,
-// is on the node's own badge. What is hidden stays hidden through a search, since the two narrow the same graph.
-const graphHiddenKinds = new Set();
+// Where the graph's nodes came from, beside it, each source a switch with how many of what is drawn are its own, and under conversations each tier
+// in its metal, the legend of the balls. What is switched off stays off through a search, since the two narrow the same graph.
+const graphSwitchedOff = new Set();
 let graphAnswer = null;
 
-// Each kind's count among the nodes the search reached, shown or not, so a kind switched off still says what it holds.
-function graphKindCounts(answer) {
+// The switch a node goes by: its tier, or its kind where it stands in none, as what a photo made does.
+const graphSwitch = node => node.tier || node.kind;
+const graphSwitches = source => [...source.kinds, ...(source.tiers || []).map(tier => tier.name)];
+
+// How many of the nodes the search reached go by each switch, shown or not, so one switched off still says what it holds.
+function graphSwitchCounts(answer) {
   const reached = answer.filter && answer.filter.nodeIds ? new Set(answer.filter.nodeIds) : null, counts = {};
-  answer.snapshot.nodes.forEach(node => { if (!reached || reached.has(node.id)) counts[node.kind] = (counts[node.kind] || 0) + 1; });
+  answer.snapshot.nodes.forEach(node => { if (!reached || reached.has(node.id)) counts[graphSwitch(node)] = (counts[graphSwitch(node)] || 0) + 1; });
   return counts;
 }
 
 // The line over the graph, "212 of 1,770 nodes" where something keeps some of them off it.
-function graphStatusWords(answer, hidden) {
-  const shown = Object.entries(graphKindCounts(answer)).reduce((sum, [kind, count]) => sum + (hidden.has(kind) ? 0 : count), 0), every = answer.snapshot.nodes.length;
+function graphStatusWords(answer, off) {
+  const shown = Object.entries(graphSwitchCounts(answer)).reduce((sum, [name, count]) => sum + (off.has(name) ? 0 : count), 0), every = answer.snapshot.nodes.length;
   return shown < every ? answer.status.replace(/^[\d,]+ nodes?/, `${shown.toLocaleString("en-US")} of ${every.toLocaleString("en-US")} nodes`) : answer.status;
 }
 
 function drawGraphKinds() {
-  const sources = graphAnswer.snapshot.sources || [], counts = graphKindCounts(graphAnswer), box = $("graphKinds");
+  const sources = graphAnswer.snapshot.sources || [], counts = graphSwitchCounts(graphAnswer), box = $("graphKinds");
+  const line = (names, shown, spec) => checkboxPrimitive({ ...spec, checked: shown, before: `<img alt="" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(spec.svg)}">${spec.badge || ""}`,
+    after: `<span class="count">${names.reduce((sum, name) => sum + (counts[name] || 0), 0).toLocaleString("en-US")}</span>`, data: { switches: names.join() } });
   box.hidden = !sources.length;
-  box.innerHTML = !sources.length ? "" : `<div class="panel-title">Nodes</div>` + sources.map((source, index) => checkboxPrimitive({ label: source.name, checked: !source.kinds.every(name => graphHiddenKinds.has(name)),
-    before: `<img alt="" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(source.svg)}">`,
-    after: `<span class="count">${source.kinds.reduce((sum, name) => sum + (counts[name] || 0), 0).toLocaleString("en-US")}</span>`, title: `Show or hide what is ${source.words}`, data: { source: index } })).join("");
+  box.innerHTML = !sources.length ? "" : `<div class="panel-title">Nodes</div>` + sources.map(source => {
+    const tiers = source.tiers || [], off = tiers.filter(tier => graphSwitchedOff.has(tier.name)).length;
+    const shown = tiers.length ? off === tiers.length ? false : off ? "partial" : true : !source.kinds.every(name => graphSwitchedOff.has(name));
+    return line(graphSwitches(source), shown, { label: source.name, svg: source.svg, title: `Show or hide what is ${source.words}` })
+      + tiers.map(tier => line([tier.name], !graphSwitchedOff.has(tier.name), { className: "tier-line", svg: tier.svg, badge: tierBadge(tier.name), title: `Show or hide what is ${tier.name}` })).join("");
+  }).join("");
   if (!sources.length) return;
   settleCheckboxes(box);
-  box.querySelectorAll("[data-source]").forEach(input => input.onchange = () => {
-    sources[input.dataset.source].kinds.forEach(name => input.checked ? graphHiddenKinds.delete(name) : graphHiddenKinds.add(name));
+  box.querySelectorAll("[data-switches]").forEach(input => input.onchange = () => {
+    input.dataset.switches.split(",").forEach(name => input.checked ? graphSwitchedOff.delete(name) : graphSwitchedOff.add(name));
     showGraphKinds();
   });
 }
@@ -4150,8 +4798,8 @@ const fromPhotos = kind => (graphAnswer.snapshot.sources || []).some(source => s
 
 // What the switches say, drawn on what was already read: the nodes left stay where they are.
 function showGraphKinds() {
-  $("graphStatus").textContent = graphStatusWords(graphAnswer, graphHiddenKinds);
-  if (graphReady) $("graphFrame").contentWindow.postMessage({ kind: "kinds", hidden: [...graphHiddenKinds] }, "*");
+  $("graphStatus").textContent = graphStatusWords(graphAnswer, graphSwitchedOff);
+  if (graphReady) $("graphFrame").contentWindow.postMessage({ kind: "switches", off: [...graphSwitchedOff] }, "*");
   drawGraphKinds();
   drawMostFrequent();
 }
@@ -4160,7 +4808,7 @@ function showGraphKinds() {
 const MOST_FREQUENT = 50;
 function drawMostFrequent() {
   const element = $("graphFrequent");
-  const nodes = graphAnswer.snapshot.nodes.filter(node => !graphHiddenKinds.has(node.kind) && !fromPhotos(node.kind))
+  const nodes = graphAnswer.snapshot.nodes.filter(node => !graphSwitchedOff.has(graphSwitch(node)) && !fromPhotos(node.kind))
     .sort((a, b) => (b.count || 0) - (a.count || 0) || String(a.label).localeCompare(String(b.label))).slice(0, MOST_FREQUENT);
   if (!nodes.length) { if (element.chart) element.chart.destroy(); element.chart = null; element.innerHTML = ""; element.style.height = "0"; return; }
   element.style.height = `calc(${nodes.length * 18}px * var(--magnification))`;
@@ -4169,7 +4817,11 @@ function drawMostFrequent() {
 }
 
 // Every word a node was said by, so Delete takes a plural out with its singular rather than leaving it a node of its own.
-const wordsOf = (nodes, id) => { const said = (nodes.find(node => node.id === id) || {}).saidAs || []; return said.length ? said : [id]; };
+// A word another node is said by too is that node's as well, so it stays.
+const wordsOf = (nodes, id) => {
+  const said = ((nodes.find(node => node.id === id) || {}).saidAs || []).filter(word => word === id || !nodes.some(node => node.id !== id && (node.id === word || (node.saidAs || []).includes(word))));
+  return said.length ? said : [id];
+};
 
 // A node right-clicked offers Delete: the word is excluded, so no turn captures it again, then purge_data rejected takes it and its edges out.
 function openNodeMenu(message) {
@@ -4292,7 +4944,7 @@ async function loadChunkTier() {
   chunkCounts = answer.tiers || {};
   dataTable($("chunksTable"), [
     { field: "Who", width: 160, flex: 0, headerTooltip: "Whose words the chunk reads: the person, eve, or both for a transcript's summary", tooltipField: "Who", valueFormatter: cell => whoName(cell.value) },
-    { field: "Kind", width: 110, flex: 0, cellClass: "dim", headerTooltip: "What the chunk says; quarantined is a fact Re-Chunk kept out of Silver" },
+    { field: "Kind", width: 110, flex: 0, cellClass: "dim", headerTooltip: "What the chunk says; quarantined is a statement Re-Chunk kept out of Silver" },
     { field: "Chunk", flex: 1, minWidth: 260, tooltipValueGetter: params => quarantinedChunk(params.data), valueGetter: params => quarantinedChunk(params.data), headerComponent: searchHeader() },
     ...sourceColumns(chunksTier),
     { field: "TurnRange", headerName: "Transcript Range", width: 190, flex: 0, cellClass: "dim", headerTooltip: "The first to the last transcript behind it", valueGetter: params => turnRange(params.data.FirstTurn, params.data.LastTurn) }
@@ -4883,7 +5535,7 @@ const FONT_ROLES = [["page-heading", "Extra Large", "a page's heading and a figu
   ["pill", "Small", "a pill"], ["pill-inside-pill", "Extra Small", "a pill inside a pill, on every page"], ["control", "Small", "a button or a field"],
   ["compact-control", "Small", "a toolbar's or a row's button"], ["table", "Medium", "a table"], ["code", "Medium", "code and raw text"]];
 // Interface's parts are tabs on its page, never a level of the side bar; the last tab opened is kept in this browser and opens next time.
-const INTERFACE_TABS = ["spacing", "pill", "gap", "filter", "font", "colour"];
+const INTERFACE_TABS = ["spacing", "pill", "gap", "filter", "button", "font", "colour"];
 function keptInterfaceTab() {
   try { const kept = localStorage.getItem("eve.interfaceTab"); return INTERFACE_TABS.includes(kept) ? kept : "spacing"; } catch (error) { return "spacing"; }
 }
@@ -4911,7 +5563,7 @@ function openInterfaceTab(tab) {
       + section("Nested", "a pill inside a pill is the same class, a size smaller", kindPill("A word", "noun", { tip: "An example kind" }) + kindPill("A bold word", "location", { bold: true }))
       + section("Legend", "what each color on the page stands for, in one outlined pill", legendPill(Object.entries(PACKED_ROLE_NAMES).map(([role, name]) => [`var(--packed-${role})`, name])))
       + ["on the page's own", "on pale green", "on pale blue", "on cream", "on pale lavender"].map((name, index) => section("Nested, " + name, "a pill inside a pill is light on every parent, a tier in its metal",
-        [...Object.keys(KIND_PASTELS), "all"].map(kind => kindPill("A parent", kind, { role: ["", "chunk", "instruction", "prompt", "conversation"][index] })).join("") + ["Bronze", "Silver", "Gold"].map(tier => kindPill("A parent", "fact", { role: ["", "chunk", "instruction", "prompt", "conversation"][index], tier })).join(""))).join("")
+        [...Object.keys(KIND_PASTELS), "all"].map(kind => kindPill("A parent", kind, { role: ["", "chunk", "instruction", "prompt", "conversation"][index] })).join("") + ["Bronze", "Silver", "Gold"].map(tier => kindPill("A parent", "statement", { role: ["", "chunk", "instruction", "prompt", "conversation"][index], tier })).join(""))).join("")
       + section("Queue Pill", "a piece of work wherever one shows: its category and a few words, what it does for you, and one quiet line of who, where it stands, when and its number", examplePill({}))
       + section("Queue Pill, Categories", "each category with its icon, and eve's e where nothing says", Object.keys(SUBJECT_ICONS).map(word => examplePill({ icon: word, title: "A Few Words" })).join(""))
       + section("Queue Pill, Approved", "the owner said yes to it", examplePill({ state: "approved" }))
@@ -4948,6 +5600,16 @@ function openInterfaceTab(tab) {
     let headerValue = "";
     const Header = headerFilter({ title: "Example", choices: ["all", "one", "another"], value: () => headerValue, apply: value => { headerValue = value === "all" ? "" : value; $("primitivesFilterSet").textContent = `Heading: ${headerValue || "all"}`; } });
     const header = new Header(); header.init(); $("primitivesHeader").appendChild(header.getGui());
+    return;
+  }
+  if (tab === "button") {
+    $("interfaceView").innerHTML = section("Plain", "any press beside others", buttonPrimitive({ words: "Example" }) + buttonPrimitive({ words: "Example", icon: "E710" }))
+      + section("Main", "a box's one action", buttonPrimitive({ words: "Example", main: true }) + buttonPrimitive({ words: "Example", icon: "E710", main: true }))
+      + section("Tall", "a size up, where it stands alone rather than in a row", buttonPrimitive({ words: "Example", icon: "E710", tall: true }) + buttonPrimitive({ words: "Example", icon: "E710", tall: true, main: true }))
+      + section("Icon", "no words, its name on hover", buttonPrimitive({ icon: "E710", title: "Example" }) + buttonPrimitive({ icon: "E710", title: "Example", main: true }))
+      + section("Drawn", "an icon alone that shows on a phone too", Object.keys(BUTTON_ICONS).map(drawn => buttonPrimitive({ drawn: drawn, title: "Example" })).join(""))
+      + section("Disabled", "nothing to press yet", buttonPrimitive({ words: "Example", icon: "E710", disabled: true }) + buttonPrimitive({ words: "Example", icon: "E710", main: true, disabled: true }))
+      + section("Pressed", "the one chosen in a row of keys", `<span class="cassette">${buttonPrimitive({ words: "One", pressed: true })}${buttonPrimitive({ words: "Two" })}${buttonPrimitive({ words: "Three" })}</span>`);
     return;
   }
   if (tab === "gap") {
@@ -5153,9 +5815,11 @@ const queueDeleteChange = (itemId, why) => ({ itemId: itemId, status: "Dropped",
 // A comment is added beneath what is there, so it wipes out nobody's note; an approval is sent whole, since it counts only at a comment's start.
 const queueCommentChange = (itemId, words) => /^approved/i.test(words) ? { itemId: itemId, comment: words } : { itemId: itemId, addComment: words };
 // Each saved comment with only what it added, oldest first, since a row whose note was added holds the ones before it too.
+// The time a note was saved, which the page already shows beside its writer.
+const SAVED_LINE = /\n\(saved [-0-9T:Z]+\)$/;
 const queueCommentsAdded = rows => rows.filter(row => row.comment).map((row, index, all) => {
   const before = index ? all[index - 1].comment : "";
-  return { savedAt: row.savedAt, savedBy: row.savedBy, comment: before && row.comment.startsWith(before) ? row.comment.slice(before.length).trim() : row.comment };
+  return { savedAt: row.savedAt, savedBy: row.savedBy, comment: (before && row.comment.startsWith(before) ? row.comment.slice(before.length).trim() : row.comment).replace(SAVED_LINE, "") };
 }).filter(row => row.comment);
 // An item saved as Done or Dropped from another status leaves the pane and the list together, since the list shows what is still to do.
 const queueClosing = (item, status) => (status === "Done" || status === "Dropped") && item.status !== status;
@@ -5691,6 +6355,27 @@ document.addEventListener("change", event => {
   if (box.matches && box.matches("label.checkbox input")) setCheckbox(box, box.dataset.three === undefined ? checkboxState(box) : CHECKBOX_NEXT[box.dataset.state]);
 }, true);
 
+// The Button Primitive's icons, for a button with no words: drawn, since Windows' icon font is on no phone, and named by its title for a screen reader.
+// From GitHub's Octicons 19, MIT, Copyright (c) GitHub Inc.
+const BUTTON_ICONS = {
+  edit: "M11.013 1.427a1.75 1.75 0 0 1 2.474 0l1.086 1.086a1.75 1.75 0 0 1 0 2.474l-8.61 8.61c-.21.21-.47.364-.756.445l-3.251.93a.75.75 0 0 1-.927-.928l.929-3.25c.081-.286.235-.547.445-.758l8.61-8.61Zm.176 4.823L9.75 4.81l-6.286 6.287a.253.253 0 0 0-.064.108l-.558 1.953 1.953-.558a.253.253 0 0 0 .108-.064Zm1.238-3.763a.25.25 0 0 0-.354 0L10.811 3.75l1.439 1.44 1.263-1.263a.25.25 0 0 0 0-.354Z",
+  save: "M13.78 4.22a.75.75 0 0 1 0 1.06l-7.25 7.25a.75.75 0 0 1-1.06 0L2.22 9.28a.751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018L6 10.94l6.72-6.72a.75.75 0 0 1 1.06 0Z",
+  cancel: "M3.72 3.72a.75.75 0 0 1 1.06 0L8 6.94l3.22-3.22a.749.749 0 0 1 1.275.326.749.749 0 0 1-.215.734L9.06 8l3.22 3.22a.749.749 0 0 1-.326 1.275.749.749 0 0 1-.734-.215L8 9.06l-3.22 3.22a.751.751 0 0 1-1.042-.018.751.751 0 0 1-.018-1.042L6.94 8 3.72 4.78a.75.75 0 0 1 0-1.06Z",
+  tryIt: "M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0ZM1.5 8a6.5 6.5 0 1 0 13 0 6.5 6.5 0 0 0-13 0Zm4.879-2.773 4.264 2.559a.25.25 0 0 1 0 .428l-4.264 2.559A.25.25 0 0 1 6 10.559V5.442a.25.25 0 0 1 .379-.215Z",
+  versions: "m.427 1.927 1.215 1.215a8.002 8.002 0 1 1-1.6 5.685.75.75 0 1 1 1.493-.154 6.5 6.5 0 1 0 1.18-4.458l1.358 1.358A.25.25 0 0 1 3.896 6H.25A.25.25 0 0 1 0 5.75V2.104a.25.25 0 0 1 .427-.177ZM7.75 4a.75.75 0 0 1 .75.75v2.992l2.028.812a.75.75 0 0 1-.557 1.392l-2.5-1A.751.751 0 0 1 7 8.25v-3.5A.75.75 0 0 1 7.75 4Z",
+  copy: "M0 6.75C0 5.784.784 5 1.75 5h1.5a.75.75 0 0 1 0 1.5h-1.5a.25.25 0 0 0-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 0 0 .25-.25v-1.5a.75.75 0 0 1 1.5 0v1.5A1.75 1.75 0 0 1 9.25 16h-7.5A1.75 1.75 0 0 1 0 14.25ZM5 1.75C5 .784 5.784 0 6.75 0h7.5C15.216 0 16 .784 16 1.75v7.5A1.75 1.75 0 0 1 14.25 11h-7.5A1.75 1.75 0 0 1 5 9.25Zm1.75-.25a.25.25 0 0 0-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 0 0 .25-.25v-7.5a.25.25 0 0 0-.25-.25Z",
+  up: "M3.47 7.78a.75.75 0 0 1 0-1.06l4.25-4.25a.75.75 0 0 1 1.06 0l4.25 4.25a.751.751 0 0 1-.018 1.042.751.751 0 0 1-1.042.018L9 4.81v7.44a.75.75 0 0 1-1.5 0V4.81L4.53 7.78a.75.75 0 0 1-1.06 0Z",
+  down: "M13.03 8.22a.75.75 0 0 1 0 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0L3.47 9.28a.751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018l2.97 2.97V3.75a.75.75 0 0 1 1.5 0v7.44l2.97-2.97a.75.75 0 0 1 1.06 0Z",
+  off: "M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0ZM3.965 13.096a6.5 6.5 0 0 0 9.131-9.131ZM1.5 8a6.474 6.474 0 0 0 1.404 4.035l9.131-9.131A6.499 6.499 0 0 0 1.5 8Z",
+  on: "M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm1.5 0a6.5 6.5 0 1 0 13 0 6.5 6.5 0 0 0-13 0Zm10.28-1.72-4.5 4.5a.75.75 0 0 1-1.06 0l-2-2a.751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018l1.47 1.47 3.97-3.97a.751.751 0 0 1 1.042.018.751.751 0 0 1 .018 1.042Z"
+};
+function buttonPrimitive(spec) {
+  const title = spec.title ? ` title="${escapeText(spec.title)}"${spec.words ? "" : ` aria-label="${escapeText(spec.title)}"`}` : "";
+  const own = Object.entries(spec.data || {}).map(([name, value]) => ` data-${name}="${escapeText(value)}"`).join("");
+  return `<button class="${["std", spec.tall ? "" : "small", spec.main ? "accent" : "", spec.pressed ? "down" : ""].filter(Boolean).join(" ")}"${spec.id ? ` id="${escapeText(spec.id)}"` : ""}${own}${title}${spec.disabled ? " disabled" : ""}>`
+    + `${spec.drawn ? `<svg class="drawn" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="${BUTTON_ICONS[spec.drawn]}"/></svg>` : ""}${spec.icon ? `<span class="mdl">&#x${escapeText(spec.icon)};</span>` : ""}${escapeText(spec.words || "")}</button>`;
+}
+
 function showSliderValue(slider, words) { slider.parentNode.querySelector(".slider-value").textContent = words; }
 // The Refresh Primitive: every button that reads a page again, one arrow, one word and one size, the last of its bar's left-hand buttons.
 const refreshButton = (id, what) => `<button id="${escapeText(id)}" class="std small refresh" title="Read ${escapeText(what)} again"><span class="mdl">&#xE72C;</span>Refresh</button>`;
@@ -5783,6 +6468,11 @@ $("logsOlder").onclick = () => { if (logsMore && logsOldest) { logsCursors.push(
 $("logsAuto").onchange = () => { if ($("logsAuto").checked) loadLogs(); };
 $("logDetailClose").onclick = () => showLogDetail(null);
 $("turnRefresh").onclick = () => loadTurn();
+$("spikeRefresh").onclick = () => loadSpike();
+$("spikeView").addEventListener("wheel", wheelAlong, { passive: false });
+letDrag($("spikeView"));
+$("spikeNewer").onclick = () => { if (spikePage > 0) { spikePage--; loadSpike(); } };
+$("spikeOlder").onclick = () => { if (spikeMore) { spikePage++; loadSpike(); } };
 $("turnNewer").onclick = () => { if (turnPage > 0) { turnPage--; loadTurn(); } };
 $("turnOlder").onclick = () => { if (turnMore) { turnPage++; loadTurn(); } };
 $("turnSearch").onchange = () => { turnPage = 0; loadTurn(); };

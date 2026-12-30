@@ -6,6 +6,146 @@ Every round of work on eve, newest first. Each entry says what the round was and
 
 Queue item q-d654fac36d. The Photos page shows the pictures in Hearth's Photos folder, newest first, eight at a time, and one pressed is drawn larger. They come straight from Hearth to the signed-in page: no chat can ask for one, and what crosses the cloud is locked to a key held only in memory, so no copy is kept there. No file is changed, and a folder beneath Photos is never looked in.
 Substrate: Azure unchanged; Data Explorer unchanged; code about 359 lines more; tests as the pull request lists.
+### 2026-12-30 · Build 1.2026.1230.307 · Interface: Spike's Roomier Bottom Row
+
+Queue item q-8300a3bb91. On Spike the nodes of a turn stand several to a line, and the bottom row is taller, so a turn's nodes are read without scrolling. A line in or out of one runs between the rows to the word itself.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 10 lines more; tests 1 check more in the page's walk.
+
+### 2026-12-30 · Build 1.2026.1230.217 · Documentation: Words Catch Up
+
+Queue item q-30fecdcae9, from the nightly documentation look. The schema's comment and docstring for SilverNodes say what a Silver node is since follow_bronze makes it, one thing said in one turn, and that joining duplicates is Gold's; refine_chunks says it may be paused; six new comments of three lines or more are two or fewer; and the diagram's box for what an admin does by hand names get_prompts, set_prompt and try_prompts. Nothing runs differently.
+Substrate: Azure unchanged; Data Explorer unchanged but one table's docstring; code 6 lines fewer, all comments; tests unchanged.
+
+### 2026-12-30 · Build 1.2026.1230.152 · Interface: Spike Drags By Hand
+
+Queue item q-8e859b89a8. On Spike a mouse takes hold of the lanes with a hand and drags them, from anywhere but a text, which can still be selected; a drag is never taken for a press. When what a turn became cannot be read, the Silver and Gold boxes say so and no longer look empty.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 30 lines more; tests 4 checks more in the page's walk.
+
+### 2026-12-30 · Build 1.2026.1230.109 · Deploy: Old Fold Leaves Azure
+
+Queue item q-dd5304ca72. The hourly fold of December 9, which Re-Chunk replaced, leaves the Data Factory whole: the medallion pipeline's row, its successor, deletes trigger_fold and then pipeline_fold, once its own pipeline is written and read back, and its probe calls either one still standing a difference, so the next deploy does it and those after find nothing. The owner agreed to it on December 25 (q-8430745299). The medallion stays paused. The code that dropped the first four leftovers, three empty tables, fold_chunks and 31 old Silver rows, ran clean on December 29 and is gone with its tests. A test copy never had a fold, so there only the finding of nothing is tried; the deletes themselves are tested against a stand-in for the factory, a refused one and one stopped halfway among them.
+Substrate: Azure one pipeline and one trigger fewer; Data Explorer unchanged; code about 12 lines fewer; tests 3 cases fewer, 1 method fewer.
+
+### 2026-12-30 · Build 1.2026.1230.11 · Interface: Prompts Read As Pages
+
+Queue item q-75be536cfb. On Settings, Prompts, a prompt written in Markdown reads as a page, with its headings, lists, tables and code, and so does each earlier version; As It Is Sent shows it character for character. While one is edited, how it will read stands beside the box on a wide screen and under it on a phone. What is saved is what was typed, to the character, and a tag, a link or a picture in a prompt shows as its letters, so nothing in one can run or be fetched. The page's one Markdown drawing learned numbered lists, tables and blocks of code for it, so Documentation and queue items draw them too. A size is chosen where it stands, each with the model behind it: a Silver Chunk prompt's its own, any other its job's, saved by set_model as the Models tab does and shown at once on every prompt it covers; one that is held says so and offers nothing. What a call costs and the last day's calls stand at the right, lined up from prompt to prompt, whole on hover. Each tier has a heading that says once what its prompts do between them, in place of the orange line on each. The prompts no try runs are pills on one grid under a widget's heading, and the styles that were this page's own are gone. Re-Chunk and Distill Chunks, which are paused, are off the page; get_prompts still gives them, and says so. What a save said goes after eight seconds. A prompt whose first line is a heading is described by that line without its marks. Version times keep the one clock every page has, seconds and all.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 139 lines more, no new file; tests 15 cases more, 4 methods.
+
+### 2026-12-30 · Build 1.2026.1230.25 · Interface: Transcripts Spike
+
+Queue item q-c1acfc073d. A tab beside Transcripts, Spike, draws one turn left to right as the Recall Rule Set is drawn: the diagram's boxes in their places and lanes, and a line from each word to its nodes, the memories they led to, what was packed and the answer, with what the turn became above and below. One thing pointed at or pressed lights its whole way through. Transcripts is unchanged. get_transcript_turn gives what a turn became when asked with made.
+Substrate: Azure one field more in one tool's schema; Data Explorer unchanged; code about 330 lines more; tests 2 more and one walk of the page.
+
+### 2026-12-29 · Build 1.2026.1229.2307 · Interface: Transcript Fits One Screen
+
+Queue item q-13503e1bb3. On Transcripts every box of a turn, its texts and its pills alike, grows to three lines and then scrolls inside itself, by one style, so a whole turn is seen at once: a long made-up one went from 1,489 pixels to 526 in a window of 1322 by 793 at 90%, where the page shows 526. Packed's legend stands at the right of its list, a name to a line, and stays there while the list scrolls; on a phone it stays above. The space around a turn and under the four tiers is a little smaller. The newest turn, which the page reads again every twenty seconds, is left as it stands when nothing in it changed, so a box scrolled partway keeps its place. A word pressed in Matched brings what it led to into view in Pulled. Once recall goes through the nodes, Matched and Pulled fill too, and three lines in each run past that window by about 125 pixels.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 10 lines more; tests 1 case more, 1 method.
+
+### 2026-12-29 · Build 1.2026.1229.2246 · Interface: Prompt Beside Its Answer
+
+Queue item q-81ca7eac32. On Settings, Prompts, every prompt that makes a memory is a step of its own: a widget's heading with its tier's badge, its words on the left in a box that scrolls inside itself, there before anything is tried, and on the right what it gave, with cost and seconds in the heading. Its keys are icons: Edit, which changes the words in that same box, Versions, Copy, Move Up, Move Down, Turn Off and, on Silver Chunk, a size; the last prompt in use of a tier takes a second press to turn off, since with it off nothing is remembered. Each tier that runs from the table has an Add. Words not saved are tried beside the saved ones, and what is typed outlives another step being saved. A memory in a reply is a pill with its kind, told from the rest by the code that reads the reply and not by the page; a matter found, a refusal and a reason stay plain, and the whole reply is behind the caret with what was given. The list beneath keeps only the prompts no try runs. The Button Primitive draws an icon that stands alone, since Windows' font is on no phone, and the Pill has a kind that shows all its words. Checked in a browser at a desk's width and a phone's.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 210 lines more, no new file; tests 17 cases more, 3 methods.
+
+### 2026-12-29 · Build 1.2026.1229.2119 · Graph: White Lines, Named Metals
+
+Queue items q-0b96fd0051, q-f244a88312 and q-05543f7558. Every line on the graph is one white hairline, whoever said it and however often, so the metal is what stands out; the white is fainter the more lines are drawn, from 0.7 for a few to 0.15 for many thousand, since solid white over a graph of 3,444 lines hid its middle. The count beside a line's word still says how often it was walked, and a press beside a line takes it as often as before or oftener. Under Conversations the side bar names Bronze, Silver and Gold, each with its ball, its badge and its own count, one that holds nothing yet too, and each a switch; Conversations' own box does all three, and stands partial between. The tier's badge no longer follows each name on the graph, and the hover card and the panel still say it once. A search opening with +, such as +work, finds that word alone, by a node's own name or a word it was made from, and a search's marks are read in one place. Two tests written since #912 was approved clashed with it: one comment now reads as #912 has it, and the Pending Approval test in PageWidths.cjs stands among the widgets, so #912 joins with only its build number to settle.
+Substrate: Azure unchanged, one tool's description a few words longer; Data Explorer unchanged; code 1 line more; tests 9 cases more, 3 methods.
+
+### 2026-12-29 · Build 1.2026.1229.2158 · Memory: Recall Keeps Its Path
+
+Queue items q-395efe7097 and q-643da75baa. Recall can go through the nodes, as the Recall Rule Set draws it, by one switch under Settings, Packing: Recall Through Nodes, off, with Node Score beside it, 0.7. On, the prompt's nouns and places are matched to nodes, only the memories tied to those are scored, by the page's rules alone and against the whole prompt, and the turn keeps which word matched which node and which memories each node led to, for its Matched and Pulled rows. Off, the query is the one that ran before. A prompt that names nothing asks for no memory. Three mends by the one who read it: two memories with the same words at the same moment, one from each side of a turn, are told apart, so only the one a node leads to is pulled; on the test copy the kept path could not be read, since each node's memories went out as a list of arrays, so nothing came back through nodes, and they are named bags now; and a path keeps the 300 closest chunks of all its nodes together, since a long dictation could make a record larger than Event Hub takes, and the turn would keep nothing.
+Substrate: Azure two settings more in one tool's schema; Data Explorer unchanged, two Heuristics rows once set; code about 130 lines more; tests as the pull request lists.
+
+### 2026-12-29 · Build 1.2026.1229.1920 · Interface: Transcripts Follow The Diagram
+
+Queue item q-e861769a53. A conversation on Transcripts reads as the Recall Rule Set does. The prompt is on the left half, Prompt, Corrected, Chunked, Parsed, Matched, Pulled, Packed, and the answer on the right, Response, Chunked, Parsed; where the turn is too narrow for both, the answer goes beneath. Matched shows each parsed word with its nodes and how close each came, and Pulled each node with the chunks it led to, the first three and a count; a word pressed leaves lit only what it led to. Both are drawn from what recall kept with that Packed Prompt, one line RecallPath writes and reads, never from today's memory, and recall writes none yet, so today both say Not Used Yet. Of a node's chunks the 20 closest are kept, with how many there were. In half a page a memory of several Prompt Chunks has its own line with its scores beneath, as on a phone, and Match Reason still to the right of them for up to three. Extract Words is Parse Words on the drawing and in the README, and nothing else on that page moved.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 159 lines more, one new file; tests 11 cases more, 5 methods.
+
+### 2026-12-29 · Build 1.2026.1229.1803 · Documentation: Diagram The Medallion
+
+Queue item q-50b189452a. The drawings show what Bronze, Silver and Gold each do, for memories and for nodes on one road: a Medallion lane at the foot of the prompted page, where Silver takes out errors, Gold joins duplicates and an unsure pair is left for a person, with what runs by itself drawn solid and what is paused or asked by hand dashed. The triggers page shows follow_bronze, and names embed_turn where it still said transcribe_turn, which is gone. Every other box naming a tier or pipeline_medallion was read against the code: three said recall matches against the graph's nodes, or left the new tables out, and are mended, and two pages where words ran over their boxes are laid out again where this round touched them. The README says the same in words. The Recall Rule Set, the owner's own page, is not touched.
+Substrate: Azure unchanged; Data Explorer unchanged; code unchanged; tests unchanged.
+
+### 2026-12-29 · Build 1.2026.1229.1800 · Error: Silver Tool Went Missing
+
+Queue item q-775b7049b8. make_silver_chunks, the tool that makes the Silver of a few named turns by hand, answered Not Found after main's deploy of 1.2026.1229.1712. Its name was retired at 1.2026.1229.710 and offered again at 1.2026.1229.1514 without coming off the retired list, so each deploy that wrote the gateway deleted it, and wrote it back only when its own module had changed. The name is off the list, its module is changed by a word so this deploy writes it again, and a test holds that no name eve offers is a retired one. Silver made as its Bronze lands never went by the tool and was not touched.
+Substrate: Azure, Data Explorer and code unchanged; tests one more.
+
+### 2026-12-29 · Build 1.2026.1229.1725 · Graph: Silver Nodes Follow Bronze
+
+Queue item q-24078ff572. The things a person talks about turn Silver on the graph by themselves: follow_bronze makes a turn's Silver nodes beside its Silver memories, by the code make_silver_nodes runs, once the turn, its words and its chunks have landed, which it looks for every five seconds for up to two minutes. Neither half waits on the other's failure, one line in Logs says what became of both, and the one switch, Silver Follows Bronze, is for both. Found on the way: a turn's Silver was made twice when the hub handed a batch over again before the first making had landed, seen on three turns of the first afternoon. Which turns are in hand is now a small list in storage, so the second waits for the first and makes nothing, and a turn left halfway is given back. A word Group Words puts in two nodes keeps its type where they agree on it, so a person's name is no longer kept as other. A try that touches any of this tells the test copy a turn and reads its nodes back. Not done here: which words Judge Words lets through is its wording, a row the owner changes.
+Substrate: Azure one storage container more, made on first use; Data Explorer unchanged; code about 300 lines more, one new file; tests 30 cases more, 9 methods.
+
+### 2026-12-29 · Build 1.2026.1229.1712 · Memory: Recall Through Nodes, Tried
+
+Queue items q-643da75baa and q-4a362d5244. Boxes 3 and 4 of the Recall Rule Set, Match Nodes and Pull Associated, are built and nothing recalls by them yet. try_recall, an admin's tool that writes nothing, shows one prompt both ways: its nouns and places matched to the person's Gold, Silver and Bronze nodes by cosine, the memories standing on a matched node's chunks read, and those alone scored, by the page's rules and no other, beside what comes back today. The page draws no line a node must pass, so the try takes one and counts the nodes at each of five, for the owner to choose by. Bronze Padding is 0 where nobody has set it, as the page has it. Reading it, somebody else mended how a chunk's side is told, and every try on the test copy now asks try_recall for the fact it was told, so both queries are run over real rows and fail the try if the fact isn't reached through its own nodes.
+Substrate: Azure one tool more; Data Explorer unchanged; code about 230 lines more, one new file; tests as the pull request lists.
+
+### 2026-12-29 · Build 1.2026.1229.1405 · Interface: One Button Primitive
+
+Queue item q-ed64a485cd, the first piece of the epic q-d7b787db64. One function, buttonPrimitive, draws a button on the web from its words, its icon or both, small or tall, plain or a box's one action, pressed, disabled, with a title, an id and data of its own, and everything it is given is escaped; an icon alone is named by its title for a screen reader. It takes the look the standard button already had, and no style was added. Pending Approval is the first to use it, for Approve All, Approve and No: in Dark, in Light and at a phone's width it is the same picture to the pixel as before. Manage's Interface page has a Button tab with every kind side by side. The rule that what cannot be undone takes a second press is unchanged and is now pressed in a real browser by a test. The buttons still written by hand are the next piece, q-abc7526351, and the green Save on an item of the queue is among them, a third color the primitive leaves out on purpose.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 19 lines more; tests 7 cases more, 2 methods.
+
+### 2026-12-29 · Build 1.2026.1229.1503 · Memory: Silver Follows Bronze
+
+Queue item q-9c0ad4deba. A turn's Silver can be made as soon as its Bronze is kept, with no clock: embed_turn hands the turn on through the records hub, and follow_bronze, on a consumer group of its own so it never holds up the next turn, makes its Silver by the Silver Chunk prompts in use, from the turn, its Bronze and the turns just before it. It never looks at older memories, so two that say nearly the same stand until Gold joins them. It is off: Silver Follows Bronze under Settings, Packing turns it on, with no deploy. make_silver_chunks makes the Silver of up to ten named turns by hand and writes nothing unless told to. A turn made either way is marked, so neither the hub handing it over twice nor the clock's run makes it again.
+Substrate: Azure one consumer group more on the records hub; Data Explorer unchanged; code about 330 lines more; tests as the pull request lists.
+
+### 2026-12-29 · Build 1.2026.1229.1311 · Memory: Prompts Run From Table
+
+Queue item q-09447ac10a. Bronze Chunk and Silver Chunk run whichever of their prompts the Prompts table has in use, lowest place first, and the code names none of them. A prompt is added, moved, turned off or given a size of its own by set_prompt, as a new version, and the next run follows it. Every Silver Chunk prompt is handed the same thing, the turns, their Bronze and the memories so far, and replies in one shape the code adds beneath its words, so Silver's five no longer say how to reply; their words move to the next version where nobody has changed them. A memory written again goes once more past the prompts that had read its old words. A reply that can't be read changes nothing and is said in Logs, and a refusal always reaches its memory, whether or not the reply names it. With none in use a tier makes nothing and the turns wait. No job is turned on.
+Substrate: Azure unchanged; Data Explorer three columns more on Prompts; code about 270 lines more; tests 28 cases more.
+
+### 2026-12-29 · Build 1.2026.1229.1214 · Memory: Why Says Statement
+
+Queue item q-fc7877fac8. The line that says why a memory was picked calls it a saved statement, where it said a saved fact; a turn kept before this reads back as it did.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 1 lines more; tests as the pull request lists.
+
+### 2026-12-29 · Build 1.2026.1229.1212 · Graph: Metal Nodes, Bronze First
+
+Queue items q-4706fb1e66 and q-f34b533ec1. Every word on the graph starts out bronze, a white icon on a metal node with a Bronze badge beside what it is. Where a Silver node has taken a word in, the Silver node is drawn in its place, in silver, with the word's edges and counts, and Gold takes Silver's place the same way; pressed, it lists the Bronze words it was made from. It goes by each saying and not by the word, so a word that meant two things is drawn as each. A word judged to name no thing where it was said leaves the drawing there. The person's own node and a photo's keep their pictures, and a node with a portrait gets a metal rim. Only the drawing changed: nothing is made or judged by it, and recall reads what it did. No Silver node is kept yet, so today it is all bronze. The three metals are one definition for the page's pills and the graph. A try on the test copy now runs the page's two queries over a small made-up graph.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 235 lines more, one new file; tests 15 cases more.
+
+### 2026-12-29 · Build 1.2026.1229.1138 · Memory: Silver Nodes Work
+
+Queue item q-08001f83f7. Silver nodes are made by two prompts, as the Recall Rule Set draws them: Judge Words takes out what names no thing, and Group Words puts together the forms of one word that mean the same one thing. Both are rows of the Prompts table under Silver Node, run on the small model, are changed on the Prompts page and are shown by Try after Silver. judge_nodes asks the same Judge Words, so there is one judge and not two. A reply was thrown away whole for one bad number, which failed two single turns out of three; now that number costs its own word alone, and the answer says what could not be read. Silver no longer matches a thing to a node made before, which is Gold's. A word that is only a piece of a longer name is a fourth reason to leave it out. The test copy checks with a real model that a trip is not joined to the place it goes to. Nothing runs by itself, and recall and the graph read nothing from it.
+Substrate: Azure unchanged; Data Explorer unchanged, two more rows in Prompts; code about 141 lines more; tests 7 cases more, 4 methods.
+
+### 2026-12-29 · Build 1.2026.1229.503 · Security: Read Before It's Public
+
+Queue items q-4c6d3a6494 and q-98513caccc. Every file is read for a private detail, a key, who said what when and words not fit to publish before a change can go live, where it was read only after. eve-deploy has a command for it, check-governance, which names every finding and fails on any; check-before-push.sh runs it before a push, since the repository is public, and GitHub runs it on every branch, so a finding leaves the change unbuilt and out of the line. Main's own reading still only reports. Addresses ending in .example, .invalid and .test, which nobody can own, are no longer taken for real ones, and a real domain that only ends in the same letters as a made-up one no longer passes for it. Main and the fourteen changes waiting were read this way first and all were clean. It reads the files as they stand and not a branch's earlier commits.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 40 lines more; tests 3 cases more.
+
+### 2026-12-29 · Build 1.2026.1229.1147 · Memory: No Transcripts, No Facts
+
+Queue item q-fc7877fac8. The note that opens a person's own Packed Prompt, what eve last asked them, is read from the question chunk already kept of her answer and no longer from the transcript. Of twelve answers read by hand that closed by asking, ten had the question among the answer's last two chunks; two short ones, "Is that it?" and "Good flight?", were kept as no question and go unsaid. A kept chunk is called a Statement where it was called a Fact, in the Packed Prompt, on Transcripts and Chunks and in the tools, since nobody checked it; rows keep the word they were written with, so no chunking prompt changes and no evaluation pays for its history again. No table, column or model call is added.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 32 lines more; tests as the pull request lists.
+
+### 2026-12-28 · Build 1.2026.1228.1605 · Graph: Ordinary Words Aren't Names
+
+Queue item q-ddc92249ad. An ordinary word that opens a sentence with a capital, such as Queued or Fixed, is no longer taken for a name: parse_nouns asked the lexicons only whether a word was a noun or grammar, so a verb or an adverb looked like a word nobody knew. A word the lexicons hold as a name, such as Juliet or London, stays one. A word on the Exclusions leaves the graph, its nodes, its edges and get_graph's lists, as soon as it is excluded, and Include brings it back whole, since nothing is deleted. What this costs: a name that is also an ordinary word and that no lexicon holds as a name, Anthropic and Grok so far, no longer joins the graph from new turns. Ordinary words already on the graph stay there until the owner says they may go.
+Substrate: Azure unchanged; Data Explorer the same functions, one body changed; code about 20 lines more; tests 8 cases more, 5 of them run only against a live parser.
+
+### 2026-12-28 · Build 1.2026.1228.1006 · Memory: Clear Old Leftovers
+
+Queue item q-dd5304ca72. Eve clears out leftovers the owner said yes to on December 25: three empty tables, the idle first try at tidying memory and about 31 rows it left, and the finished tool that moved the decisions. Each is counted as it goes, and one that holds more than he was told stays.
+Substrate: Azure unchanged; Data Explorer unchanged; code about -113 lines more; tests as the pull request lists.
+
+### 2026-12-29 · Build 1.2026.1229.1120 · Interface: See The Rules
+
+Queue item q-67edf3b79d. Settings, Packing now lists every rule that decides which memories come back, 18 of them, cosine similarity first and largest, each in a plain sentence with the day it went in, whose word it stands on and the decision that records it. Recall reads the same list, so a rule taken off it stops acting, and a test catches one that acts without being on it. It stands on #930 and goes live after it.
+Substrate: Azure unchanged; Data Explorer unchanged; code about -252 lines more; tests as the pull request lists.
+
+### 2026-12-29 · Build 1.2026.1229.2 · Documentation: Rebuild List Kept True
+
+Queue item q-1091032bac. The README's list of what is set by hand is what is set on December 29, 2026. It now has the GitHub token that starts the nightly check of eve and puts a change live at the owner's press, which was written nowhere and which the rebuild steps said to leave behind. To shut somebody out, the steps now begin with the blocked list, the one thing that ends a sign-in already given.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 0 lines more; tests as the pull request lists.
+
+### 2026-12-28 · Build 1.2026.1228.1907 · Interface: Four Small Fixes
+
+Queue item q-2c000ab4cd. Four pieces of the old team's changes that were finished and never landed, first opened as #857, #859, #872 and #874 and gathered in #882. A note added to a queue item ends with the time it was saved, on a line of its own, so nobody guesses it. On a phone each Dashboard box takes the whole width, in the order the wide page reads, and the wide layout stays as it was left. Under a turn on Transcripts, Not Packed opens the saved memories that just missed. The Chunks page cuts its rows to the page's end before it numbers them. Left out, with why, on the item: the Gold reader, the code graph's neighborhood, every decision at once, which #940 has, and a cut to saved Packed Prompts that nobody could show was quicker.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 18 lines more; tests eight cases more.
+
 ### 2026-12-28 · Build 1.2026.1228.1020 · Memory: Cosine Similarity Alone
 
 Queue item q-43b0f88322. What eve remembers is picked by how close it is in meaning to what you said, and by nothing else: Gold and Silver are found by their own vectors now, no word, name, rarity or added-up score counts, and a memory is packed only when it scores 0.5 or over and stands two standard deviations over the rest, three at most for each part of what you said. The Rarity Bar setting is gone with the rule it set. Gold is matched first, then Silver, then Bronze, as the owner's page has it: when a Gold memory matches, the Silver and Bronze it was made from are not brought back beside it, and one it was not made from still is. Its first try on the test copy brought back nothing, since the pretend person there has been told about a lamp on every try; the fact a try asks for is now told to somebody new each time. It holds #918, #925, #927 and #928 inside it, so it goes live in their place.

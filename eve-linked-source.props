@@ -109,6 +109,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\GraphSnapshot.cs" Link="Graph\GraphSnapshot.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\EveIcon.cs" Link="Graph\EveIcon.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\GraphKinds.cs" Link="Graph\GraphKinds.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\TierMetals.cs" Link="Graph\TierMetals.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PluralForms.cs" Link="Graph\PluralForms.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\GraphPortraits.cs" Link="Graph\GraphPortraits.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\GraphNodesReader.cs" Link="Graph\GraphNodesReader.cs" />
@@ -561,6 +562,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ChunkRecall.cs" Link="Deploy\ChunkRecall.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ChunkPrompt.cs" Link="Deploy\ChunkPrompt.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\RecallList.cs" Link="Deploy\RecallList.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\RecallRules.cs" Link="Deploy\RecallRules.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ReplacedTurns.cs" Link="Deploy\ReplacedTurns.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\NameWords.cs" Link="Deploy\NameWords.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PackOutcome.cs" Link="Deploy\PackOutcome.cs" />
@@ -600,7 +602,9 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\NodeJudging.cs" Link="Graph\NodeJudging.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\NodeTiers.cs" Link="Graph\NodeTiers.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\NodeMaking.cs" Link="Graph\NodeMaking.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\NodeRecall.cs" Link="Graph\NodeRecall.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\SilverMaking.cs" Link="Graph\SilverMaking.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\BronzeSteps.cs" Link="Graph\BronzeSteps.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\KeptJokes.cs" Link="Graph\KeptJokes.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\KnownSilver.cs" Link="Graph\KnownSilver.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ChunkRefining.cs" Link="Graph\ChunkRefining.cs" />
@@ -609,8 +613,10 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ChunkQuestions.cs" Link="Graph\ChunkQuestions.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ChunkingComparison.cs" Link="Graph\ChunkingComparison.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\TranscriptTurnView.cs" Link="Graph\TranscriptTurnView.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\TurnMade.cs" Link="Graph\TurnMade.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PromptChunkSums.cs" Link="Graph\PromptChunkSums.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PromptCorrection.cs" Link="Graph\PromptCorrection.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\RecallPath.cs" Link="Graph\RecallPath.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\GraphDrawing.cs" Link="Graph\GraphDrawing.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\LogsPage.cs" Link="Graph\LogsPage.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\EmbeddingSize.cs" Link="Graph\EmbeddingSize.cs" />
@@ -763,6 +769,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\OperationalTools.cs" Link="Functions\Functions\OperationalTools.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\NodeTools.cs" Link="Functions\Functions\NodeTools.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\SilverTools.cs" Link="Functions\Functions\SilverTools.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\TurnClaims.cs" Link="Functions\Functions\TurnClaims.cs" />
     <!-- The assistant's name tools, run here against fake queries as EvaluationTools are. -->
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ConfigureTools.cs" Link="Functions\Functions\ConfigureTools.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\DictionaryWords.cs" Link="Functions\Functions\DictionaryWords.cs" />

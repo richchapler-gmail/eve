@@ -69,6 +69,18 @@ public sealed class EnrichEntryPoints
         return result;
     }
 
+    // try_recall, an admin's: what would come back for a prompt through nodes beside what comes back today, kept nowhere.
+    public async Task<JsonNode?> TryRecallAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        string prompt = (JsonKinds.StringOrNull(body[maas.Data.NodeRecall.PromptField]) ?? string.Empty).Trim();
+        string userId = (JsonKinds.StringOrNull(body["userId"]) ?? string.Empty).Trim();
+        if (prompt.Length == 0 || userId.Length == 0)
+            return new JsonObject { ["message"] = prompt.Length == 0 ? $"Give the words to recall for as {maas.Data.NodeRecall.PromptField}." : EnrichPrompt.NoUserMessage };
+        double? nodeScore = JsonKinds.TryReadPythonFloat(body[maas.Data.NodeRecall.NodeScoreField], out double given) ? given : null;
+        return await EnrichPrompt.TryRecallAsync(prompt, userId, nodeScore, QueryRowsAsync, _embed, cancellationToken).ConfigureAwait(false);
+    }
+
     // enrich_prompt, the one enrichment: for the person the gateway names, enrich_prompt's own steps, recall and packing included, answered in a few
     // pipe-joined lines claude.ai shows, never enrich_prompt's whole record. decision-enrich-prompt-is-the-one-enrichment
     public async Task<JsonNode?> EnrichPromptAsync(JsonObject body, CancellationToken cancellationToken)
@@ -203,6 +215,7 @@ public sealed class EnrichEntryPoints
     private static readonly (string Key, string Label)[] ShownLines =
     [
         (maas.Data.PromptCorrection.CorrectedKey, maas.Data.PromptCorrection.CorrectedLabel), (maas.Data.PromptCorrection.WordsKey, maas.Data.PromptCorrection.WordsLabel),
+        (maas.Data.RecallPath.Key, maas.Data.RecallPath.Label),
         ("nouns", "nouns"), ("locations", "locations"), ("turns", "turns"), ("embedding", "vector"),
         ("recallError", "recall failed"), (WhereErrorKey, "where we are not read"), (ChunksErrorKey, "memories not read"), ("instructionError", "instructions not read"), ("nounError", "nouns not read"),
         ("locationError", "locations not read"), ("embeddingError", "vector not made"), ("cacheError", "cache"), ("packedPromptError", "packed prompt not kept"),
@@ -333,11 +346,10 @@ public sealed class EnrichEntryPoints
 
         var asked = Read(maas.Data.WhereWeAre.AskedQuery(userId, turnId));
         var waiting = Read(maas.Data.WhereWeAre.WaitingQuery(userId));
-        var (turns, askedError) = await asked.ConfigureAwait(false);
+        var (questions, askedError) = await asked.ConfigureAwait(false);
         var (items, waitingError) = await waiting.ConfigureAwait(false);
-        var last = turns.Select(turn => (At: JsonKinds.PythonText(turn["AskedAt"]), Question: maas.Data.WhereWeAre.QuestionIn(JsonKinds.StringOrNull(turn["Response"]))))
-            .FirstOrDefault(turn => turn.Question is not null);
-        string text = maas.Data.WhereWeAre.Text(last.Question, last.Question is null ? string.Empty : EnrichPrompt.FormatRecalledDatetime(last.At, timeZone),
+        string? question = questions.Count == 0 ? null : maas.Data.WhereWeAre.QuestionOf(JsonKinds.StringOrNull(questions[0]["Question"]));
+        string text = maas.Data.WhereWeAre.Text(question, question is null ? string.Empty : EnrichPrompt.FormatRecalledDatetime(JsonKinds.PythonText(questions[0]["AskedAt"]), timeZone),
             maas.Data.WhereWeAre.WaitingIn(items.Select(item => JsonKinds.PythonText(item["WaitingTitle"])).ToList(),
                 items.Count > 0 && JsonKinds.TryReadInteger(items[0]["WaitingCount"], out long all) ? all : items.Count));
         return new WhereRead(text, askedError ?? waitingError, clock.ElapsedMilliseconds);
@@ -385,6 +397,9 @@ public sealed class EnrichEntryPoints
         // A chunk read that failed packs no memories, so the reason is shown rather than read as nothing matching.
         if (steps.FirstOrDefault(step => step.Name == EnrichPrompt.StepEnrich).Detail is { } packStep && JsonKinds.StringOrNull(packStep["chunksError"]) is { Length: > 0 } chunksError)
             shown[ChunksErrorKey] = chunksError;
+        // Which nodes the prompt's words matched and which chunks those led to, kept with the turn for its Matched and Pulled rows.
+        if (JsonKinds.StringOrNull(steps.FirstOrDefault(step => step.Name == EnrichPrompt.StepEnrich).Detail?[maas.Data.RecallPath.Key]) is { Length: > 0 } recallPath)
+            shown[maas.Data.RecallPath.Key] = recallPath;
         return shown;
     }
 

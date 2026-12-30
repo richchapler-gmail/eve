@@ -23,7 +23,6 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             .Concat(PurgeRecordedData.SeededTables)
             .Concat(PurgeRecordedData.CapturedTables)
             .Concat(PurgeRecordedData.AuthoredTables)
-            .Concat(PurgeRecordedData.BuriedTables)
             .Concat(PurgeRecordedData.StagedTables)
             .ToArray();
 
@@ -62,7 +61,6 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.All(PurgeRecordedData.SeededTables, seeded => Assert.DoesNotContain(sent, command => command.Contains($" {seeded} ")));
         Assert.All(PurgeRecordedData.CapturedTables, captured => Assert.DoesNotContain(sent, command => command.Contains($" {captured} ")));
         Assert.All(PurgeRecordedData.AuthoredTables, authored => Assert.DoesNotContain(sent, command => command.Contains($" {authored} ")));
-        Assert.All(PurgeRecordedData.BuriedTables, buried => Assert.DoesNotContain(sent, command => command.Contains($" {buried} ")));
     }
 
     // One refused table is reported by name and the rest are still emptied.
@@ -161,7 +159,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
     // What a row needs is read from its own commands, and a table named only inside a docstring is not a need.
     [Theory]
-    [InlineData("HeuristicScores", "Learnings", true, "a seed that reads another table")]
+    [InlineData("HeuristicEntries", "Heuristics", true, "a seed that reads another table")]
     [InlineData("Nodes", "Transcripts", true, "an update policy's source")]
     [InlineData("Nodes", "parse_nouns", true, "a shared function the policy calls for its nouns")]
     [InlineData("Transcripts", "EventHubRecords", true, "the records it is routed from")]
@@ -767,13 +765,24 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(expected.Length == 0, ApprovalProof.Reminder(comment) is null);
     }
 
+    // The saved time never becomes part of what the Security Manager is asked.
+    [Fact]
+    public void AnAskOfTheSecurityManagerKeepsItsOwnWords()
+    {
+        var latest = new QueueItem("q-1", DateTimeOffset.UnixEpoch, "eve", "Eve", "memory", "Memory: A Try", "", 1, "Open", "", "");
+
+        var (item, _) = QueueTable.Change(new System.Text.Json.Nodes.JsonObject { ["addComment"] = "Ask Security Manager: read #7 only the door" }, latest, "eve", DateTimeOffset.UnixEpoch.AddDays(1), () => "q-new");
+
+        Assert.Equal("only the door", Assert.Single(maas.Functions.ManagerAsks.Waiting(item!)).Words);
+    }
+
     // An added note goes beneath the last comment the item has, even one a save without a comment left behind, so no writer wipes out another's; an
     // approval is refused as one, since only a comment that starts with it counts.
     [Theory]
-    [InlineData("first", "second", "", "first\n\nsecond", "a comment is there")]
-    [InlineData("first,", "second", "", "first\n\nsecond", "the newest save left its comment out")]
-    [InlineData("", "second", "", "second", "no comment was ever made")]
-    [InlineData("Approved by the owner: yes", "second", "", "Approved by the owner: yes\n\nsecond", "the owner's yes is there and stays first")]
+    [InlineData("first", "second", "", "first\n\nsecond\n(saved 1970-01-02T00:00:00Z)", "a comment is there")]
+    [InlineData("first,", "second", "", "first\n\nsecond\n(saved 1970-01-02T00:00:00Z)", "the newest save left its comment out")]
+    [InlineData("", "second", "", "second\n(saved 1970-01-02T00:00:00Z)", "no comment was ever made")]
+    [InlineData("Approved by the owner: yes", "second", "", "Approved by the owner: yes\n\nsecond\n(saved 1970-01-02T00:00:00Z)", "the owner's yes is there and stays first")]
     [InlineData("first", "Approved by the owner: yes", "", null, "an approval sent as a note")]
     [InlineData("first", "second", "whole", null, "a note and a whole comment together")]
     public void AnAddedNoteKeepsTheNotesBeforeIt(string saved, string note, string comment, string? expected, string equivalenceClass)
@@ -954,62 +963,6 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Single(saved);
     }
 
-    // DECISIONS.md is copied into the table word for word, so a section is its body as written, and an index of links under a plain heading is none.
-    [Fact]
-    public void ASectionOfDecisionsMdIsItsNameAndItsBodyAsWritten()
-    {
-        string markdown = "\uFEFF# Decisions\r\n\r\nPreamble.\r\n\r\n## decision-one-thing\r\n\r\n**Bold** first line.\r\n- a point\r\n\r\n---\r\n\r\n## Incidents\r\n\r\n- [incident-x](#incident-x)\r\n\r\n## platform-two-things\r\n\r\nSecond.\r\n";
-
-        Assert.Equal(new[] { ("decision-one-thing", "**Bold** first line.\n- a point"), ("platform-two-things", "Second.") }, DecisionsTable.Sections(markdown));
-        Assert.Equal("One thing", DecisionsTable.TitleOf("decision-one-thing"));
-    }
-
-    // The file follows into the table until it is retired, but a change made with set_decision belongs to the table and is never written over.
-    [Theory]
-    [InlineData(null, null, 1, "a section the table lacks is written")]
-    [InlineData(DecisionsTable.FileSavedBy, "body", 0, "a section the table holds the same is not written again")]
-    [InlineData(DecisionsTable.FileSavedBy, "older body", 1, "a section edited in the file while the table's row is still the file's is written")]
-    [InlineData("owner", "changed body", 0, "a section changed in the table with set_decision is left alone")]
-    public void TheFileWritesOnlyWhatTheTableLacks(string? savedBy, string? decided, int written, string equivalenceClass)
-    {
-        var latest = savedBy is null ? new Dictionary<string, Decision>()
-            : new Dictionary<string, Decision> { ["decision-x"] = new("decision-x", DateTimeOffset.UnixEpoch, savedBy, "Decision", "X", decided!, "", "", DecisionsTable.InForce, "", "", "") };
-        var rows = DecisionsTable.FromFile([("decision-x", "body")], latest, DateTimeOffset.UnixEpoch.AddDays(1));
-
-        Assert.True(rows.Count == written && rows.All(row => row.Decided == "body" && row.Kind == "Decision"), equivalenceClass);
-    }
-
-    // The proof before the file goes: every section the same, and one the table lacks or holds differently is named, apart from one changed since.
-    [Fact]
-    public void TheTableIsComparedWithTheFileSectionBySection()
-    {
-        Decision Row(string id, string savedBy, string decided) => new(id, DateTimeOffset.UnixEpoch, savedBy, "Decision", "T", decided, "", "", DecisionsTable.InForce, "", "", "");
-        var latest = new Dictionary<string, Decision>
-        {
-            ["decision-same"] = Row("decision-same", DecisionsTable.FileSavedBy, "a"),
-            ["decision-differs"] = Row("decision-differs", DecisionsTable.FileSavedBy, "old"),
-            ["decision-changed"] = Row("decision-changed", "owner", "new"),
-        };
-        var (same, missing, changed) = DecisionsTable.Compare([("decision-same", "a"), ("decision-differs", "b"), ("decision-changed", "c"), ("decision-absent", "d")], latest);
-
-        Assert.Equal(1, same);
-        Assert.Equal(new[] { "decision-differs", "decision-absent" }, missing);
-        Assert.Equal(new[] { "decision-changed" }, changed);
-        Assert.Equal("Decisions: 1 of 4 sections in the table word for word, 0 written this run, missing decision-differs, decision-absent, 1 changed in the table since",
-            maas.DeployFromGitHub.LoadDecisions.Verdict(4, same, 0, missing, changed));
-    }
-
-    // The load reads the table back through Data Explorer's REST reply, so a row is read by its columns' names, in any order.
-    [Fact]
-    public void DecisionsAreReadFromDataExplorersReply()
-    {
-        string reply = """{"Tables":[{"Columns":[{"ColumnName":"Decided"},{"ColumnName":"DecisionId"},{"ColumnName":"SavedAt"},{"ColumnName":"SavedBy"}],"Rows":[["says \"so\"\nnext","decision-x","2026-12-23T14:30:00Z","DECISIONS.md"]]}]}""";
-
-        var decision = Assert.Single(DecisionsTable.FromQueryReply(reply));
-        Assert.Equal(("decision-x", "says \"so\"\nnext", DecisionsTable.FileSavedBy, new DateTimeOffset(2026, 12, 23, 14, 30, 0, TimeSpan.Zero)),
-            (decision.DecisionId, decision.Decided, decision.SavedBy, decision.SavedAt));
-    }
-
     // A list moved in at once keeps its shape: a child names its parent by the key the parent gave itself, and one bad item adds nothing.
     [Fact]
     public void ManyItemsAddedAtOnceKeepTheirNestingOrNoneAreAdded()
@@ -1135,7 +1088,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         var (unknown, _) = QueueTable.ChangeMany(Sent("""[{"itemId":"q-a","status":"Done"},{"itemId":"q-lost","status":"Done"}]"""), latest, "eve", DateTimeOffset.UnixEpoch.AddDays(1));
         var (twice, _) = QueueTable.ChangeMany(Sent("""[{"itemId":"q-a","status":"Done"},{"itemId":"q-a","status":"Open"}]"""), latest, "eve", DateTimeOffset.UnixEpoch.AddDays(1));
 
-        Assert.Equal(["q-a Done ", "q-b Open old\n\nnew"], changed!.Take(2).Select(item => $"{item.ItemId} {item.Status} {item.Comment}"));
+        Assert.Equal(["q-a Done ", "q-b Open old\n\nnew\n(saved 1970-01-02T00:00:00Z)"], changed!.Take(2).Select(item => $"{item.ItemId} {item.Status} {item.Comment}"));
         Assert.Equal(("q-c", "Open"), (changed![2].ItemId, changed[2].Status));
         Assert.Null(unknown);
         Assert.Null(twice);
@@ -2172,21 +2125,21 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
     // A rename runs once, against what the table holds now, so a second deploy changes nothing and two filled names are never merged by guess.
     [Theory]
-    [InlineData("Watermark:datetime, TurnId:string, Stage:string", ".rename column LearnState.TurnId to TranscriptId", "the old name alone, renamed")]
-    [InlineData("Watermark:datetime, TranscriptId:string, Stage:string", null, "already renamed, nothing run")]
+    [InlineData("StepId:string, TurnId:string, Stage:string", ".rename column TrialSteps.TurnId to TranscriptId", "the old name alone, renamed")]
+    [InlineData("StepId:string, TranscriptId:string, Stage:string", null, "already renamed, nothing run")]
     [InlineData(null, null, "an absent table, made with the new name by the script")]
     public void AColumnRenameRunsOnlyWhileTheOldNameStands(string? schema, string? expected, string equivalenceClass)
     {
         var live = schema is null ? null : DataExplorerSchemaScript.ColumnNames(schema);
 
-        Assert.True(DataExplorerSchemaScript.RenameCommand(("LearnState", "TurnId", "TranscriptId"), live) == expected, equivalenceClass);
+        Assert.True(DataExplorerSchemaScript.RenameCommand(("TrialSteps", "TurnId", "TranscriptId"), live) == expected, equivalenceClass);
     }
 
     // Both names standing means rows on each side, which a deploy may not join or drop on its own.
     [Fact]
     public void AColumnRenameRefusesWhenBothNamesStand()
         => Assert.Throws<InvalidOperationException>(() => DataExplorerSchemaScript.RenameCommand(
-            ("LearnState", "TurnId", "TranscriptId"), DataExplorerSchemaScript.ColumnNames("TurnId:string, TranscriptId:string")));
+            ("TrialSteps", "TurnId", "TranscriptId"), DataExplorerSchemaScript.ColumnNames("TurnId:string, TranscriptId:string")));
 
     // A rename on a table fed from the Event Hub declares its routing function again at once, so rows routed before the script runs still land.
     [Theory]
@@ -2452,6 +2405,28 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(TranscriptPlaceholders.NotApplicable, unpacked["packed"]!["why"]!.GetValue<string>());
     }
 
+    // A saved fact that just missed the packed set is kept under Not packed, so the turn shows it with its score, its text and why it was left out; none when nothing missed.
+    [Fact]
+    public void ATranscriptTurnCarriesEachSavedFactThatJustMissed()
+    {
+        var said = DateTimeOffset.UnixEpoch.AddDays(1);
+        string packed = PackedPromptReport.SentBanner + " =====\n#1, Fact (202612100558): The dog is in the yard\n\nWhere is the dog?\n"
+            + PackedPromptReport.NotSentBanner + "\nHow memories were picked: the 5 best.\n\nNot packed\n0.3100, a saved fact: \"The dog is a husky\"; words 0.2000; below the cut\n";
+        string packedNoneMissed = PackedPromptReport.SentBanner + " =====\n#1, Fact (202612100558): The dog is in the yard\n\nWhere is the dog?\n"
+            + PackedPromptReport.NotSentBanner + "\nHow memories were picked: the 5 best.\n";
+        var exchange = new TranscriptExchange(said, "c-1", "x-1", "t-1", "Where is the dog?", packed, "In the yard.", "v1", packed.Length, "", "", "a-model");
+        var noneMissed = exchange with { PackedPrompt = packedNoneMissed };
+
+        var missed = TranscriptTurnView.Of(exchange, said.AddHours(1), null)["packed"]!["notPacked"]!.AsArray();
+        var none = TranscriptTurnView.Of(noneMissed, said.AddHours(1), null)["packed"]!["notPacked"]!.AsArray();
+
+        Assert.Single(missed);
+        Assert.Equal(0.31, missed[0]!["score"]!.GetValue<double>());
+        Assert.Equal("The dog is a husky", missed[0]!["text"]!.GetValue<string>());
+        Assert.Equal("below the cut", missed[0]!["why"]!.GetValue<string>());
+        Assert.Empty(none);
+    }
+
     // The Prompt's Corrected row reads what the turn kept of the spelling pass: the prompt with each changed word marked, not kept for a
     // turn packed before the pass was kept, and not applicable with nothing to correct or nothing packed.
     [Theory]
@@ -2470,6 +2445,69 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         string drawn = string.Join("|", corrected["parts"]!.AsArray().Select(part => part!["text"]!.GetValue<string>() + (part!["changed"]!.GetValue<bool>() ? "*" : "")));
 
         Assert.True((state, parts) == (corrected["state"]!.GetValue<string>(), drawn), equivalenceClass);
+    }
+
+    // Matched and Pulled show what recall kept with the Packed Prompt, or say in plain words why there is nothing kept.
+    [Theory]
+    [InlineData("• corrected: no changes", "Not Used Yet", "a turn packed without going through nodes")]
+    [InlineData("• recall path: {\"words\":[", "kept, but could not be read", "a line cut short")]
+    [InlineData("• recall path: {\"words\":[],\"pulled\":[{\"node\":\"dog\",\"tier\":\"Gold\",\"count\":1,\"chunks\":[4]}],\"chunks\":[]}", "kept, but could not be read", "a node naming a chunk that is not kept")]
+    [InlineData(null, "not applicable", "a turn with nothing packed")]
+    public void ATranscriptTurnSaysWhyItHasNoRecallPath(string? bullet, string state, string equivalenceClass)
+        => Assert.True(TurnKeeping(bullet)["path"]!["state"]!.GetValue<string>() == state, equivalenceClass);
+
+    // A word can be followed to its nodes and on to their chunks: a chunk two nodes led to is under both, each list closest first, and a node reached
+    // from two words names both.
+    [Fact]
+    public void ATranscriptTurnFollowsEachWordToItsNodesAndTheirChunks()
+    {
+        var shared = new PathChunk("t-1|UserSummary|0", ChunkTiers.Silver, "The dog waited at the airport\nall day", 0.71);
+        var line = new RecallPath(
+            [new PathWord("airport", [new PathNode("airfield", ChunkTiers.Bronze, 0.62), new PathNode("airport", ChunkTiers.Silver, 1)]), new PathWord("runway", [new PathNode("airfield", ChunkTiers.Bronze, 0.8)]), new PathWord("lamp", [])],
+            [new PathPull("airport", ChunkTiers.Silver, [new PathChunk("t-2|UserSummary|0", ChunkTiers.Bronze, "An airport is loud", 0.4), shared], 2), new PathPull("airfield", ChunkTiers.Bronze, [shared], 1)]).Line();
+
+        var path = TurnKeeping("• recall path: " + line)["path"]!;
+
+        Assert.Equal(["airport: airport Silver 1.00, airfield Bronze 0.62", "runway: airfield Bronze 0.80", "lamp: "], path["matched"]!.AsArray()
+            .Select(word => $"{word!["word"]}: " + string.Join(", ", word["nodes"]!.AsArray().Select(node => $"{node!["node"]} {node["tier"]} {node["score"]}"))));
+        Assert.Equal(["0 airport Silver 2: The dog waited at the airport\nall day Silver 0.71, An airport is loud Bronze 0.40", "0 1 airfield Bronze 1: The dog waited at the airport\nall day Silver 0.71"], path["pulled"]!.AsArray()
+            .Select(pull => $"{string.Join(" ", pull!["words"]!.AsArray())} {pull["node"]} {pull["tier"]} {pull["count"]}: " + string.Join(", ", pull["chunks"]!.AsArray().Select(chunk => $"{chunk!["words"]} {chunk["tier"]} {chunk["score"]}"))));
+    }
+
+    // A common word leads to hundreds of chunks: the closest are kept, their words cut, and the count still says how many there were.
+    [Fact]
+    public void ARecallPathKeepsTheClosestChunksAndCountsTheRest()
+    {
+        var many = Enumerable.Range(0, 300).Select(index => new PathChunk($"t-{index}", ChunkTiers.Bronze, new string('a', 5000), index / 300d)).ToList();
+
+        string line = new RecallPath([], [new PathPull("work", ChunkTiers.Bronze, many, many.Count)]).Line();
+        var pull = Assert.Single(RecallPath.Read("• recall path: " + line, true).Path!.Pulled);
+
+        Assert.Equal((300, RecallPath.MostChunksKept, "t-299"), (pull.Count, pull.Chunks.Count, pull.Chunks[0].Key));
+        Assert.True(line.Length < 10_000, $"{line.Length} characters");
+        Assert.DoesNotContain('\n', line);
+    }
+
+    // A long dictation names dozens of nodes: the closest chunks of them all are kept, so the record stays far under Event Hub's 1 MB, and every node keeps its count.
+    [Fact]
+    public void ARecallPathOfManyNodesStaysSmall()
+    {
+        var pulled = Enumerable.Range(0, 200).Select(node => new PathPull($"node-{node}", ChunkTiers.Bronze,
+            Enumerable.Range(0, 20).Select(index => new PathChunk($"t-{node}-{index}", ChunkTiers.Bronze, new string('a', 300), node / 200d)).ToList(), 45)).ToList();
+
+        string line = new RecallPath([], pulled).Line();
+        var read = RecallPath.Read("• recall path: " + line, true).Path!.Pulled;
+
+        Assert.True(line.Length < 150_000, $"{line.Length} characters");
+        Assert.All(read, pull => Assert.Equal(45, pull.Count));
+        Assert.Equal(Enumerable.Range(185, 15).Select(node => $"node-{node}"), read.Where(pull => pull.Chunks.Count > 0).Select(pull => pull.Node));
+    }
+
+    private static System.Text.Json.Nodes.JsonNode TurnKeeping(string? bullet)
+    {
+        var said = DateTimeOffset.UnixEpoch.AddDays(1);
+        string packed = bullet is null ? "" : PackedPromptReport.SentBanner + " =====\nWhere is the dog?\n" + PackedPromptReport.NotSentBanner + "\nNothing was packed.\n" + PackedPromptReport.SectionRule + "\n" + bullet;
+        return TranscriptTurnView.Of(new TranscriptExchange(said, "c-1", "x-1", "t-1", "Where is the dog?", packed, "In the yard.", "v1", packed.Length, "", "", "a-model"), said.AddHours(1), null);
     }
 
     // The line under the graph's search tells an empty box, a word that names nothing and a word that names something apart, and says the walk
@@ -2620,6 +2658,34 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains(QuestionWords.LeaningQuery(DataExplorerTables.LexiconFunction), DataExplorerTables.NounParserBody(), StringComparison.Ordinal);
         // fnParse writes its own leaning, which Edges reads; it must count the same parts, or a number leans noun to edges and number to nodes.
         Assert.Contains(QuestionWords.LeaningQuery(DataExplorerTables.LexiconFunction), DataExplorerTables.RowParserBody(), StringComparison.Ordinal);
+    }
+
+    // The noun parser asks the lexicons for the parts that make a word ordinary, or "Queued" at the head of a sentence is untagged and so a name;
+    // and for the name part, since a name a lexicon holds ("Juliet") is still one.
+    [Fact]
+    public void ANameIsAWordNoLexiconKnowsAsAnythingButAName()
+    {
+        string nouns = DataExplorerTables.NounParserBody();
+        Assert.All(new[] { "VERB", "ADJ", "ADV", "NUM", "INTJ", "PROPN", "NOUN", "DET" }, part => Assert.Contains(part, QuestionWords.KnownParts));
+        Assert.Contains($"Tag in ({string.Join(", ", QuestionWords.KnownParts.Select(part => $"\"{part}\""))})", nouns, StringComparison.Ordinal);
+        Assert.Contains($"TaggedBy = {QuestionWords.TaggedByKql}", nouns, StringComparison.Ordinal);
+        Assert.Contains("set_has_element(Tags, \"PROPN\")", QuestionWords.TaggedByKql, StringComparison.Ordinal);
+    }
+
+    // The same rule run live against the fixture lexicons, as the parser cases are.
+    [SkippableTheory]
+    [Trait("Category", "analyze")]
+    [InlineData("Flarnish. Stinky", "", "an adjective or a verb opening a sentence is no name")]
+    [InlineData("Beatles", "beatles", "a word the lexicons hold only as a name is one")]
+    [InlineData("Zyxqvplug", "zyxqvplug", "a word no lexicon holds is a name")]
+    [InlineData("zyxqvplug", "", "without its capital it is not")]
+    [InlineData("Aaaagh", "", "an excluded word is none")]
+    public async Task ParseNamesKeepsNamesAndLeavesOrdinaryWords(string text, string expected, string equivalenceClass)
+    {
+        using var result = JsonDocument.Parse(await ParserClient().QueryAsync(ParserLexiconFixture
+            + $"let {DataExplorerTables.NameParserFunction} = (Texts:(TranscriptId:string, Author:string, Text:string)) {DataExplorerTables.NameParserBody()};\n"
+            + $"{DataExplorerTables.NameParserFunction}((print TranscriptId = \"t\", Author = \"User\", Text = base64_decode_tostring(\"{Base64(text)}\"))) | project Name", CancellationToken.None));
+        Assert.True(expected == string.Join(",", ResultRows(result)), equivalenceClass);
     }
 
     // A name is a kind of noun: the noun parser and the edge rule both ask the name rule beside the noun rule, and parse_names is the noun parser's
@@ -2945,6 +3011,11 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.NotEqual(DeployApiManagementMcpServer.Endpoint(context), JobServer.Endpoint(context));
     }
 
+    // Every deploy that writes the gateway deletes the retired names, and only a module that changed is written back, so a name on both lists is a tool gone one deploy later.
+    [Fact]
+    public void NoToolOfferedIsAlsoRetired()
+        => Assert.Empty(DeployApiManagementMcpServer.RetiredToolNames.Intersect(DeployApiManagementMcpServer.ToolNames.Concat(JobServer.Tools)));
+
     // Every grant the manifest declares is deployed from the Bicep file for its scope's type, into the scope's own group, with exactly the
     // parameters that file declares; a scope no file covers is refused rather than PUT another way.
     [Theory]
@@ -3060,7 +3131,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     // A row that deploys one Bicep file per resource sends each exactly the parameters its template declares, under a deployment name of its
     // own, since ARM refuses an undeclared parameter, fails on a missing one, and one name would overwrite the other's record.
     [Theory]
-    [InlineData("event-hub", 6)] // the namespace, three hubs and two consumer groups from three shared files
+    [InlineData("event-hub", 7)] // the namespace, three hubs and three consumer groups from three shared files
     [InlineData("export", 3)] // the private endpoint, the blob service and the container
     public void EveryDeploymentOfARowSuppliesItsTemplatesParameters(string row, int count)
     {
@@ -3513,6 +3584,79 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     public async Task EachScriptOfTheWebInterfaceLoadsOnWhatCameBeforeIt()
         => Assert.Equal(string.Empty, await RunWebInterfaceAsync(string.Empty));
 
+    // What nearly came back is one collapsed box under a turn, its words escaped, and no box when nothing missed.
+    [Theory]
+    [InlineData("[]", "", "nothing missed")]
+    [InlineData("""[{ score: 0.31, text: "a <b> husky", why: "below the cut" }]""", "Not Packed (1) 0.31 a &lt;b> husky: below the cut", "one missed, with markup in it")]
+    public async Task WhatNearlyCameBackIsABoxUnderTheTurn(string missed, string expected, string equivalenceClass)
+    {
+        string said = await RunWebInterfaceAsync($$"""notPackedHtml({{missed}}).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()""");
+
+        Assert.True(JsonSerializer.Deserialize<string>(said) == expected, $"{equivalenceClass}: {said}");
+    }
+
+    // Each half of a turn reads top to bottom as the Recall Rule Set does, and only the prompt is matched, pulled for and packed.
+    [Fact]
+    public async Task ATurnReadsInTheOrderOfTheRecallRuleSet()
+    {
+        string said = await RunWebInterfaceAsync("""
+            (() => {
+                const side = { text: "words", vector: "", entities: [], chunks: [], chunksLabel: "└ Chunked", chunksText: "", corrected: { state: "not applicable" } };
+                const labels = html => [...html.matchAll(/<div class="label[^>]*>([^<]*)</g)].map(found => found[1].replace("└ ", "")).join(", ");
+                return [labels(turnSide(side, "Prompt", false, { state: "Not Used Yet" }, "packed")), labels(turnSide({ ...side, corrected: null }, "Response", true))];
+            })()
+            """);
+
+        Assert.Equal(["Prompt, Corrected, Chunked, Parsed, Matched, Pulled, Packed", "Response, Chunked, Parsed"], JsonSerializer.Deserialize<string[]>(said)!);
+    }
+
+    // Under a node the first few chunks show and the rest are behind a count, which owns up to those that were not kept.
+    [Theory]
+    [InlineData(2, 2, "dog Gold a0 0.50 Bronze a1 0.50 Bronze", "few enough to show")]
+    [InlineData(4, 4, "dog Gold a0 0.50 Bronze a1 0.50 Bronze a2 0.50 Bronze More (1) a3 0.50 Bronze", "one more than shows")]
+    [InlineData(4, 90, "dog Gold a0 0.50 Bronze a1 0.50 Bronze a2 0.50 Bronze More (87) a3 0.50 Bronze 86 further off, counted and not kept", "more than were kept")]
+    [InlineData(0, 0, "dog Gold No chunks", "a node that led nowhere")]
+    public async Task ANodesChunksCollapseBehindTheirCount(int kept, int count, string expected, string equivalenceClass)
+    {
+        string said = await RunWebInterfaceAsync($$"""
+            turnPulled({ state: "", pulled: [{ node: "dog", tier: "Gold", words: [0], count: {{count}}, chunks: Array.from({ length: {{kept}} }, (_, index) => ({ words: "a" + index, tier: "Bronze", score: "0.50" })) }] })
+                .replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()
+            """);
+
+        Assert.True(JsonSerializer.Deserialize<string>(said) == expected, $"{equivalenceClass}: {said}");
+    }
+
+    // On a window under 700 pixels the dashboard is one column, so a phone reads each box whole; the grid is told its breakpoint here.
+    [Fact]
+    public async Task TheDashboardIsOneColumnUnderAPhoneWidth()
+    {
+        string said = await RunWebInterfaceAsync("[WIDGET_COLUMNS.breakpoints[0].w, WIDGET_COLUMNS.breakpoints[0].c].join()");
+
+        Assert.Equal("\"700,1\"", said);
+    }
+
+    // The grid stacks to one column on a phone, so keeping what it shows there would leave every widget a twelfth wide on the next wide page.
+    [Fact]
+    public async Task AMoveOnANarrowPageKeepsTheSavedLayout()
+    {
+        string said = await RunWebInterfaceAsync("""
+            (() => {
+                let stored = "as saved", columns = 1, moved;
+                localStorage = { getItem: () => null, setItem: (key, value) => { stored = value; } };
+                const node = { id: "a", x: 0, y: 0, w: 1, h: 2 };
+                GridStack = { init: () => ({ removeAll: () => {}, addWidget: () => document, updateOptions: () => {}, off: () => {}, on: (name, then) => { moved = then; },
+                    getColumn: () => columns, getGridItems: () => [{ gridstackNode: node }] }) };
+                addWidgets({ clientHeight: 600 }, "layout", [{ id: "a", title: "A", body: "text", position: { w: 6, h: 2 }, arrived: true }]);
+                moved();
+                const narrow = stored;
+                columns = 12; node.w = 6; moved();
+                return [narrow, JSON.parse(stored).a.w];
+            })()
+            """);
+
+        Assert.Equal("[\"as saved\",6]", said);
+    }
+
     // In Flight shows only what somebody is at work on; a change nobody is moving is Pending instead, never both and never neither.
     [Theory]
     [InlineData("build and test running", "true", "being tested")]
@@ -3535,7 +3679,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     public async Task EveryKindOfChunkWearsAPastel()
     {
         string page = WebInterface.Page("o", "m", "h");
-        foreach (string kind in maas.Data.ChunkKinds.All.Where(kind => kind != maas.Data.ChunkKinds.Summary))
+        foreach (string kind in maas.Data.ChunkKinds.All.Select(maas.Data.ChunkKinds.Shown).Where(kind => kind != maas.Data.ChunkKinds.Summary))
         {
             string worn = System.Text.RegularExpressions.Regex.Match(await RunWebInterfaceAsync($"kindBadge(\"{kind}\")"), "kind-[a-z]+").Value;
             Assert.True(worn.Length > 0 && page.Contains($".pill .pill.{worn} {{ background: var(--{worn}); }}", StringComparison.Ordinal), $"{kind}: {worn}");
@@ -3883,6 +4027,52 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(["list_hearth_photos 1", "list_hearth_photos 2", "get_hearth_photo dock.jpg"], photos.GetProperty("asked").EnumerateArray().Select(each => each.GetString()));
     }
 
+    // The Spike draws a turn as the Recall Rule Set is drawn, its boxes by the page's names, each word's line through to the answer and no other word's,
+    // and Transcripts stays as it was. The words marked are the prompt's own, brackets and case and all, and a place with a capital still leads to its node, which has none.
+    [Fact]
+    public async Task TheSpikeLeadsAWordThroughToTheAnswer()
+    {
+        using var seen = JsonDocument.Parse(await PagesWalked.Value);
+        var spike = seen.RootElement.GetProperty("spike");
+        string[] Texts(JsonElement from) => from.EnumerateArray().Select(each => each.GetString()!).ToArray();
+        var lines = Texts(spike.GetProperty("lines"));
+
+        Assert.Equal(["Bronze Chunk", "Silver Chunk", "Gold Chunk", "User Prompt", "Parse Words", "Match Nodes", "Pull Associated", "Match Chunks", "Pack Prompt", "Response", "Bronze Node", "Silver Node", "Gold Node"], Texts(spike.GetProperty("boxes")));
+        Assert.All(["prompt:shed > parse:shed", "parse:shed > match:Silver|shed", "match:Silver|shed > pull:the shed has a green door", "pull:the shed has a green door > score:the shed has a green door",
+            "score:the shed has a green door > pack:the shed has a green door", "pack:the shed has a green door > response:whole", "bronzeChunk:prompt|Alex asked about the shed > silverChunk:The shed is green",
+            "silverChunk:The shed is green > goldChunk:The shed stays green", "bronzeNode:prompt|shed > silverNode:s1", "bronzeNode:prompt|oslo > silverNode:s2", "silverNode:s1 > goldNode:g1"], line => Assert.Contains(line, lines));
+        Assert.Equal(lines.Length, spike.GetProperty("drawn").GetInt32());
+        Assert.Equal(2, spike.GetProperty("tails").GetInt32()); // the way from one node to another, drawn to the word itself at both ends
+        Assert.Equal(0, spike.GetProperty("wrong").GetInt32());
+        Assert.Equal(["shed", "boat", "Oslo"], Texts(spike.GetProperty("marked")));
+        Assert.Equal(["shed", "shed", "The shed has a green door", "The shed has a green door", "The shed has a green door", "shed", "shed", "the shed"], Texts(spike.GetProperty("lit")));
+        Assert.All(["sideways", "letGo", "transcriptsLeftAlone"], each => Assert.True(spike.GetProperty(each).GetBoolean(), each));
+        Assert.False(spike.GetProperty("tall").GetBoolean());
+        Assert.Equal("[350,true,false]", spike.GetProperty("drag").GetProperty("far").GetRawText());
+        Assert.Equal("[200,false,true]", spike.GetProperty("drag").GetProperty("still").GetRawText());
+        Assert.Equal("[200,false,false]", spike.GetProperty("drag").GetProperty("text").GetRawText());
+        Assert.Contains("Could not be read, press Refresh", spike.GetProperty("unread").GetString(), StringComparison.Ordinal);
+        Assert.Contains("Not Used Yet", spike.GetProperty("withoutNodes").GetProperty("says").GetString(), StringComparison.Ordinal);
+        Assert.Equal(2, spike.GetProperty("withoutNodes").GetProperty("lines").GetInt32());
+        Assert.Equal("No transcripts recorded.", spike.GetProperty("none").GetString());
+    }
+
+    // What a turn became names only this turn's Bronze, by the same key its own memories carry, so a line can join the two.
+    [Fact]
+    public void WhatATurnBecameIsKeyedToItsOwnBronze()
+    {
+        const string rows = """{"Tables":[{"TableName":"Table_0","Columns":[{"ColumnName":"Tier"},{"ColumnName":"Chunk"},{"ColumnName":"Kind"},{"ColumnName":"Keys"}],"Rows":[["Silver","Rex is a husky.","fact",["t-1|UserSummary|2","t-9|UserSummary|1"]]]}]}""";
+
+        var made = TurnMade.Of(KustoTable.Read(rows),
+            [new NodeTiers.SilverNode("u", "s-1", "dog", ["dog", "dogs"], "animal", [], [], ["t-1"], true, "", DateTime.UnixEpoch)],
+            [new NodeTiers.GoldNode("u", "g-1", "rex", ["rex"], "animal", ["s-1"], [], [], ["t-1"], true, "", DateTime.UnixEpoch)], "t-1");
+
+        Assert.Equal("""{"tier":"Silver","chunk":"Rex is a husky.","kind":"statement","from":["UserSummary|2"]}""", made["memories"]![0]!.ToJsonString());
+        Assert.Equal(["dog", "dogs"], made["nodes"]![0]!["from"]!.AsArray().Select(form => form!.GetValue<string>()));
+        Assert.Equal("s-1", made["nodes"]![1]!["from"]![0]!.GetValue<string>());
+        Assert.Equal("UserSummary|2", TurnMade.Key(TranscriptLanes.UserSummaryAuthor, 2));
+    }
+
     // One walk through the pages in a real browser, which each test of what a person sees there reads.
     private static readonly Lazy<Task<string>> PagesWalked = new(WalkPagesAsync);
     private static async Task<string> WalkPagesAsync()
@@ -3909,6 +4099,17 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         {
             Directory.Delete(folder, recursive: true);
         }
+    }
+
+    // A finished try ends with what would be on the graph: each thing with its type and forms, each word left out with why, and what of a reply was not read.
+    [Fact]
+    public async Task ATryEndsWithWhatWouldBeOnTheGraph()
+    {
+        const string answer = """{message:"",nodes:[{words:"button",forms:["button","buttons"],type:"object",bronze:["Alex lost a button"]}],wrong:[{word:"way",why:"filler"}],unread:["Group Words put \"rex\" in 2 nodes"]}""";
+
+        string drawn = await RunWebInterfaceAsync($"graphTried({answer})");
+
+        Assert.All(["<b>button</b>", "Said as: button, buttons", "From Bronze: Alex lost a button", "Left out: way, filler", "Not read: Group Words put"], shown => Assert.Contains(shown, drawn, StringComparison.Ordinal));
     }
 
     // A reply is read on the page as named lines, and one that is no JSON as it came, so a model that wrote nonsense shows it.
@@ -3938,9 +4139,11 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("null", "[\"Name\"]", "3 of 4 nodes, 3 edges", "a kind hidden")]
     [InlineData("[\"dog\",\"rex\"]", "[]", "2 of 4 nodes, 3 edges", "a search")]
     [InlineData("[\"dog\",\"rex\"]", "[\"Name\"]", "1 of 4 nodes, 3 edges", "both at once")]
+    [InlineData("null", "[\"Silver\"]", "3 of 4 nodes, 3 edges", "a tier hidden")]
+    [InlineData("null", "[\"Location\"]", "4 nodes, 3 edges", "a kind hidden leaves a node that goes by its tier")]
     public async Task TheGraphSaysHowMuchOfItIsShown(string reached, string hidden, string expected, string equivalenceClass)
     {
-        const string nodes = "[{ id: \"dog\", kind: \"Noun\" }, { id: \"yard\", kind: \"Noun\" }, { id: \"rex\", kind: \"Name\" }, { id: \"texas\", kind: \"Location\" }]";
+        const string nodes = "[{ id: \"dog\", kind: \"Noun\" }, { id: \"yard\", kind: \"Noun\" }, { id: \"rex\", kind: \"Name\" }, { id: \"texas\", kind: \"Location\", tier: \"Silver\" }]";
         string said = await RunWebInterfaceAsync($"graphStatusWords({{ status: \"4 nodes, 3 edges\", filter: {{ nodeIds: {reached} }}, snapshot: {{ nodes: {nodes} }} }}, new Set({hidden}))");
 
         Assert.True($"\"{expected}\"" == said, $"{equivalenceClass}: {said}");
@@ -4251,7 +4454,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, "Refresh</button>"));
         var slots = System.Text.RegularExpressions.Regex.Matches(page, "<span data-refresh=\"(\\w+)\" data-what=\"[^\"]+\"></span>").Select(match => match.Groups[1].Value).ToList();
-        Assert.Equal(18, slots.Distinct().Count());
+        Assert.Equal(19, slots.Distinct().Count());
         Assert.All(slots, id => Assert.Contains($"$(\"{id}\").onclick = ", page, StringComparison.Ordinal));
         Assert.DoesNotMatch(@"<span data-refresh=[^>]*></span>\s*<button(?! class=""std (accent|small at-right)"")", page);
         Assert.DoesNotMatch(@"textContent = [^;\n]*error\.message", page);
@@ -4268,6 +4471,75 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, @"<input type=""range"""));
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, @"<span class=""search-field"">"));
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, "<input type=\"checkbox\""));
+    }
+
+    // One function draws every button, so each kind of it looks one way, what it is given cannot write markup, and an icon alone still has a name.
+    [Theory]
+    [InlineData("{ words: \"No\", data: { no: \"\" } }", "<button class=\"std small\" data-no=\"\">No</button>", "plain, found by its data")]
+    [InlineData("{ words: \"Add\", icon: \"E710\", main: true, id: \"add\", title: \"Add one\" }", "<button class=\"std small accent\" id=\"add\" title=\"Add one\"><span class=\"mdl\">&#xE710;</span>Add</button>", "a box's one action, with its icon")]
+    [InlineData("{ words: \"Save\", tall: true, disabled: true }", "<button class=\"std\" disabled>Save</button>", "tall and held")]
+    [InlineData("{ words: \"One\", pressed: true }", "<button class=\"std small down\">One</button>", "a key that is pressed")]
+    [InlineData("{ icon: \"E711\", title: \"Close\" }", "<button class=\"std small\" title=\"Close\" aria-label=\"Close\"><span class=\"mdl\">&#xE711;</span></button>", "an icon alone")]
+    [InlineData("{ drawn: \"up\", title: \"Move Up\" }", "<button class=\"std small\" title=\"Move Up\" aria-label=\"Move Up\"><svg class=\"drawn\" viewBox=\"0 0 16 16\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M3.47 7.78a.75.75 0 0 1 0-1.06l4.25-4.25a.75.75 0 0 1 1.06 0l4.25 4.25a.751.751 0 0 1-.018 1.042.751.751 0 0 1-1.042.018L9 4.81v7.44a.75.75 0 0 1-1.5 0V4.81L4.53 7.78a.75.75 0 0 1-1.06 0Z\"/></svg></button>", "an icon alone that is drawn")]
+    [InlineData("{ words: \"<b>\", title: \"a\\\"b\", data: { of: \"\\\"><i>\" } }", "<button class=\"std small\" data-of=\"&quot;>&lt;i>\" title=\"a&quot;b\">&lt;b></button>", "markup in everything it is given")]
+    public async Task EveryButtonIsDrawnByTheButtonPrimitive(string spec, string expected, string equivalenceClass)
+    {
+        string? drawn = JsonSerializer.Deserialize<string>(await RunWebInterfaceAsync($"buttonPrimitive({spec})"));
+
+        Assert.True(expected == drawn, $"{equivalenceClass}: {drawn}");
+    }
+
+    // One function draws Markdown on every page, and whatever it does not know stands as it was typed.
+    [Theory]
+    [InlineData("1. One\\n  2) Two", "<div class=\"rule numbered\"><span>1.</span><span>One</span></div><div class=\"rule numbered sub\"><span>2)</span><span>Two</span></div>", "numbered lines, one beneath another")]
+    [InlineData("```json\\n{ **a** }\\n\\n# b\\n```\\nc", "<pre>{ **a** }\n\n# b</pre><div class=\"rule-text\">c</div>", "a block of code, its marks left alone")]
+    [InlineData("```\\n<b>", "<pre>&lt;b></pre>", "a block still being typed")]
+    [InlineData("| a | b |\\n|---|:-:|\\n| 1 \\\\| 2 | **c** |\\nd", "<div class=\"markdown-table\"><table><tr><th>a</th><th>b</th></tr><tr><td>1 | 2</td><td><span class=\"rule-name\">c</span></td></tr></table></div><div class=\"rule-text\">d</div>", "a table, and the line after it")]
+    [InlineData("a | b\\nc", "<div class=\"rule-text\">a | b</div><div class=\"rule-text\">c</div>", "a bar that makes no table")]
+    [InlineData("##### Deep\\r\\n#tag", "<div class=\"rule-heading level-3\">Deep</div><div class=\"rule-text\">#tag</div>", "a deep heading, a line end of Windows', and a mark that is no heading")]
+    public async Task MarkdownIsDrawnTheSameOnEveryPage(string text, string expected, string equivalenceClass)
+    {
+        string? drawn = JsonSerializer.Deserialize<string>(await RunWebInterfaceAsync($"markdownHtml(\"{text}\")"));
+
+        Assert.True(expected == drawn, $"{equivalenceClass}: {drawn}");
+    }
+
+    // Pending Approval pressed in a real browser: what cannot be undone takes a second press, is left out of Approve All, and nothing is pressed twice while one runs.
+    [Fact]
+    public async Task WhatCannotBeUndoneTakesASecondPress()
+    {
+        using var seen = JsonDocument.Parse(await PagesWalked.Value);
+
+        Assert.Equal("""{"all":"Approve All","first":["Press again, this cannot be undone",0],"held":true,"pressed":["erase true","one false","one true","two true"]}""", seen.RootElement.GetProperty("widgets").GetProperty("waitingAsks").GetRawText());
+    }
+
+    // The steps of a try pressed in a real browser: words typed in one outlive another being moved, go with the try and are saved as typed, a tier's last prompt is turned off only by a press made while its warning stands, and a memory is a pill where a reason is plain.
+    // A prompt drawn as a page loses no character and runs nothing, and a size chosen for a job is each of its prompts'.
+    [Theory]
+    [InlineData("desk", true, "the words beside what they gave")]
+    [InlineData("phone", false, "the words above what they gave")]
+    public async Task APromptIsChangedAndTriedWhereItStands(string width, bool beside, string equivalenceClass)
+    {
+        using var seen = JsonDocument.Parse(await PagesWalked.Value);
+
+        Assert.True($$$"""{"before":"Nothing tried yet","off":"Off, so a try leaves it out","listed":true,"order":"Listen,Check,Find,Write","typed":"New words","sure":true,"tried":["{}","{\"Write\":\"New words\"}"],"pills":["A <b>shed</b>","New words"],"plain":true,"saved":["New words",1,true],"preview":[true,{{{(beside ? "true,false" : "false,true")}}}],"exact":[true,true,true],"safe":[true,0,true,2],"shown":[true,false,false,true],"sized":["chunk Large","Listen,Listen Again"],"list":[2,false,1,true],"sizes":1,"beside":{{{(beside ? "true" : "false")}}},"beneath":{{{(beside ? "false" : "true")}}},"past":0}"""
+            == seen.RootElement.GetProperty("widgets").GetProperty("prompts").GetProperty(width).GetRawText(), $"{equivalenceClass}: {seen.RootElement.GetProperty("widgets").GetProperty("prompts").GetProperty(width).GetRawText()}");
+    }
+
+    // A prompt moved goes to a number between its new neighbors, so one save moves it; with none left between, the page trades the two.
+    [Theory]
+    [InlineData("[10, 20, 30], 2, true", "15", "up between two")]
+    [InlineData("[10, 20], 1, true", "5", "up to first")]
+    [InlineData("[10, 20, 30], 0, false", "25", "down between two")]
+    [InlineData("[10, 20], 0, false", "30", "down to last")]
+    [InlineData("[1, 2], 1, true", "null", "up with nothing below the first")]
+    [InlineData("[10, 20, 21], 0, false", "null", "down with no number between")]
+    [InlineData("[10, 1000], 0, false", "null", "down past the last place there is")]
+    public async Task AMovedPromptTakesANumberBetweenItsNewNeighbors(string given, string expected, string equivalenceClass)
+    {
+        string place = await RunWebInterfaceAsync($"placeBetween({given})");
+
+        Assert.True(expected == place, $"{equivalenceClass}: {place}");
     }
 
     // The six font sizes and Zoom's steps are named once in FontScale for the web and the desktop alike: the page carries the same six and steps,
@@ -4338,7 +4610,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         string page = WebInterface.Page("o", "m", "h");
 
         Assert.Contains("const CHUNK_STAGES = [\"Transcripts\", \"Bronze\", \"Silver\", \"Gold\"];", page, StringComparison.Ordinal);
-        Assert.Contains("<div class=\"tabs\" id=\"memoryTabs\"><button class=\"current\" data-tab=\"transcripts\">Transcripts</button><button data-tab=\"cache\">Cache</button></div>", page, StringComparison.Ordinal);
+        Assert.Contains("<div class=\"tabs\" id=\"memoryTabs\"><button class=\"current\" data-tab=\"transcripts\">Transcripts</button><button data-tab=\"spike\">Spike</button><button data-tab=\"cache\">Cache</button></div>", page, StringComparison.Ordinal);
         Assert.Contains("if (chunksTier === \"Transcripts\") { loadTierCounts(); return loadTurn(); }", page, StringComparison.Ordinal);
         Assert.Contains("callNewest(\"get_chunks\", { page: chunksPage, search: chunksSearch, tier: chunksTier, ...(chunksSort ? { sort: chunksSort } : {}) })", page, StringComparison.Ordinal);
     }
@@ -4445,7 +4717,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         string page = WebInterface.Page("o", "m", "h");
 
         Assert.Contains("{ group: \"Manage\", name: \"Interface\", id: \"interface\", load: () => openInterfaceTab(keptInterfaceTab()), open: child => openInterfaceTab(child || keptInterfaceTab()) },", page, StringComparison.Ordinal);
-        Assert.Contains("<div class=\"tabs\" id=\"interfaceTabs\"><button class=\"current\" data-tab=\"spacing\">Spacing</button><button data-tab=\"pill\">Pill</button><button data-tab=\"gap\">Gap</button><button data-tab=\"filter\">Filter</button><button data-tab=\"font\">Fonts</button><button data-tab=\"colour\">Colours</button></div>", page, StringComparison.Ordinal);
+        Assert.Contains("<div class=\"tabs\" id=\"interfaceTabs\"><button class=\"current\" data-tab=\"spacing\">Spacing</button><button data-tab=\"pill\">Pill</button><button data-tab=\"gap\">Gap</button><button data-tab=\"filter\">Filter</button><button data-tab=\"button\">Button</button><button data-tab=\"font\">Fonts</button><button data-tab=\"colour\">Colours</button></div>", page, StringComparison.Ordinal);
         Assert.Contains("<span class=\"cassette\" id=\"cornerSteps\"><button class=\"std small\" data-step=\"-1\">Square</button><button class=\"std small\" data-step=\"0\">Soft</button><button class=\"std small\" data-step=\"1\">Round</button></span>", page, StringComparison.Ordinal);
         Assert.Contains("<span class=\"cassette\" id=\"outlineSteps\"><button class=\"std small\" data-step=\"-1\">Thin</button>", page, StringComparison.Ordinal);
         Assert.Contains("corner: { variable: \"--corner-radius\", steps: { \"-1\": \"0px\", \"0\": \"6px\", \"1\": \"12px\" } },", page, StringComparison.Ordinal);
@@ -4502,6 +4774,16 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         Assert.Equal("""{"besideTheFirstRow":true,"atTheRight":true,"covered":0,"past":0,"wordsSeen":true,"scoresApart":true,"scoresUnderTheirHeadings":true,"smallerSubItem":true}""", seen.RootElement.GetProperty("packed").GetProperty("desk").GetRawText());
         Assert.Equal("""{"besideTheFirstRow":false,"atTheRight":false,"covered":0,"past":0,"wordsSeen":true,"scoresApart":true,"scoresUnderTheirHeadings":true,"smallerSubItem":true}""", seen.RootElement.GetProperty("packed").GetProperty("phone").GetRawText());
+    }
+
+    // A whole turn is seen without scrolling the page: every box, of words or of pills, grows to three lines and scrolls inside itself, Packed's legend
+    // stays while its list moves, and a page that reads itself again does not lose the reader's place.
+    [Fact]
+    public async Task ATurnFitsItsWindowEachBoxThreeLinesHigh()
+    {
+        using var seen = System.Text.Json.JsonDocument.Parse(await PagesWalked.Value);
+
+        Assert.Equal("""{"lines":"3,3,3,3,whole,whole,3,3,3,3","pastTheFold":0,"legendStays":true,"keepsItsPlace":true}""", seen.RootElement.GetProperty("widgets").GetProperty("turnFits").GetRawText());
     }
 
     // Packed Prompt's parts each wear a pastel by what they are, instruction, chunk, conversation or the prompt, with a legend naming each.

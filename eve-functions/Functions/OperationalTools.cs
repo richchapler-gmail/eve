@@ -31,6 +31,7 @@ public sealed class OperationalTools
     private readonly SilverTools? _silver;
     // The chunk prompt in force, so a comparison asks what a live turn is asked.
     private readonly Func<CancellationToken, Task<ModelPrompt>> _chunkPrompt;
+    private readonly Func<CancellationToken, Task<ModelPrompt>> _judgePrompt;
     // The field a failed Re-Chunk names its reason in.
     private const string RechunkFailure = "failure";
     private readonly Func<string, string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>> _compare;
@@ -51,9 +52,11 @@ public sealed class OperationalTools
         Func<CancellationToken, Task<(IReadOnlyList<JobRun> Runs, string? Error)>>? readRuns = null,
         Func<string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>>? judgeNodes = null,
         Func<string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>>? suspectJokes = null,
-        Func<IReadOnlyList<byte[]>, CancellationToken, Task<bool>>? sendWhole = null, SilverTools? silver = null, Func<CancellationToken, Task<ModelPrompt>>? chunkPrompt = null)
+        Func<IReadOnlyList<byte[]>, CancellationToken, Task<bool>>? sendWhole = null, SilverTools? silver = null, Func<CancellationToken, Task<ModelPrompt>>? chunkPrompt = null,
+        Func<CancellationToken, Task<ModelPrompt>>? judgePrompt = null)
     {
         _chunkPrompt = chunkPrompt ?? (static _ => Task.FromResult(TurnSummary.Instruction));
+        _judgePrompt = judgePrompt ?? (static _ => Task.FromResult(NodeJudging.Instruction));
         _silver = silver;
         _suspectJokes = suspectJokes ?? ((_, _, _, _) => Task.FromResult((string.Empty, "no model is known to the function app", 0L, 0L)));
         _judgeNodes = judgeNodes ?? ((_, _, _, _) => Task.FromResult((string.Empty, "no model is known to the function app", 0L, 0L)));
@@ -88,10 +91,29 @@ public sealed class OperationalTools
         var shown = exchanges.Take(1).ToArray();
         return new JsonObject
         {
-            ["turn"] = shown.Length == 0 ? null : TranscriptTurnView.Of(shown[0], _now(), TranscriptExchange.UsualSummarizing(shown), await instructions.ConfigureAwait(false)),
+            ["turn"] = shown.Length == 0 ? null : TranscriptTurnView.Of(shown[0], _now(), TranscriptExchange.UsualSummarizing(shown), await instructions.ConfigureAwait(false),
+                body[TurnMade.Asked] is JsonValue asked && asked.TryGetValue(out bool wanted) && wanted ? await MadeOfAsync(userId, shown[0].TurnId, cancellationToken).ConfigureAwait(false) : null),
             ["page"] = page,
             ["more"] = exchanges.Count > 1
         };
+    }
+
+    // What the turn became; a read that fails leaves the turn drawn without it, and says so.
+    private async Task<JsonObject?> MadeOfAsync(string userId, string turnId, CancellationToken cancellationToken)
+    {
+        if (turnId.Length == 0)
+            return null;
+        try
+        {
+            var memories = _query(TurnMade.MemoriesQuery(userId, turnId), cancellationToken);
+            var silver = (await _query(NodeMaking.SilverQuery(userId, [], [turnId], []), cancellationToken).ConfigureAwait(false)).Select(NodeMaking.Silver).ToList();
+            var gold = silver.Count == 0 ? [] : (await _query(NodeMaking.GoldQuery(userId, [], silver.Select(node => node.SilverNodeId).ToList(), []), cancellationToken).ConfigureAwait(false)).Select(NodeMaking.Gold).ToList();
+            return TurnMade.Of(await memories.ConfigureAwait(false), silver, gold, turnId);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            return TurnMade.Unread(exception);
+        }
     }
 
     // Whom an instruction was for is worth a pill and never a turn, so a read that fails leaves the pills off.
@@ -118,7 +140,8 @@ public sealed class OperationalTools
         var joined = PluralForms.Joined(kinds);
         var (nodes, trails) = await ReadGraphAsync(userId, joined, cancellationToken).ConfigureAwait(false);
         var (newest, held) = await photos.ConfigureAwait(false);
-        var snapshot = GraphPhotos.Add(nodes.ToGraphSnapshot(trails) with { Kinds = kinds, Portraits = GraphPortraits.Under(joined, await portraits.ConfigureAwait(false)) }, newest, held, person, joined);
+        var under = nodes.DrawnUnder();
+        var snapshot = GraphPhotos.Add(nodes.ToGraphSnapshot(trails) with { Kinds = GraphKinds.DrawnUnder(under, kinds), Portraits = GraphPortraits.Under(under, await portraits.ConfigureAwait(false)) }, newest, held, person, under);
         return GraphDrawing.Answer(snapshot, GraphDrawing.Text(body, "search"), GraphDrawing.Hops(body));
     }
 
@@ -181,7 +204,8 @@ public sealed class OperationalTools
         var (nodes, trails) = await ReadGraphAsync(userId, joined, cancellationToken).ConfigureAwait(false);
         var snapshot = nodes.ToGraphSnapshot(trails);
         var (newest, held) = await photos.ConfigureAwait(false);
-        var drawn = GraphPhotos.Add(snapshot with { Kinds = kinds }, newest, held, person, joined);
+        var under = nodes.DrawnUnder();
+        var drawn = GraphPhotos.Add(snapshot with { Kinds = GraphKinds.DrawnUnder(under, kinds) }, newest, held, person, under);
         // What a photo made, a node or a line from one, has no turns behind it, so it is answered from the photos alone.
         if (GraphPhotos.Detail(drawn, node, edge) is { } pictured)
             return GraphDrawing.Detail(pictured);
@@ -189,24 +213,25 @@ public sealed class OperationalTools
         {
             var summary = nodes.Nodes.FirstOrDefault(candidate => string.Equals(candidate.Name, node, StringComparison.Ordinal));
             if (summary is null && snapshot.Nodes.FirstOrDefault(candidate => candidate.Id == node) is { } endpoint)
-                summary = new GraphNodeSummary(endpoint.Id, endpoint.Turns, endpoint.Occurrences, endpoint.FirstSeen, endpoint.LastSeen, endpoint.Provenance.Author);
+                summary = new GraphNodeSummary(endpoint.Id, endpoint.Turns, endpoint.Occurrences, endpoint.FirstSeen, endpoint.LastSeen, endpoint.Provenance.Author) { Tier = endpoint.Tier };
             if (summary is null)
                 return new JsonObject { ["message"] = "That node is no longer in the last snapshot. Refresh to read again." };
-            var turns = await new GraphNodesReader(_text, userIds: [userId], joined: joined).ReadNodeTurnsAsync(summary.Name, cancellationToken).ConfigureAwait(false);
-            var detail = GraphNodeDetails.ForNode(summary, turns, GraphDrawing.Time, snapshot.Edges, PluralForms.SaidAs(summary.Name, joined));
-            detail = await WithOriginsAsync(detail, MemoryOriginReader.ForNodeQuery(summary.Name, joined), cancellationToken).ConfigureAwait(false);
+            var turns = await new GraphNodesReader(_text, userIds: [userId], joined: joined).ReadNodeTurnsAsync(summary.Name, nodes.WordsOf(summary.Name), cancellationToken).ConfigureAwait(false);
+            var detail = GraphNodeDetails.ForNode(summary, turns, GraphDrawing.Time, snapshot.Edges);
+            detail = await WithOriginsAsync(detail, MemoryOriginReader.ForNodeQuery(nodes.WordsOf(summary.Name)), cancellationToken).ConfigureAwait(false);
             return GraphDrawing.Detail(detail with { Rows = [.. detail.Rows, .. GraphPhotos.Showing(drawn, summary.Name)] });
         }
         if (snapshot.Edges.FirstOrDefault(candidate => string.Equals(candidate.Id, edge, StringComparison.Ordinal)) is not { } found)
             return new JsonObject { ["message"] = "That edge is no longer in the last snapshot. Refresh to read again." };
+        var (sourceWords, targetWords) = (nodes.WordsOf(found.SourceNodeId), nodes.WordsOf(found.TargetNodeId));
         var occurrences = await new GraphTrailsReader(_text, transcriptsTable: EveTables.Transcripts, userIds: [userId], joined: joined)
-            .ReadTrailOccurrencesAsync(found.SourceNodeId, found.TargetNodeId, cancellationToken).ConfigureAwait(false);
+            .ReadTrailOccurrencesAsync(found.SourceNodeId, found.TargetNodeId, sourceWords, targetWords, cancellationToken).ConfigureAwait(false);
         var authors = string.Equals(found.Provenance.Author, GraphNodeAuthors.Both, StringComparison.Ordinal)
             ? new[] { GraphNodeAuthors.User, GraphNodeAuthors.Eve }
             : new[] { GraphNodeAuthors.Normalize(found.Provenance.Author) };
         var trail = new GraphTrailSummary(found.SourceNodeId, found.TargetNodeId, found.EdgeType, found.Weight, authors, [], found.LastSeen);
         return GraphDrawing.Detail(await WithOriginsAsync(GraphTrailDetails.ForTrail(trail, occurrences),
-            MemoryOriginReader.ForEdgeQuery(found.SourceNodeId, found.TargetNodeId, joined), cancellationToken).ConfigureAwait(false));
+            MemoryOriginReader.ForEdgeQuery(sourceWords, targetWords), cancellationToken).ConfigureAwait(false));
     }
 
     private async Task<(GraphNodesSnapshot Nodes, GraphEdgesSnapshot Trails)> ReadGraphAsync(string userId, IReadOnlyDictionary<string, string> joined, CancellationToken cancellationToken)
@@ -269,7 +294,7 @@ public sealed class OperationalTools
             ["gold"] = new JsonArray(golds.Select(gold => (JsonNode)new JsonObject
             {
                 ["chunk"] = gold.Row.Chunk,
-                ["kind"] = gold.Row.Kind,
+                ["kind"] = ChunkKinds.Shown(gold.Row.Kind),
                 ["count"] = gold.Row.Count,
                 ["silver"] = new JsonArray(gold.Silver.Select(statement => (JsonNode)JsonValue.Create(statement.Chunk)!).ToArray()),
                 ["bronze"] = new JsonArray(gold.Row.ChunkKeys.Select(key => (JsonNode)JsonValue.Create(key)!).ToArray())
@@ -278,7 +303,7 @@ public sealed class OperationalTools
         };
     }
 
-    // MCP tool: the person asking's words on the graph that may be no thing, read where each was said by the model Re-Chunk runs on, which makes Silver too,
+    // MCP tool: the person asking's words on the graph that may be no thing, read where each was said by the prompt and the model make_silver_nodes judges by,
     // and each verdict appended to NodeVerdicts through the Event Hub; Nodes is left as it is.
     public async Task<JsonNode?> JudgeNodesAsync(JsonObject body, CancellationToken cancellationToken)
     {
@@ -302,33 +327,33 @@ public sealed class OperationalTools
             return new JsonObject { ["message"] = "Every word that could be something other than a thing has been judged." };
 
         var mentions = all.Where(mention => mention.Said.Length > 0).ToList();
-        string model = await _modelFor(JobModels.Rechunk, cancellationToken).ConfigureAwait(false);
+        string model = await _modelFor(JobModels.SilverNodes, cancellationToken).ConfigureAwait(false);
         DateTime now = _now().UtcDateTime;
         var verdicts = all.Where(mention => mention.Said.Length == 0)
             .Select(mention => new NodeJudging.NodeVerdict(userId, mention.NodeId, mention.TranscriptId, true, NodeJudging.NotAsWritten, string.Empty, now)).ToList();
         long inputTokens = 0, outputTokens = 0;
         string failure = string.Empty;
-        IReadOnlyList<NodeJudging.NodeVerdict> read = [];
+        IReadOnlyList<(NodeJudging.Mention Mention, NodeJudging.NodeVerdict Verdict)> read = [];
         if (mentions.Count > 0)
         {
-            (string text, failure, inputTokens, outputTokens) = await _judgeNodes(model, NodeJudging.Instruction, NodeJudging.Prompt(mentions), cancellationToken).ConfigureAwait(false);
+            (string text, failure, inputTokens, outputTokens) = await _judgeNodes(model, await _judgePrompt(cancellationToken).ConfigureAwait(false), NodeJudging.Prompt(mentions), cancellationToken).ConfigureAwait(false);
             if (failure.Length == 0 && NodeJudging.Verdicts(userId, mentions, text, model, now) is { } judged)
                 read = judged;
             else if (failure.Length == 0)
                 failure = "the answer could not be read";
         }
-        verdicts.AddRange(read);
+        verdicts.AddRange(read.Select(each => each.Verdict));
         if (verdicts.Count > 0)
             await _sendRecords(verdicts.Select(verdict => SendEvent.Encode(verdict, SendEvent.NodeVerdictKind)).ToList(), cancellationToken).ConfigureAwait(false);
         // The counts alone, since a word of a person's is theirs and Logs is read by others.
         if (read.Count > 0)
-            AnswerInvoke.FailureLog?.Info($"{NodeJudging.FunctionName}: {read.Count} words judged, {read.Count(verdict => !verdict.IsThing)} no thing, on {model}", LogTypes.Function);
+            AnswerInvoke.FailureLog?.Info($"{NodeJudging.FunctionName}: {read.Count} words judged, {read.Count(each => !each.Verdict.IsThing)} no thing, on {model}", LogTypes.Function);
         return new JsonObject
         {
-            ["message"] = failure.Length > 0 ? $"Judging failed, and these words wait to be read again: {failure}" : $"{read.Count} words judged, {read.Count(verdict => !verdict.IsThing)} of them no thing where they were said",
-            ["words"] = new JsonArray(read.Zip(mentions).Select(each => (JsonNode)new JsonObject
+            ["message"] = failure.Length > 0 ? $"Judging failed, and these words wait to be read again: {failure}" : $"{read.Count} words judged, {read.Count(each => !each.Verdict.IsThing)} of them no thing where they were said",
+            ["words"] = new JsonArray(read.Select(each => (JsonNode)new JsonObject
             {
-                ["word"] = each.Second.NodeId, ["said"] = each.Second.Said, ["thing"] = each.First.IsThing, ["why"] = each.First.Reason,
+                ["word"] = each.Mention.NodeId, ["said"] = each.Mention.Said, ["thing"] = each.Verdict.IsThing, ["why"] = each.Verdict.Reason,
             }).ToArray()),
             ["model"] = model, ["inputTokens"] = inputTokens, ["outputTokens"] = outputTokens,
         };
@@ -383,7 +408,7 @@ public sealed class OperationalTools
                 ["response"] = said?.Response ?? string.Empty,
                 ["suspects"] = new JsonArray(turn.Select(suspect => (JsonNode)new JsonObject
                 {
-                    ["key"] = suspect.Chunk.Key, ["kind"] = suspect.Chunk.Kind, ["chunk"] = suspect.Chunk.Chunk, ["why"] = suspect.Why,
+                    ["key"] = suspect.Chunk.Key, ["kind"] = ChunkKinds.Shown(suspect.Chunk.Kind), ["chunk"] = suspect.Chunk.Chunk, ["why"] = suspect.Why,
                 }).ToArray()),
             }).ToArray()),
             ["read"] = chunks.Count, ["left"] = rows[0].Int("Held") - chunks.Count,
@@ -399,7 +424,7 @@ public sealed class OperationalTools
     {
         if (Person(body) is not { } userId)
             return new JsonObject { ["message"] = "No person was named, so nothing is changed." };
-        string kind = GraphDrawing.Text(body, KeptJokes.KindField).Trim().ToLowerInvariant() is { Length: > 0 } given ? given : ChunkKinds.Joke;
+        string kind = GraphDrawing.Text(body, KeptJokes.KindField).Trim().ToLowerInvariant() is { Length: > 0 } given ? ChunkKinds.Kept(given) : ChunkKinds.Joke;
         if (!ChunkKinds.All.Contains(kind) || kind == ChunkKinds.Summary)
             return new JsonObject { ["message"] = $"{kind} is not a kind a chunk is filed as, so nothing is changed." };
         var keys = OperationalAnswer.Strings(body, KeptJokes.KeysField).ToHashSet(StringComparer.Ordinal);
@@ -462,7 +487,7 @@ public sealed class OperationalTools
             }
 
         var filed = found.Where(key => Filed([key])).ToList();
-        string message = $"{filed.Count} chunks filed as {kind}, {ended.Count} Silver ended"
+        string message = $"{filed.Count} chunks filed as {ChunkKinds.Shown(kind)}, {ended.Count} Silver ended"
             + (gold.Count > 0 ? $"; {gold.Count} Gold stand on one, so distill their subjects again" : string.Empty)
             + (notFiled.Count > 0 ? $"; {notFiled.Count} turns not filed" : string.Empty)
             + (failure.Length > 0 ? $"; stopped, {failure}. Ask again with the same keys to finish" : string.Empty);
@@ -713,7 +738,7 @@ public sealed class OperationalTools
             {
                 ["subject"] = row.Subject,
                 ["chunk"] = row.Chunk,
-                ["kind"] = row.Kind,
+                ["kind"] = ChunkKinds.Shown(row.Kind),
                 ["lasting"] = row.Lasting,
                 ["count"] = row.Count,
             }).ToArray()),
@@ -762,7 +787,7 @@ public sealed class OperationalTools
         return new JsonObject
         {
             ["read"] = chunks.Count,
-            ["silver"] = new JsonArray(outcome.Rows.Select(row => (JsonNode)new JsonObject { ["subject"] = row.Subject, ["chunk"] = row.Chunk, ["kind"] = row.Kind }).ToArray()),
+            ["silver"] = new JsonArray(outcome.Rows.Select(row => (JsonNode)new JsonObject { ["subject"] = row.Subject, ["chunk"] = row.Chunk, ["kind"] = ChunkKinds.Shown(row.Kind) }).ToArray()),
             ["quarantined"] = QuarantinedRows(outcome),
             ["message"] = $"Re-Chunk: {chunks.Count} given chunks judged, nothing written",
         };
@@ -821,7 +846,7 @@ public sealed class OperationalTools
             reasons[reason.Key] = reason.Count();
         return new JsonObject
         {
-            ["silver"] = new JsonArray(written.Select(row => (JsonNode)new JsonObject { ["subject"] = row.Subject, ["chunk"] = row.Chunk, ["kind"] = row.Kind }).ToArray()),
+            ["silver"] = new JsonArray(written.Select(row => (JsonNode)new JsonObject { ["subject"] = row.Subject, ["chunk"] = row.Chunk, ["kind"] = ChunkKinds.Shown(row.Kind) }).ToArray()),
             ["stillRefused"] = reasons,
             ["message"] = $"Judged again: {written.Count} refused facts put back in Silver, {outcome.Quarantine.Count} still refused",
         };
@@ -911,7 +936,7 @@ public sealed class OperationalTools
                     return (JsonNode)new JsonObject
                     {
                         ["model"] = variant.Name,
-                        ["chunks"] = new JsonArray(one.Chunks.Select(line => (JsonNode)JsonValue.Create($"{line.Kind}: {line.Text}")!).ToArray()),
+                        ["chunks"] = new JsonArray(one.Chunks.Select(line => (JsonNode)JsonValue.Create($"{ChunkKinds.Shown(line.Kind)}: {line.Text}")!).ToArray()),
                         ["noneAnswers"] = one.NoneAnswers,
                         ["error"] = one.Error.Length > 0 ? one.Error : null,
                         ["inputTokens"] = one.InputTokens,
@@ -928,7 +953,7 @@ public sealed class OperationalTools
     {
         var kinds = new JsonObject();
         foreach (var group in chunks.GroupBy(line => line.Kind, StringComparer.Ordinal).OrderByDescending(group => group.Count()))
-            kinds[group.Key] = group.Count();
+            kinds[ChunkKinds.Shown(group.Key)] = group.Count();
         return kinds;
     }
 

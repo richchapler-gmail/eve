@@ -27,6 +27,9 @@ public sealed class DeployDataFactoryMedallionPipeline : DeployDataFactoryFuncti
 
     protected override bool RunByClock => true;
 
+    // The hourly fold of December 9, which the owner agreed to delete; it goes with its code once a deploy has run it clean.
+    protected override string? ReplacedJob => "fold";
+
     protected override bool Paused => NightlyRuns.MedallionPaused is not null;
 
     public override string? DeployResultKey => "dataFactoryMedallionPipelineName";

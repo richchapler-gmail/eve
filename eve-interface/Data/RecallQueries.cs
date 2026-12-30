@@ -12,13 +12,18 @@ public static class RecallQueries
 
     private static string Real(double? value) => value is double known ? $"real({known.ToString("R", Invariant)})" : "real(-1.0)";
 
-    // The bar and the cap.
+    // The bar and the cap, and whether recall goes through nodes and how close one must come.
     public static string Settings(RecallOverrides? overrides)
         => string.Join("\n",
             $"let similarity = {Real(overrides?.Similarity)};",
             $"let packedTurns = {(overrides?.PackedTurns ?? 0).ToString(Invariant)};",
             PackFunction.SettingsKql,
-            "print Bar = SimilarityBar, Cap = PackedTurnCap");
+            $"print Bar = SimilarityBar, Cap = PackedTurnCap, ThroughNodes = {Live(RecallRankSetting.ThroughNodes)}, NodeScore = {Live(RecallRankSetting.NodeScore)}");
+
+    private static string Live(RecallRankSetting setting) => $"coalesce({RecallSetting.LiveThresholdKql(setting.HeuristicId)}, {setting.Default.ToString("0.0###", Invariant)})";
+
+    // The nouns and the places of a set of Texts, by the one rule Nodes is written by and a try reads its words by.
+    public const string NounsAndPlacesNamed = $"let PlacesNamed = {GeoNamesLocations.ParserFunction}(Texts);\nlet NounsNamed = parse_nouns(Texts);\n";
 
     // parse_nouns' read, the Data Explorer function of the same name; what a word that is also a place is belongs to the step after parsing,
     // since a parse only parses. Each noun's Noun Share is the lexicons that call it a noun over those that know it, so no one lexicon decides

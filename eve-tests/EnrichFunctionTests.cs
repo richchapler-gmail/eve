@@ -30,7 +30,7 @@ public sealed class EnrichFunctionTests
 
     [Theory]
     [InlineData("Not packed, the next 1:\n  0.5421, a saved fact: \"Rex barks.\"; words 0.3755, meaning 0.5421; past the 3 packed", 1)] // no 'from' date
-    [InlineData("Not packed, the next 1:\n  0.5421, a saved fact: \"Rex barks.\"; meaning 0.5421; past the 3 packed", 1)] // scored by its meaning alone
+    [InlineData("Not packed, the next 1:\n  0.5421, a saved statement: \"Rex barks.\"; meaning 0.5421; past the 3 packed", 1)] // scored by its meaning alone
     [InlineData("Memory 1, a saved fact: score 0.5421, from its words", 0)] // text with no Not packed section
     public void Not_packed_lines_read_with_or_without_a_date(string notSent, int count)
         => Assert.Equal(count, maas.Data.RecallScoreLines.ReadNotPacked(notSent).Count);
@@ -109,7 +109,7 @@ public sealed class EnrichFunctionTests
         var findings = new JsonObject?[] { Finding("when, said", "2026-10-12 14:00"), Finding("when, happens", "Mon 2026-10-19 09:00") };
         var chunk = new maas.Data.RecalledChunk("old-1", new DateTimeOffset(2026, 10, 10, 18, 0, 0, TimeSpan.Zero), "A frog and moose\nwere in the yard.", 0.6, maas.Data.ChunkKinds.Fact);
 
-        Assert.Equal(maas.Data.PackedMemories.Header + "\n\n#1, Fact (202610101800): A frog and moose were in the yard.\n\n"
+        Assert.Equal(maas.Data.PackedMemories.Header + "\n\n#1, Statement (202610101800): A frog and moose were in the yard.\n\n"
             + "**when**: 2026-10-12 14:00\n**when, happens**: Mon 2026-10-19 09:00\n\nAsk", EnrichPrompt.PackPrompt("Ask", findings, chunks: [chunk]));
     }
 
@@ -260,14 +260,14 @@ public sealed class EnrichFunctionTests
     // A bare "Yes." names nothing to recall, so the Packed Prompt opens with what eve last asked and what waits on the person; a trial and a scheduled
     // run ask for no note, and a queue that cannot be read costs its line alone.
     [Theory]
-    [InlineData(true, false, "Where we are, to read the prompt by and not to bring up:\neve last asked, 2026-12-24 07:02: Three ideas are waiting. Build all three?\nWaiting on them: Buy the battery\n\n", "a person's prompt")]
-    [InlineData(true, true, "Where we are, to read the prompt by and not to bring up:\neve last asked, 2026-12-24 07:02: Three ideas are waiting. Build all three?\n\n", "the queue cannot be read")]
+    [InlineData(true, false, "Where we are, to read the prompt by and not to bring up:\neve last asked, 2026-12-24 07:02: Whether all three ideas should be built.\nWaiting on them: Buy the battery\n\n", "a person's prompt")]
+    [InlineData(true, true, "Where we are, to read the prompt by and not to bring up:\neve last asked, 2026-12-24 07:02: Whether all three ideas should be built.\n\n", "the queue cannot be read")]
     [InlineData(false, false, "", "a trial or a scheduled run")]
     public async Task Enrich_prompt_opens_with_where_we_are(bool asked, bool refused, string note, string equivalenceClass)
     {
         var kusto = new ScriptedKusto
         {
-            Asked = [new JsonObject { ["AskedAt"] = "2026-12-24T13:04:00Z", ["Response"] = "Done." }, new JsonObject { ["AskedAt"] = "2026-12-24T13:02:00Z", ["Response"] = "All live.\n\nThree ideas are waiting. **Build all three?**" }],
+            Asked = [new JsonObject { ["AskedAt"] = "2026-12-24T13:02:00Z", ["Question"] = "Eve says Whether all three ideas should be built." }],
             Waiting = [new JsonObject { ["WaitingTitle"] = "Buy the battery", ["WaitingCount"] = 1 }],
             WaitingRefused = refused,
         };
@@ -278,7 +278,17 @@ public sealed class EnrichFunctionTests
         Assert.True(note.Length == 0 ? !packed.Contains(maas.Data.WhereWeAre.Opening, StringComparison.Ordinal) : packed.StartsWith(note, StringComparison.Ordinal), equivalenceClass + ": " + packed);
         Assert.EndsWith("Yes.", packed, StringComparison.Ordinal);
         Assert.True(refused == EnrichEntryPoints.ChatText(shown).Contains("where we are not read", StringComparison.Ordinal), equivalenceClass);
+        // The note is read from what is kept of a turn, never from the turn. decision-recall-goes-through-nodes-to-chunks
+        Assert.DoesNotContain(kusto.Queries, query => query.Contains("AskedAt", StringComparison.Ordinal) && System.Text.RegularExpressions.Regex.IsMatch(query, @"\bTranscripts\b"));
     }
+
+    // A question chunk says who asked, and the note has already said it.
+    [Theory]
+    [InlineData("Eve says Whether both fixes should be put live.", "Whether both fixes should be put live.", "marked as hers")]
+    [InlineData("Eve asked whether to start at noon", "Eve asked whether to start at noon", "told as what she did")]
+    [InlineData(" ", null, "no words")]
+    public void The_question_a_chunk_kept_is_said_without_its_speaker(string chunk, string? question, string equivalenceClass)
+        => Assert.True(maas.Data.WhereWeAre.QuestionOf(chunk) == question, equivalenceClass + ": " + maas.Data.WhereWeAre.QuestionOf(chunk));
 
     // The question an answer closed with is what a short reply answers, with the sentence it leans on when both fit.
     [Theory]
@@ -1021,7 +1031,7 @@ public sealed class EnrichFunctionTests
         var turn = new JsonObject { ["turnId"] = "t2", ["dateTime"] = "2026-10-10T18:00:00Z", ["prompt"] = "My dog Max", ["response"] = "Noted", ["packScore"] = "0.7000",
             ["packReason"] = "prompt 0.7000", ["packWordScore"] = 0.3, ["packPromptScore"] = 0.7 };
         // A transcript is packed no more, but the prompts kept from when one was are still read.
-        string packed = maas.Data.PackedMemories.Header + "\n\n#1, Fact (202612060900): Moose is a bloodhound.\n\n#2, Transcript (202610101800): you: My dog Max\neve: Noted\n\nhow many dogs";
+        string packed = maas.Data.PackedMemories.Header + "\n\n#1, Statement (202612060900): Moose is a bloodhound.\n\n#2, Transcript (202610101800): you: My dog Max\neve: Noted\n\nhow many dogs";
         var recall = new JsonObject
         {
             ["packedTurnCap"] = 5,
@@ -1035,7 +1045,7 @@ public sealed class EnrichFunctionTests
         Assert.Equal(
             $"===== Packed Prompt: sent to the model, {packed.Length:N0} characters =====\n" + packed + "\n\n===== Not sent to the model =====\n"
             + string.Join("\n", maas.Data.PackedPromptReport.HowPicked(5, 0.5, byWords: true)) + "\n"
-            + "\nMemory 1, a saved fact: score 0.9000, from its words\n  Its words: 0.9000, closest words dogs 1\n  Its meaning: 0.4000\n"
+            + "\nMemory 1, a saved statement: score 0.9000, from its words\n  Its words: 0.9000, closest words dogs 1\n  Its meaning: 0.4000\n"
             + "\nMemory 2, a past conversation: score 0.7000, from its meaning\n  Its words: 0.3000\n  Its meaning: 0.7000\n"
             + "\nNot packed, the next 1:\n  0.4500, a past conversation from 2026-10-09 08:00 UTC: \"My cat\"; words 0.4500, meaning 0.2000; under the 0.5 bar",
             maas.Data.PackedPromptReport.Of(packed, recall.ToJsonString()).Text());
@@ -1064,6 +1074,93 @@ public sealed class EnrichFunctionTests
         Assert.Contains("| join kind=leftanti Misread on Key, ChunkText", query, StringComparison.Ordinal);
         Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(query));
         Assert.DoesNotContain("\n\n", query, StringComparison.Ordinal);
+    }
+
+    private static maas.Data.NodeRecall.Asked Asked(double bar, params string[] words)
+        => maas.Data.NodeRecall.Asked.Of(words.Select(word => new maas.Data.PromptWord(word, "noun", word.Length == 0 ? null : new JsonArray(0.1, -0.2), string.Empty)), bar);
+
+    // Through nodes, only what stands on a chunk of a matched node is scored, the mean and deviation with it, and no rule the page does not draw takes part.
+    [Fact]
+    public void Through_nodes_only_what_they_lead_to_is_scored()
+    {
+        string query = maas.Data.ChunkRecall.Pile([[0.1, -0.2]], "ash", "current", maas.Data.NodeRecall.PageRules, Asked(0.7, "dogs", "lake", "dogs"));
+
+        Assert.Contains("| where W1 >= 0.7 or W2 >= 0.7 | project Entity", query, StringComparison.Ordinal);
+        Assert.DoesNotContain("WordVector3", query, StringComparison.Ordinal);
+        Assert.True(query.IndexOf("let Memories", StringComparison.Ordinal) < query.IndexOf($"let {maas.Data.NodeRecall.Pulled} =", StringComparison.Ordinal));
+        Assert.Contains($"let Spread = {maas.Data.NodeRecall.Pulled} |", query, StringComparison.Ordinal);
+        Assert.DoesNotContain("let Spread = Memories", query, StringComparison.Ordinal);
+        Assert.DoesNotContain("NotKnown", query, StringComparison.Ordinal);
+        Assert.DoesNotContain("Misread", query, StringComparison.Ordinal);
+        Assert.All(new[] { query, maas.Data.NodeRecall.NearestQuery(Asked(0.7, "dogs", "lake"), "ash") }, each => { Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(each)); Assert.DoesNotContain("\n\n", each, StringComparison.Ordinal); });
+    }
+
+    // The try gives each road's own answer for one prompt, and says so when the prompt names nothing a node could be matched by.
+    [Theory]
+    [InlineData("How are my dogs?", "dogs", "")]
+    [InlineData("How are you?", "", maas.Data.NodeRecall.NamesNothing)]
+    public async Task Both_roads_are_shown_for_one_prompt(string prompt, string noun, string why)
+    {
+        var asked = new List<string>();
+        JsonObject Row(string chunk, double score, int count) => new() { ["TurnId"] = "t1", ["Position"] = 1, ["Chunk"] = chunk, ["Kind"] = "fact", ["PromptSimilarities"] = new JsonArray(score), ["Evidence"] = new JsonArray("t1|UserSummary|1"), ["Spreads"] = new JsonArray(new JsonArray(count, 0.1, 0.1)) };
+        Task<IReadOnlyList<JsonObject>> Kusto(string query, CancellationToken token)
+        {
+            lock (asked)
+                asked.Add(query);
+            IReadOnlyList<JsonObject> rows = query.Contains("let AllNodes", StringComparison.Ordinal)
+                ? [new() { ["Word"] = 1, ["Node"] = "rex", ["Tier"] = 1, ["Score"] = 0.8 }, new() { ["Word"] = 1, ["Node"] = "", ["Tier"] = -1, ["Counts"] = "[9,5,2,1,0]" }]
+                : query.Contains($"let {maas.Data.NodeRecall.Pulled}", StringComparison.Ordinal) ? [Row("Rex is a husky.", 0.7, 4)]
+                : query.Contains("let Spread", StringComparison.Ordinal) ? [Row("Alex asked how the dogs are.", 0.9, 40)]
+                : noun.Length > 0 && query == maas.Data.RecallQueries.ParseNouns(prompt) ? [new() { ["Noun"] = noun }] : [];
+            return Task.FromResult(rows);
+        }
+
+        var answer = await EnrichPrompt.TryRecallAsync(prompt, "ash", 0.75, Kusto, (texts, _) => Task.FromResult<IReadOnlyList<TextEmbedding>>(texts.Select(_ => new TextEmbedding([0.1, -0.2], string.Empty)).ToList()), CancellationToken.None);
+
+        Assert.Equal("Alex asked how the dogs are.", answer["today"]!["packed"]![0]!["chunk"]!.GetValue<string>());
+        Assert.Equal(why, answer["throughNodes"]!["why"]!.GetValue<string>());
+        Assert.Equal(noun.Length > 0 ? "Rex is a husky." : null, answer["throughNodes"]!["packed"]!.AsArray().FirstOrDefault()?["chunk"]?.GetValue<string>());
+        if (noun.Length > 0)
+            Assert.Equal("""{"word":"dogs","nearest":[{"node":"rex","tier":"Silver","score":0.8}],"nodesAt":{"0.5":9,"0.6":5,"0.7":2,"0.8":1,"0.9":0}}""", answer["words"]![0]!.ToJsonString());
+        Assert.Contains(asked, query => query.Contains("W1 >= 0.75", StringComparison.Ordinal) == (noun.Length > 0));
+    }
+
+    // Off, recall scores every memory and keeps no path. On, only what the matched nodes lead to is read, by the page's rules, and the path that led there is kept;
+    // a prompt that names nothing packs no memory and asks for none.
+    [Theory]
+    [InlineData(0, "How are my dogs? They ate the couch again today.", "dogs", "Alex asked how the dogs are.", false)]
+    [InlineData(1, "How are my dogs? They ate the couch again today.", "dogs", "Rex is a husky.", true)]
+    [InlineData(1, "How are you?", "", null, true)]
+    public async Task The_switch_sends_recall_through_nodes_and_keeps_its_path(int on, string prompt, string noun, string? packed, bool kept)
+    {
+        var piles = new ConcurrentQueue<string>();
+        Task<IReadOnlyList<JsonObject>> Kusto(string query, CancellationToken token)
+        {
+            JsonObject Row(string chunk) => new() { ["TurnId"] = "t1", ["Position"] = 1, ["Chunk"] = chunk, ["Kind"] = "fact", ["PromptSimilarities"] = new JsonArray(0.7), ["Evidence"] = new JsonArray("t1|UserSummary|1"), ["Spreads"] = new JsonArray(new JsonArray(40, 0.1, 0.1)) };
+            bool pile = query.Contains("let Spread", StringComparison.Ordinal), through = query.Contains($"let {maas.Data.NodeRecall.Pulled}", StringComparison.Ordinal);
+            if (pile)
+                piles.Enqueue(query);
+            IReadOnlyList<JsonObject> rows = query.Contains("print Bar", StringComparison.Ordinal) ? [new() { ["Bar"] = 0.5, ["Cap"] = 3, ["ThroughNodes"] = on, ["NodeScore"] = 0.75 }]
+                : through ? [new() { [maas.Data.NodeRecall.PathColumn] = new JsonArray("node", "dog", 1, 0.91) }, new() { [maas.Data.NodeRecall.PathColumn] = """["pull","dog",1,7,[{"key":"t1|UserSummary|1","tier":2,"words":"Rex is a husky.","score":0.7}]]""" }, Row("Rex is a husky.")]
+                : pile ? [Row("Alex asked how the dogs are.")]
+                : noun.Length > 0 && query == maas.Data.RecallQueries.ParseNouns(prompt) ? [new() { ["Noun"] = noun }] : [];
+            return Task.FromResult(rows);
+        }
+
+        var result = await EnrichPrompt.EnrichResultAsync(prompt, null, Kusto, userId: "ash", embed: (texts, _) => Task.FromResult<IReadOnlyList<TextEmbedding>>(texts.Select(_ => new TextEmbedding([0.1, -0.2], string.Empty)).ToList()));
+
+        Assert.True(result["ok"]!.GetValue<bool>(), result.ToJsonString());
+        Assert.Equal(packed, result["packedChunks"]!.AsArray().FirstOrDefault()?["chunk"]?.GetValue<string>());
+        Assert.Equal(packed is null ? 0 : 1, piles.Count);
+        Assert.All(piles, pile => Assert.Equal(on == 1, pile.Contains("W1 >= 0.75", StringComparison.Ordinal) && !pile.Contains("PromptVector2", StringComparison.Ordinal)));
+        string? line = result["steps"]!.AsArray().Select(step => step?[maas.Data.RecallPath.Key]?.ToString()).FirstOrDefault(text => text is not null);
+        Assert.Equal(kept, line is not null);
+        if (line is null)
+            return;
+        var (path, state) = maas.Data.RecallPath.Read($"• {maas.Data.RecallPath.Label}: {line}", packed: true);
+        Assert.Equal(string.Empty, state);
+        Assert.Equal(noun.Length > 0 ? ["dogs>dog Silver 0.91"] : [], path!.Words.Select(word => $"{word.Word}>{string.Join(",", word.Nodes.Select(node => $"{node.Node} {node.Tier} {node.Score}"))}"));
+        Assert.Equal(noun.Length > 0 ? ["dog 7 Rex is a husky."] : [], path.Pulled.Select(pull => $"{pull.Node} {pull.Count} {pull.Chunks[0].Words}"));
     }
 
     // The most rows a prompt of the most chunks brings back number within their own tier, so a Gold row is never read as Silver.
@@ -1144,8 +1241,8 @@ public sealed class EnrichFunctionTests
             notPacked.Select(memory => $"{memory!["text"]}: {memory["why"]}"));
 
         string packed = EnrichPrompt.PackPrompt("the whole prompt", chunks: chunks, promptChunks: promptChunks);
-        Assert.Equal(maas.Data.PackedMemories.EachHeader + "\n\nPrompt Chunk 1: how are my dogs doing\n\n#1, Fact (undated): Moose is a dog.\n\n"
-            + "Prompt Chunk 2: is the lease signed yet\n\n#2, Fact (undated): The lease allows dogs.\n\nPrompt Chunk 3: nothing matches this one\n\nthe whole prompt", packed);
+        Assert.Equal(maas.Data.PackedMemories.EachHeader + "\n\nPrompt Chunk 1: how are my dogs doing\n\n#1, Statement (undated): Moose is a dog.\n\n"
+            + "Prompt Chunk 2: is the lease signed yet\n\n#2, Statement (undated): The lease allows dogs.\n\nPrompt Chunk 3: nothing matches this one\n\nthe whole prompt", packed);
         Assert.Equal(new[] { "Prompt Chunk 1: how are my dogs doing", "Prompt Chunk 2: is the lease signed yet" },
             maas.Data.PackedMemories.Read(packed).Select(memory => memory.PromptChunk));
         Assert.Equal("the whole prompt", maas.Data.PackedMemories.Lead(packed));
@@ -1287,6 +1384,51 @@ public sealed class EnrichFunctionTests
         Assert.DoesNotContain("Payload", query, StringComparison.Ordinal);
     }
 
+    // What a list of rules makes of one pile that every rule has something to say to, and of the read and the prompt around it.
+    private static string Recalled(IReadOnlyList<maas.Data.RecallRule> rules)
+    {
+        static maas.Data.ChunkCandidate Memory(string turn, int position, double first, double second, params string[] evidence) => new(turn, position, null, turn, "fact", [first, second]) { Evidence = evidence };
+        maas.Data.ChunkCandidate[] pile =
+        [
+            Memory("both parts", 1, 0.96, 0.94, "a"), Memory("silver from it", maas.Data.ChunkRecall.SilverPositions + 9, 0.95, 0.1, "b"), Memory("silver said more", maas.Data.ChunkRecall.SilverPositions + 2, 0.95, 0.1, "c"),
+            Memory("ties with silver", 2, 0.95, 0.1, "d"), Memory("beneath silver", 3, 0.9, 0.1, "b"), Memory("the fifth", 4, 0.85, 0.1, "e"), Memory("past the most", 5, 0.8, 0.1, "f"),
+            Memory("does not stand out", 6, 0.1, 0.6, "g"), Memory("under the bar", 7, 0.1, 0.45, "h"), Memory("taken back", 8, 0.1, 0.97, "i"),
+        ];
+        var standing = maas.Data.RecallRules.Standing(pile, new HashSet<string> { "taken back" }, rules);
+        // The first part's scores are too few to measure; the second's are enough, and its line is 0.7.
+        var packed = maas.Data.RecallList.Pack(standing, [new(29, 0.9, 0.1), new(40, 0.5, 0.1)], 2, 0.5, 5, rules);
+        var low = maas.Data.RecallList.Pack([Memory("low", 1, 0.45, 0)], [], 1, 0.5, 5, rules);
+        return string.Join("\n", packed.Chunks.Concat(low.Chunks).Select(chunk => $"{chunk.PromptChunk} {chunk.TurnId}")) + "\n"
+            + string.Join("|", maas.Data.RecallRules.Parts("How are my dogs doing? Is the lease signed yet?", rules)) + "\n" + maas.Data.ChunkRecall.Pile([[0.1]], "ash", "current", rules);
+    }
+
+    // Every rule the page lists is one recall reads: taken off the list, what recall does changes. Cosine similarity is the score itself, so it has no off.
+    [Fact]
+    public void Every_rule_listed_is_one_recall_goes_by()
+    {
+        string all = Recalled(maas.Data.RecallRules.All);
+
+        Assert.Same(maas.Data.RecallRules.CosineSimilarity, maas.Data.RecallRules.All[0]);
+        Assert.Empty(maas.Data.RecallRules.All.Skip(1).Where(rule => Recalled(maas.Data.RecallRules.All.Where(other => other != rule).ToList()) == all).Select(rule => rule.Name));
+    }
+
+    // With no rules listed nothing is left out, so a rule written past the list is caught here: every memory comes back for every part, closest first.
+    [Fact]
+    public void No_rule_acts_that_is_not_listed()
+    {
+        string none = Recalled([]);
+
+        var packed = none.Split('\n').TakeWhile(line => line.Length > 1 && char.IsDigit(line[0])).ToList();
+        Assert.Equal(21, packed.Count);
+        Assert.Equal(["2 taken back", "1 both parts"], packed.Take(2));
+        // Of the read, only whose memories, the latest writing of each, and the vectors asked for are left.
+        string query = none[none.IndexOf("let Mine", StringComparison.Ordinal)..];
+        Assert.DoesNotContain("!in", query, StringComparison.Ordinal);
+        Assert.DoesNotContain("!=", query, StringComparison.Ordinal);
+        Assert.DoesNotContain("leftanti", query, StringComparison.Ordinal);
+        Assert.DoesNotContain("| top ", query, StringComparison.Ordinal);
+    }
+
     // One list, the closest first, the best Cap packed and nothing under the bar, each left out saying why.
     [Fact]
     public void The_recall_list_packs_the_best_of_the_chunks()
@@ -1358,16 +1500,16 @@ public sealed class EnrichFunctionTests
     {
         string packed = string.Join("\n", maas.Data.PackedMemories.EachHeader,
             "Prompt Chunk 1: what about the dogs", "", "#1, Preference (202612061706): the dogs eat at six", "",
-            "Prompt Chunk 2: and the lease", "", "#2, Fact (202612070900): the lease ends in May", "",
+            "Prompt Chunk 2: and the lease", "", "#2, Statement (202612070900): the lease ends in May", "",
             "Prompt Chunk 3: and the weather", "");
         string notSent = string.Join("\n",
-            "Memory 1, a saved fact: score 1.3000, from its words", "  Recalled for Prompt Chunk 1: what about the dogs", "  Its words: 0.9000", "  Its meaning: 0.5000",
+            "Memory 1, a saved statement: score 1.3000, from its words", "  Recalled for Prompt Chunk 1: what about the dogs", "  Its words: 0.9000", "  Its meaning: 0.5000",
             "  Equation: Σ Sᵢ = 0.9 + 0.4 + 0 = 1.3",
-            "  Match Reason: Subject Name: dogs", "", "Memory 2, a saved fact: score 1.2000, from its meaning", "  Its words: 0.1000", "  Its meaning: 1.0000");
+            "  Match Reason: Subject Name: dogs", "", "Memory 2, a saved statement: score 1.2000, from its meaning", "  Its words: 0.1000", "  Its meaning: 1.0000");
 
         var chunks = maas.Data.PromptChunkSums.Of(packed, maas.Data.RecallScoreLines.Read(notSent));
 
-        Assert.Equal(["1 what about the dogs: #1 preference the dogs eat at six 0.9+0.4+0=1.3 Subject Name: dogs", "2 and the lease: #2 fact the lease ends in May =1.2 Cosine Similarity", "3 and the weather: "],
+        Assert.Equal(["1 what about the dogs: #1 preference the dogs eat at six 0.9+0.4+0=1.3 Subject Name: dogs", "2 and the lease: #2 statement the lease ends in May =1.2 Cosine Similarity", "3 and the weather: "],
             chunks.Select(chunk => $"{chunk.Number} {chunk.Text}: " + string.Join(" ", chunk.Memories.Select(memory => $"#{memory.Place} {memory.Kind} {memory.Chunk} {string.Join("+", memory.Scores)}={memory.Sum} {memory.MatchReason}"))));
         Assert.Empty(maas.Data.PromptChunkSums.Of("Prompt Chunk 1: what about the dogs\n\n#1, Preference (202612061706): the dogs eat at six", []));
         Assert.Equal(("0.62+0.41", "0.41"), maas.Data.PromptChunkSums.Parts("Sᵢ = 0.62, 0.41 | S2 = 0.41") is { } parts ? (string.Join("+", parts.Scores), parts.Sum) : default);
@@ -1404,7 +1546,7 @@ public sealed class EnrichFunctionTests
             + "Memory 2, a past conversation: score 0.5783, from its words\n"
             + "  Its words: 13.6091 ÷ 23.5339 = 0.5783\n"
             + "  Its meaning: 0.4457\n\n"
-            + "Memory 3, a saved fact: score 0.5800, from its words\n"
+            + "Memory 3, a saved statement: score 0.5800, from its words\n"
             + "  Its words: 0.5800, closest words times 1\n"
             + "  Its meaning: 0.1521\n\n"
             + "Not packed, the next 1:\n"
@@ -1415,7 +1557,7 @@ public sealed class EnrichFunctionTests
         {
             new maas.Data.RecallScoreLine("Memory 1", 0.5963, 0.5963, 0.5242, "its words", "a past conversation", WordsSum: "14.0343 ÷ 23.5339") { MatchReason = "Words" }, // kept before match reasons, and no closest word named
             new maas.Data.RecallScoreLine("Memory 2", 0.5783, 0.5783, 0.4457, "its words", "a past conversation", WordsSum: "13.6091 ÷ 23.5339") { MatchReason = "Words" }, // a sum on its heading's line
-            new maas.Data.RecallScoreLine("Memory 3", 0.58, 0.58, 0.1521, "its words", "a saved fact") { MatchReason = "Words: times" }, // the words it names, without their scores
+            new maas.Data.RecallScoreLine("Memory 3", 0.58, 0.58, 0.1521, "its words", "a saved statement") { MatchReason = "Words: times" }, // the words it names, without their scores
         }, maas.Data.RecallScoreLines.Read(notSent));
     }
 
@@ -1427,7 +1569,7 @@ public sealed class EnrichFunctionTests
 
         var report = maas.Data.PackedPromptReport.Of(packed, string.Empty);
 
-        Assert.Equal(new[] { ("fact", "Rick Remender is a citizen of Italy.", "2026-12-06"), ("fact", "Rick Remender was born in California.", "2026-12-05") },
+        Assert.Equal(new[] { ("statement", "Rick Remender is a citizen of Italy.", "2026-12-06"), ("statement", "Rick Remender was born in California.", "2026-12-05") },
             report.Chunks.Select(chunk => (chunk.Kind, chunk.Chunk, maas.Data.ChunkRecall.Day(chunk.Said))));
         Assert.Empty(maas.Data.ChunkRecall.ReadBlock("no chunks here"));
     }
@@ -1441,7 +1583,7 @@ public sealed class EnrichFunctionTests
 
         string text = maas.Data.PackedPromptReport.Of("what is my favorite band?\n\nChunks:\n2026-12-06 · fact · Alex's favorite band is the Beatles.", record).Text();
 
-        Assert.Contains("  0.5812 · 2026-12-06 · fact · Alex's favorite band is the Beatles.", text, StringComparison.Ordinal);
+        Assert.Contains("  0.5812 · 2026-12-06 · statement · Alex's favorite band is the Beatles.", text, StringComparison.Ordinal);
         Assert.DoesNotContain("Nothing was packed.", text, StringComparison.Ordinal);
     }
 

@@ -160,9 +160,24 @@ public static class Program
                 // No restate model: a turn's memory is its atomic chunks alone, one call per side, since the one-line restatement was compound.
                 // decision-a-turns-memory-is-its-atomic-chunks
                 summarize: SummarizeThrough(provider),
-                chunkPrompt: token => provider.GetRequiredService<PromptTools>().KeptAsync(TurnSummary.Instruction, token),
+                silverFollows: Followed(provider),
+                chunkPrompts: token => provider.GetRequiredService<PromptTools>().InUseAsync(PromptTable.BronzeChunk, token),
                 modelFor: (instruction, token) => SummaryModelAsync(provider, instruction, token));
         });
+        // Whether Silver follows Bronze, read once a minute, so a history load costs a read a minute; one that can't be read is off, as it is until the owner turns it on.
+        static Func<CancellationToken, Task<bool>> Followed(IServiceProvider provider)
+        {
+            var query = DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>());
+            (bool On, DateTimeOffset At) last = (false, DateTimeOffset.MinValue);
+            return async token =>
+            {
+                if (DateTimeOffset.UtcNow - last.At < PromptTools.WordsKept)
+                    return last.On;
+                last = (RecallRankSetting.SilverFollowsBronze.Count(await query(RecallRankSetting.SilverFollowsBronze.LiveQuery, token).ConfigureAwait(false)) == 1, DateTimeOffset.UtcNow);
+                return last.On;
+            };
+        }
+
         // The model each of eve's jobs is chosen to run on, the deployed one while none is chosen.
         services.AddSingleton(provider => new JobModelTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>()),
             EvaluationTools.EmbeddedCatalog(), job => job == JobModels.Chunk ? settings.SummaryModelFor(TurnSummary.Instruction)
@@ -343,15 +358,20 @@ public static class Program
         services.AddSingleton(provider => new ExcludedWords(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
         services.AddSingleton(provider => new DictionaryWords(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
         services.AddSingleton(provider => new NodeTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()),
-            (model, instruction, prompt, token) => ModelWithUsageThrough(provider, model, NodeMaking.MaxTokens, NodeMaking.Caller)(instruction, prompt, token),
+            (model, instruction, prompt, token) => ModelWithUsageThrough(provider, model, NodeMaking.MaxTokens, instruction.Caller, ModelThinking.Low)(instruction, prompt, token),
             provider.GetRequiredService<JobModelTools>().ForAsync, new EmbedTexts(embed.EmbedAsync),
-            provider.GetRequiredService<SendEvent>().SendAsync, provider.GetRequiredService<SendEvent>().SendWholeAsync));
+            provider.GetRequiredService<SendEvent>().SendAsync, provider.GetRequiredService<SendEvent>().SendWholeAsync, prompts: provider.GetRequiredService<PromptTools>().InForceAsync));
         // Small, the owner's choice of December 29, 2026, whatever Re-Chunk is set to, at the effort its words were tried at.
         services.AddSingleton(provider =>
         {
             string model = EvaluationTools.EmbeddedCatalog().OfSize(ModelSizes.Small)?.Model ?? throw new InvalidOperationException("No model is behind the size Small, so no Silver can be made.");
-            return new SilverTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), ModelThrough(provider, model, SilverMaking.MaxTokens, SilverMaking.Caller, ModelThinking.Low),
-                model, new EmbedTexts(embed.EmbedAsync), provider.GetRequiredService<SendEvent>().SendWholeAsync, provider.GetRequiredService<PromptTools>().InForceAsync);
+            return new SilverTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()),
+                // A prompt whose row names a size of its own runs on that.
+                (prompt, given, token) => ModelThrough(provider, JobModels.HeldModel(prompt.Job, EvaluationTools.EmbeddedCatalog()) ?? model, SilverMaking.MaxTokens, SilverMaking.Caller, ModelThinking.Low)(prompt, given, token),
+                model, new EmbedTexts(embed.EmbedAsync), provider.GetRequiredService<SendEvent>().SendWholeAsync, provider.GetRequiredService<PromptTools>().InForceAsync,
+                nodes: provider.GetRequiredService<NodeTools>().FollowAsync,
+                claims: new TurnClaims(new ReadingStorage(FunctionSettings.Required(Environment.GetEnvironmentVariable(FunctionSettings.StorageAccountSetting), FunctionSettings.StorageAccountSetting),
+                    StorageContainers.Named(TurnClaims.ContainerName, Environment.GetEnvironmentVariable(StorageContainers.PrefixSetting)), credential)));
         });
         // The words typed on the Prompts page, put through the same steps; what it is given can write a Costs row and nothing else.
         services.AddSingleton(provider => new TryPrompts(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), provider.GetRequiredService<PromptTools>().InForceAsync,
@@ -378,7 +398,7 @@ public static class Program
             sendWhole: provider.GetRequiredService<SendEvent>().SendWholeAsync,
             rechunk: (model, instruction, prompt, token) => ModelThrough(provider, model, ChunkRechunking.MaxTokens, ChunkRechunking.Caller)(instruction, prompt, token),
             compare: (model, thinking, instruction, prompt, token) => ModelWithUsageThrough(provider, model, TurnSummary.MaxTokens, ChunkingComparison.Caller, thinking)(instruction, prompt, token),
-            judgeNodes: (model, instruction, prompt, token) => ModelWithUsageThrough(provider, model, NodeJudging.MaxTokens, NodeJudging.Caller)(instruction, prompt, token),
+            judgeNodes: (model, instruction, prompt, token) => ModelWithUsageThrough(provider, model, NodeJudging.MaxTokens, NodeJudging.Caller, ModelThinking.Low)(instruction, prompt, token),
             suspectJokes: (model, instruction, prompt, token) => ModelWithUsageThrough(provider, model, KeptJokes.MaxTokens, KeptJokes.Caller, ModelThinking.Low)(instruction, prompt, token),
             modelFor: provider.GetRequiredService<JobModelTools>().ForAsync,
             clusterState: provider.GetRequiredService<PrepareEntryPoints>().StartIfStoppedAsync,
@@ -386,7 +406,8 @@ public static class Program
             readPortraits: provider.GetRequiredService<Photos>().ReadPortraitsAsync,
             readRuns: token => EvaluationTools.ReadJobRunsAsync(http, credential, settings.DataExplorerClusterId, DateTimeOffset.UtcNow, token),
             silver: provider.GetRequiredService<SilverTools>(),
-            chunkPrompt: token => provider.GetRequiredService<PromptTools>().KeptAsync(TurnSummary.Instruction, token)));
+            chunkPrompt: async token => (await provider.GetRequiredService<PromptTools>().InUseAsync(PromptTable.BronzeChunk, token).ConfigureAwait(false)).FirstOrDefault() ?? TurnSummary.Instruction,
+            judgePrompt: token => provider.GetRequiredService<PromptTools>().KeptAsync(NodeJudging.Instruction, token)));
     }
 
     // A model call through fnGenerate, so it writes its own Costs row under its Caller, such as distill-chunks.

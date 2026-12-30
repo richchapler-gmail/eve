@@ -249,6 +249,26 @@ public sealed class GraphViewTests
         Assert.Equal(userId is null, nodes.BuildNodesQuery().Contains("| join kind=inner authors on Id", StringComparison.Ordinal));
     }
 
+    // A word excluded after it was said leaves the graph where it is read, before a plural is counted under its singular; an edge goes with either
+    // end or its verb, and a place's "in" stays.
+    [Theory]
+    [InlineData("ash-oid")] // one person's graph
+    [InlineData(null)] // All users
+    public void AnExcludedWordIsLeftOutWhereTheGraphIsRead(string? userId)
+    {
+        string[]? userIds = userId is null ? null : [userId];
+        var joined = new Dictionary<string, string> { ["dogs"] = "dog" };
+        string node = ExcludedWordsTable.LeaveOut("NodeId");
+        string nodes = new GraphNodesReader((_, _) => Task.FromResult(string.Empty), userIds: userIds, joined: joined).BuildNodesQuery();
+        string trails = new GraphTrailsReader((_, _) => Task.FromResult(string.Empty), userIds: userIds, joined: joined).BuildTrailsQuery();
+        var asked = new System.Text.Json.Nodes.JsonObject { ["node"] = "dog" };
+
+        Assert.All([nodes, GraphKinds.Query("ash-oid"), OperationalAnswer.NodesQuery(asked)], query => Assert.Contains(node, query, StringComparison.Ordinal));
+        Assert.All([trails, OperationalAnswer.EdgesQuery(asked)!], query => Assert.Contains(ExcludedWordsTable.LeaveOutEdges, query, StringComparison.Ordinal));
+        Assert.True(trails.IndexOf(ExcludedWordsTable.LeaveOutEdges, StringComparison.Ordinal) < trails.IndexOf("| extend SourceId = coalesce", StringComparison.Ordinal));
+        Assert.Contains("Type == \"in\" or", ExcludedWordsTable.LeaveOutEdges, StringComparison.Ordinal);
+    }
+
     // A trail's opacity follows how often it was walked against the most walked, so a strong link reads as strong.
     [Theory]
     [InlineData(1, 1, 1.0)]     // a page where nothing was walked twice draws everything solid
@@ -540,6 +560,41 @@ public sealed class GraphViewTests
         Assert.Equal(5, root.GetProperty("edgeLabels").GetInt32());
     }
 
+    // Every line is one white hairline whoever said it, so the metal is what stands out.
+    [Fact]
+    public async Task Browser_draws_every_line_as_one_white_hairline()
+    {
+        static string[] Looks(JsonElement root) => root.GetProperty("looks").EnumerateArray().Select(look => look.GetString()!).ToArray();
+        var walked = Looks(await RenderedInBrowserAsync(BrowserRender.MissingEndpoint));
+        var photo = Looks(await RenderedInBrowserAsync(BrowserRender.Photo));
+
+        Assert.NotEqual(walked[0].Split(' ')[0], photo[0].Split(' ')[0]);
+        Assert.StartsWith("0 rgba(255,255,255,", Assert.Single(walked.Concat(photo).Select(look => look[(look.IndexOf(' ', StringComparison.Ordinal) + 1)..]).Distinct()), StringComparison.Ordinal);
+    }
+
+    // A tier switched off takes its own nodes off the graph, whatever kind they are, and leaves the other tiers.
+    [Fact]
+    public async Task Browser_a_tier_switched_off_takes_its_own_nodes_away()
+    {
+        var root = await RenderedInBrowserAsync(BrowserRender.HideSilver);
+
+        Assert.Empty(root.GetProperty("errors").EnumerateArray());
+        Assert.Equal(["bronze", "gold"], root.GetProperty("drawnAuthors").EnumerateArray().Select(node => node.GetString()!.Split('=')[0]));
+    }
+
+    // In the page each tier is its metal, with a face, and beside its name what it is alone, since the metal says its tier.
+    [Fact]
+    public async Task Browser_draws_each_tier_in_its_metal()
+    {
+        var root = await RenderedInBrowserAsync(BrowserRender.Tiers);
+
+        Assert.Empty(root.GetProperty("errors").EnumerateArray());
+        Assert.Empty(root.GetProperty("consoleErrors").EnumerateArray());
+        Assert.Equal(3, root.GetProperty("icons").GetInt32());
+        Assert.Equal(3, root.GetProperty("badges").GetInt32());
+        Assert.Equal(TierMetals.All.Select(metal => $"{metal.Tier.ToLowerInvariant()}={metal.Colour}").Order(StringComparer.Ordinal), root.GetProperty("colors").EnumerateArray().Select(each => each.GetString()));
+    }
+
     // The side bar legend and the page draw authors from one list of colours, so they cannot disagree.
     [Fact]
     public void Side_bar_legend_and_page_colours_come_from_one_list()
@@ -619,8 +674,8 @@ public sealed class GraphViewTests
         Task<string> Text(string query, CancellationToken _)
         {
             asked.Add(query);
-            return Task.FromResult(query.Contains("summarize Turns", StringComparison.Ordinal)
-                ? KustoResponse(["name", "Turns", "Occurrences", "First", "Last", "Author"], ["button", 3, 4, "2026-10-10T00:00:00Z", "2026-10-11T00:00:00Z", "User"])
+            return Task.FromResult(query.Contains("Turns = tolong(dcount", StringComparison.Ordinal)
+                ? KustoResponse(["name", "Turns", "Occurrences", "First", "Last", "Author", "Rank", "Words"], ["button", 3, 4, "2026-10-10T00:00:00Z", "2026-10-11T00:00:00Z", "User", 0, "[\"buttons\",\"button\"]"])
                 : query.Contains("RelationshipCount", StringComparison.Ordinal) ? EdgeAggregateResponse()
                 : KustoResponse(["TurnId", "Prompt"], ["turn-1", "two buttons"]));
         }
@@ -635,9 +690,99 @@ public sealed class GraphViewTests
         Assert.Equal("""["button","buttons"]""", drawing!["snapshot"]!["nodes"]![0]!["saidAs"]!.ToJsonString());
         Assert.Equal("""["button"]""", drawing["filter"]!["matchedIds"]!.ToJsonString());
         Assert.Equal("""{"button":"picture"}""", drawing["snapshot"]!["portraits"]!.ToJsonString());
-        Assert.Contains(asked, query => query.ReplaceLineEndings("\n").Contains("| extend NodeId = coalesce(tostring(dynamic({\"buttons\":\"button\"})[NodeId]), NodeId)\n| summarize Turns", StringComparison.Ordinal));
-        Assert.Equal("""{"label":"Said As","text":"button, buttons"}""", pressed!["rows"]![0]!.ToJsonString());
+        Assert.Contains(asked, query => query.ReplaceLineEndings("\n").Contains("| extend NodeId = coalesce(tostring(dynamic({\"buttons\":\"button\"})[NodeId]), NodeId)\n| summarize Rank", StringComparison.Ordinal));
+        Assert.Equal("""{"label":"Said As","text":"button, buttons"}""", pressed!["rows"]![1]!.ToJsonString());
         Assert.Contains(asked, query => query.Contains("| where NodeId in (\"button\", \"buttons\")", StringComparison.Ordinal));
+    }
+
+    // Every word starts Bronze. A Silver node takes in the Bronze words it was made from, their count and their edge, and pressed it lists them; the
+    // query names the person, so nobody else's Silver is read.
+    [Theory]
+    [InlineData(0, "Bronze", "[\"button\"]", "Tier=Bronze")]                                              // no Silver yet
+    [InlineData(1, "Silver", "[\"button\",\"knob\"]", "Tier=Silver; Made From Bronze=button, knob")]      // one Silver node took in two
+    [InlineData(2, "Gold", "[\"knob\"]", "Tier=Gold; Made From Bronze=knob")]                             // Gold, said only by another word
+    public async Task ANodeIsDrawnInTheBestTierThatTookItIn(int rank, string tier, string words, string rows)
+    {
+        var asked = new List<string>();
+        var tools = new maas.Functions.OperationalTools(
+            (query, _) => Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(query.Contains("Places", StringComparison.Ordinal)
+                ? KustoResponse(["Id", "Kind"], ["button", GraphKinds.Noun], ["knob", GraphKinds.Noun], ["coat", GraphKinds.Noun]) : KustoResponse([], []))),
+            (query, _) =>
+            {
+                asked.Add(query);
+                return Task.FromResult(query.Contains("Turns = tolong(dcount", StringComparison.Ordinal)
+                    ? KustoResponse(["name", "Turns", "Occurrences", "First", "Last", "Author", "Rank", "Words"],
+                        ["button", 3, 4, "2026-10-10T00:00:00Z", "2026-10-11T00:00:00Z", "User", rank, words], ["coat", 1, 1, "2026-10-10T00:00:00Z", "2026-10-11T00:00:00Z", "User", 0, "[\"coat\"]"])
+                    : query.Contains("RelationshipCount", StringComparison.Ordinal) ? EdgeAggregateResponse(["button", "coat", "on", 2, "2026-10-10T00:00:00Z", true, false, false])
+                    : KustoResponse(["TurnId", "Prompt"], ["turn-1", "the knob on my coat"]));
+            },
+            readPortraits: (_, _) => Task.FromResult<IReadOnlyDictionary<string, string>>(new Dictionary<string, string> { ["knob"] = "picture" }));
+
+        var drawing = (await tools.GetGraphDrawingAsync(new System.Text.Json.Nodes.JsonObject { ["userId"] = "u1" }, default))!["snapshot"]!;
+        var pressed = await tools.GetGraphSelectionAsync(new System.Text.Json.Nodes.JsonObject { ["userId"] = "u1", ["node"] = "button" }, default);
+
+        Assert.Equal([$"button:{tier}", "coat:Bronze"], drawing["nodes"]!.AsArray().Select(node => $"{node!["id"]}:{node["tier"]}"));
+        Assert.Equal(["button>coat"], drawing["links"]!.AsArray().Select(link => $"{link!["source"]}>{link["target"]}"));
+        Assert.Equal(new[] { "Bronze", tier }.Distinct(), drawing["metals"]!.AsArray().Select(metal => metal!["tier"]!.ToString()));
+        // The side bar names every tier, one that holds nothing yet too, each in its own metal.
+        Assert.Equal(TierMetals.All.Select(metal => metal.Tier), drawing["sources"]![0]!["tiers"]!.AsArray().Select(each => each!["name"]!.ToString()));
+        Assert.All(TierMetals.All.Zip(drawing["sources"]![0]!["tiers"]!.AsArray()), pair => Assert.Contains(pair.First.Colour, pair.Second!["svg"]!.ToString(), StringComparison.Ordinal));
+        Assert.Equal(rank > 0, drawing["portraits"]!["button"] is not null);
+        Assert.StartsWith(rows + "; Speaker=", string.Join("; ", pressed!["rows"]!.AsArray().Select(row => $"{row!["label"]}={row["text"]}")), StringComparison.Ordinal);
+        Assert.All(asked, query => Assert.Contains("SilverNodes | where UserId in (\"u1\") | summarize arg_max(Made, IsCurrent", query, StringComparison.Ordinal));
+        Assert.All(asked, query => Assert.Contains("GoldNodes | where UserId in (\"u1\")", query, StringComparison.Ordinal));
+    }
+
+    // Everyone's graph holds no one person's tiers, so its nodes keep the plain look and its queries read none.
+    [Fact]
+    public async Task EveryonesGraphIsDrawnWithoutTiers()
+    {
+        var reader = new GraphNodesReader((_, _) => Task.FromResult(KustoResponse(["name", "Turns", "Occurrences", "First", "Last", "Author"], ["dog", 2, 3, "2026-10-10T00:00:00Z", "2026-10-11T00:00:00Z", "User"])));
+        var drawn = GraphDrawing.Answer((await reader.ReadSnapshotAsync()).ToGraphSnapshot() with { Kinds = new Dictionary<string, string>() }, "", 1)["snapshot"]!;
+
+        Assert.DoesNotContain("Taken", reader.BuildNodesQuery() + new GraphTrailsReader((_, _) => Task.FromResult(string.Empty)).BuildTrailsQuery(), StringComparison.Ordinal);
+        Assert.Equal("", drawn["nodes"]![0]!["tier"]!.ToString());
+        Assert.Empty(drawn["metals"]!.AsArray());
+        Assert.Empty(drawn["sources"]![0]!["tiers"]!.AsArray());
+    }
+
+    // A word judged no thing where it was said is left out of what is drawn, counted and pressed, its edges with it.
+    [Fact]
+    public void AWordJudgedNoThingLeavesTheDrawing()
+    {
+        static Task<string> Nothing(string query, CancellationToken token) => Task.FromResult(string.Empty);
+        var nodes = new GraphNodesReader(Nothing, userIds: ["u1"]);
+        var trails = new GraphTrailsReader(Nothing, userIds: ["u1"]);
+
+        Assert.All([nodes.BuildNodesQuery(), nodes.BuildNodeTurnsQuery("fall"), GraphKinds.Query("u1")], query => Assert.Contains(NodeJudging.LeaveOut("NodeId"), query, StringComparison.Ordinal));
+        Assert.All([trails.BuildTrailsQuery(), trails.BuildTrailOccurrencesQuery("fall", "ball")],
+            query => Assert.All(["SourceId", "TargetId"], end => Assert.Contains(NodeJudging.LeaveOut(end), query, StringComparison.Ordinal)));
+    }
+
+    // The person is still the person where Gold drew their first name under their whole one.
+    [Theory]
+    [InlineData("alex rivera", "alex rivera")] // drawn under another word
+    [InlineData("", "alex")]                   // drawn as itself
+    public void ThePersonsNodeStaysThePersonWhateverItIsDrawnAs(string under, string person)
+    {
+        var read = new Dictionary<string, string> { ["alex"] = GraphKinds.You, ["rex"] = GraphKinds.Name };
+
+        Assert.Equal(GraphKinds.You, GraphKinds.Of(person, GraphKinds.DrawnUnder(under.Length == 0 ? new Dictionary<string, string>() : new Dictionary<string, string> { ["alex"] = under }, read)!));
+    }
+
+    // A word's icon is white on its tier's metal; the person's own and what a photo made stay as they were.
+    [Theory]
+    [InlineData(GraphKinds.Noun, true)]
+    [InlineData(GraphKinds.Location, true)]
+    [InlineData(GraphKinds.Name, true)]
+    [InlineData(GraphKinds.You, false)]
+    [InlineData(GraphKinds.Photo, false)]
+    public void OnlyAWordIsDrawnOnMetal(string name, bool onMetal)
+    {
+        var kind = GraphKinds.All.Single(each => each.Name == name);
+
+        Assert.All(TierMetals.All, metal => Assert.Equal(onMetal, kind.SvgOn(metal).Contains(metal.Colour, StringComparison.Ordinal) && kind.SvgOn(metal).Contains("fill='#ffffff'", StringComparison.Ordinal)));
+        Assert.Equal(onMetal, kind.SvgOn(TierMetals.Gold) != kind.Svg);
     }
 
     private static Photo Picture(string id, string name, string[] people, string[] pets, string place, string storedIn = "Hearth")
@@ -723,7 +868,7 @@ public sealed class GraphViewTests
         Assert.Contains("where UserId == \"u\\\"1\"", asked);
     }
 
-    private enum BrowserRender { MissingEndpoint, HideEve, Error, HideNames, Photo }
+    private enum BrowserRender { MissingEndpoint, HideEve, Error, HideNames, Photo, Tiers, HideSilver }
 
     // One headless browser renders them all, because starting it is most of each render's time; the first test to ask starts it.
     private static readonly Lazy<Task<JsonElement[]>> BrowserRenders = new(RenderAllInBrowserAsync);
@@ -746,8 +891,11 @@ public sealed class GraphViewTests
             [Node("dog"), Node("rex")], [Edge("edge", "dog", "rex", "called")], false, DateTimeOffset.UnixEpoch)
             with { NodeOnlyMode = true, TrailMode = true, Kinds = new Dictionary<string, string> { ["rex"] = GraphKinds.Name } };
 
+        var tiers = GraphSnapshot.FromRead([.. TierMetals.All.Select(metal => Node(metal.Tier.ToLowerInvariant()) with { Tier = metal.Tier })], [], false, DateTimeOffset.UnixEpoch)
+            with { NodeOnlyMode = true, TrailMode = true, Kinds = new Dictionary<string, string>() };
+
         // In BrowserRender's order, since each test reads its result by that position.
-        (GraphSnapshot Snapshot, string Mode)[] jobs = [(dogVisitsPark, "snapshot"), (dogVisitsPark, "hide-eve"), (dogAlone, "error"), (dogAndRex, "hide-names"), (Pictured(), "snapshot")];
+        (GraphSnapshot Snapshot, string Mode)[] jobs = [(dogVisitsPark, "snapshot"), (dogVisitsPark, "hide-eve"), (dogAlone, "error"), (dogAndRex, "off-Name"), (Pictured(), "snapshot"), (tiers, "snapshot"), (tiers, "off-Silver")];
 
         var payloadPaths = new List<string>();
         var start = new ProcessStartInfo("node") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
@@ -813,7 +961,7 @@ public sealed class MemoryOriginTests
     [InlineData("edge", "| where SourceId in (\"dog\") and TargetId in (\"moose\")")] // an edge by its two ends
     public void TheOriginReaderJoinsTheTurnsThatPlantedIt(string kind, string predicate)
     {
-        string query = kind == "node" ? MemoryOriginReader.ForNodeQuery("moose") : MemoryOriginReader.ForEdgeQuery("dog", "moose");
+        string query = kind == "node" ? MemoryOriginReader.ForNodeQuery(["moose"]) : MemoryOriginReader.ForEdgeQuery(["dog"], ["moose"]);
 
         Assert.Contains(predicate, query);
         Assert.Contains("| distinct TurnId = TranscriptId;", query);

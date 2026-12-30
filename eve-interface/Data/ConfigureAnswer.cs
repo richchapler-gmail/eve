@@ -68,6 +68,7 @@ public static class ConfigureAnswer
     [
         RecallSimilarity.LiveQuery, RecallPackedTurns.LiveQuery,
         RecallRankSetting.BronzePadding.LiveQuery, RecallRankSetting.SilverPaddingBefore.LiveQuery, RecallRankSetting.SilverPaddingAfter.LiveQuery,
+        RecallRankSetting.SilverFollowsBronze.LiveQuery, RecallRankSetting.ThroughNodes.LiveQuery, RecallRankSetting.NodeScore.LiveQuery,
     ];
 
     public static IReadOnlyList<Setting> Settings(IReadOnlyList<IReadOnlyList<KustoRow>> live)
@@ -89,15 +90,26 @@ public static class ConfigureAnswer
                 "Transcripts before each one Silver is made from, so its memories say who or what is meant."),
             Padding("silverPaddingAfter", "Silver Padding After", RecallRankSetting.SilverPaddingAfter, silverAfter,
                 "Transcripts after each one, read only by Re-Chunk when it is asked for by name."),
+            Padding("silverFollowsBronze", "Silver Follows Bronze", RecallRankSetting.SilverFollowsBronze, RecallRankSetting.SilverFollowsBronze.Read(live[5]),
+                "On, each thing said is made into Silver, its memories and its nodes on the graph, as soon as its Bronze is kept, a few small calls each time. Off, no Silver is made."),
+            Padding(ThroughNodesKey, "Recall Through Nodes", RecallRankSetting.ThroughNodes, RecallRankSetting.ThroughNodes.Read(live[6]),
+                "On, the nouns and places you say are matched to nodes and only the memories tied to those are read, as the Recall Rule Set draws it. Off, every memory is."),
+            Padding("nodeScore", "Node Score", RecallRankSetting.NodeScore, RecallRankSetting.NodeScore.Read(live[7]),
+                "How close a node must be to a word you say. High keeps strangers out. Low lets in misspellings. Used while Recall Through Nodes is on.") with { Step = 0.01, Percent = true },
         ];
     }
+
+    public const string ThroughNodesKey = "recallThroughNodes";
 
     private static Setting Padding(string key, string name, RecallRankSetting setting, RecallRankSetting.Version? live, string meaning)
         => new(key, name, live?.Value ?? setting.Default, setting.Least, setting.Most, 1, meaning, false, setting.Noun, live?.Timestamp, live?.Source ?? "");
 
-    public static JsonObject EnrichSettings(IReadOnlyList<Setting> settings)
+    // The settings, and beneath them every rule recall goes by, each with the settings' live numbers in its sentence.
+    public static JsonObject EnrichSettings(IReadOnlyList<Setting> settings, IReadOnlyList<Decision> decisions)
         => new()
         {
+            ["rules"] = RecallRules.Answer(settings.First(setting => setting.Key == "similarityThreshold").Value, (int)settings.First(setting => setting.Key == "mostPacked").Value, decisions,
+                settings.FirstOrDefault(setting => setting.Key == ThroughNodesKey)?.Value >= 1 ? NodeRecall.PageRules : null),
             ["settings"] = new JsonArray(settings.Select(setting => (JsonNode?)new JsonObject
             {
                 ["key"] = setting.Key, ["name"] = setting.Name, ["value"] = setting.Value, ["least"] = setting.Least,
@@ -125,6 +137,9 @@ public static class ConfigureAnswer
                 "bronzePadding" => Rank(RecallRankSetting.BronzePadding, typed),
                 "silverPaddingBefore" => Rank(RecallRankSetting.SilverPaddingBefore, typed),
                 "silverPaddingAfter" => Rank(RecallRankSetting.SilverPaddingAfter, typed),
+                "silverFollowsBronze" => Rank(RecallRankSetting.SilverFollowsBronze, typed),
+                ThroughNodesKey => Rank(RecallRankSetting.ThroughNodes, typed),
+                "nodeScore" => Rank(RecallRankSetting.NodeScore, typed),
                 _ => null,
             };
             if (problem is not null)

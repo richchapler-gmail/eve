@@ -12,41 +12,54 @@ public static class ModelPrompts
 {
     private static string ReadAsItRuns(string path) => $"[{path}, read as it runs]";
 
-    public static IReadOnlyList<(string Group, IReadOnlyList<ModelPrompt> Prompts)> All { get; } =
+    // Those whose words are still in the code, after which a tier's own come from the Prompts table.
+    private static readonly IReadOnlyList<(string Group, IReadOnlyList<ModelPrompt> Prompts)> InTheCode =
     [
-        ("Bronze", [TurnSummary.Instruction, KeptJokes.Instruction]),
-        ("Silver", [ChunkRechunking.Instruction, .. SilverMaking.Prompts]),
+        ("Bronze", [KeptJokes.Instruction]),
+        ("Silver", [ChunkRechunking.Instruction]),
+        (PromptTable.SilverNode.Group, []),
         ("Gold", [ChunkDistilling.Instruction]),
-        ("Nodes", [NodeJudging.Instruction, NodeMaking.SilverInstruction, NodeMaking.GoldInstruction]),
+        ("Gold Node", [NodeMaking.GoldInstruction]),
         ("Team", [QueueAsks.Instruction, RunWaitingJobs.Instruction(ReadAsItRuns(ManagerJobs.Security.GroundingPath)),
             .. ManagerJobs.All.Select(job => ManagerLooks.Instruction(job, ReadAsItRuns(job.GroundingPath), ReadAsItRuns(job.InstructionsPath))),
             ApproveFromWords.Instruction(ReadAsItRuns(ApproveFromWords.Job.GroundingPath))]),
         ("Evaluations", [GenerateModelCall.Instruction, ResponseJudge.Instruction, RunNote.Instruction]),
     ];
 
-    public static int Length(ModelPrompt prompt) => prompt.Words.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
+    // Every prompt under its group, the table's own first in their order.
+    public static IReadOnlyList<(string Group, ModelPrompt Prompt, PromptTable.Kept? Kept)> Listed(IReadOnlyList<PromptTable.Version> versions)
+    {
+        var standing = PromptTable.Standing(versions);
+        return InTheCode.SelectMany(group => standing.Where(kept => kept.Tier.Group == group.Group).Select(kept => (group.Group, kept.Prompt, (PromptTable.Kept?)kept))
+            .Concat(group.Prompts.Select(prompt => (group.Group, prompt, (PromptTable.Kept?)null)))).ToList();
+    }
 
-    public static IReadOnlyList<string> Names { get; } = All.SelectMany(group => group.Prompts).Select(prompt => prompt.Name).ToArray();
+    public static int Length(ModelPrompt prompt) => prompt.Words.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
 
     // get_prompts' answer: every prompt, or the one named, with its words in force, the size it runs on now and what a call costs there. One whose words are kept in the table can be changed, and says its version.
     public static JsonObject Answer(string name, Func<ModelJob, (string Size, string? Model)> runsOn, IReadOnlyList<PromptTable.Version> versions, Func<ModelPrompt, JsonObject?>? costOf = null)
     {
-        var asked = All.SelectMany(group => group.Prompts.Select(prompt => (group.Group, Prompt: PromptTable.InForce(prompt, versions))))
-            .Where(each => name.Length == 0 || string.Equals(each.Prompt.Name, name, StringComparison.OrdinalIgnoreCase)).ToList();
+        var listed = Listed(versions);
+        var asked = listed.Where(each => name.Length == 0 || string.Equals(each.Prompt.Name, name, StringComparison.OrdinalIgnoreCase)).ToList();
         var answer = new JsonObject
         {
             ["prompts"] = new JsonArray(asked.Select(each => (JsonNode?)new JsonObject
             {
                 ["group"] = each.Group, ["name"] = each.Prompt.Name, ["does"] = each.Prompt.Does, ["also"] = new JsonArray(each.Prompt.Also.Select(line => (JsonNode?)line).ToArray()),
-                ["size"] = runsOn(each.Prompt.Job).Size, ["length"] = Length(each.Prompt), ["words"] = each.Prompt.Words,
+                ["size"] = runsOn(each.Prompt.Job).Size, ["model"] = runsOn(each.Prompt.Job).Model,
+                // The job whose size is chosen for it, null where its size is its own or held.
+                ["job"] = JobModels.All.Contains(each.Prompt.Job) ? each.Prompt.Job.Id : null, ["paused"] = each.Prompt.Paused,
+                ["length"] = Length(each.Prompt), ["words"] = each.Prompt.Words, ["adds"] = each.Prompt.Adds,
                 ["cost"] = costOf?.Invoke(each.Prompt), ["beforeSaving"] = each.Prompt.BeforeSaving,
-                ["changeable"] = PromptTable.Named(each.Prompt.Name) is not null,
-                ["tried"] = PromptTrial.Prompts.Any(kept => kept.Prompt.Name == each.Prompt.Name),
-                ["saved"] = versions.FirstOrDefault(version => version.PromptId == PromptTable.IdOf(each.Prompt)) is { } version && PromptTable.Named(each.Prompt.Name) is not null ? PromptTable.Json(version) : null,
+                ["changeable"] = each.Kept is not null, ["tried"] = each.Kept?.InUse == true, ["inUse"] = each.Kept?.InUse,
+                ["tier"] = each.Kept?.Tier.Name, ["tierDoes"] = each.Kept?.Tier.Does, ["position"] = each.Kept?.Position, ["reads"] = each.Kept is null ? null : each.Prompt.Reads, ["ownSize"] = each.Kept?.Size,
+                // Whether it can be moved, turned off or joined by another, and whether it may name a size of its own, as set_prompt would answer.
+                ["movable"] = each.Kept?.Tier.Iterated == true, ["sized"] = each.Kept?.Tier.Sized == true,
+                ["saved"] = each.Kept is not null && versions.FirstOrDefault(version => version.PromptId == PromptTable.IdOf(each.Prompt)) is { } version ? PromptTable.Json(version) : null,
             }).ToArray()),
         };
         if (asked.Count == 0)
-            answer["message"] = $"No prompt is named {name}; they are {string.Join(", ", Names)}.";
+            answer["message"] = $"No prompt is named {name}; they are {string.Join(", ", listed.Select(each => each.Prompt.Name))}.";
         return answer;
     }
 }

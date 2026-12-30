@@ -35,6 +35,9 @@ static async Task<int> RunAsync(string[] args)
     // test-report writes GitHub's test run on main, and the governance audits, to Logs as Type test.
     if (args is ["test-report", string resultsFolder])
         return await TestReport.RunAsync(resultsFolder);
+    // check-governance reads every tracked file as test-report does, prints each finding and fails on any, with no sign-in and nothing written.
+    if (args is ["check-governance"])
+        return CheckGovernance.Run();
     // pull-requests writes the open pull requests and each one's build and test to Logs as Type test, for In Flight.
     if (args is ["pull-requests", string listPath])
         return await PullRequestReport.RunAsync(listPath);
@@ -72,9 +75,6 @@ static async Task<int> RunAsync(string[] args)
         return await DeployAll.CheckNamesAsync();
     if (args is ["health"])
         return await DeployAll.CheckHealthAsync();
-    // load-decisions copied DECISIONS.md into the Decisions table; the file is retired, and the command waits on the owner's word to go.
-    if (args is ["load-decisions", string decisionsPath])
-        return await LoadDecisions.RunAsync(decisionsPath);
     if (args is ["copy-data", string fromPrefix])
         return await CopyData.RunAsync(fromPrefix, null);
     if (args is ["copy-data", string deltaPrefix, string since])
@@ -108,7 +108,6 @@ static int Usage()
     Console.Error.WriteLine("eve-deploy health");
     Console.Error.WriteLine("eve-deploy load-backup-copy <folder restore-backup.ps1 kept> [--keep]");
     Console.Error.WriteLine("eve-deploy drop-backup-copy");
-    Console.Error.WriteLine("eve-deploy load-decisions <path to DECISIONS.md>");
     Console.Error.WriteLine("eve-deploy copy-data <prefix to copy from> [rows taken in after, UTC]");
     return 2;
 }

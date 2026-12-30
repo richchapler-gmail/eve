@@ -106,6 +106,7 @@ public static class CheckHealth
         string ship = TestInstanceUse.Ship(said);
         int sayFailed = 0;
         int? forgot = null;
+        int notReached = 0;
         string learned = string.Empty;
         if (test)
         {
@@ -125,6 +126,7 @@ public static class CheckHealth
                     forgot = await AskBackAsync(context, TestInstanceUse.Remember(ship, TestInstanceUse.Newcomer(ship)), (status, body) => TestInstanceUse.JudgeRemembered(status, body, ship, writtenDown), token);
                     if (forgot > 0)
                         Console.WriteLine($"::error title=Use::somebody new, asked for the {ship}: {await ReadPicksAsync(credential, context, ship, TestInstanceUse.Newcomer(ship))}");
+                    notReached = await AskBackAsync(context, TestInstanceUse.TryRecall(ship, TestInstanceUse.Newcomer(ship)), (status, body) => TestInstanceUse.JudgeTryRecall(status, body, ship), token);
                     // Told and never failed on: what recall does for somebody who has heard nearly the same thing many times.
                     await CallAsync(context, TestInstanceUse.Remember(ship, TestInstanceUse.UserId), token);
                     Console.WriteLine($"::notice title=Use::somebody told of a lamp on every try, asked for the {ship}: {await ReadPicksAsync(credential, context, ship, TestInstanceUse.UserId)}");
@@ -144,6 +146,7 @@ public static class CheckHealth
                 failed += await DeveloperAsync(context, token);
                 failed += await EraseAsync(context, token);
                 failed += await TryPromptsAsync(context, token);
+                failed += await DrawTiersAsync(credential, context);
                 spoken = ReadCallBackAsync(credential, context, token);
                 if (context.DefaultDomain is not null && !context.AddUserTried)
                 {
@@ -165,7 +168,7 @@ public static class CheckHealth
             int unasked = forgot ?? 1;
             if (forgot is null)
                 Console.WriteLine($"::error title=Use::{context.PermanentPrefix} could not be asked for what it was told");
-            failed += unasked + unread;
+            failed += unasked + unread + notReached;
             Console.WriteLine($"Use: test answered {3 - sayFailed - unasked - unread} of 3");
         }
         // A copy has nobody's real prompts to read.
@@ -178,6 +181,9 @@ public static class CheckHealth
             failed += await AskBackAsync(context, TestInstanceUse.QuestionsAsked(), TestInstanceUse.JudgeQuestionsAsked, token);
         if (TestInstanceUse.SilverWritten(learned) > 0)
             failed += await ReadSilverBackAsync(credential, context, said);
+        // Last, since a turn followed is not left for the learning run above.
+        if (token is not null && TestInstanceUse.Follows(Environment.GetEnvironmentVariable("EVE_DEPLOY_FILES")))
+            failed += await FollowATurnAsync(credential, context, token);
         // Words from the code would chunk a turn as well, so only its line says the Prompts table was read.
         if (token is not null)
             failed += await ReadLineBackAsync(credential, context, "embed_turn", said, maas.Data.PromptTable.ChunkedByVersion);
@@ -443,6 +449,28 @@ public static class CheckHealth
         return answered ? 0 : 1;
     }
 
+    // The graph page's own queries over a made-up graph, since a fake answer can't show which node a word is drawn as.
+    private static async Task<int> DrawTiersAsync(TokenCredential credential, DeployContext context)
+    {
+        var (outcome, detail) = (TestInstanceUse.Outcome.Failed, "no database was found");
+        try
+        {
+            if (await DataExplorerDatabase.LocateAsync(credential, context, CancellationToken.None) is { } database)
+            {
+                var client = new DataExplorerClient(database.QueryUri, database.DatabaseName, credential, new SilentLog());
+                (outcome, detail) = TestInstanceUse.JudgeTiers(maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.TieredNodesQuery, CancellationToken.None)),
+                    maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.TieredEdgesQuery, CancellationToken.None)));
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            detail = OneLine(ex.Message);
+        }
+        bool answered = outcome == TestInstanceUse.Outcome.Answered;
+        Console.WriteLine($"{(answered ? "Healthy: " : "::error title=Graph Tiers::")}{context.PermanentPrefix}, asked to draw a graph: {detail}");
+        return answered ? 0 : 1;
+    }
+
     // The locks on erasing, asked of the real route, since a test of the lock cannot see whether the route uses it.
     private static async Task<int> EraseAsync(DeployContext context, string token)
     {
@@ -526,6 +554,48 @@ public static class CheckHealth
         }
         Console.WriteLine($"::error title=Health::the Silver {context.PermanentPrefix} wrote did not read back in {watch.Elapsed.TotalSeconds:0}s: {found}");
         return 1;
+    }
+
+    // The app reads the switch once a minute.
+    private static readonly TimeSpan SwitchWait = TimeSpan.FromSeconds(70);
+
+    // A turn told to the copy with Silver Follows Bronze on, and the nodes made of it by themselves read back. decision-silver-follows-bronze
+    private static async Task<int> FollowATurnAsync(TokenCredential credential, DeployContext context, string token)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var (outcome, detail) = (TestInstanceUse.Outcome.Failed, string.Empty);
+        try
+        {
+            var client = await DataExplorerDatabase.LocateAsync(credential, context, CancellationToken.None) is { } database
+                ? new DataExplorerClient(database.QueryUri, database.DatabaseName, credential, new SilentLog())
+                : throw new InvalidOperationException("no database was found");
+            var (status, body) = await CallAsync(context, TestInstanceUse.FollowBronze(on: true), token);
+            detail = $"the switch answered {status}: {OneLine(body)}";
+            await Task.Delay(SwitchWait);
+            var said = DateTimeOffset.UtcNow.AddSeconds(-5);
+            if (status == 200)
+            {
+                (status, body) = await CallAsync(context, TestInstanceUse.Joke(), token);
+                detail = $"no Silver node of a turn told to it landed; the turn answered {status}: {OneLine(body)}";
+            }
+            for (var since = watch.Elapsed; status == 200 && watch.Elapsed - since < BronzeWait;)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(5));
+                if (TestInstanceUse.JudgeFollowed(maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.FollowedLinesQuery(said), CancellationToken.None)),
+                        maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.FollowedNodesQuery(said), CancellationToken.None))) is not { } verdict)
+                    continue;
+                (outcome, detail) = verdict;
+                break;
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            detail = OneLine(ex.Message);
+        }
+        await CallAsync(context, TestInstanceUse.FollowBronze(on: false), token);
+        bool answered = outcome == TestInstanceUse.Outcome.Answered;
+        Console.WriteLine($"{(answered ? "Healthy: " : "::error title=Follow Bronze::")}{context.PermanentPrefix}, told a turn: {detail}, {watch.Elapsed.TotalSeconds:0}s");
+        return answered ? 0 : 1;
     }
 
     // A plain fact and a joke told to the copy, and the kinds it filed them under; chunks that never land are said and not failed, since the fact told

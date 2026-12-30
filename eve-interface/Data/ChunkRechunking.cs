@@ -61,7 +61,7 @@ public static class ChunkRechunking
         + "{\"points\":[{\"chunk\":3,\"words\":\"...\",\"means\":\"...\"}],\"wrong\":[{\"chunk\":3,\"subject\":\"...\",\"fact\":\"...\",\"kind\":\"fact|opinion|plan\"}],"
         + "\"facts\":[{\"subject\":\"...\",\"fact\":\"...\",\"kind\":\"fact|opinion|plan\",\"lasting\":true,\"chunks\":[1,2],\"known\":4}]}")
     {
-        Caller = Caller,
+        Caller = Caller, Paused = true,
         Also = ["Finds the ones that say something other than what was meant.", "Joins the ones that say the same thing.", "Matches them to what is already known.", "Says whether each will last."],
     };
 
@@ -265,7 +265,7 @@ public static class ChunkRechunking
     {
         var turns = sayings.OfType<System.Text.Json.Nodes.JsonObject>().Select((saying, index) => (Saying: saying, Id: $"saying-{index + 1}", Said: now.AddMinutes(index - sayings.Count))).ToList();
         var chunks = turns.SelectMany(turn => (turn.Saying["chunks"] as System.Text.Json.Nodes.JsonArray ?? []).OfType<System.Text.Json.Nodes.JsonObject>()
-            .Select((chunk, position) => new Bronze(turn.Id, ChunkDistilling.Text(chunk["author"]), position, ChunkDistilling.Text(chunk["kind"]), ChunkDistilling.Text(chunk["chunk"]), turn.Said, []))).ToList();
+            .Select((chunk, position) => new Bronze(turn.Id, ChunkDistilling.Text(chunk["author"]), position, ChunkKinds.Kept(ChunkDistilling.Text(chunk["kind"])), ChunkDistilling.Text(chunk["chunk"]), turn.Said, []))).ToList();
         return WithTurnsAround(chunks, turns.ToDictionary(turn => turn.Id, turn => new OwnTurn(turn.Said, turn.Id), StringComparer.Ordinal),
             turns.Select(turn => new PriorTurn(ChunkDistilling.Text(turn.Saying["prompt"]), ChunkDistilling.Text(turn.Saying["response"]), turn.Said, turn.Id)).ToList());
     }

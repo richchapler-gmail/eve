@@ -85,6 +85,26 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                 type: 'integer'
                 description: 'The version that was read before changing it; if it has been changed since, nothing is saved.'
               }
+              tier: {
+                type: 'string'
+                description: 'Only to add a prompt eve does not have: the tier it works for, Bronze Chunk or Silver Chunk.'
+              }
+              position: {
+                type: 'integer'
+                description: 'Its place in its tier, the lowest first; those eve was built with stand at 10, 20 and so on. The first is given what was said and no memories yet.'
+              }
+              reads: {
+                type: 'string'
+                description: 'Which of the memories so far it is given: Every Memory or Refused Memories.'
+              }
+              size: {
+                type: 'string'
+                description: 'The size of model it runs on, Small, Medium or Large, for a Silver Chunk prompt.'
+              }
+              inUse: {
+                type: 'boolean'
+                description: 'False to turn it off, true to turn it on.'
+              }
             }
           }
           TryPromptsRequest: {
@@ -179,6 +199,18 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               silverPaddingAfter: {
                 type: 'integer'
                 description: 'Silver Padding After: how many transcripts after each one Re-Chunk reads, 0 to 5.'
+              }
+              silverFollowsBronze: {
+                type: 'integer'
+                description: 'Silver Follows Bronze: 1 makes the Silver of each thing said, its memories and its nodes, as soon as its Bronze is kept, 0 makes none. Turned on only when the person says so in this conversation, since each turn then costs a few model calls.'
+              }
+              recallThroughNodes: {
+                type: 'integer'
+                description: 'Recall Through Nodes: 1 reads only the memories tied to the nodes that match a prompt, by the rules of the Recall Rule Set alone, 0 scores every memory. Turned on or off only when the person says so in this conversation.'
+              }
+              nodeScore: {
+                type: 'number'
+                description: 'Node Score: how close a node must be to a noun or place of the prompt for the memories tied to it to be read, 0 to 1. Used while Recall Through Nodes is on.'
               }
             }
           }

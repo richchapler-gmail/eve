@@ -121,9 +121,9 @@ public sealed class OperationalFunctions
         FunctionContext context)
         => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, KeptJokes.MarkFunctionName, _operational.MarkJokesAsync, context.CancellationToken, adminOnly: true);
 
-    // refine_chunks, Private, run by Data Factory's medallion pipeline, each quarter hour unless paused, as the factory's identity.
+    // refine_chunks, Private, run by Data Factory's medallion pipeline, as the factory's identity; follow_bronze makes Silver while it is paused.
     [Function(ChunkRefining.FunctionName)]
-    [Description("Private, run by Data Factory every quarter hour: makes Silver of what was said since the last run, and Gold from Silver unless it is paused.")]
+    [Description("Private, run by Data Factory each quarter hour unless the owner has paused it: makes Silver of what was said since the last run, and Gold from Silver unless it is paused.")]
     public Task<IActionResult> RefineChunksAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + ChunkRefining.FunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)

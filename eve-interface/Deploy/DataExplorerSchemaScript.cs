@@ -63,9 +63,6 @@ public static class DataExplorerSchemaScript
     // decision-a-column-rename-runs-before-the-schema-script
     public static readonly IReadOnlyList<(string Table, string From, string To)> ColumnRenames =
     [
-        ("LearnState", "TurnId", "TranscriptId"),
-        ("Learnings", "TurnId", "TranscriptId"),
-        ("HeuristicScores", "TurnId", "TranscriptId"),
         ("TrialSteps", "TurnId", "TranscriptId"),
         ("TurnConfigurations", "TurnId", "TranscriptId"),
         ("Logs", "TurnId", "TranscriptId"),

@@ -91,7 +91,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
         maas.Data.LogsPage.FunctionName, maas.Data.NightlyRuns.FunctionName, maas.Data.ChunkDistilling.FunctionName,
         maas.Data.ChunkRechunking.FunctionName, maas.Data.ChunkingComparison.FunctionName, maas.Data.NodeJudging.FunctionName,
         maas.Data.KeptJokes.SuspectFunctionName, maas.Data.KeptJokes.MarkFunctionName,
-        maas.Data.NodeMaking.SilverFunctionName, maas.Data.NodeMaking.GoldFunctionName, maas.Data.NodeMaking.LineageFunctionName];
+        maas.Data.SilverMaking.ToolName, maas.Data.NodeRecall.FunctionName, maas.Data.NodeMaking.SilverFunctionName, maas.Data.NodeMaking.GoldFunctionName, maas.Data.NodeMaking.LineageFunctionName];
 
     // The name each person's assistant goes by, read and chosen by that person alone, so no admin list guards it.
     public static IReadOnlyList<string> AssistantNameToolNames { get; } = [maas.Data.AssistantNames.GetFunctionName, maas.Data.AssistantNames.SetFunctionName];
@@ -523,8 +523,9 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
         });
 
     // A tool renamed leaves its old tool and operation behind, and the template then fails validation, since the old operation still names a
-    // request type the schema no longer holds; each is deleted first, and one already gone is no error.
-    public static IReadOnlyList<string> RetiredToolNames { get; } = ["get_places", "start_chunk_fold", "make_silver_chunks"];
+    // request type the schema no longer holds; each is deleted first, and one already gone is no error. A name offered again
+    // comes off this list, or the next deploy that leaves its module alone takes the new tool away.
+    public static IReadOnlyList<string> RetiredToolNames { get; } = ["get_places", "start_chunk_fold"];
 
     private static async Task RetireToolsAsync(HttpClient http, DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)
     {

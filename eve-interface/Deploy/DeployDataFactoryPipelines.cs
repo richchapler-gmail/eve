@@ -278,16 +278,57 @@ internal static class DeployDataFactoryPipelines
             return;
         }
 
-        if (trigger.IsStarted)
-            await SetTriggerAsync(http, factoryId, triggerName, start: false, log, cancellationToken);
-
-        using var response = await http.DeleteAsync(TriggerUri(factoryId, triggerName), cancellationToken);
-        if (!response.IsSuccessStatusCode && (int)response.StatusCode != 404)
-            throw new InvalidOperationException(
-                $"The trigger {triggerName} could not be deleted: {(int)response.StatusCode} {response.ReasonPhrase}: "
-                + DeployArm.Trim(await response.Content.ReadAsStringAsync(cancellationToken)));
+        await DeleteTriggerAsync(http, factoryId, trigger, triggerName, log, cancellationToken);
         log.Detail($"{triggerName} deleted: another pipeline's schedule starts this job now");
     }
+
+    private static async Task DeleteTriggerAsync(HttpClient http, string factoryId, DataFactoryTrigger trigger, string triggerName, IDeployStepLog log, CancellationToken cancellationToken)
+    {
+        if (trigger.IsStarted)
+            await SetTriggerAsync(http, factoryId, triggerName, start: false, log, cancellationToken);
+        await DeleteAsync(http, TriggerUri(factoryId, triggerName), $"trigger {triggerName}", cancellationToken);
+    }
+
+    private static async Task DeleteAsync(HttpClient http, string uri, string what, CancellationToken cancellationToken)
+    {
+        using var response = await http.DeleteAsync(uri, cancellationToken);
+        if (!response.IsSuccessStatusCode && response.StatusCode != HttpStatusCode.NotFound)
+            throw new InvalidOperationException(
+                $"The {what} could not be deleted: {(int)response.StatusCode} {response.ReasonPhrase}: "
+                + DeployArm.Trim(await response.Content.ReadAsStringAsync(cancellationToken)));
+    }
+
+    // What the factory still holds of a job another one took over from, its trigger first, since the factory keeps a pipeline a trigger names.
+    public static async Task<IReadOnlyList<string>> ReadReplacedJobAsync(HttpClient http, string factoryId, string pipelineName, string triggerName, CancellationToken cancellationToken)
+    {
+        var left = new List<string>();
+        if (await ReadTriggerAsync(http, factoryId, triggerName, cancellationToken) is not null)
+            left.Add(triggerName);
+        if (await ReadAsync(http, PipelineUri(factoryId, pipelineName), cancellationToken) is not null)
+            left.Add(pipelineName);
+        return left;
+    }
+
+    // A job another one took over from, whole: its trigger, then its pipeline; what is already gone is nothing to do.
+    public static async Task RetireReplacedJobAsync(HttpClient http, string factoryId, string pipelineName, string triggerName, IDeployStepLog log, CancellationToken cancellationToken)
+    {
+        if (await ReadTriggerAsync(http, factoryId, triggerName, cancellationToken) is { } trigger)
+        {
+            await DeleteTriggerAsync(http, factoryId, trigger, triggerName, log, cancellationToken);
+            log.Detail($"{triggerName} deleted: its job is done by another");
+        }
+        if (await ReadAsync(http, PipelineUri(factoryId, pipelineName), cancellationToken) is not null)
+        {
+            await DeleteAsync(http, PipelineUri(factoryId, pipelineName), $"pipeline {pipelineName}", cancellationToken);
+            log.Detail($"{pipelineName} deleted: its job is done by another");
+        }
+    }
+
+    // A job's probe: anything left of the one it replaced is a difference Deploy removes.
+    public static DeployStepPresence WithoutReplacedJob(DeployStepPresence comparison, IReadOnlyList<string> left)
+        => left.Count == 0 || comparison.State != DeployStepPresenceState.Exists
+            ? comparison
+            : DeployStepPresence.Differs($"{comparison.Detail} - {string.Join(" and ", left)} still there, and Deploy deletes what this job replaced") with { Evidence = comparison.Evidence };
 
     // A job's probe: its old trigger still there is a difference Deploy removes, since it would run the job a second time each night.
     public static DeployStepPresence WithoutRetiredTrigger(DeployStepPresence comparison, string triggerName, DataFactoryTrigger? trigger)

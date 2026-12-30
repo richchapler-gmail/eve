@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 
 namespace maas.Data;
 
-// One packed memory as Not Sent's text says it: its score, both scores it kept the higher of, which won, and what it is, a saved fact or a past
+// One packed memory as Not Sent's text says it: its score, both scores it kept the higher of, which won, and what it is, a saved statement or a past
 // conversation. WordsSum is the words' arithmetic where the text kept it, "13.6091 ÷ 23.5339".
 public sealed record RecallScoreLine(string Name, double Score, double? Words, double? Meaning, string Won, string What, string WordsSum = "")
 {
@@ -18,7 +18,8 @@ public sealed record RecallScoreLine(string Name, double Score, double? Words, d
     // What matched it, in plain words; for text from before that was kept, what its winning score says, which names its words and not the rule.
     public string MatchReason { get; init; } = string.Empty;
 
-    public bool IsFact => What.StartsWith("a saved fact", System.StringComparison.Ordinal);
+    // Text kept before a memory was called a statement says "a saved fact".
+    public bool IsStatement => What is "a saved statement" or "a saved fact";
 }
 
 // An equation in its three named parts, each after its letter, for the Transcript page to set each name in bold: "= (0.82·3.1) / 4 = 0.64",
@@ -39,11 +40,11 @@ public static class RecallEquation
 // Not Sent's scores read back from the text a turn keeps, so the Transcript page draws each memory's score without a second record of it.
 public static class RecallScoreLines
 {
-    private static readonly Regex MemoryHeading = new(@"^Memory (?<place>\d+), (?<what>a saved fact|a past conversation[^:]*): score (?<score>[\d.]+), from (?<won>its words|its meaning)$");
+    private static readonly Regex MemoryHeading = new(@"^Memory (?<place>\d+), (?<what>a saved (?:statement|fact)|a past conversation[^:]*): score (?<score>[\d.]+), from (?<won>its words|its meaning)$");
     private static readonly Regex WordsLine = new(@"^Its words: (?<value>[\d.]+)(?:, closest words (?<closest>.+))?");
     private static readonly Regex WordsSum = new(@"(?<sum>[\d.]+ ÷ [\d.]+) = (?<value>[\d.]+)$");
     private static readonly Regex MeaningLine = new(@"^Its meaning: (?<value>[\d.]+)");
-    private static readonly Regex NotPackedLine = new(@"^(?<score>[\d.]+), a saved fact(?: from .+?)?: ""(?<text>.*)""; (?:words|meaning) .*?; (?<why>.+)$");
+    private static readonly Regex NotPackedLine = new(@"^(?<score>[\d.]+), a saved (?:statement|fact)(?: from .+?)?: ""(?<text>.*)""; (?:words|meaning) .*?; (?<why>.+)$");
 
     public static IReadOnlyList<RecallScoreLine> Read(string? notSent)
     {

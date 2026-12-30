@@ -122,6 +122,10 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                 minimum: 0
                 description: 'Which turn, from 0, the newest.'
               }
+              made: {
+                type: 'boolean'
+                description: 'True to also give what the turn became: the Silver and Gold memories and nodes made from it, each with what it came from.'
+              }
             }
           }
           GetGraphDrawingRequest: {
@@ -240,13 +244,48 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                 type: 'string'
                 enum: [
                   'joke'
-                  'fact'
+                  'statement'
                   'opinion'
                   'preference'
                   'plan'
                   'question'
                 ]
                 description: 'joke when left out; another kind takes back a chunk that was meant after all.'
+              }
+            }
+          }
+          MakeSilverChunksRequest: {
+            type: 'object'
+            required: [
+              'turns'
+            ]
+            properties: {
+              turns: {
+                type: 'array'
+                items: {
+                  type: 'string'
+                }
+                description: 'The turns to make Silver of, by transcript id, at most ten; each is made by itself.'
+              }
+              write: {
+                type: 'boolean'
+                description: 'True to keep what is made; left out, it is only returned.'
+              }
+            }
+          }
+          TryRecallRequest: {
+            type: 'object'
+            required: [
+              'prompt'
+            ]
+            properties: {
+              prompt: {
+                type: 'string'
+                description: 'The words to recall for, as somebody would say them to eve.'
+              }
+              nodeScore: {
+                type: 'number'
+                description: 'How close a node must be to one of the words, 0 to 1, for its memories to be read; the lowest score a memory may have when left out.'
               }
             }
           }

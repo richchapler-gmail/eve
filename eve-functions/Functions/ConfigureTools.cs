@@ -60,7 +60,10 @@ public sealed class ConfigureTools
     }
 
     public async Task<JsonNode?> GetEnrichSettingsAsync(JsonObject body, CancellationToken cancellationToken)
-        => ConfigureAnswer.EnrichSettings(ConfigureAnswer.Settings(await LiveAsync(cancellationToken).ConfigureAwait(false)));
+        => await SettingsAnswerAsync(await LiveAsync(cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
+
+    private async Task<JsonObject> SettingsAnswerAsync(IReadOnlyList<IReadOnlyList<KustoRow>> live, CancellationToken cancellationToken)
+        => ConfigureAnswer.EnrichSettings(ConfigureAnswer.Settings(live), DecisionsTable.Read(await _query(RecallRules.DecisionsQuery, cancellationToken).ConfigureAwait(false)));
 
     public async Task<JsonNode?> SetEnrichSettingsAsync(JsonObject body, CancellationToken cancellationToken)
     {
@@ -68,14 +71,14 @@ public sealed class ConfigureTools
         var (commands, refusal) = ConfigureAnswer.Change(body, ConfigureAnswer.Settings(rows), rows, _now());
         if (refusal is not null)
         {
-            var unchanged = ConfigureAnswer.EnrichSettings(ConfigureAnswer.Settings(rows));
+            var unchanged = await SettingsAnswerAsync(rows, cancellationToken).ConfigureAwait(false);
             unchanged["saved"] = false;
             unchanged["message"] = refusal;
             return unchanged;
         }
         foreach (string command in commands)
             await _command(command, cancellationToken).ConfigureAwait(false);
-        var answer = ConfigureAnswer.EnrichSettings(ConfigureAnswer.Settings(await LiveAsync(cancellationToken).ConfigureAwait(false)));
+        var answer = await SettingsAnswerAsync(await LiveAsync(cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
         answer["saved"] = true;
         answer["message"] = $"Saved {commands.Count}";
         return answer;
