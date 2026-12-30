@@ -477,6 +477,14 @@ public class DeploySurfaceTests
         Assert.Equal(expected, TestInstanceUse.JudgeTryRecall(200, maas.Functions.InvokeEnvelope.Succeeded(output).ToJsonString(), "Brave Lisbon Otter").Outcome);
     }
 
+    // A word both ships held would lead each question to both memories, and the try would pass with the parts not kept apart; every minute that can name a ship.
+    [Fact]
+    public void TheTwoShipsOfATryShareNoWord()
+    {
+        var start = new DateTimeOffset(2026, 12, 30, 0, 0, 0, TimeSpan.Zero);
+        Assert.All(Enumerable.Range(0, 8000).Select(minute => start.AddMinutes(minute)), said => Assert.Empty(TestInstanceUse.Ship(said).Split(' ').Intersect(TestInstanceUse.OtherShip(said).Split(' '))));
+    }
+
     // Two questions in one message pass only when each ship is reached and each part was measured alone; the message itself has to be one that recall splits.
     [Theory]
     [InlineData(2, "Proud Riga Lynx", TestInstanceUse.Outcome.Answered)]
@@ -484,7 +492,7 @@ public class DeploySurfaceTests
     [InlineData(2, "", TestInstanceUse.Outcome.Failed)]                // the second part led nowhere
     public void ATryFailsWhenAMessageInTwoPartsIsNotRecalledForByEach(int lines, string second, TestInstanceUse.Outcome expected)
     {
-        var call = TestInstanceUse.TryRecallInParts("Brave Lisbon Otter", "Proud Riga Lynx", "somebody");
+        var call = TestInstanceUse.TryRecallInParts("Brave Lisbon Otter", "Proud Riga Lynx");
         Assert.Equal(2, maas.Data.RecallRules.Parts(call.Body[maas.Data.NodeRecall.PromptField]!.GetValue<string>(), maas.Data.NodeRecall.PageRules).Count);
 
         var reached = new[] { "Brave Lisbon Otter", second }.Where(ship => ship.Length > 0).Select(ship => (System.Text.Json.Nodes.JsonNode?)new System.Text.Json.Nodes.JsonObject { ["chunk"] = $"The lamp aboard the ship {ship} is amber." });

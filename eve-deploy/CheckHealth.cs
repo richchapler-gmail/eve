@@ -143,8 +143,7 @@ public static class CheckHealth
                     }, AskForItAsync)
                     : AskWithoutLearningAsync(context, AskForItAsync);
                 judging = JudgeSayingsAsync(context, token);
-                // A ship of the minute after, which shares no word with this one.
-                parted = AskInPartsAsync(credential, context, token, ship, TestInstanceUse.Ship(said.AddMinutes(1)));
+                parted = AskInPartsAsync(credential, context, token, ship, TestInstanceUse.OtherShip(said));
                 failed += await PressAsync(context, token);
                 failed += await DeveloperAsync(context, token);
                 failed += await EraseAsync(context, token);
@@ -411,7 +410,7 @@ public static class CheckHealth
     // Somebody told of two ships asks for both in one message. A fact a model wrote down without its ship is said and not failed on, since the one-ship question already judges that.
     private static async Task<int> AskInPartsAsync(TokenCredential credential, DeployContext context, string token, string first, string second)
     {
-        string person = TestInstanceUse.Newcomer(second);
+        string person = TestInstanceUse.ToldOfBoth(first, second);
         try
         {
             if (await DataExplorerDatabase.LocateAsync(credential, context, CancellationToken.None) is not { } database)
@@ -433,7 +432,7 @@ public static class CheckHealth
                 return 0;
             }
             await Task.Delay(SettleWait);
-            return await AskBackAsync(context, TestInstanceUse.TryRecallInParts(first, second, person), (status, body) => TestInstanceUse.JudgeTryRecallInParts(status, body, first, second), token);
+            return await AskBackAsync(context, TestInstanceUse.TryRecallInParts(first, second), (status, body) => TestInstanceUse.JudgeTryRecallInParts(status, body, first, second), token);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {

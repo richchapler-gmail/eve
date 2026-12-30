@@ -34,6 +34,9 @@ public static class TestInstanceUse
     private static readonly string[] Animals = ["Otter", "Heron", "Badger", "Falcon", "Tortoise", "Dolphin", "Raven", "Walrus", "Lynx", "Pelican", "Hedgehog", "Salmon", "Beaver", "Sparrow", "Moose", "Lobster", "Camel", "Gazelle", "Panther", "Octopus"];
     private static readonly string[] Ports = ["Lisbon", "Dover", "Bergen", "Naples", "Halifax", "Osaka", "Cardiff", "Marseille", "Tangier", "Riga", "Valencia", "Galway", "Athens", "Hobart", "Savannah", "Mumbai", "Antwerp", "Seattle", "Odessa", "Durban"];
 
+    // One that shares no word with this minute's ship, as the next minute's often does.
+    public static string OtherShip(DateTimeOffset said) => Ship(said.AddMinutes(7));
+
     public const string ShipLamp = "amber";
 
     public sealed record Call(string Function, JsonObject Body, IReadOnlyDictionary<string, string>? Headers = null);
@@ -130,8 +133,10 @@ public static class TestInstanceUse
     }
 
     // Two ships asked for in one message, by somebody told of both and nothing else. One question is never split, so the read a split prompt makes ran on no try.
-    public static Call TryRecallInParts(string first, string second, string person)
-        => new(NodeRecall.FunctionName, new JsonObject { ["userId"] = person, [NodeRecall.PromptField] = $"{Question(first)} {Question(second)}" });
+    public static string ToldOfBoth(string first, string second) => Newcomer($"{first} and {second}");
+
+    public static Call TryRecallInParts(string first, string second)
+        => new(NodeRecall.FunctionName, new JsonObject { ["userId"] = ToldOfBoth(first, second), [NodeRecall.PromptField] = $"{Question(first)} {Question(second)}" });
 
     // A line for each part says the prompt was split and each part measured alone; both ships led to says the rows came back whole.
     public static (Outcome Outcome, string Detail) JudgeTryRecallInParts(int status, string body, string first, string second)
@@ -143,8 +148,9 @@ public static class TestInstanceUse
                 return verdict;
         }
 
-        var lines = (OutputOf(body) as JsonObject)?["throughNodes"]?["lines"] as JsonArray ?? [];
-        string measured = $"{lines.Count} parts measured, lines {string.Join(" and ", lines.Select(line => line?.ToString()))}";
+        var through = (OutputOf(body) as JsonObject)?["throughNodes"];
+        var lines = through?["lines"] as JsonArray ?? [];
+        string measured = $"{lines.Count} parts measured, lines {string.Join(" and ", lines.Select(line => line?.ToString()))}, the first over {through?["memories"]} memories";
         return lines.Count == 2
             ? (Outcome.Answered, $"two questions in one message, the {first} and the {second} each reached, {measured}")
             : (Outcome.Failed, $"200, with two questions in one message not split in two: {measured}");
