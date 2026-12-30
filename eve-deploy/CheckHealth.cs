@@ -188,6 +188,19 @@ public static class CheckHealth
         if (token is not null && TestInstanceUse.Follows(Environment.GetEnvironmentVariable("EVE_DEPLOY_FILES")))
         {
             failed += await FollowATurnAsync(credential, context, token);
+            // SCRATCH: a call sent five minutes after it was said, and Bronze's average with and without the mend, over real rows.
+            {
+                var late = await CallAsync(context, TestInstanceUse.SpokenCall(TestInstanceUse.CallTimes(DateTimeOffset.UtcNow.AddMinutes(-5))), token);
+                Console.WriteLine($"SCRATCH call sent late: {late.Status}");
+                await Task.Delay(TimeSpan.FromSeconds(100));
+                var place = await DataExplorerDatabase.LocateAsync(credential, context, CancellationToken.None);
+                var asker = new DataExplorerClient(place!.Value.QueryUri, place.Value.DatabaseName, credential, new SilentLog());
+                string mended = maas.Data.BoxTimes.AverageQuery(TestInstanceUse.UserId), before = mended.Replace(" | where Kept < Said + 1m", string.Empty);
+                foreach (var (name, query) in new[] { ("as #982 has it", before), ("mended", mended) })
+                    Console.WriteLine($"SCRATCH {name}: {maas.Data.BoxTimes.Averages(maas.Data.KustoTable.Read(await asker.QueryAsync(query, CancellationToken.None))).ToJsonString()}");
+                string rows = mended.Split('\n')[2].Trim().TrimStart('(').Replace(" | where Kept < Said + 1m", string.Empty) + " | top 25 by Said desc | project Line = strcat(format_datetime(Said, 'HH:mm:ss'), ' kept after ', (Kept - Said) / 1s)";
+                Console.WriteLine($"SCRATCH turns: {string.Join(" / ", maas.Data.KustoTable.Read(await asker.QueryAsync(rows, CancellationToken.None)).Select(row => row.Text("Line")))}");
+            }
             // After it, since its line in Logs is what Silver's times are read from.
             failed += await AskBackAsync(context, TestInstanceUse.DrawTimes(), TestInstanceUse.JudgeTimes, token);
         }
