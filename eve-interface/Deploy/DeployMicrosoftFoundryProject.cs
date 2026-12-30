@@ -67,9 +67,12 @@ public sealed class DeployMicrosoftFoundryProject : IDeployStep
                 "deploy this step to create the Foundry project");
 
             // The project is fetched as a child of evefoundry, so its parentage is established by the lookup.
-            return project.Found
-                ? DeployStepPresence.Exists(context.FoundryProjectName)
-                : project.Unread!;
+            if (!project.Found)
+                return project.Unread!;
+
+            using var http = await DeployArmCredential.CreateClientAsync(_credentialFactory(context.TenantId), TimeSpan.FromSeconds(30), cancellationToken);
+            return RetireFoundryAccounts.WithoutStanding(
+                DeployStepPresence.Exists(context.FoundryProjectName), await RetireFoundryAccounts.ReadStandingAsync(http, context, cancellationToken));
         });
 
     public async Task<DeployStepResult> RunAsync(DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)
@@ -98,6 +101,10 @@ public sealed class DeployMicrosoftFoundryProject : IDeployStep
                 throw new InvalidOperationException($"Account {accountName} was created without allowProjectManagement, which is immutable, so it cannot host Foundry projects.");
 
             var project = await EnsureProjectAsync(credential, account.Value, projectName, context, log, cancellationToken);
+
+            // Here and not on the account's row, since no other row waits on the project's, so a refused delete holds nothing up.
+            using var http = await DeployArmCredential.CreateClientAsync(credential, TimeSpan.FromMinutes(2), cancellationToken);
+            await RetireFoundryAccounts.RunAsync(http, context, log, cancellationToken);
 
             return DeployStepResult.Ok(
                 projectName,
