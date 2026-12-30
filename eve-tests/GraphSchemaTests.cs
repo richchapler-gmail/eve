@@ -4044,7 +4044,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     }
 
     // The Spike draws a turn as the Recall Rule Set is drawn, its boxes by the page's names, each word's line through to the answer and no other word's,
-    // and Transcripts stays as it was. The words marked are the prompt's own, brackets and case and all.
+    // and Transcripts stays as it was. The words marked are the prompt's own, brackets and case and all, and a place with a capital still leads to its node, which has none.
     [Fact]
     public async Task TheSpikeLeadsAWordThroughToTheAnswer()
     {
@@ -4056,10 +4056,10 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(["Bronze Chunk", "Silver Chunk", "Gold Chunk", "User Prompt", "Parse Words", "Match Nodes", "Pull Associated", "Match Chunks", "Pack Prompt", "Response", "Bronze Node", "Silver Node", "Gold Node"], Texts(spike.GetProperty("boxes")));
         Assert.All(["prompt:shed > parse:shed", "parse:shed > match:Silver|shed", "match:Silver|shed > pull:the shed has a green door", "pull:the shed has a green door > score:the shed has a green door",
             "score:the shed has a green door > pack:the shed has a green door", "pack:the shed has a green door > response:whole", "bronzeChunk:prompt|Alex asked about the shed > silverChunk:The shed is green",
-            "silverChunk:The shed is green > goldChunk:The shed stays green", "bronzeNode:prompt|shed > silverNode:s1", "silverNode:s1 > goldNode:g1"], line => Assert.Contains(line, lines));
+            "silverChunk:The shed is green > goldChunk:The shed stays green", "bronzeNode:prompt|shed > silverNode:s1", "bronzeNode:prompt|oslo > silverNode:s2", "silverNode:s1 > goldNode:g1"], line => Assert.Contains(line, lines));
         Assert.Equal(lines.Length, spike.GetProperty("drawn").GetInt32());
         Assert.Equal(0, spike.GetProperty("wrong").GetInt32());
-        Assert.Equal(["shed", "boat"], Texts(spike.GetProperty("marked")));
+        Assert.Equal(["shed", "boat", "Oslo"], Texts(spike.GetProperty("marked")));
         Assert.Equal(["shed", "shed", "The shed has a green door", "The shed has a green door", "The shed has a green door", "shed", "shed", "the shed"], Texts(spike.GetProperty("lit")));
         Assert.All(["sideways", "letGo", "transcriptsLeftAlone"], each => Assert.True(spike.GetProperty(each).GetBoolean(), each));
         Assert.False(spike.GetProperty("tall").GetBoolean());

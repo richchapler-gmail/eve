@@ -4316,6 +4316,9 @@ const FLOW_EMPTY = { parse: "No nouns or locations found", match: "No nouns or l
 // Memories go by their words here, since a pulled one is kept without its key and cut at two hundred letters.
 const flowKey = words => String(words).trim().toLowerCase().replace(/…$/, "").slice(0, 180).trim();
 
+// A place keeps its capitals in a turn and has none as a node, so a word is told by its letters alone.
+const flowWord = word => String(word).toLowerCase();
+
 function flowOf(turn) {
   const boxes = Object.fromEntries(FLOW_BOXES.map(({ box }) => [box, []])), links = [], known = new Set();
   const add = (box, id, thing) => { const at = `${box}:${id}`; if (!known.has(at)) { known.add(at); boxes[box].push({ id: at, ...thing }); } return at; };
@@ -4324,11 +4327,12 @@ function flowOf(turn) {
 
   const words = turn.prompt.entities.map(entity => entity.entity);
   turn.prompt.entities.forEach(entity => {
-    known.add(`prompt:${entity.entity}`);
-    link(`prompt:${entity.entity}`, add("parse", entity.entity, { words: entity.entity, badge: entity.kind }));
-    link(`parse:${entity.entity}`, add("bronzeNode", `prompt|${entity.entity}`, { words: entity.entity, side: "Prompt" }));
+    const word = flowWord(entity.entity);
+    known.add(`prompt:${word}`);
+    link(`prompt:${word}`, add("parse", word, { words: entity.entity, badge: entity.kind }));
+    link(`parse:${word}`, add("bronzeNode", `prompt|${word}`, { words: entity.entity, side: "Prompt" }));
   });
-  turn.response.entities.forEach(entity => link("response:whole", add("bronzeNode", `response|${entity.entity}`, { words: entity.entity, side: "Response" }), "under"));
+  turn.response.entities.forEach(entity => link("response:whole", add("bronzeNode", `response|${flowWord(entity.entity)}`, { words: entity.entity, side: "Response" }), "under"));
 
   // Bronze by its key, then each Silver and Gold by what it was made from: Gold from the Silver that shares its Bronze, and from the Bronze itself where none does.
   const bronze = {};
@@ -4345,7 +4349,7 @@ function flowOf(turn) {
     const id = add("goldChunk", memory.chunk, { words: memory.chunk, badge: memory.kind }), through = silver.filter(each => each.from.some(key => memory.from.includes(key)));
     if (through.length) through.forEach(each => link(`silverChunk:${each.chunk}`, id)); else memory.from.forEach(key => link(bronze[key], id));
   });
-  made.nodes.filter(node => node.tier === "Silver").forEach(node => { const id = add("silverNode", node.id, { words: node.node }); node.from.forEach(form => link(`bronzeNode:prompt|${form}`, id)); });
+  made.nodes.filter(node => node.tier === "Silver").forEach(node => { const id = add("silverNode", node.id, { words: node.node }); node.from.forEach(form => link(`bronzeNode:prompt|${flowWord(form)}`, id)); });
   made.nodes.filter(node => node.tier === "Gold").forEach(node => { const id = add("goldNode", node.id, { words: node.node }); node.from.forEach(from => link(`silverNode:${from}`, id)); });
 
   // Every memory scored against the whole prompt, closest first, the packed ones among them, each of the others with why it stayed out.
@@ -4354,7 +4358,7 @@ function flowOf(turn) {
   scored.forEach(memory => add("score", flowKey(memory.words), { words: memory.words, badge: memory.score === null ? "" : memory.score.toFixed(2), tier: memory.tier, tip: memory.why, out: !memory.packed }));
 
   const path = turn.path;
-  path.matched.forEach(word => word.nodes.forEach(node => link(`parse:${word.word}`, add("match", `${node.tier}|${node.node}`, { words: node.node, badge: node.score, tier: node.tier }))));
+  path.matched.forEach(word => word.nodes.forEach(node => link(`parse:${flowWord(word.word)}`, add("match", `${node.tier}|${node.node}`, { words: node.node, badge: node.score, tier: node.tier }))));
   path.pulled.forEach(pull => {
     const node = `match:${pull.tier}|${pull.node}`;
     pull.chunks.forEach(chunk => {
@@ -4379,7 +4383,7 @@ function flowText(text, words) {
   const said = [...words].sort((a, b) => b.length - a.length).map(word => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   if (!said.length) return escapeText(text);
   return text.split(new RegExp(`(?<![\\p{L}\\p{N}])(${said.join("|")})(?![\\p{L}\\p{N}])`, "giu")).map((part, index) => index % 2
-    ? `<span class="flow-word" tabindex="0" role="button" data-thing="${escapeText("prompt:" + words.find(word => word.toLowerCase() === part.toLowerCase()))}">${escapeText(part)}</span>` : escapeText(part)).join("");
+    ? `<span class="flow-word" tabindex="0" role="button" data-thing="${escapeText("prompt:" + flowWord(part))}">${escapeText(part)}</span>` : escapeText(part)).join("");
 }
 
 const flowThing = thing => thing.says ? `<div class="flow-says">${escapeText(thing.says)}</div>`
