@@ -68,6 +68,7 @@ public static class GoldMaking
             + "- Close is not the same. Two memories about one person, one place or one project are two matters when each tells something the other does not touch. When you are not sure, leave that one out: a memory left out still stands by itself, but two matters written as one are wrong from then on.\n"
             + "- Say everything the sources say about the matter, each thing once, and nothing they do not say. Never guess, and do not fill in a why, a name or a day that no source gives.\n"
             + "- When a later source changes an earlier one, write the change as one: what it was, what it is now, and the day it changed if a source gives it. How it stands now comes last.\n"
+            + "- Write of the matter and never of the memories: not how many say it, which of them is newer, or what none of them says. When two of them disagree on a day or a number and neither corrects the other, leave that detail out.\n"
             + "- A plan stays a plan, an offer an offer and an opinion somebody's opinion, unless a source says it was done or changed.\n"
             + "- When no other memory tells of the same matter, change nothing. That is a good answer and a common one.\n"
             + "\n<examples>\n"
