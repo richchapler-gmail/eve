@@ -102,6 +102,7 @@ public static class CheckHealth
         var parted = Task.FromResult(0);
         var spoken = Task.FromResult(0);
         var joking = Task.FromResult(0);
+        var settled = Task.FromResult(0);
         var said = DateTimeOffset.UtcNow;
         string? token = null;
         string ship = TestInstanceUse.Ship(said);
@@ -145,7 +146,8 @@ public static class CheckHealth
                 judging = JudgeSayingsAsync(context, token);
                 parted = AskInPartsAsync(credential, context, token, ship, TestInstanceUse.OtherShip(said));
                 failed += await PressAsync(context, token);
-                failed += await SettleAsync(context, token);
+                // Beside the rest, since it waits for a row to land and a call is read back by the minute it was said in.
+                settled = SettleAsync(context, token);
                 failed += await DeveloperAsync(context, token);
                 failed += await EraseAsync(context, token);
                 failed += await TryPromptsAsync(context, token);
@@ -181,6 +183,7 @@ public static class CheckHealth
         failed += await parted;
         failed += await spoken;
         failed += await joking;
+        failed += await settled;
         if (token is not null)
             failed += await AskBackAsync(context, TestInstanceUse.QuestionsAsked(), TestInstanceUse.JudgeQuestionsAsked, token);
         if (TestInstanceUse.SilverWritten(learned) > 0)
