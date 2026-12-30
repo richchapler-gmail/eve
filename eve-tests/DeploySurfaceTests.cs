@@ -309,6 +309,19 @@ public class DeploySurfaceTests
         Assert.True(said is null ? unknown.Count == 0 : unknown.Single().Said.StartsWith(said), $"{equivalenceClass}: {string.Join("; ", unknown)}");
     }
 
+    // The owner's id comes from a tag a try could rewrite, so an identity named there is not taken for him.
+    [Theory]
+    [InlineData("User", 0, "the owner's own account")]
+    [InlineData("ServicePrincipal", 1, "an identity whose id was written in the tag")]
+    [InlineData("Group", 1, "a group whose id was written in the tag")]
+    public void OnlyAPersonIsTakenForTheOwner(string principalType, int named, string equivalenceClass)
+    {
+        const string Group = "/subscriptions/s/resourceGroups/everg";
+        using var list = System.Text.Json.JsonDocument.Parse($$$"""[{"name":"a1","properties":{"principalId":"p1","principalType":"{{{principalType}}}","scope":"{{{Group}}}","roleDefinitionId":"/x/r1"}}]""");
+        var unknown = CheckGroupAccess.UnknownAssignments("everg", Group, list.RootElement.EnumerateArray(), new HashSet<string> { CheckGroupAccess.HeldByAPerson("p1", "r1", Group) });
+        Assert.True(unknown.Count == named, $"{equivalenceClass}: {string.Join("; ", unknown)}");
+    }
+
     // Azure keeps a role after what it was given on is deleted, and nobody can use one.
     [Theory]
     [InlineData("/g/providers/x/accounts/old", true, "a resource no longer there")]

@@ -53,6 +53,9 @@ public sealed class CheckGroupAccess(Func<string, TokenCredential> credentialFac
     // One role held, as compared: Azure answers ids in whichever case they were sent.
     public static string Held(string principalId, string roleId, string scope) => $"{principalId}|{roleId}|{scope.TrimEnd('/')}".ToLowerInvariant();
 
+    // The owner's id is read from the group's tag, which a try could rewrite to name something it made, so his roles count for a person's account alone.
+    public static string HeldByAPerson(string principalId, string roleId, string scope) => $"person|{Held(principalId, roleId, scope)}";
+
     // The identities in a group that nobody declared, and the declared ones that trust somebody they should not.
     public static IReadOnlyList<string> UnknownIdentities(string group, IReadOnlyDictionary<string, string> trustsByIdentity, IReadOnlyDictionary<string, DeployContext> declared, string mainSubject)
         => [.. trustsByIdentity.Select(identity => !declared.TryGetValue(identity.Key, out var owner)
@@ -75,7 +78,8 @@ public sealed class CheckGroupAccess(Func<string, TokenCredential> credentialFac
                 string Text(string name) => properties.TryGetProperty(name, out var value) ? value.GetString() ?? string.Empty : string.Empty;
                 string scope = Text("scope").TrimEnd('/');
                 string roleId = Text("roleDefinitionId").Split('/').Last();
-                if (!$"{scope}/".StartsWith($"{groupId}/", StringComparison.OrdinalIgnoreCase) || declared.Contains(Held(Text("principalId"), roleId, scope)))
+                if (!$"{scope}/".StartsWith($"{groupId}/", StringComparison.OrdinalIgnoreCase) || declared.Contains(Held(Text("principalId"), roleId, scope))
+                    || (Text("principalType") == "User" && declared.Contains(HeldByAPerson(Text("principalId"), roleId, scope))))
                     return ((string Said, bool Gone)?)null;
                 bool gone = IsGone(groupId, scope, resourceIds);
                 string role = DeployManifest.Roles().FirstOrDefault(known => string.Equals(known.Id, roleId, StringComparison.OrdinalIgnoreCase))?.Name ?? $"the role {roleId}";
@@ -139,10 +143,8 @@ public sealed class CheckGroupAccess(Func<string, TokenCredential> credentialFac
         var held = new List<string>();
         foreach (var byPrincipal in DeclaredRoles(instance).GroupBy(role => (role.Principal, role.OfLiveEve)))
         {
-            var principals = new List<string>();
             // GitHub's identity runs the person's rows too, so it holds the roles declared for the person beside them.
-            if (byPrincipal.Key.Principal == "signed-in-user")
-                principals.AddRange(new[] { administrator() }.OfType<string>());
+            string? person = byPrincipal.Key.Principal == "signed-in-user" ? administrator() : null;
             var grantee = byPrincipal.Key.Principal switch
             {
                 "signed-in-user" or "github-deploy-identity" => RoleAssignmentGrantee.GitHubDeploy.AtSharedParents(),
@@ -153,13 +155,16 @@ public sealed class CheckGroupAccess(Func<string, TokenCredential> credentialFac
             var read = await grantee.ReadAsync(credential, instance, waitForDirectory: false, cancellationToken);
             if (read.Unreadable)
                 unread.Add($"{grantee.Name} of {instance.PermanentPrefix} could not be read");
-            if (read.Principal is { } principal)
-                principals.Add(principal.ObjectId);
 
             foreach (var role in byPrincipal)
             {
                 if (await DeployAccess.ResolveRoleIdAsync(http, instance.SubscriptionId, role.Role, cancellationToken) is { } roleId)
-                    held.AddRange(principals.Select(principalId => Held(principalId, roleId, role.Scope)));
+                {
+                    if (person is not null)
+                        held.Add(HeldByAPerson(person, roleId, role.Scope));
+                    if (read.Principal is { } principal)
+                        held.Add(Held(principal.ObjectId, roleId, role.Scope));
+                }
             }
         }
         return held;
