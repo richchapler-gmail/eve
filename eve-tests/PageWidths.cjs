@@ -132,6 +132,26 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
     // A key other than Active shows the queue as it was last read, and says when that was.
     await evaluate("queueReadAt = new Date(2026, 0, 5, 7, 8, 9); setQueueState('todo')");
     widgets.toDo = await evaluate("$('headerUpdated').textContent");
+    // Pending Approval pressed: the first press on what cannot be undone only asks for a second, and Approve All leaves it alone.
+    widgets.waitingAsks = await evaluate(`(async () => {
+        const host = document.createElement('div');
+        const own = [...document.querySelectorAll('#waitingAsks, #waitingAsksStatus')].map(element => [element, element.id]);
+        own.forEach(([element]) => element.id = '');
+        host.innerHTML = '<span id="waitingAsksStatus"></span><div id="waitingAsks"></div>';
+        document.body.appendChild(host);
+        const waiting = [{ id: 'one', undone: true }, { id: 'two', undone: true }, { id: 'erase', undone: false }].map(ask => ({ ...ask, says: 'Do ' + ask.id, action: 'purge_data', input: {}, askedAt: '2026-12-24T12:00:00Z' }));
+        const pressed = [], kept = callTool, button = selector => host.querySelector(selector), settled = () => new Promise(resolve => setTimeout(resolve, 50));
+        callTool = async (name, given) => { if (name === 'get_waiting_asks') return { asks: waiting }; pressed.push(given.id + ' ' + given.yes); return { done: true }; };
+        waitingAsks = waiting; drawWaitingAsks('');
+        const answer = { all: button('#waitingAsksStatus button').textContent };
+        button('[data-ask=erase] [data-yes]').click(); await settled();
+        answer.first = [button('[data-ask=erase] [data-yes]').textContent, pressed.length];
+        button('[data-ask=erase] [data-yes]').click(); answer.held = [...host.querySelectorAll('button')].every(each => each.disabled); await settled();
+        button('[data-ask=one] [data-no]').click(); await settled();
+        button('#waitingAsksStatus button').click(); await settled();
+        callTool = kept; host.remove(); own.forEach(([element, id]) => element.id = id);
+        return { ...answer, pressed };
+    })()`);
     // A turn's Packed Prompt, its legend against its pills, and whether a pill or a score runs past its box, at a desk and on a phone.
     const packed = {};
     for (const [name, width] of [['desk', 1600], ['phone', 390]]) {
@@ -174,24 +194,5 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
             return answer;
         })()`);
     }
-    // Pending Approval pressed: the first press on what cannot be undone only asks for a second, and Approve All leaves it alone.
-    const asks = await evaluate(`(async () => {
-        const host = document.createElement('div');
-        document.querySelectorAll('#waitingAsks, #waitingAsksStatus').forEach(element => element.remove());
-        host.innerHTML = '<span id="waitingAsksStatus"></span><div id="waitingAsks"></div>';
-        document.body.appendChild(host);
-        const waiting = [{ id: 'one', undone: true }, { id: 'two', undone: true }, { id: 'erase', undone: false }].map(ask => ({ ...ask, says: 'Do ' + ask.id, action: 'purge_data', input: {}, askedAt: '2026-12-24T12:00:00Z' }));
-        const pressed = [], kept = callTool, button = selector => host.querySelector(selector), settled = () => new Promise(resolve => setTimeout(resolve, 50));
-        callTool = async (name, given) => { if (name === 'get_waiting_asks') return { asks: waiting }; pressed.push(given.id + ' ' + given.yes); return { done: true }; };
-        waitingAsks = waiting; drawWaitingAsks('');
-        const answer = { all: button('#waitingAsksStatus button').textContent };
-        button('[data-ask=erase] [data-yes]').click(); await settled();
-        answer.first = [button('[data-ask=erase] [data-yes]').textContent, pressed.length];
-        button('[data-ask=erase] [data-yes]').click(); answer.held = [...host.querySelectorAll('button')].every(each => each.disabled); await settled();
-        button('[data-ask=one] [data-no]').click(); await settled();
-        button('#waitingAsksStatus button').click(); await settled();
-        callTool = kept; host.remove();
-        return { ...answer, pressed };
-    })()`);
-    console.log(JSON.stringify({ past, headings, desk, phone, widgets, packed, matched, asks }));
+    console.log(JSON.stringify({ past, headings, desk, phone, widgets, packed, matched }));
 }).then(() => server.close(), error => { console.error(error.stack); process.exitCode = 1; server.close(); }));

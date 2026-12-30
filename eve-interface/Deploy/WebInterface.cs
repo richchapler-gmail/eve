@@ -593,6 +593,7 @@ window.addEventListener("message", event => {
   .graph-frequent { flex: none; margin-top: var(--gap-medium); } .graph-frequent .bars { max-height: calc(180px * var(--magnification)); overflow-y: auto; }
   .graph-kinds { flex: none; display: flex; flex-direction: column; gap: var(--gap-small); }
   .graph-kinds label.checkbox { font-size: var(--font-label); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+  .graph-kinds .tier-line { padding-left: calc(1.6em + var(--gap-small)); }
   .graph-kinds .count { margin-left: auto; font-variant-numeric: tabular-nums; } .graph-kinds img { width: 1.6em; height: 1.6em; }
   .graph-rule { height: 1px; background: rgba(255, 255, 255, .2); margin: var(--gap-small) 0; }
   .graph-selection .heading { font-weight: 400; color: #fff; margin: var(--gap-medium) 0 2px; overflow-wrap: anywhere; }
@@ -1146,7 +1147,7 @@ __BORROWED__
           <div class="graph-overlay" id="graphOverlay"><div><div class="title" id="graphOverlayTitle">Not read yet</div><div id="graphOverlayDetail">Select Go to read the graph.</div></div></div></div>
         <div class="graph-side" id="graphSide"><button class="graph-collapse" id="graphCollapse" title="Collapse the search">›</button><div class="graph-side-name" id="graphSideName">Search</div>
           <div class="graph-side-content" id="graphSideContent">
-            <div class="graph-search"><input id="graphSearch" placeholder="Search"><label class="graph-hops">Hops<input id="graphHops" type="number" min="1" step="1" value="1" title="Hops: how far from the matched nodes to draw. 1 is direct connections, 2 is the neighbourhood. The walk reaches the &quot;user&quot; node but does not cross it, because it touches most of the graph."></label>
+            <div class="graph-search"><input id="graphSearch" placeholder="Search, or +word exactly" title="A word finds every name that holds it. A + before it, such as +work, finds that word alone."><label class="graph-hops">Hops<input id="graphHops" type="number" min="1" step="1" value="1" title="Hops: how far from the matched nodes to draw. 1 is direct connections, 2 is the neighbourhood. The walk reaches the &quot;user&quot; node but does not cross it, because it touches most of the graph."></label>
               <div class="graph-search-line" id="graphSearchLine" hidden></div><button id="graphGo">Go</button></div>
             <div class="graph-selection" id="graphSelection"></div>
             <div class="graph-rule"></div>
@@ -4110,7 +4111,7 @@ function graphOverlay(title, detail, error) {
 function sendGraph(answer) {
   if (!graphReady) { graphWaiting = answer; return; }
   $("graphFrame").contentWindow.postMessage(answer.snapshot, "*");
-  $("graphFrame").contentWindow.postMessage(Object.assign({ hiddenKinds: [...graphHiddenKinds] }, answer.filter), "*");
+  $("graphFrame").contentWindow.postMessage(Object.assign({ switchedOff: [...graphSwitchedOff] }, answer.filter), "*");
 }
 
 window.addEventListener("message", event => {
@@ -4151,34 +4152,43 @@ async function loadGraph() {
   finally { $("graphGo").disabled = false; }
 }
 
-// Where the graph's nodes came from, beside it, each source a switch with how many of what is drawn are its own; what a node is, a noun or a name,
-// is on the node's own badge. What is hidden stays hidden through a search, since the two narrow the same graph.
-const graphHiddenKinds = new Set();
+// Where the graph's nodes came from, beside it, each source a switch with how many of what is drawn are its own, and under conversations each tier
+// in its metal, the legend of the balls. What is switched off stays off through a search, since the two narrow the same graph.
+const graphSwitchedOff = new Set();
 let graphAnswer = null;
 
-// Each kind's count among the nodes the search reached, shown or not, so a kind switched off still says what it holds.
-function graphKindCounts(answer) {
+// The switch a node goes by: its tier, or its kind where it stands in none, as what a photo made does.
+const graphSwitch = node => node.tier || node.kind;
+const graphSwitches = source => [...source.kinds, ...(source.tiers || []).map(tier => tier.name)];
+
+// How many of the nodes the search reached go by each switch, shown or not, so one switched off still says what it holds.
+function graphSwitchCounts(answer) {
   const reached = answer.filter && answer.filter.nodeIds ? new Set(answer.filter.nodeIds) : null, counts = {};
-  answer.snapshot.nodes.forEach(node => { if (!reached || reached.has(node.id)) counts[node.kind] = (counts[node.kind] || 0) + 1; });
+  answer.snapshot.nodes.forEach(node => { if (!reached || reached.has(node.id)) counts[graphSwitch(node)] = (counts[graphSwitch(node)] || 0) + 1; });
   return counts;
 }
 
 // The line over the graph, "212 of 1,770 nodes" where something keeps some of them off it.
-function graphStatusWords(answer, hidden) {
-  const shown = Object.entries(graphKindCounts(answer)).reduce((sum, [kind, count]) => sum + (hidden.has(kind) ? 0 : count), 0), every = answer.snapshot.nodes.length;
+function graphStatusWords(answer, off) {
+  const shown = Object.entries(graphSwitchCounts(answer)).reduce((sum, [name, count]) => sum + (off.has(name) ? 0 : count), 0), every = answer.snapshot.nodes.length;
   return shown < every ? answer.status.replace(/^[\d,]+ nodes?/, `${shown.toLocaleString("en-US")} of ${every.toLocaleString("en-US")} nodes`) : answer.status;
 }
 
 function drawGraphKinds() {
-  const sources = graphAnswer.snapshot.sources || [], counts = graphKindCounts(graphAnswer), box = $("graphKinds");
+  const sources = graphAnswer.snapshot.sources || [], counts = graphSwitchCounts(graphAnswer), box = $("graphKinds");
+  const line = (names, shown, spec) => checkboxPrimitive({ ...spec, checked: shown, before: `<img alt="" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(spec.svg)}">${spec.badge || ""}`,
+    after: `<span class="count">${names.reduce((sum, name) => sum + (counts[name] || 0), 0).toLocaleString("en-US")}</span>`, data: { switches: names.join() } });
   box.hidden = !sources.length;
-  box.innerHTML = !sources.length ? "" : `<div class="panel-title">Nodes</div>` + sources.map((source, index) => checkboxPrimitive({ label: source.name, checked: !source.kinds.every(name => graphHiddenKinds.has(name)),
-    before: `<img alt="" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(source.svg)}">`,
-    after: `<span class="count">${source.kinds.reduce((sum, name) => sum + (counts[name] || 0), 0).toLocaleString("en-US")}</span>`, title: `Show or hide what is ${source.words}`, data: { source: index } })).join("");
+  box.innerHTML = !sources.length ? "" : `<div class="panel-title">Nodes</div>` + sources.map(source => {
+    const tiers = source.tiers || [], off = tiers.filter(tier => graphSwitchedOff.has(tier.name)).length;
+    const shown = tiers.length ? off === tiers.length ? false : off ? "partial" : true : !source.kinds.every(name => graphSwitchedOff.has(name));
+    return line(graphSwitches(source), shown, { label: source.name, svg: source.svg, title: `Show or hide what is ${source.words}` })
+      + tiers.map(tier => line([tier.name], !graphSwitchedOff.has(tier.name), { className: "tier-line", svg: tier.svg, badge: tierBadge(tier.name), title: `Show or hide what is ${tier.name}` })).join("");
+  }).join("");
   if (!sources.length) return;
   settleCheckboxes(box);
-  box.querySelectorAll("[data-source]").forEach(input => input.onchange = () => {
-    sources[input.dataset.source].kinds.forEach(name => input.checked ? graphHiddenKinds.delete(name) : graphHiddenKinds.add(name));
+  box.querySelectorAll("[data-switches]").forEach(input => input.onchange = () => {
+    input.dataset.switches.split(",").forEach(name => input.checked ? graphSwitchedOff.delete(name) : graphSwitchedOff.add(name));
     showGraphKinds();
   });
 }
@@ -4188,8 +4198,8 @@ const fromPhotos = kind => (graphAnswer.snapshot.sources || []).some(source => s
 
 // What the switches say, drawn on what was already read: the nodes left stay where they are.
 function showGraphKinds() {
-  $("graphStatus").textContent = graphStatusWords(graphAnswer, graphHiddenKinds);
-  if (graphReady) $("graphFrame").contentWindow.postMessage({ kind: "kinds", hidden: [...graphHiddenKinds] }, "*");
+  $("graphStatus").textContent = graphStatusWords(graphAnswer, graphSwitchedOff);
+  if (graphReady) $("graphFrame").contentWindow.postMessage({ kind: "switches", off: [...graphSwitchedOff] }, "*");
   drawGraphKinds();
   drawMostFrequent();
 }
@@ -4198,7 +4208,7 @@ function showGraphKinds() {
 const MOST_FREQUENT = 50;
 function drawMostFrequent() {
   const element = $("graphFrequent");
-  const nodes = graphAnswer.snapshot.nodes.filter(node => !graphHiddenKinds.has(node.kind) && !fromPhotos(node.kind))
+  const nodes = graphAnswer.snapshot.nodes.filter(node => !graphSwitchedOff.has(graphSwitch(node)) && !fromPhotos(node.kind))
     .sort((a, b) => (b.count || 0) - (a.count || 0) || String(a.label).localeCompare(String(b.label))).slice(0, MOST_FREQUENT);
   if (!nodes.length) { if (element.chart) element.chart.destroy(); element.chart = null; element.innerHTML = ""; element.style.height = "0"; return; }
   element.style.height = `calc(${nodes.length * 18}px * var(--magnification))`;

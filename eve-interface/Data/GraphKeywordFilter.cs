@@ -35,25 +35,10 @@ public static class GraphKeywordFilter
         if (snapshot is null)
             return null;
 
-        string needle = (keyword ?? string.Empty).Trim();
-
-        if (needle.Length == 0)
+        if (Read(keyword) is not { } names)
             return null;
 
-        // The seeds: case-insensitive substring over label, normalized key and type, because the box is a find and not a query language.
-        var seeds = new List<string>();
-
-        foreach (var node in snapshot.Nodes)
-        {
-            if (Matches(node.Label, needle) ||
-                Matches(node.NormalizedKey, needle) ||
-                Matches(node.NodeType, needle) ||
-                Matches(node.SearchText, needle) ||
-                node.SaidAs.Any(word => Matches(word, needle)))
-            {
-                seeds.Add(node.Id);
-            }
-        }
+        var seeds = snapshot.Nodes.Where(names).Select(node => node.Id).ToList();
 
         if (seeds.Count == 0)
             return new GraphKeywordReach(Array.Empty<string>(), Array.Empty<string>());
@@ -131,7 +116,19 @@ public static class GraphKeywordFilter
         list.Add(to);
     }
 
-    private static bool Matches(string? value, string needle)
-        => !string.IsNullOrEmpty(value)
-            && value.Contains(needle, StringComparison.OrdinalIgnoreCase);
+    // What a search asks of a node, null when it asks nothing. A search's marks are read here and nowhere else, so another mark is another line:
+    // +word is a node named that word, or made from it, and nothing that only holds it; no mark is any text of the node that holds the words.
+    private static Func<GraphSnapshotNode, bool>? Read(string? keyword)
+    {
+        string said = (keyword ?? string.Empty).Trim();
+        bool exact = said.StartsWith('+');
+        string words = exact ? said[1..].Trim() : said;
+
+        if (words.Length == 0)
+            return null;
+
+        return exact
+            ? node => node.SaidAs.Prepend(node.NormalizedKey).Prepend(node.Label).Any(name => string.Equals(name, words, StringComparison.OrdinalIgnoreCase))
+            : node => node.SaidAs.Concat([node.Label, node.NormalizedKey, node.NodeType, node.SearchText]).Any(text => !string.IsNullOrEmpty(text) && text.Contains(words, StringComparison.OrdinalIgnoreCase));
+    }
 }

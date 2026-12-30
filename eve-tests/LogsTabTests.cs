@@ -650,6 +650,23 @@ public sealed class ConsolidatedLogGuardTests
         Assert.Equal(3, GraphKeywordFilter.ReachableFrom(ring, "sam", 1)!.Count);
     }
 
+    // A + before a word asks for that word alone, in any case, by the node's own name or one it was made from; without it any text that holds it is found.
+    [Theory]
+    [InlineData("work", "work,homework,network", "no mark")]
+    [InlineData("+work", "work", "that word alone")]
+    [InlineData("+Works", "work", "another form of the same node, in any case")]
+    [InlineData("+wor", "", "a part of a word")]
+    [InlineData("+", null, "nothing after the mark, which asks nothing")]
+    public void ASearchMarkedWithAPlusFindsThatWordAlone(string search, string? expected, string equivalenceClass)
+    {
+        var graph = Graph(nodes: ["work", "homework", "network", "yard"], edges: []);
+        var snapshot = graph with { Nodes = [.. graph.Nodes.Select(node => node.Id == "work" ? node with { SaidAs = ["work", "works"] } : node)] };
+
+        string? found = GraphKeywordFilter.Reach(snapshot, search) is { } reach ? string.Join(",", reach.Matched) : null;
+
+        Assert.True(expected == found, $"{equivalenceClass}: {found}");
+    }
+
     // Fails if the traversal fans out through the `user` node: decision-graph-traversal-reaches-the-speaker-but-never-expands-through-it.
     // The fixture is that shape on purpose, and the rule is keyed on NormalizedKey because the id can be a hash while only the key reads `user`.
     [Fact]
