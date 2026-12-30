@@ -1089,6 +1089,10 @@ public sealed class EnrichFunctionTests
         Assert.DoesNotContain("WordVector3", query, StringComparison.Ordinal);
         Assert.True(query.IndexOf("let Memories", StringComparison.Ordinal) < query.IndexOf($"let {maas.Data.NodeRecall.Pulled} =", StringComparison.Ordinal));
         Assert.Contains($"let Spread = {maas.Data.NodeRecall.Pulled} |", query, StringComparison.Ordinal);
+        // No chunk is read but those of the turns the matched nodes lead to, so what a prompt waits doesn't grow with everything ever said.
+        Assert.True(query.IndexOf($"let {maas.Data.NodeRecall.LedTurns} =", StringComparison.Ordinal) < query.IndexOf("let Mine =", StringComparison.Ordinal));
+        Assert.Contains($"and TranscriptId != \"current\" and TranscriptId in ({maas.Data.NodeRecall.LedTurns})", query, StringComparison.Ordinal);
+        Assert.DoesNotContain(maas.Data.NodeRecall.LedTurns, maas.Data.ChunkRecall.Pile([[0.1, -0.2]], "ash", "current"), StringComparison.Ordinal);
         Assert.DoesNotContain("let Spread = Memories", query, StringComparison.Ordinal);
         // No vector of a memory is read until the nodes have said which memories they lead to: scoring them all first doubled what a prompt waits.
         string before = query[..query.IndexOf($"let {maas.Data.NodeRecall.Chosen} =", StringComparison.Ordinal)];
@@ -1099,6 +1103,23 @@ public sealed class EnrichFunctionTests
         Assert.DoesNotContain("Misread", query, StringComparison.Ordinal);
         Assert.Contains("| where Kind !in (\"figurative\", \"joke\"))", query, StringComparison.Ordinal);
         Assert.All(new[] { query, maas.Data.NodeRecall.NearestQuery(Asked(0.7, "dogs", "lake"), "ash") }, each => { Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(each)); Assert.DoesNotContain("\n\n", each, StringComparison.Ordinal); });
+    }
+
+    // The search is timed part by part by cutting it off after each thing it keeps: every cut is a whole query that ends by reading that part, in the order written.
+    [Fact]
+    public void The_search_is_cut_after_each_part_it_keeps()
+    {
+        string query = maas.Data.ChunkRecall.Pile([[0.1, -0.2]], "ash", "current", maas.Data.NodeRecall.PageRules, Asked(0.7, "dogs", "lake"));
+        var steps = maas.Data.NodeRecall.Steps(query);
+
+        Assert.Equal(query.Split("= materialize(").Length - 1, steps.Count);
+        Assert.Equal(["OwnTurns", "BronzeNodes", "BetterNodes", "NodeWords", "Near", "Matched", maas.Data.NodeRecall.LedTurns, "CurrentSilver"], steps.Take(8).Select(step => step.Step));
+        Assert.All(steps, step =>
+        {
+            string upTo = step.Query[..step.Query.LastIndexOf('\n')];
+            Assert.StartsWith(upTo, query, StringComparison.Ordinal);
+            Assert.EndsWith($";\n{step.Step} | consume decodeblocks=true", step.Query, StringComparison.Ordinal);
+        });
     }
 
     // A prompt split in two is one read: each child is scored against what its own words led to alone, so its mean and deviation are its own, and a word no child says goes to both.
@@ -1146,6 +1167,11 @@ public sealed class EnrichFunctionTests
         if (noun.Length > 0)
             Assert.Equal("""{"word":"dogs","nearest":[{"node":"rex","tier":"Silver","score":0.8}],"nodesAt":{"0.5":9,"0.6":5,"0.7":2,"0.8":1,"0.9":0}}""", answer["words"]![0]!.ToJsonString());
         Assert.Contains(asked, query => query.Contains("W1 >= 0.75", StringComparison.Ordinal) == (noun.Length > 0));
+        Assert.Null(answer[maas.Data.NodeRecall.TimedField]);
+        Assert.DoesNotContain(asked, query => query.Contains("| consume", StringComparison.Ordinal));
+        // Timed only when it is asked for, the whole search last.
+        var timed = await EnrichPrompt.TryRecallAsync(prompt, "ash", 0.75, Kusto, (texts, _) => Task.FromResult<IReadOnlyList<TextEmbedding>>(texts.Select(_ => new TextEmbedding([0.1, -0.2], string.Empty)).ToList()), CancellationToken.None, timed: true);
+        Assert.Equal(noun.Length > 0 ? "Whole" : null, (timed[maas.Data.NodeRecall.TimedField] as JsonArray)?.Last()?["step"]?.GetValue<string>());
     }
 
     // A try is packed by the steps a prompt is and drawn as a turn is, with nothing sent to be kept and nothing said to have been answered.

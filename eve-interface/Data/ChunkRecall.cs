@@ -69,7 +69,7 @@ public static class ChunkRecall
         // platform-a-query-that-runs-out-of-memory-answers-with-no-rows
         string closeness = string.Join(", ", promptVectors.Select((vector, index) => $"P{index + 1} = "
             + (vector.Count == 0 ? "0.0" : $"round(coalesce(series_cosine_similarity(Embedding, PromptVector{index + 1}), 0.0), 4)")));
-        // Through nodes only what they lead to is scored, once it is known; scoring every memory first was most of that road's wait.
+        // Through nodes only what they lead to is scored, once it is known.
         string scores = through is null ? $", {closeness}" : string.Empty;
         string closest = promptVectors.Count > 1 ? $"max_of({columns})" : columns;
         string most = (MostShown * promptVectors.Count).ToString(CultureInfo.InvariantCulture);
@@ -77,6 +77,7 @@ public static class ChunkRecall
         return string.Join("\n", (string[])
         [
             string.Join("\n", promptVectors.Select((vector, index) => $"let PromptVector{index + 1} = dynamic({RecallQueries.Shortened(new JsonArray(vector.Select(value => (JsonNode?)JsonValue.Create(value)).ToArray()))});")),
+            .. through is null ? (string[])[] : NodeRecall.MatchedLets(through, userId),
             $"let CurrentSilver = materialize({ChunkRechunking.CurrentRows} | where UserId == {KustoText.Quote(userId)} and isnotempty(Chunk)",
             $"| project Tier = 1, Chunk, Kind, Created = ValidFrom, Evidence = BronzeKeys, TurnIds = TranscriptIds, Entity = {MemoryVectors.Text("Chunk")});",
             $"let CurrentGold = materialize({ChunkDistilling.CurrentQuery} | where UserId == {KustoText.Quote(userId)}",
@@ -86,7 +87,8 @@ public static class ChunkRecall
             "let Refined = union CurrentGold, CurrentSilver;",
             .. through is null ? [RefinedClose("Refined", closeness, each)] : (string[])[],
             $"let Mine = materialize({EveTables.Chunks}",
-            $"| where UserId == {KustoText.Quote(userId)} and Author in (\"{TranscriptLanes.UserSummaryAuthor}\", \"{TranscriptLanes.EveSummaryAuthor}\")" + (Has(RecallRules.NotItself) ? $" and TranscriptId != {KustoText.Quote(currentTurnId)}" : string.Empty),
+            $"| where UserId == {KustoText.Quote(userId)} and Author in (\"{TranscriptLanes.UserSummaryAuthor}\", \"{TranscriptLanes.EveSummaryAuthor}\")" + (Has(RecallRules.NotItself) ? $" and TranscriptId != {KustoText.Quote(currentTurnId)}" : string.Empty)
+                + (through is null ? string.Empty : $" and TranscriptId in ({NodeRecall.LedTurns})"),
             // Each side numbers its chunks from 1, so the answer's are set past the person's or the two sides would collapse into one.
             $"| extend Written = ingestion_time(), Position = iff(Author == \"{TranscriptLanes.EveSummaryAuthor}\", Position + {AnswerPositions}, Position){scores}",
             "| project-away Embedding);",
@@ -106,7 +108,7 @@ public static class ChunkRecall
             $"| project Tier = 2, Chunk, Kind, Created, Evidence = pack_array(Key), TurnIds = pack_array(TranscriptId), Position = tolong(Position), {(through is null ? columns : "Entity = \"\"")};",
             through is null ? $"let Memories = materialize(union Bronze, (Refined | join kind=inner Close on Entity | project Tier, Chunk, Kind, Created, Evidence, TurnIds, Position = tolong(0), {columns}));"
                 : "let Memories = materialize(union Bronze, (Refined | extend Position = tolong(0)));",
-            .. through is null ? (string[])[] : NodeRecall.PulledLets(through, userId, ScoredLets(userId, closeness, each)),
+            .. through is null ? (string[])[] : NodeRecall.PulledLets(through, ScoredLets(userId, closeness, each)),
             // The mean and deviation are of every score, before the low ones go. decision-recall-uses-only-what-the-recall-rule-set-shows
             $"let Spread = {(through is null ? "Memories" : NodeRecall.Pulled)} | summarize Spreads = pack_array({string.Join(", ", each.Select(number => children ? $"pack_array(countif(isnotnull(P{number})), iff(isfinite(avg(P{number})), avg(P{number}), 0.0), iff(isfinite(stdevp(P{number})), stdevp(P{number}), 0.0))" : $"pack_array(count(), avg(P{number}), stdevp(P{number}))"))}) | extend Every = 1;",
             .. through is null ? (string[])[] : [.. NodeRecall.PathLets(through), "let Pile ="],

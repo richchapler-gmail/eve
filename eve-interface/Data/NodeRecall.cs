@@ -16,6 +16,9 @@ public static class NodeRecall
 
     // True for the words packed exactly as a prompt is, given back as a Transcript is drawn, in place of the two roads side by side.
     public const string TurnField = "turn";
+
+    // True for how long each part of the search takes as well, for an admin looking for the slow one.
+    public const string TimedField = "timed";
     public const string NamesNothing = "It names no thing or place, so no node is matched and nothing comes back.";
 
     // The table the pile scores in place of every memory.
@@ -24,6 +27,9 @@ public static class NodeRecall
     // The memories the nodes lead to, before they are scored and after.
     public const string Chosen = "Chosen";
     public const string Scored = "Scored";
+
+    // The turns the matched nodes lead to, the only ones whose chunks are read.
+    public const string LedTurns = "LedTurns";
 
     public const string PathRows = "PathKept";
     public const string PathColumn = "Path";
@@ -83,13 +89,32 @@ public static class NodeRecall
             $"| summarize {string.Join(", ", Numbers(asked).Select(at => $"W{at} = max(W{at})"))} by Entity);",
         ];
 
-    // What the pile adds between its memories and their scores: the matched nodes, their chunks' keys and the memories standing on one, scored by scoredLets. A Bronze node's chunks are
-    // those of its own turn and side that say its word, as Silver Node keeps them.
-    public static string[] PulledLets(Asked asked, string userId, IReadOnlyList<string> scoredLets)
+    // Before any memory is read: the matched nodes, and the turns they lead to. Reading everything said and then keeping a few hundred of it grew with every turn.
+    public static string[] MatchedLets(Asked asked, string userId)
         =>
         [
             .. NodeLets(asked, userId),
             $"let Matched = materialize(Near | where {string.Join(" or ", Numbers(asked).Select(at => $"W{at} >= {asked.Bar.ToString("0.####", CultureInfo.InvariantCulture)}"))} | project Entity);",
+            $"let {LedTurns} = materialize(union (BronzeNodes | where Words in (Matched) | project TranscriptId),",
+            "  (BetterNodes | where Words in (Matched) | mv-expand Key = ChunkIds to typeof(string) | project TranscriptId = tostring(split(Key, \"|\")[0])) | distinct TranscriptId);",
+        ];
+
+    // Each part a query works out and keeps, by name, with the query cut off just after it: run one at a time, the time between two is what the later one adds.
+    // Consumed rather than counted, since a count never works out the columns it doesn't need.
+    public static IReadOnlyList<(string Step, string Query)> Steps(string query)
+    {
+        const string End = ";\nlet ";
+        var parts = query.Split(End);
+        return Enumerable.Range(0, parts.Length).Where(at => parts[at].Contains("= materialize(", StringComparison.Ordinal))
+            .Select(at => (Step: parts[at].Split(' ')[at == 0 ? 1 : 0], Before: string.Join(End, parts.Take(at + 1))))
+            .Select(part => (part.Step, $"{part.Before};\n{part.Step} | consume decodeblocks=true")).ToList();
+    }
+
+    // What the pile adds between its memories and their scores: the matched nodes' chunks by key and the memories standing on one, scored by scoredLets. A Bronze node's chunks are
+    // those of its own turn and side that say its word, as Silver Node keeps them.
+    public static string[] PulledLets(Asked asked, IReadOnlyList<string> scoredLets)
+        =>
+        [
             // Which chunk each matched node leads to, so what was pulled can be told node by node.
             "let Leads = materialize(union",
             $"  (Memories | where Tier == 2 | project Key = tostring(Evidence[0]), TranscriptId = tostring(TurnIds[0]), Chunk | extend Theirs = tostring(split(Key, \"|\")[1]) == \"{TranscriptLanes.UserSummaryAuthor}\"",
