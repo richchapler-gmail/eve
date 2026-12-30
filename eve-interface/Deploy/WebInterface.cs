@@ -550,6 +550,10 @@ window.addEventListener("message", event => {
     .chunk-math > .tpill { grid-column: 1 / -1; max-width: 100%; } .chunk-math > span:empty:first-child { display: none; }
     .chunk-math .number.sum { padding-left: 0; }
   }
+  /* Up to three Prompt Chunks leave room beside the score in half a desk, so what matched keeps its place there. */
+  @container packed (min-width: 421px) and (max-width: 700px) {
+    .chunk-math.few .reason { grid-column: calc(var(--prompt-chunks) + 2) / -1; padding-left: var(--gap-small); } .chunk-math.few .reason.named { display: block; } .chunk-math.few .reason::before { content: none; }
+  }
   .timeline { background: var(--field); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); display: flex; align-items: flex-start; min-width: 0; }
   .timeline .stretch { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .timeline .lane { position: relative; height: 16px; }
@@ -4018,7 +4022,7 @@ function promptChunkMath(chunks, memories, role) {
       + chunks.map((_, index) => `<span class="number${index + 1 === chunk.number ? " own" : ""}">${escapeText(memory.scores[index] ?? "")}</span>`).join("")
       + `<span class="number sum">${escapeText(memory.sum)}</span><span class="reason">${escapeText(memory.matchReason || "")}</span>`).join("")
       : `<div class="text missing" style="grid-column: 1 / -1">Nothing was packed for it</div>`)).join("");
-  return `<div class="chunk-math" style="--prompt-chunks: ${count}">${headings}${rows}</div>`;
+  return `<div class="chunk-math${count > 3 ? "" : " few"}" style="--prompt-chunks: ${count}">${headings}${rows}</div>`;
 }
 
 // The turn's clock as the desktop's chart drew it: each stretch at its own scale with the time between cut out, the lanes with Real-Time above

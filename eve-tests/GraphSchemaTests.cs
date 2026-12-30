@@ -4696,15 +4696,14 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains(".tpill.packed-instruction,", page, StringComparison.Ordinal);
     }
 
-    // Each packed memory says what matched it beside its Sum, and beneath its scores in half a desk's width or on a phone, where a column more would run off the page.
+    // Each packed memory says what matched it beside its Sum, and beneath its scores on a phone, where a column more would run off the page.
     [Fact]
     public async Task APackedMemorySaysWhatMatchedIt()
     {
         using var seen = System.Text.Json.JsonDocument.Parse(await PagesWalked.Value);
 
-        Assert.Equal("""{"says":"Subject Name: shed | Best For Prompt Chunk 1","right":true,"beneath":false,"inside":true,"headings":["Prompt Chunk 1","Prompt Chunk 2","Sum","Match Reason"]}""", seen.RootElement.GetProperty("matched").GetProperty("wide").GetRawText());
-        foreach (string narrow in new[] { "desk", "phone" })
-            Assert.Equal("""{"says":"Subject Name: shed | Best For Prompt Chunk 1","right":false,"beneath":true,"inside":true,"headings":["Prompt Chunk 1","Prompt Chunk 2","Sum"]}""", seen.RootElement.GetProperty("matched").GetProperty(narrow).GetRawText());
+        Assert.Equal("""{"says":"Subject Name: shed | Best For Prompt Chunk 1","right":true,"beneath":false,"inside":true,"headings":["Prompt Chunk 1","Prompt Chunk 2","Sum","Match Reason"]}""", seen.RootElement.GetProperty("matched").GetProperty("desk").GetRawText());
+        Assert.Equal("""{"says":"Subject Name: shed | Best For Prompt Chunk 1","right":false,"beneath":true,"inside":true,"headings":["Prompt Chunk 1","Prompt Chunk 2","Sum"]}""", seen.RootElement.GetProperty("matched").GetProperty("phone").GetRawText());
     }
 
     // A widget's heading is the largest text in it, bold and above the titles it holds, and a row's quiet line is the smallest.

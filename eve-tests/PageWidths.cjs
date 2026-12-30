@@ -156,9 +156,9 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
             return answer;
         })()`);
     }
-    // What matched a memory: right of its Sum where half a turn is wide enough, beneath its scores at a desk and on a phone, and never past the edge of Packed.
+    // What matched a memory: right of its Sum at a desk, beneath its scores on a phone, and never past the edge of Packed.
     const matched = {};
-    for (const [name, width] of [['wide', 2400], ['desk', 1600], ['phone', 390]]) {
+    for (const [name, width] of [['desk', 1600], ['phone', 390]]) {
         await size(width);
         matched[name] = await evaluate(`(() => {
             const memory = { chunk: 'A shed by the back fence', kind: 'plan', scores: ['0.71', '0.2'], sum: '0.91', summed: true, matchReason: 'Subject Name: shed | Best For Prompt Chunk 1' };
