@@ -1092,6 +1092,7 @@ public sealed class EnrichFunctionTests
         Assert.DoesNotContain("let Spread = Memories", query, StringComparison.Ordinal);
         Assert.DoesNotContain("NotKnown", query, StringComparison.Ordinal);
         Assert.DoesNotContain("Misread", query, StringComparison.Ordinal);
+        Assert.Contains("| where Kind !in (\"figurative\", \"joke\"))", query, StringComparison.Ordinal);
         Assert.All(new[] { query, maas.Data.NodeRecall.NearestQuery(Asked(0.7, "dogs", "lake"), "ash") }, each => { Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(each)); Assert.DoesNotContain("\n\n", each, StringComparison.Ordinal); });
     }
 
@@ -1123,6 +1124,29 @@ public sealed class EnrichFunctionTests
         if (noun.Length > 0)
             Assert.Equal("""{"word":"dogs","nearest":[{"node":"rex","tier":"Silver","score":0.8}],"nodesAt":{"0.5":9,"0.6":5,"0.7":2,"0.8":1,"0.9":0}}""", answer["words"]![0]!.ToJsonString());
         Assert.Contains(asked, query => query.Contains("W1 >= 0.75", StringComparison.Ordinal) == (noun.Length > 0));
+    }
+
+    // A try is packed by the steps a prompt is and drawn as a turn is, with nothing sent to be kept and nothing said to have been answered.
+    [Fact]
+    public async Task A_try_comes_back_as_a_turn()
+    {
+        const string prompt = "How are my dogs?";
+        Task<IReadOnlyList<JsonObject>> Kusto(string query, CancellationToken token)
+        {
+            IReadOnlyList<JsonObject> rows = query.Contains("print Bar", StringComparison.Ordinal) ? [new() { ["Bar"] = 0.5, ["Cap"] = 3, ["ThroughNodes"] = 1, ["NodeScore"] = 0.75 }]
+                : query.Contains($"let {maas.Data.NodeRecall.Pulled}", StringComparison.Ordinal) ? [new() { [maas.Data.NodeRecall.PathColumn] = new JsonArray("node", "dog", 1, 0.91) }]
+                : query == maas.Data.RecallQueries.ParseNouns(prompt) ? [new() { ["Noun"] = "dogs" }] : [];
+            return Task.FromResult(rows);
+        }
+
+        var answer = await EnrichEntryPoints.TryTurnAsync(prompt, "ash", string.Empty, Kusto, (texts, _) => Task.FromResult<IReadOnlyList<TextEmbedding>>(texts.Select(_ => new TextEmbedding([0.1, -0.2], string.Empty)).ToList()), DateTimeOffset.UnixEpoch, CancellationToken.None);
+
+        var turn = answer["turn"]!;
+        Assert.Equal(prompt, turn["prompt"]!["text"]!.GetValue<string>());
+        Assert.Equal(["dogs"], turn["prompt"]!["entities"]!.AsArray().Select(entity => entity!["entity"]!.GetValue<string>()));
+        Assert.Equal("dog", turn["path"]!["matched"]![0]!["nodes"]![0]!["node"]!.GetValue<string>());
+        Assert.True(turn["packed"]!["has"]!.GetValue<bool>());
+        Assert.Equal(string.Empty, turn["response"]!["text"]!.GetValue<string>());
     }
 
     // Off, recall scores every memory and keeps no path. On, only what the matched nodes lead to is read, by the page's rules, and the path that led there is kept;
@@ -1378,7 +1402,7 @@ public sealed class EnrichFunctionTests
         string query = maas.Data.ChunkRecall.Pile([[0.1]], "ash", "current");
 
         Assert.Contains("Position = iff(Author == \"EveSummary\", Position + 1000, Position)", query, StringComparison.Ordinal);
-        Assert.Contains("| where Kind !in (\"question\", \"joke\"));", query, StringComparison.Ordinal);
+        Assert.Contains("| where Kind !in (\"question\", \"figurative\", \"joke\"));", query, StringComparison.Ordinal);
         Assert.Contains("and Answered == false | distinct TranscriptId;", query, StringComparison.Ordinal);
         Assert.Contains("| where Author != \"EveSummary\" or TranscriptId !in (NotKnown)", query, StringComparison.Ordinal);
         Assert.DoesNotContain("Payload", query, StringComparison.Ordinal);

@@ -70,7 +70,7 @@ public static class ChunkRecall
             + (vector.Count == 0 ? "0.0" : $"round(coalesce(series_cosine_similarity(Embedding, PromptVector{index + 1}), 0.0), 4)")));
         string closest = promptVectors.Count > 1 ? $"max_of({columns})" : columns;
         string most = (MostShown * promptVectors.Count).ToString(CultureInfo.InvariantCulture);
-        var kinds = ChunkKinds.NeverRecalled.Where(kind => (rules ?? RecallRules.All).Any(rule => rule.Kind == kind)).ToList();
+        var kinds = ChunkKinds.NeverRecalled.Where(kind => (rules ?? RecallRules.All).Any(rule => rule.Kind == ChunkKinds.Shown(kind))).ToList();
         return string.Join("\n", (string[])
         [
             string.Join("\n", promptVectors.Select((vector, index) => $"let PromptVector{index + 1} = dynamic({RecallQueries.Shortened(new JsonArray(vector.Select(value => (JsonNode?)JsonValue.Create(value)).ToArray()))});")),
@@ -90,7 +90,7 @@ public static class ChunkRecall
             "| project-away Embedding);",
             $"let Latest = materialize({Chunks.LatestWrite("Mine")}",
             $"| summarize arg_max(Written, Created, Chunk, {columns}, Kind, Author) by TranscriptId, Position",
-            // A question asked before matches a question best and answers nothing, and a joke is no fact, so neither comes back as a memory.
+            // A question asked before matches a question best and answers nothing, and a figure of speech is no fact, so neither comes back as a memory.
             (kinds.Count > 0 ? $"| where {ChunkKinds.LeavesOut("Kind", kinds)}" : string.Empty) + ");",
             // An answer recorded as not known is no memory; how sure any other was changes nothing. decision-every-answer-carries-its-confidence
             .. When(RecallRules.NotKnown, $"let NotKnown = {EveTables.Transcripts} | where TranscriptId in ((Latest | distinct TranscriptId)) and Role == '{TranscriptRoles.Exchange}' and Answered == false | distinct TranscriptId;"),

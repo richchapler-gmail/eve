@@ -13,6 +13,9 @@ public static class NodeRecall
     public const string FunctionName = "try_recall";
     public const string PromptField = "prompt";
     public const string NodeScoreField = "nodeScore";
+
+    // True for the words packed exactly as a prompt is, given back as a Transcript is drawn, in place of the two roads side by side.
+    public const string TurnField = "turn";
     public const string NamesNothing = "It names no thing or place, so no node is matched and nothing comes back.";
 
     // The table the pile scores in place of every memory.
@@ -29,7 +32,7 @@ public static class NodeRecall
 
     // The page's rules and no other. Its previously created chunks leave out the message itself, and reading the closest first changes nothing that is packed.
     public static readonly IReadOnlyList<RecallRule> PageRules =
-        [RecallRules.CosineSimilarity, RecallRules.Bar, RecallRules.StandsOut, RecallRules.MostPacked, RecallRules.PurerFirst, RecallRules.Hides, RecallRules.NotItself, RecallRules.ClosestRead];
+        [RecallRules.CosineSimilarity, RecallRules.Bar, RecallRules.StandsOut, RecallRules.MostPacked, RecallRules.PurerFirst, RecallRules.Hides, RecallRules.NotItself, RecallRules.ClosestRead, RecallRules.IgnoreFigurative];
 
     // The words of a prompt that have a vector, each once, and how close a node must be to one of them.
     public sealed record Asked(IReadOnlyList<(string Word, string Vector)> Words, double Bar)

@@ -243,6 +243,7 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               kind: {
                 type: 'string'
                 enum: [
+                  'figurative'
                   'joke'
                   'statement'
                   'opinion'
@@ -250,7 +251,7 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                   'plan'
                   'question'
                 ]
-                description: 'joke when left out; another kind takes back a chunk that was meant after all.'
+                description: 'figurative when left out, which a joke is too; another kind takes back a chunk that was meant after all.'
               }
             }
           }
@@ -286,6 +287,14 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               nodeScore: {
                 type: 'number'
                 description: 'How close a node must be to one of the words, 0 to 1, for its memories to be read; the lowest score a memory may have when left out.'
+              }
+              turn: {
+                type: 'boolean'
+                description: 'True for the words packed exactly as enrich_prompt packs them, given back as get_transcript_turn gives a turn, in place of the two ways side by side; nodeScore is not read.'
+              }
+              timeZone: {
+                type: 'string'
+                description: 'The person\'s time zone, such as America/Chicago, for the times in what is packed; read with turn alone.'
               }
             }
           }

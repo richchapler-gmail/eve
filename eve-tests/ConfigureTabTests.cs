@@ -447,12 +447,12 @@ public sealed class InstructionsTabTests
         static Decision Recorded(RecallRule rule, string status) => new(rule.DecisionId, Now, "eve", "Decision", "A claim", "What was decided", "Why", "", status, "", "recall", "");
         IReadOnlyList<IReadOnlyList<KustoRow>> live = ConfigureAnswer.SettingQueries.Select((_, index) => (IReadOnlyList<KustoRow>)(index == 1 ? [SavedThreshold(7)] : [])).ToList();
 
-        var rules = ConfigureAnswer.EnrichSettings(ConfigureAnswer.Settings(live), [Recorded(RecallRules.Jokes, DecisionsTable.InForce), Recorded(RecallRules.GoldOnce, DecisionsTable.Replaced)])["rules"]!.AsArray();
+        var rules = ConfigureAnswer.EnrichSettings(ConfigureAnswer.Settings(live), [Recorded(RecallRules.IgnoreFigurative, DecisionsTable.InForce), Recorded(RecallRules.GoldOnce, DecisionsTable.Replaced)])["rules"]!.AsArray();
         System.Text.Json.Nodes.JsonNode Shown(RecallRule rule) => rules.Single(each => each!["name"]!.ToString() == rule.Name)!;
 
         Assert.Equal("At most 7 come back for each part of what you said.", Shown(RecallRules.MostPacked)["does"]!.ToString());
         Assert.Equal("A memory has to score 0.5 or more.", Shown(RecallRules.Bar)["does"]!.ToString());
-        Assert.Equal("What was decided", Shown(RecallRules.Jokes)["decision"]!["decided"]!.ToString());
+        Assert.Equal("What was decided", Shown(RecallRules.IgnoreFigurative)["decision"]!["decided"]!.ToString());
         Assert.Null(Shown(RecallRules.GoldOnce)["decision"]);
         Assert.Equal("Nobody Has Asked You", Shown(RecallRules.Questions)["word"]!.ToString());
     }
@@ -683,8 +683,9 @@ public sealed class InstructionsTabTests
     // The chunk prompt is read by its kinds and by NONE, not by names in quotation marks: words that drop one are refused, and new ones that keep them all are not.
     [Theory]
     [InlineData("Write fact: opinion: preference: plan: question: joke: or NONE.", null, "every kind and NONE, in other words")]
-    [InlineData("Write fact: opinion: preference: plan: question: or NONE.", "joke", "a kind gone")]
-    [InlineData("Write facts, opinion, preference, plan, question, joke or none.", "fact, NONE", "a kind and NONE there only as other words")]
+    [InlineData("Write fact: opinion: preference: plan: question: or NONE.", null, "no word for a figure of speech, which a prompt of its own may mark")]
+    [InlineData("Write fact: opinion: preference: plan: or NONE.", "question", "a kind gone")]
+    [InlineData("Write facts, opinion, preference, plan, question or none.", "fact, NONE", "a kind and NONE there only as other words")]
     public void A_chunk_prompt_keeps_its_kinds(string words, string? missing, string equivalenceClass)
     {
         string? refusal = PromptTable.Refusal(TurnSummary.Instruction, words);
@@ -852,7 +853,7 @@ public sealed class InstructionsTabTests
 
     // What of a reply the page draws as memories, read as eve reads it, and what is left to show in plain words.
     [Theory]
-    [InlineData("Real-Time Chunk", "fact: Rex swam\njoke: Rex drove", "statement:Rex swam|joke:Rex drove", "", "Bronze's lines, a joke among them, and nothing called a fact")]
+    [InlineData("Real-Time Chunk", "fact: Rex swam\njoke: Rex drove", "statement:Rex swam|figurative:Rex drove", "", "Bronze's lines, a joke among them, and nothing called a fact")]
     [InlineData("Real-Time Chunk", "NONE", "", "NONE", "Bronze that kept nothing")]
     [InlineData("Find", """{"memories":[{"about":"the lake","turns":["T1"]}]}""", "", """{"memories":[{"about":"the lake","turns":["T1"]}]}""", "a matter with no words yet")]
     [InlineData("Write", """{"memories":[{"id":"M1","memory":"Rex swam.","kind":"plan"},{"id":"M2","dropped":"missing key fact"}]}""", "plan:Rex swam.", """{"memories":[{"id":"M2","dropped":"missing key fact"}]}""", "one written and one dropped")]

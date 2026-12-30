@@ -49,7 +49,7 @@ public static class EarlierAnswers
         return stem.Length >= 4 ? stem : word;
     }
 
-    // What the person said, by meaning, each turn once with its whole prompt; their own questions and jokes answer nothing.
+    // What the person said, by meaning, each turn once with its whole prompt; their own questions and figures of speech answer nothing.
     public static string SaidQuery(string userId, IReadOnlyList<double> question, DateTimeOffset? before = null)
         => string.Join("\n",
             $"let QuestionVector = dynamic({RecallQueries.Shortened(new System.Text.Json.Nodes.JsonArray(question.Select(value => (System.Text.Json.Nodes.JsonNode?)System.Text.Json.Nodes.JsonValue.Create(value)).ToArray()))});",

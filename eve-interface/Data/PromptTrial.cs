@@ -107,9 +107,9 @@ public static class PromptTrial
         return (versions, null);
     }
 
-    // The Bronze a turn's replies make, as Silver is shown it: a joke is kept and never remembered.
+    // The Bronze a turn's replies make, as Silver is shown it: a figure of speech is kept and never remembered.
     public static IReadOnlyList<SilverMaking.Bronze> Bronze(IEnumerable<string> replies)
-        => Chunks.Lines(string.Join("\n", replies.Where(reply => TurnSummary.Clean(reply).Length > 0).Select(reply => reply.Trim()))).Where(line => line.Kind != ChunkKinds.Joke)
+        => Chunks.Lines(string.Join("\n", replies.Where(reply => TurnSummary.Clean(reply).Length > 0).Select(reply => reply.Trim()))).Where(line => !ChunkKinds.NotMeant.Contains(line.Kind))
             .Select((line, at) => new SilverMaking.Bronze($"C{(at + 1).ToString(CultureInfo.InvariantCulture)}", TranscriptId, $"{TranscriptId}|{at + 1}", line.Text)).ToList();
 
     // The typed words as the turn a node is made from, and each word the graph would take from them with the Bronze that says it.

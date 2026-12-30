@@ -136,7 +136,7 @@ public static class KeptJokes
     // The person's chunks now filed as jokes, one taken back left out, so Silver standing on an earlier joke and this one alone ends too.
     public static string EarlierQuery(string userId)
         => $"{EveTables.Chunks} | where UserId == {KustoText.Quote(userId)} | summarize arg_max(ingestion_time(), Kind) by TranscriptId, Author, Position"
-            + $" | where Kind == {KustoText.Quote(ChunkKinds.Joke)} | project Key = strcat(TranscriptId, '|', Author, '|', tostring(Position))";
+            + $" | where Kind in ({string.Join(", ", ChunkKinds.NotMeant.Select(KustoText.Quote))}) | project Key = strcat(TranscriptId, '|', Author, '|', tostring(Position))";
 
     // Gold that stands on one of these chunks, to be distilled again by its subject.
     public static string GoldQuery(string userId, IReadOnlyList<string> keys)

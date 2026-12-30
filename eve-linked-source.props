@@ -532,6 +532,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployMicrosoftFoundry.cs" Link="Deploy\DeployMicrosoftFoundry.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployMicrosoftFoundryModel.cs" Link="Deploy\DeployMicrosoftFoundryModel.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployMicrosoftFoundryProject.cs" Link="Deploy\DeployMicrosoftFoundryProject.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\RetireFoundryAccounts.cs" Link="Deploy\RetireFoundryAccounts.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployPermanentResourceGroup.cs" Link="Deploy\DeployPermanentResourceGroup.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\GenerateTimestamp.cs" Link="Deploy\GenerateTimestamp.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\ManifestDeployStep.cs" Link="Deploy\ManifestDeployStep.cs" />

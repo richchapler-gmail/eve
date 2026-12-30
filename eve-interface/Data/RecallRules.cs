@@ -42,8 +42,8 @@ public static class RecallRules
     public static readonly RecallRule EachPart = new("Each Part Alone", "2026-12-22", RecallRuleWord.AskedFor, EachPrompt,
         (_, _) => $"A long message is cut into its parts, {ChunkPrompt.MostChunks} at most, and each part brings back its own.");
 
-    public static readonly RecallRule Jokes = new("Jokes", "2026-12-27", RecallRuleWord.AskedFor, "decision-a-joke-is-kept-and-never-remembered",
-        (_, _) => "A joke isn't brought back.") { Kind = ChunkKinds.Joke };
+    public static readonly RecallRule IgnoreFigurative = new("Ignore Figurative", "2026-12-27", RecallRuleWord.AskedFor, "decision-a-joke-is-kept-and-never-remembered",
+        (_, _) => "What wasn't meant word for word, such as a joke, sarcasm or a saying, isn't brought back.") { Kind = ChunkKinds.Figurative };
 
     public static readonly RecallRule GoldOnce = new("Gold Said Twice", "2026-12-25", RecallRuleWord.AskedFor, "decision-a-gold-fact-is-shown-once",
         (_, _) => "The same thing kept twice in Gold comes back once.");
@@ -81,7 +81,7 @@ public static class RecallRules
     // In the order the page lists them: cosine similarity over the rest, then by whose word each stands on.
     public static readonly IReadOnlyList<RecallRule> All =
     [
-        CosineSimilarity, Bar, StandsOut, MostPacked, PurerFirst, EachPart, Jokes, GoldOnce, Hides, EnoughToMeasure, OnceOnly, MostSaidFirst, Questions, NotKnown, TakenBack, Misread, NotItself, ClosestRead,
+        CosineSimilarity, Bar, StandsOut, MostPacked, PurerFirst, EachPart, IgnoreFigurative, GoldOnce, Hides, EnoughToMeasure, OnceOnly, MostSaidFirst, Questions, NotKnown, TakenBack, Misread, NotItself, ClosestRead,
     ];
 
     // What the parts of a prompt are recalled for: each on its own, or the prompt whole.
