@@ -1090,6 +1090,11 @@ public sealed class EnrichFunctionTests
         Assert.True(query.IndexOf("let Memories", StringComparison.Ordinal) < query.IndexOf($"let {maas.Data.NodeRecall.Pulled} =", StringComparison.Ordinal));
         Assert.Contains($"let Spread = {maas.Data.NodeRecall.Pulled} |", query, StringComparison.Ordinal);
         Assert.DoesNotContain("let Spread = Memories", query, StringComparison.Ordinal);
+        // No vector of a memory is read until the nodes have said which memories they lead to: scoring them all first doubled what a prompt waits.
+        string before = query[..query.IndexOf($"let {maas.Data.NodeRecall.Chosen} =", StringComparison.Ordinal)];
+        Assert.DoesNotContain("PromptVector1)", before, StringComparison.Ordinal);
+        Assert.Equal(2, query.Split("series_cosine_similarity(Embedding, PromptVector1)").Length - 1);
+        Assert.Contains($"let BronzeClose = Chunks | where UserId == \"ash\" and TranscriptId in (({maas.Data.NodeRecall.Chosen} | where Tier == 2", query, StringComparison.Ordinal);
         Assert.DoesNotContain("NotKnown", query, StringComparison.Ordinal);
         Assert.DoesNotContain("Misread", query, StringComparison.Ordinal);
         Assert.Contains("| where Kind !in (\"figurative\", \"joke\"))", query, StringComparison.Ordinal);

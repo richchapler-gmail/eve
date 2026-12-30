@@ -2,6 +2,12 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-30 · Build 1.2026.1230.1428 · Error: Recall Scores Fewer Memories
+
+Queue item q-9611de3b4e. Since Recall Through Nodes was switched on at 5:26 AM Central on December 30, the middle search went from 1.5 seconds to 3.3. That road worked out how close all 82,000 memories were to the prompt, and then kept the few dozen to two thousand its nodes lead to. Now the nodes are matched and the memories they lead to are found first, and those alone are scored (ChunkRecall.ScoredLets, NodeRecall.PulledLets). The rows and scores it gives are meant to be the same; the road that scores everything, used when the switch is off, is unchanged to the letter.
+Diagram: the Recall Rule Set draws Match Nodes, Pull Associated, then Scoring, and the query now runs in that order; no change.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 28 lines more; tests one case extended.
+
 ### 2026-12-30 · Build 1.2026.1230.1008 · Memory: Gold Kept In Versions
 
 Queue item q-6e0f82340e, piece 2, and q-f0ba00c650, whose change (#926) is in here. make_gold_chunks still only shows the Gold it would make, and with keep true it writes it. A Gold married from memories that say the same has an id every version of it shares; made again with more in it, it is the next version, and any other Gold it took in is ended by a row that says so. It holds the id of every Silver, Gold, Bronze and turn behind it. GoldComparisons keeps what each memory was compared with, so a pair is not paid for twice until either is written again or the Gold it gave is erased. A Gold just made is in hand before the next memory of the same call is looked at, so five memories of one matter make one Gold and not several. Silver inside a Gold is no longer looked back over beside it. Recall, the Chunks page and an erase read the new Gold and the old distilled one alike. From #926: a Gold row on the Chunks page opens the Silver it names, and one made before it named any is read through its Bronze as before.
