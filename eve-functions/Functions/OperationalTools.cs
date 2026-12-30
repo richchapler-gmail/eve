@@ -109,9 +109,10 @@ public sealed class OperationalTools
         try
         {
             var memories = _query(TurnMade.MemoriesQuery(userId, turnId), cancellationToken);
+            var steps = StepsOfAsync(userId, turnId, cancellationToken);
             var silver = (await _query(NodeMaking.SilverQuery(userId, [], [turnId], []), cancellationToken).ConfigureAwait(false)).Select(NodeMaking.Silver).ToList();
             var gold = silver.Count == 0 ? [] : (await _query(NodeMaking.GoldQuery(userId, [], silver.Select(node => node.SilverNodeId).ToList(), []), cancellationToken).ConfigureAwait(false)).Select(NodeMaking.Gold).ToList();
-            return TurnMade.Of(await memories.ConfigureAwait(false), silver, gold, turnId);
+            return TurnMade.Of(await memories.ConfigureAwait(false), silver, gold, await steps.ConfigureAwait(false), turnId);
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
@@ -129,6 +130,20 @@ public sealed class OperationalTools
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             AnswerInvoke.FailureLog?.Error($"A turn was drawn without the average times, which could not be read: {ExceptionText.Of(exception)}", LogTypes.Function);
+            return null;
+        }
+    }
+
+    // What each prompt did is worth less than what came of it, so a read that fails leaves the rest standing.
+    private async Task<IReadOnlyList<PromptSteps.Step>?> StepsOfAsync(string userId, string turnId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return (await _query(PromptSteps.Query(userId, turnId), cancellationToken).ConfigureAwait(false)).Select(PromptSteps.Read).ToList();
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            AnswerInvoke.FailureLog?.Error($"A turn was drawn without what each prompt did, which could not be read: {ExceptionText.Of(exception)}", LogTypes.Function);
             return null;
         }
     }

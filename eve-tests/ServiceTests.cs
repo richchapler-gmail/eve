@@ -2766,6 +2766,7 @@ public sealed class ServiceTests
         Assert.Contains("TranscriptIds", Ids("GoldChunks"));
         Assert.Contains("TranscriptIds", Ids("SilverNodes"));
         Assert.Contains("TranscriptIds", Ids("GoldNodes"));
+        Assert.Contains("TranscriptIds", Ids("PromptSteps"));
         Assert.Contains("set_intersect(todynamic(tostring(['TranscriptIds'])), Erased)", maas.DeployFromGitHub.LoadBackupCopy.LoadCommand("RestoreCheck_GoldChunks",
             maas.DeployFromGitHub.LoadBackupCopy.Schema("GoldChunks"), "https://temp.example/a.parquet", ["e1"]), StringComparison.Ordinal);
 

@@ -51,6 +51,9 @@ public static class EveTables
     public const string SilverNodes = "SilverNodes";
     public const string GoldNodes = "GoldNodes";
 
+    // What each prompt did to a turn's memories and words, a step a row in the order they ran, sent with what they made.
+    public const string PromptSteps = "PromptSteps";
+
     // One row per verb occurrence with the nearest noun on either side in its sentence.
     public const string Edges = "Edges";
     // The update policy functions that fill Nodes and Edges, named here so a purge in the function app runs the same rule.
