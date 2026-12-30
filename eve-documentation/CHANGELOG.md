@@ -2,6 +2,12 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-30 · Build 1.2026.1230.1005 · Interface: Graph Search Clears
+
+Queue item q-0663f97d2b. The graph's search box is the page's one search box now, so it wears a cross while it holds words; one press takes the words, what they had narrowed the graph to and the line about them, and the whole graph is back. Words still wait for Go or Enter, since each search draws the graph again. A search cleared while it is still being read is let go, so its answer never lands on the whole graph.
+Diagram: no box touched.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 10 lines more; tests 1 more and the page's walk extended.
+
 ### 2026-12-30 · Build 1.2026.1230.1033 · Interface: Buttons On Four Pages
 
 Queue item q-abc7526351, its first part. On Queue, Memory, Logs and Cost every button is drawn by the one Button Primitive, and so on every page are Refresh, the rows of keys and the pagers. Copy wears one icon where it had three; an icon alone that was an empty box on a phone is now drawn there; and an item's Save is the standard main button, no longer green. What a button does has not changed. 47 written by hand are left, on the other pages, and a test lets that number only go down.

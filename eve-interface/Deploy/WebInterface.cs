@@ -629,11 +629,12 @@ window.addEventListener("message", event => {
   .graph-page.collapsed .graph-side-name { display: block; }
   .graph-page.collapsed .graph-side-content { display: none; }
   .graph-search { border: 1px solid #3a5878; border-radius: var(--corner-radius); padding: var(--gap-medium); display: flex; flex-direction: column; gap: var(--gap-medium); }
-  .graph-search input { background: var(--field); color: var(--control-ink); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-small); font-size: var(--font-control); }
+  .graph-search .search-field { flex: 1; min-width: 0; } .graph-search label.filter > span { color: inherit; } #graphSearch { width: 100%; box-sizing: border-box; }
+  .graph-hops input { background: var(--field); color: var(--control-ink); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-small); font-size: var(--font-control); }
   .graph-hops { display: flex; justify-content: space-between; align-items: center; }
   .graph-hops input { width: 80px; }
   .graph-search-line { font-size: var(--font-label); }
-  .graph-search button { background: var(--field); color: var(--control-ink); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); font-size: var(--font-control); }
+  #graphGo { background: var(--field); color: var(--control-ink); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); font-size: var(--font-control); }
   .graph-side-content { display: flex; flex-direction: column; gap: var(--gap-small); flex: 1; min-height: 0; }
   .graph-side-content .panel-title { color: rgba(255, 255, 255, .6); }
   /* Ten bars to start and the rest by scrolling, so the kinds above it have room for their counts. */
@@ -1222,7 +1223,7 @@ __BORROWED__
           <div class="graph-overlay" id="graphOverlay"><div><div class="title" id="graphOverlayTitle">Not read yet</div><div id="graphOverlayDetail">Select Go to read the graph.</div></div></div></div>
         <div class="graph-side" id="graphSide"><button class="graph-collapse" id="graphCollapse" title="Collapse the search">›</button><div class="graph-side-name" id="graphSideName">Search</div>
           <div class="graph-side-content" id="graphSideContent">
-            <div class="graph-search"><input id="graphSearch" placeholder="Search, or +word exactly" title="A word finds every name that holds it. A + before it, such as +work, finds that word alone."><label class="graph-hops">Hops<input id="graphHops" type="number" min="1" step="1" value="1" title="Hops: how far from the matched nodes to draw. 1 is direct connections, 2 is the neighbourhood. The walk reaches the &quot;user&quot; node but does not cross it, because it touches most of the graph."></label>
+            <div class="graph-search"><span data-filter="graphSearch"></span><label class="graph-hops">Hops<input id="graphHops" type="number" min="1" step="1" value="1" title="Hops: how far from the matched nodes to draw. 1 is direct connections, 2 is the neighbourhood. The walk reaches the &quot;user&quot; node but does not cross it, because it touches most of the graph."></label>
               <div class="graph-search-line" id="graphSearchLine" hidden></div><button id="graphGo">Go</button></div>
             <div class="graph-selection" id="graphSelection"></div>
             <div class="graph-rule"></div>
@@ -4940,12 +4941,18 @@ function openGraph() {
   if (!graphRead) loadGraph();
 }
 
+let graphReads = 0, graphSearched = "";
 async function loadGraph() {
+  // A search cleared while it is still being read is let go, so its answer never lands on the whole graph.
+  const mine = ++graphReads, box = $("graphSearch");
   graphRead = true;
+  box.narrowedTo = box.value;
+  graphSearched = box.value.trim();
   $("graphGo").disabled = true;
   graphOverlay("Reading", "Reading the current nodes and edges.");
   try {
-    const answer = await callTool("get_graph_drawing", { search: $("graphSearch").value.trim(), hops: Math.max(1, Number($("graphHops").value) || 1) });
+    const answer = await callTool("get_graph_drawing", { search: graphSearched, hops: Math.max(1, Number($("graphHops").value) || 1) });
+    if (mine !== graphReads) return;
     if (answer.message) { graphOverlay("The graph could not be read", answer.message); return; }
     $("graphStatus").textContent = answer.status;
     $("graphSearchLine").hidden = !answer.searchLine;
@@ -4955,8 +4962,8 @@ async function loadGraph() {
     graphAnswer = answer;
     sendGraph(answer);
     showGraphKinds();
-  } catch (error) { graphOverlay("The graph could not be read", "Press Go to read it again.", error); }
-  finally { $("graphGo").disabled = false; }
+  } catch (error) { if (mine === graphReads) graphOverlay("The graph could not be read", "Press Go to read it again.", error); }
+  finally { if (mine === graphReads) $("graphGo").disabled = false; }
 }
 
 // Where the graph's nodes came from, beside it, each source a switch with how many of what is drawn are its own, and under conversations each tier
@@ -6637,6 +6644,7 @@ const FILTERS = {
   questionsSearch: { kind: "search" },
   turnSearch: { kind: "search", atRight: true },
   documentationSearch: { kind: "search", atRight: true, title: "What this page says that holds what you typed" },
+  graphSearch: { kind: "search", placeholder: "A word, or +word exactly", title: "A word finds every name that holds it. A + before it, such as +work, finds that word alone." },
   photosSearch: { kind: "search", atRight: true, title: "Who, where or what is going on, in plain words" },
   range: { label: "Range", kind: "choose", value: "MonthToDate", choices: [["MonthToDate", "Month-to-Date (MTD)"], ["Last30Days", "Last 30 Days"], ["Last7Days", "Last 7 Days"], ["Last2Days", "Last 2 Days"]] }
 };
@@ -6741,6 +6749,8 @@ $("chunksRefresh").onclick = loadChunks;
 $("turnCopy").onclick = () => { if (turnShown) copyWith($("turnCopy"), `${turnWhen(turnShown.timestamp)}\t${turnShown.prompt.text}\t${turnShown.response.text}`); };
 $("graphGo").onclick = loadGraph;
 $("graphSearch").onkeydown = event => { if (event.key === "Enter") loadGraph(); };
+// Words wait for Go or Enter, since each search draws the whole graph again; one emptied after a search brings the whole graph back at once.
+$("graphSearch").onchange = event => { if (graphSearched && !event.target.value.trim()) loadGraph(); };
 $("graphCollapse").onclick = $("graphSideName").onclick = () => {
   const collapsed = $("opGraph").classList.toggle("collapsed");
   try { localStorage.setItem("maas.graph.collapsed", String(collapsed)); } catch (error) { /* the choice lasts the visit */ }
