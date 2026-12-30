@@ -427,8 +427,25 @@ public static class TestInstanceUse
         return (whole && nodes.All(row => row.Strings("BronzeNodeIds").Count > 0 && row.Strings("TranscriptIds").Count > 0) ? Outcome.Answered : Outcome.Failed, $"{nodes.Count} Silver nodes made by themselves: {kept}; {steps.Count} steps: {did}; {said}");
     }
 
+    // The newest turn as the page draws it, whose averages are the only thing that runs BoxTimes.AverageQuery.
+    public static Call DrawTimes() => new(TranscriptTurnView.FunctionName, new JsonObject { ["userId"] = UserId, [TurnMade.Asked] = true });
+
+    // A read that fails is said in Logs and drawn as not timed, so a try that looked at the turn alone would pass it. A turn is chunked within two minutes, and a call's saying is not one of them.
+    public static (Outcome Outcome, string Detail) JudgeTimes(int status, string body)
+    {
+        var verdict = Judge(status, body);
+        if (verdict.Outcome != Outcome.Answered)
+            return verdict;
+        var averages = (OutputOf(body) as JsonObject)?[BoxTimes.AverageField] as JsonObject;
+        var missing = BoxTimes.Names.Where(name => averages?[name] is null).ToList();
+        string told = $"the average times of a drawn turn, {averages?.ToJsonString() ?? "none"}";
+        return missing.Count > 0 ? (Outcome.Failed, $"{told}, without {string.Join(", ", missing)}")
+            : averages![BoxTimes.BronzeChunk]!.GetValue<long>() > 120_000 ? (Outcome.Failed, $"{told}, with Bronze longer than any turn waits")
+            : (Outcome.Answered, told);
+    }
+
     // What follow_bronze runs, by file.
-    private static readonly string[] FollowingFiles = ["SilverFunctions.cs", "SilverTools.cs", "SilverMaking.cs", "NodeTools.cs", "NodeMaking.cs", "NodeJudging.cs", "TurnClaims.cs", "PromptSteps.cs"];
+    private static readonly string[] FollowingFiles = ["SilverFunctions.cs", "SilverTools.cs", "SilverMaking.cs", "NodeTools.cs", "NodeMaking.cs", "NodeJudging.cs", "TurnClaims.cs", "PromptSteps.cs", "BoxTimes.cs"];
 
     // Whether this try follows a turn: for a change to what follows one, or one whose files are not known, since it adds minutes.
     public static bool Follows(string? changedFiles) => string.IsNullOrWhiteSpace(changedFiles) || Touches(changedFiles, FollowingFiles);
