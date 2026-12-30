@@ -109,13 +109,14 @@ public sealed class TryPrompts
         });
 
         var silver = new JsonArray();
+        var effects = new List<PromptSteps.Step>();
         var nodes = new JsonObject { ["nodes"] = new JsonArray(), ["wrong"] = new JsonArray(), ["unread"] = new JsonArray(), ["message"] = string.Empty };
         JsonObject Answer(bool done, string message) => new()
         {
             ["done"] = done, ["message"] = message, [PromptTrial.SaidAtField] = saidAt.ToString("O", CultureInfo.InvariantCulture),
             ["prompts"] = new JsonArray(PromptTrial.Prompts(versions).Select(kept => (JsonNode?)new JsonObject { ["tier"] = kept.Tier.Group, ["name"] = kept.Prompt.Name, ["unsaved"] = unsaved.Any(version => version.PromptId == PromptTable.IdOf(kept.Prompt)) }).ToArray()),
             ["calls"] = new JsonArray(steps.Calls.Select(call => (JsonNode?)PromptTrial.Shown(call, PromptTable.Named(call.Prompt, versions)?.Tier)).ToArray()),
-            ["silver"] = silver, ["graph"] = nodes,
+            ["silver"] = silver, ["graph"] = nodes, ["steps"] = new JsonArray(effects.Select(step => (JsonNode?)PromptSteps.Json(step, PromptTrial.TranscriptId)).ToArray()),
         };
 
         try
@@ -146,7 +147,7 @@ public sealed class TryPrompts
                 var prompts = PromptTable.InUse(PromptTable.SilverChunk, versions).Select(prompt => prompt.For(named)).ToList();
                 if (prompts.Count == 0)
                     return PromptTable.NoneInUse(PromptTable.SilverChunk);
-                var (kept, found, unread) = await SilverTools.KeptAsync((prompt, given, token) => steps.AskAsync(prompt, given, SilverMaking.MaxTokens, token), talk, prompts, cancellationToken).ConfigureAwait(false);
+                var (kept, found, unread) = await SilverTools.KeptAsync((prompt, given, token) => steps.AskAsync(prompt, given, SilverMaking.MaxTokens, token), talk, prompts, effects, cancellationToken).ConfigureAwait(false);
                 foreach (var draft in kept)
                     silver.Add((JsonNode)PromptTrial.Json(talk, draft));
                 return (found == 0 ? $"{prompts[0].Name} found nothing worth a memory, so no Silver is made." : kept.Count == 0 ? "No memory was written that passed its checks, so no Silver is made."
@@ -162,7 +163,7 @@ public sealed class TryPrompts
                     return;
                 var (turn, mentions) = PromptTrial.Nodes(said, saidAt, words, bronze);
                 var reply = await NodeTools.SilverStepsAsync((prompt, given, token) => steps.AskAsync(prompt, given, NodeMaking.MaxTokens, token), [turn], mentions,
-                    prompt => PromptTable.InForce(prompt, versions), cancellationToken).ConfigureAwait(false);
+                    prompt => PromptTable.InForce(prompt, versions), effects, cancellationToken).ConfigureAwait(false);
                 nodes["nodes"] = new JsonArray(reply.Groups.Select(group => (JsonNode?)PromptTrial.Json(group, mentions)).ToArray());
                 nodes["wrong"] = PromptTrial.Wrong(reply, mentions);
                 nodes["unread"] = new JsonArray(reply.Problems.Select(problem => (JsonNode?)problem).ToArray());

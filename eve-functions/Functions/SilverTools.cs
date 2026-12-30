@@ -100,7 +100,8 @@ public sealed class SilverTools
     private async Task<(IReadOnlyList<SilverMaking.Draft> Kept, string Message)> KeepAsync(string userId, SilverMaking.Talk talk, IReadOnlyList<ModelPrompt> prompts, ChunkRechunking.SilverRow mark, DateTimeOffset made, bool write, CancellationToken cancellationToken)
     {
         // Every turn's answer may have been taken back, which leaves nothing to ask about and the mark still to move.
-        var (kept, found, unread) = talk.Turns.Count == 0 ? new Standing([], 0, []) : await KeptAsync(_ask, talk, prompts.Select(prompt => prompt.For(talk.Person)).ToList(), cancellationToken).ConfigureAwait(false);
+        var steps = new List<PromptSteps.Step>();
+        var (kept, found, unread) = talk.Turns.Count == 0 ? new Standing([], 0, []) : await KeptAsync(_ask, talk, prompts.Select(prompt => prompt.For(talk.Person)).ToList(), steps, cancellationToken).ConfigureAwait(false);
         string message = $"{found} matters found, {kept.Count} Silver {(write ? "written" : "made and not kept")}, {PromptTable.Used(prompts)}{string.Concat(unread.Select(line => $"; {line}"))}";
         if (!write)
             return (kept, message);
@@ -111,9 +112,19 @@ public sealed class SilverTools
 
         var records = kept.Zip(vectors).SelectMany(each => new[] { SendEvent.Encode(Row(userId, talk, each.First, each.Second.Vector!, made), SendEvent.SilverChunkKind),
             SendEvent.Encode(MemoryVectors.Record(MemoryVectors.TextOf(each.First.Memory), each.Second.Vector!, made), SendEvent.EntityVectorKind) });
-        if (!await _sendWhole([.. records, SendEvent.Encode(mark, SendEvent.SilverChunkKind)], cancellationToken).ConfigureAwait(false))
+        var (sent, unkept) = await SendWithStepsAsync(_sendWhole, [.. records, SendEvent.Encode(mark, SendEvent.SilverChunkKind)], PromptSteps.Rows(userId, steps, made.UtcDateTime), cancellationToken).ConfigureAwait(false);
+        if (!sent)
             throw new StepFailed("Writing", $"{kept.Count} memories was too large for one send");
-        return (kept, message);
+        return (kept, message + unkept);
+    }
+
+    // What was made and what each prompt did, in one send, so neither lands without the other; the steps are left out, and that is said, where only they make it too large.
+    public static async Task<(bool Sent, string Unkept)> SendWithStepsAsync(Func<IReadOnlyList<byte[]>, CancellationToken, Task<bool>> sendWhole, IReadOnlyList<byte[]> made, IReadOnlyList<PromptSteps.Row> steps, CancellationToken cancellationToken)
+    {
+        if (steps.Count > 0 && await sendWhole([.. made, .. steps.Select(step => SendEvent.Encode(step, SendEvent.PromptStepKind))], cancellationToken).ConfigureAwait(false))
+            return (true, string.Empty);
+        bool sent = await sendWhole(made, cancellationToken).ConfigureAwait(false);
+        return (sent, sent && steps.Count > 0 ? $"; {steps.Count} steps too large to be kept with it" : string.Empty);
     }
 
     // How often one turn's making is tried before it is given up, and how long between, since a busy model is soon free again.
@@ -321,8 +332,8 @@ public sealed class SilverTools
     public sealed record Standing(IReadOnlyList<SilverMaking.Draft> Kept, int Found, IReadOnlyList<string> Unread);
 
     // The prompts in use, in order: the first reads the whole talk, each after it one memory with that memory's own turns. A memory written again goes past the
-    // prompts that read its old words. Names no prompt and writes nothing, so try_prompts runs these same steps. decision-a-prompts-words-are-data
-    public static async Task<Standing> KeptAsync(Ask model, SilverMaking.Talk talk, IReadOnlyList<ModelPrompt> prompts, CancellationToken cancellationToken)
+    // prompts that read its old words, a step more each time. Names no prompt and writes nothing, so try_prompts runs these same steps. decision-a-prompts-words-are-data
+    public static async Task<Standing> KeptAsync(Ask model, SilverMaking.Talk talk, IReadOnlyList<ModelPrompt> prompts, List<PromptSteps.Step> steps, CancellationToken cancellationToken)
     {
         using var gate = new SemaphoreSlim(SilverMaking.MostCallsAtOnce);
         async Task<(string Text, string Error)> ask(ModelPrompt instruction, string prompt, CancellationToken token)
@@ -342,8 +353,14 @@ public sealed class SilverTools
         IEnumerable<SilverMaking.Draft> InOrder() => memories.Values.OrderBy(memory => int.Parse(memory.Id[1..], System.Globalization.CultureInfo.InvariantCulture));
         void Add(System.Text.Json.Nodes.JsonObject given, IReadOnlyList<string> cites, int by)
         {
-            if (SilverMaking.Added($"M{++made}", given, talk, cites) is { } draft)
-                (memories[draft.Id], writer[draft.Id]) = (draft, by);
+            string id = $"M{++made}", dropped = SilverMaking.DroppedIn(given);
+            var draft = SilverMaking.Added(id, given, talk, cites);
+            if (draft is not null)
+                (memories[id], writer[id]) = (draft, by);
+            var named = draft?.Cites ?? (SilverMaking.CitedIn(given, talk) is { Count: > 0 } told ? told : cites);
+            var step = PromptSteps.Of(prompts[by], draft is null ? dropped.Length > 0 ? PromptSteps.Dropped : PromptSteps.Unread : draft.Refused.Count > 0 ? PromptSteps.Refused : PromptSteps.Added, talk, draft, named);
+            steps.Add(draft is not null ? step with { Why = string.Join(" ", draft.Refused) }
+                : step with { MemoryId = id, About = ChunkDistilling.Text(given["about"]), Before = ChunkDistilling.Text(given["memory"]), Why = dropped.Length > 0 ? dropped : "it named no turn, or no matter" });
         }
 
         async Task RunAsync(int at, IReadOnlyList<string> ids)
@@ -355,10 +372,15 @@ public sealed class SilverTools
             foreach (var (held, (changes, read)) in asked.Zip(replies))
             {
                 if (!read)
+                {
                     unread.Add($"{prompts[at].Name}'s reply about \"{held.About}\" could not be read, so it changed nothing");
+                    steps.Add(PromptSteps.Of(prompts[at], PromptSteps.Unread, talk, held, held.Cites) with { Before = held.Memory, Why = "its reply could not be read, so it changed nothing" });
+                    continue;
+                }
                 // It was handed one memory, so a reply that names it nowhere and only turns down, or gives words to one that had none, is about that one: a refusal that went astray would keep what a check refused.
                 bool unnamed = changes.All(given => SilverMaking.IdIn(given) != held.Id)
                     && (changes.All(SilverMaking.TurnsDown) || (changes.Count == 1 && held.Memory.Length == 0 && SilverMaking.IdIn(changes[0]).Length == 0));
+                bool judged = false;
                 foreach (var given in changes)
                 {
                     bool own = unnamed || SilverMaking.IdIn(given) == held.Id;
@@ -366,18 +388,26 @@ public sealed class SilverTools
                         Add(given, held.Cites, at);
                     else if (own && memories.TryGetValue(held.Id, out var now))
                     {
-                        if (SilverMaking.Changed(now, given, talk) is not { } left)
+                        var after = SilverMaking.Changed(now, given, talk);
+                        steps.Add(PromptSteps.Of(prompts[at], talk, now, after, SilverMaking.DroppedIn(given)));
+                        judged = true;
+                        if (after is not { } left)
                             memories.Remove(held.Id);
                         else
                             (memories[held.Id], writer[held.Id]) = (left, left.Memory == now.Memory ? writer[held.Id] : at);
                     }
                 }
+                // A reply that says nothing of the memory it was handed lets it pass.
+                if (!judged)
+                    steps.Add(PromptSteps.Of(prompts[at], talk, held, held, string.Empty));
             }
         }
 
         foreach (var given in await AskAsync(ask, prompts[0], SilverMaking.Handed(talk, []), SilverMaking.ReadChanges, cancellationToken).ConfigureAwait(false))
             Add(given, [], 0);
         int found = memories.Count;
+        if (steps.Count == 0)
+            steps.Add(PromptSteps.Of(prompts[0], PromptSteps.FoundNothing, talk, null, []));
         for (int at = 1; at < prompts.Count && memories.Count > 0; at++)
         {
             var before = InOrder().Where(memory => prompts[at].Reads == PromptTable.EveryMemory || memory.Refused.Count > 0).ToDictionary(memory => memory.Id, memory => (memory.Memory, By: writer[memory.Id]), StringComparer.Ordinal);

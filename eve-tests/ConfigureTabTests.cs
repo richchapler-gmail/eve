@@ -877,6 +877,9 @@ public sealed class InstructionsTabTests
         Assert.True(tried == Tried(answer), $"{equivalenceClass}: {Tried(answer)}");
         Assert.Equal(nodes, string.Join("|", answer["graph"]!["nodes"]!.AsArray().Select(node => $"{node!["words"]}:{node["type"]}:{string.Join(",", node["bronze"]!.AsArray())}").Order()));
         Assert.Equal(wrong, string.Join("|", answer["graph"]!["wrong"]!.AsArray().Select(word => $"{word!["word"]}:{word["why"]}")));
+        // What each prompt did is told beside the calls, in the words a kept turn's steps are told in.
+        Assert.Equal((find is null ? "Find Added, Find Dropped, Write Written, Who, What, When Passed, Is It Really So Passed" : "Find Found Nothing") + ", Judge Words Dropped, Group Words Passed",
+            string.Join(", ", answer["steps"]!.AsArray().Select(step => $"{step!["prompt"]} {step["outcome"]}")));
     }
 
     // Words not saved run in place of the saved ones, on the very replies the saved ones were given up to there, so what differs is what the change did.

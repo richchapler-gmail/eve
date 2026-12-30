@@ -124,7 +124,7 @@ public static class PromptTrial
         return new()
         {
             ["words"] = group.Words.Length > 0 ? group.Words : behind[0].Word, ["forms"] = Lines(behind.Select(mention => mention.Word).Distinct(StringComparer.Ordinal)),
-            ["type"] = group.Type.Length > 0 ? group.Type : "other", ["bronze"] = Lines(behind.SelectMany(mention => mention.ChunkIds).Distinct(StringComparer.Ordinal)),
+            ["type"] = group.Type.Length > 0 ? group.Type : NodeMaking.OtherType, ["bronze"] = Lines(behind.SelectMany(mention => mention.ChunkIds).Distinct(StringComparer.Ordinal)),
         };
     }
 

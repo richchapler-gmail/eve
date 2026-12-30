@@ -1327,13 +1327,13 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         => new() { [maas.Functions.NameAskingUser.UserIdField] = "u1", [field] = new System.Text.Json.Nodes.JsonArray(ids.Select(id => (System.Text.Json.Nodes.JsonNode)id!).ToArray()), [NodeMaking.WriteField] = write };
 
     // The fall is judged no thing, so Group Words is given the four words left, counted from one again.
-    private static string SilverOfRexAndTwoDogs(ModelPrompt instruction) => instruction == NodeJudging.Instruction ? """{"wrong":[{"number":2,"why":"action"}]}"""
+    private static string SilverOfRexAndTwoDogs(ModelPrompt instruction) => instruction.Name == NodeJudging.Instruction.Name ? """{"wrong":[{"number":2,"why":"action"}]}"""
         : """{"nodes":[{"words":"rex","type":"animal","numbers":[2,4]},{"words":"dog","type":"animal","numbers":[1]},{"words":"dog","type":"animal","numbers":[3]}]}""";
 
     // Making Silver nodes returns what it would write and writes nothing until told to, or a try would change the memory it was meant to be tried on.
     [Theory]
     [InlineData(false, true, 0)] // a try
-    [InlineData(true, true, 10)] // told to write: three nodes, five verdicts and the vectors of the two names
+    [InlineData(true, true, 14)] // told to write: three nodes, five verdicts, both prompts' steps for each turn and the vectors of the two names
     [InlineData(true, false, 0)] // told to write, and too large for one piece
     public async Task SilverNodesAreWrittenOnlyWhenToldTo(bool write, bool fits, int records)
     {
@@ -1384,7 +1384,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     {
         var sent = new List<System.Text.Json.Nodes.JsonObject>();
 
-        var answer = await NodeMaker(NodeRows(), (instruction, _) => instruction == NodeJudging.Instruction ? judged : grouped ?? throw new InvalidOperationException("nothing is left to group"), sent)
+        var answer = await NodeMaker(NodeRows(), (instruction, _) => instruction.Name == NodeJudging.Instruction.Name ? judged : grouped ?? throw new InvalidOperationException("nothing is left to group"), sent)
             .MakeSilverNodesAsync(NodesAsked(NodeMaking.TurnsField, ["t1", "t2"], write: true), CancellationToken.None);
 
         Assert.True(answer!["message"]!.GetValue<string>().StartsWith(message, StringComparison.Ordinal), $"{equivalenceClass}: {answer["message"]}");
@@ -1422,7 +1422,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Contains("4. [rex] Rex barked.", prompts[0], StringComparison.Ordinal);
         Assert.DoesNotContain("[rex] Rex is a good dog.", prompts[0], StringComparison.Ordinal);
         Assert.DoesNotContain(sent, row => row["SilverNodeId"]?.GetValue<string>() == "s1");
-        Assert.Equal("t2|User|rex", string.Join(",", Assert.Single(sent, row => row["Words"]?.GetValue<string>() == "rex")["BronzeNodeIds"]!.AsArray()));
+        Assert.Equal("t2|User|rex", string.Join(",", Assert.Single(WhatWasMade(sent), row => row["Words"]?.GetValue<string>() == "rex")["BronzeNodeIds"]!.AsArray()));
         Assert.Equal(4, answer!["nodes"]!.AsArray().Count);
     }
 
@@ -1547,7 +1547,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     private static System.Text.Json.Nodes.JsonObject? MarkIn(IEnumerable<System.Text.Json.Nodes.JsonObject> sent) => sent.SingleOrDefault(row => row["SilverId"]?.GetValue<string>() == SilverMaking.MarkId);
 
     private static List<string> MemoriesIn(IEnumerable<System.Text.Json.Nodes.JsonObject> sent)
-        => sent.Where(row => row["BronzeKeys"] is not null && row["Chunk"]!.GetValue<string>().Length > 0).Select(row => $"{row["Chunk"]}|{row["BronzeKeys"]!.ToJsonString()}|{row["TranscriptIds"]!.ToJsonString()}").Order(StringComparer.Ordinal).ToList();
+        => sent.Where(row => row["Chunk"]?.GetValue<string>().Length > 0 && row["BronzeKeys"] is not null).Select(row => $"{row["Chunk"]}|{row["BronzeKeys"]!.ToJsonString()}|{row["TranscriptIds"]!.ToJsonString()}").Order(StringComparer.Ordinal).ToList();
 
     // Each memory is kept with its own turns, the Bronze its writer named and its vector, and the mark moves past the turns in the same send, so none is made twice.
     [Fact]
@@ -1592,6 +1592,77 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     }
 
     private const string Refuses = """{"memories":[{"id":"M2","refused":"nobody said when"}]}""";
+
+    // What was sent but the steps that tell of it.
+    private static List<System.Text.Json.Nodes.JsonObject> WhatWasMade(IEnumerable<System.Text.Json.Nodes.JsonObject> sent) => sent.Where(row => row[SendEvent.RecordKindField]!.GetValue<string>() != SendEvent.PromptStepKind).ToList();
+
+    private static List<string> StepsIn(IEnumerable<System.Text.Json.Nodes.JsonObject> sent) => sent.Where(row => row[SendEvent.RecordKindField]!.GetValue<string>() == SendEvent.PromptStepKind)
+        .Select(row => $"{row["Step"]} {row["Prompt"]} {row["Outcome"]} {row["MemoryId"]} {row["TranscriptIds"]!.ToJsonString()} {row["Before"]}>{row["After"]} {row["Why"]}".Trim()).ToList();
+
+    // What each prompt did goes in the one send with what they made, in the order they ran, and a memory sent back past a check is a step more, not one written over.
+    [Fact]
+    public async Task EachPromptsEffectIsKeptWithWhatItMade()
+    {
+        const string plans = "Alex Lee plans to sell the boat.", said = "Alex Lee said the boat leaks.";
+        string write = Boat.Replace("M2", "M1", StringComparison.Ordinal);
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+
+        await MakeSilver(SilverMaker(new Dictionary<string, string>
+        {
+            ["Find"] = """{"memories":[{"about":"the boat","turns":["T2"]},{"about":"Rex slept","turns":["T2"],"dropped":"momentary"},{"about":"the lake","turns":["T9"]}]}""",
+            ["Write"] = write, ["Who, What, When the boat1"] = """{"memories":[{"id":"M1","refused":"nobody said when"}]}""", ["Rewrite"] = write.Replace("plans to sell the boat", "said the boat leaks", StringComparison.Ordinal),
+        }, sent, versions: [PromptRow("Breaks", 45)]));
+
+        Assert.Equal(["1 Find Added M1 [\"t2\"] >", "2 Find Dropped M2 [\"t2\"] > momentary", "3 Find Unread M3 [\"t1\",\"t2\"] > it named no turn, or no matter", $"4 Write Written M1 [\"t2\"] >{plans}",
+            $"5 Who, What, When Refused M1 [\"t2\"] {plans}>{plans} nobody said when", $"6 Is It Really So Passed M1 [\"t2\"] {plans}>{plans}", $"7 Breaks Passed M1 [\"t2\"] {plans}>{plans}", $"8 Rewrite Rewritten M1 [\"t2\"] {plans}>{said}",
+            $"9 Who, What, When Passed M1 [\"t2\"] {said}>{said}", $"10 Is It Really So Passed M1 [\"t2\"] {said}>{said}", $"11 Breaks Passed M1 [\"t2\"] {said}>{said}"], StepsIn(sent));
+        // Read back, a row is the step that was sent, so nothing of it is lost on the way to the page.
+        var row = sent.First(each => each["Outcome"]?.GetValue<string>() == PromptSteps.Written);
+        var columns = Assert.Single(DataExplorerTables.Tables(), table => table.Name == EveTables.PromptSteps).Columns.Select(column => column.Split(':')[0].Trim());
+        Assert.Equal(columns.Append(SendEvent.RecordKindField), row.Select(field => field.Key));
+        var read = PromptSteps.Read(KustoTable.Read(Rows(row.ToJsonString())).Single());
+        Assert.Equal(("Silver Chunk", 20, plans, "plan", "t2|UserSummary|0"), (read.Tier, read.Place, read.After, read.Kind, Assert.Single(read.BronzeKeys)));
+        Assert.Empty(KustoReservedWords.ReservedNamesBound(PromptSteps.Query("u1", "t2")));
+    }
+
+    // A reply that can't be read is a step that says so, and leaves the memory's words as they were.
+    [Fact]
+    public async Task AReplyThatCouldNotBeReadIsAStep()
+    {
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+
+        await MakeSilver(SilverMaker(new Dictionary<string, string> { ["Who, What, When the boat"] = "no JSON" }, sent));
+
+        Assert.EndsWith("Who, What, When Unread M2 [\"t2\"] Alex Lee plans to sell the boat.>Alex Lee plans to sell the boat. its reply could not be read, so it changed nothing", Assert.Single(StepsIn(sent), step => step.Contains(PromptSteps.Unread, StringComparison.Ordinal)), StringComparison.Ordinal);
+    }
+
+    // A making by hand can read several turns, and each turn's steps hold its own words alone, or erasing one would leave its words under another.
+    [Fact]
+    public async Task EachTurnsWordsAreKeptInItsOwnSteps()
+    {
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+
+        await NodeMaker(NodeRows(), (instruction, _) => SilverOfRexAndTwoDogs(instruction), sent).MakeSilverNodesAsync(NodesAsked(NodeMaking.TurnsField, ["t1", "t2"], write: true), CancellationToken.None);
+
+        var steps = sent.Where(row => row[SendEvent.RecordKindField]!.GetValue<string>() == SendEvent.PromptStepKind).Select(row => PromptSteps.Read(KustoTable.Read(Rows(row.ToJsonString())).Single()));
+        Assert.Equal(["Judge Words 10 Dropped t1: dog Thing, fall No Thing action, rex Thing", "Judge Words 10 Passed t2: dog Thing, rex Thing", "Group Words 20 Passed t1: rex Passed animal, dog Passed animal", "Group Words 20 Passed t2: rex Passed animal, dog Passed animal"],
+            steps.Select(step => $"{step.Prompt} {step.Place} {step.Outcome} {string.Join("+", step.TranscriptIds)}: {string.Join(", ", step.Words.Select(word => $"{word.Text} {word.Outcome} {word.Why}{word.Type}".Trim()))}"));
+    }
+
+    // Steps are worth less than what they tell of: where only they make the send too large, the rest is kept and the line says the steps were not.
+    [Theory]
+    [InlineData(3, true, "", 3, "room for all of it")]
+    [InlineData(1, true, "; 2 steps too large to be kept with it", 1, "room for what was made alone")]
+    [InlineData(0, false, "", 0, "no room for what was made")]
+    public async Task StepsNeverCostAMemory(int room, bool sent, string unkept, int records, string equivalenceClass)
+    {
+        var kept = new List<byte[]>();
+        var step = new PromptSteps.Step("Silver Chunk", "Find", 10, 1, PromptSteps.Added, ["t1"]);
+
+        var answer = await maas.Functions.SilverTools.SendWithStepsAsync((rows, _) => { if (rows.Count <= room) kept.AddRange(rows); return Task.FromResult(rows.Count <= room); }, [[1]], PromptSteps.Rows("u1", [step, step], DateTime.UnixEpoch), CancellationToken.None);
+
+        Assert.Equal((sent, unkept, records, equivalenceClass), (answer.Sent, answer.Unkept, kept.Count, equivalenceClass));
+    }
 
     // What a check refuses is written again with the reason, and its new words go once more past the checks that read the old ones; what is refused twice is dropped, and what passed is not paid for twice.
     [Theory]
@@ -1802,7 +1873,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         var sent = new List<System.Text.Json.Nodes.JsonObject>();
         var landed = System.Text.Json.JsonSerializer.Deserialize<SilverMaking.Landed>(LandedRecord())!;
 
-        var made = await NodeMaker(LandingRows(() => looks, turnAt, wordsAt, chunkAt, words, silver), (instruction, _) => instruction == NodeJudging.Instruction ? """{"wrong":[{"number":2,"why":"action"}]}"""
+        var made = await NodeMaker(LandingRows(() => looks, turnAt, wordsAt, chunkAt, words, silver), (instruction, _) => instruction.Name == NodeJudging.Instruction.Name ? """{"wrong":[{"number":2,"why":"action"}]}"""
             : """{"nodes":[{"words":"boat","type":"object","numbers":[1]}]}""", sent).FollowAsync(landed, (_, _) => { looks++; return Task.CompletedTask; }, CancellationToken.None);
 
         var kept = sent.Where(row => row[SendEvent.RecordKindField]!.GetValue<string>() == SendEvent.SilverNodeKind).ToList();
@@ -1850,7 +1921,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
 
         var answer = await SilverMaker(BoatAlone, sent).MakeByHandAsync(body, CancellationToken.None);
 
-        Assert.Equal(records, sent.Count);
+        Assert.Equal(records, WhatWasMade(sent).Count);
         Assert.Equal(turns == 1, answer!["turns"]?[0]?["silver"]?[0]?["memory"]?.GetValue<string>() == "Alex Lee plans to sell the boat.");
     }
 
@@ -1939,7 +2010,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         var made = await MakeSilver(SilverMaker(reply.Length == 0 ? new Dictionary<string, string>() : new Dictionary<string, string> { [step] = reply }, sent, embeds: embeds));
 
         Assert.True((written < 0) == (made.Failure.Length > 0) && (written < 0) == made.Message.StartsWith(SilverMaking.FailedPrefix, StringComparison.Ordinal), $"{equivalenceClass}: {made}");
-        Assert.Equal(written < 0 ? 0 : 1 + 2 * written, sent.Count);
+        Assert.Equal(written < 0 ? 0 : 1 + 2 * written, WhatWasMade(sent).Count);
         Assert.Equal(written >= 0, MarkIn(sent) is not null);
     }
 

@@ -65,7 +65,7 @@ What was said climbs three tiers, one road for memories and for nodes, drawn as 
 - **Silver takes out errors**, right after, by follow_bronze. A memory that is not so is refused. A word that was no thing where it was said makes no node, and why is kept in `NodeVerdicts`; the forms of one word are put together. It looks up nothing older, so a thing said twice may stand twice
 - **Gold joins duplicates**: every name for one thing in one node, and a pair it is unsure of is left apart and listed for a person. Neither Gold runs by itself: make_gold_nodes is asked by hand, and Gold memories are paused and still made by an older prompt
 
-Each Silver and Gold keeps the ids of everything beneath it, which get_node_lineage reads back for a node.
+Each Silver and Gold keeps the ids of everything beneath it, which get_node_lineage reads back for a node. What each of Silver's prompts did on the way, a word or a memory at a time, is kept in `PromptSteps` in the same send, and get_transcript_turn gives it with the turn.
 
 ## Where things actually stand
 
