@@ -194,5 +194,36 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
             return answer;
         })()`);
     }
-    console.log(JSON.stringify({ past, headings, desk, phone, widgets, packed, matched }));
+    // The Spike: a turn with a whole way through, the one word pressed, and one with no nodes, its lines and what is lit read off the page.
+    await size(1322);
+    const spike = await evaluate(`(async () => {
+        const side = (text, words, chunks) => ({ text, corrected: null, entities: words.map(entity => ({ entity, kind: 'noun' })), chunks: chunks.map(([chunk, key]) => ({ chunk, key, kind: 'statement', tier: 'Bronze' })) });
+        const why = share => ({ share, tier: 'Silver' }), shed = 'The shed has a green door', boat = 'The boat is by the dock';
+        const turn = { timestamp: '2026-12-24T12:00:00Z', headline: '', prompt: side('Is the shed or the boat (old) green?', ['shed', 'boat'], [['Alex asked about the shed', 'U|1']]), response: side('The shed is.', ['door'], [['Eve says the shed is green', 'E|1']]),
+            path: { state: '', matched: [{ word: 'shed', nodes: [{ node: 'shed', tier: 'Silver', score: '1.00' }] }, { word: 'boat', nodes: [{ node: 'boat', tier: 'Bronze', score: '1.00' }] }],
+                pulled: [{ node: 'shed', tier: 'Silver', count: 9, words: [0], chunks: [{ words: shed, tier: 'Silver', score: '0.70' }] }, { node: 'boat', tier: 'Bronze', count: 1, words: [1], chunks: [{ words: boat, tier: 'Bronze', score: '0.40' }] }] },
+            packed: { has: true, text: '', why: '', promptChunks: [], instructions: ['Be brief'], instructionsFor: ['all'], memories: [{ chunk: shed, kind: 'statement', why: why(0.7) }], notPacked: [{ text: boat, score: 0.4, why: 'under the 0.5 bar' }] },
+            made: { memories: [{ tier: 'Silver', chunk: 'The shed is green', kind: 'statement', from: ['U|1', 'E|1'] }, { tier: 'Gold', chunk: 'The shed stays green', kind: 'statement', from: ['E|1'] }],
+                nodes: [{ tier: 'Silver', id: 's1', node: 'shed', from: ['shed', 'sheds'] }, { tier: 'Gold', id: 'g1', node: 'the shed', from: ['s1'] }] } };
+        const before = $('turnView').innerHTML, host = document.createElement('div');
+        host.className = 'flow-view'; host.style.cssText = 'position: fixed; inset: 0; height: 600px';
+        document.body.appendChild(host);
+        const lines = () => flowShown.links.map(link => link.from + ' > ' + link.to), settled = () => new Promise(resolve => setTimeout(resolve, 60));
+        drawFlow(turn, host); await settled();
+        const answer = { lines: lines(), drawn: host.querySelectorAll('.flow-line').length, wrong: [...host.querySelectorAll('.flow-line')].filter(line => /NaN|undefined/.test(line.getAttribute('d'))).length,
+            boxes: [...host.querySelectorAll('.flow-name')].map(name => name.textContent), marked: [...host.querySelectorAll('.flow-word')].map(word => word.textContent),
+            sideways: host.scrollWidth > host.clientWidth, tall: host.scrollHeight > host.clientHeight + 1 };
+        const word = host.querySelector('.flow-word');
+        word.click();
+        answer.lit = [...host.querySelectorAll('.tpill.lit .words')].map(words => words.textContent);
+        word.click();
+        answer.letGo = !host.querySelector('.following, .lit');
+        drawFlow({ ...turn, made: null, path: { state: 'Not Used Yet', matched: [], pulled: [] } }, host); await settled();
+        answer.withoutNodes = { says: host.querySelector('[data-box=match]').textContent, lines: lines().filter(line => line.startsWith('prompt:whole > score:')).length };
+        drawFlow(null, host);
+        answer.none = host.textContent; answer.transcriptsLeftAlone = $('turnView').innerHTML === before;
+        host.remove();
+        return answer;
+    })()`);
+    console.log(JSON.stringify({ past, headings, desk, phone, widgets, packed, matched, spike }));
 }).then(() => server.close(), error => { console.error(error.stack); process.exitCode = 1; server.close(); }));

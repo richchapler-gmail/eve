@@ -4043,6 +4043,47 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.EndsWith("Last Updated: 7:08:09 AM", widgets.GetProperty("toDo").GetString(), StringComparison.Ordinal);
     }
 
+    // The Spike draws a turn as the Recall Rule Set is drawn, its boxes by the page's names, each word's line through to the answer and no other word's,
+    // and Transcripts stays as it was. The words marked are the prompt's own, brackets and case and all.
+    [Fact]
+    public async Task TheSpikeLeadsAWordThroughToTheAnswer()
+    {
+        using var seen = JsonDocument.Parse(await PagesWalked.Value);
+        var spike = seen.RootElement.GetProperty("spike");
+        string[] Texts(JsonElement from) => from.EnumerateArray().Select(each => each.GetString()!).ToArray();
+        var lines = Texts(spike.GetProperty("lines"));
+
+        Assert.Equal(["Bronze Chunk", "Silver Chunk", "Gold Chunk", "User Prompt", "Parse Words", "Match Nodes", "Pull Associated", "Match Chunks", "Pack Prompt", "Response", "Bronze Node", "Silver Node", "Gold Node"], Texts(spike.GetProperty("boxes")));
+        Assert.All(["prompt:shed > parse:shed", "parse:shed > match:Silver|shed", "match:Silver|shed > pull:the shed has a green door", "pull:the shed has a green door > score:the shed has a green door",
+            "score:the shed has a green door > pack:the shed has a green door", "pack:the shed has a green door > response:whole", "bronzeChunk:prompt|Alex asked about the shed > silverChunk:The shed is green",
+            "silverChunk:The shed is green > goldChunk:The shed stays green", "bronzeNode:prompt|shed > silverNode:s1", "silverNode:s1 > goldNode:g1"], line => Assert.Contains(line, lines));
+        Assert.Equal(lines.Length, spike.GetProperty("drawn").GetInt32());
+        Assert.Equal(0, spike.GetProperty("wrong").GetInt32());
+        Assert.Equal(["shed", "boat"], Texts(spike.GetProperty("marked")));
+        Assert.Equal(["shed", "shed", "The shed has a green door", "The shed has a green door", "The shed has a green door", "shed", "shed", "the shed"], Texts(spike.GetProperty("lit")));
+        Assert.All(["sideways", "letGo", "transcriptsLeftAlone"], each => Assert.True(spike.GetProperty(each).GetBoolean(), each));
+        Assert.False(spike.GetProperty("tall").GetBoolean());
+        Assert.Contains("Not Used Yet", spike.GetProperty("withoutNodes").GetProperty("says").GetString(), StringComparison.Ordinal);
+        Assert.Equal(2, spike.GetProperty("withoutNodes").GetProperty("lines").GetInt32());
+        Assert.Equal("No transcripts recorded.", spike.GetProperty("none").GetString());
+    }
+
+    // What a turn became names only this turn's Bronze, by the same key its own memories carry, so a line can join the two.
+    [Fact]
+    public void WhatATurnBecameIsKeyedToItsOwnBronze()
+    {
+        const string rows = """{"Tables":[{"TableName":"Table_0","Columns":[{"ColumnName":"Tier"},{"ColumnName":"Chunk"},{"ColumnName":"Kind"},{"ColumnName":"Keys"}],"Rows":[["Silver","Rex is a husky.","fact",["t-1|UserSummary|2","t-9|UserSummary|1"]]]}]}""";
+
+        var made = TurnMade.Of(KustoTable.Read(rows),
+            [new NodeTiers.SilverNode("u", "s-1", "dog", ["dog", "dogs"], "animal", [], [], ["t-1"], true, "", DateTime.UnixEpoch)],
+            [new NodeTiers.GoldNode("u", "g-1", "rex", ["rex"], "animal", ["s-1"], [], [], ["t-1"], true, "", DateTime.UnixEpoch)], "t-1");
+
+        Assert.Equal("""{"tier":"Silver","chunk":"Rex is a husky.","kind":"statement","from":["UserSummary|2"]}""", made["memories"]![0]!.ToJsonString());
+        Assert.Equal(["dog", "dogs"], made["nodes"]![0]!["from"]!.AsArray().Select(form => form!.GetValue<string>()));
+        Assert.Equal("s-1", made["nodes"]![1]!["from"]![0]!.GetValue<string>());
+        Assert.Equal("UserSummary|2", TurnMade.Key(TranscriptLanes.UserSummaryAuthor, 2));
+    }
+
     // One walk through the pages in a real browser, which each test of what a person sees there reads.
     private static readonly Lazy<Task<string>> PagesWalked = new(WalkPagesAsync);
     private static async Task<string> WalkPagesAsync()
@@ -4424,7 +4465,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, "Refresh</button>"));
         var slots = System.Text.RegularExpressions.Regex.Matches(page, "<span data-refresh=\"(\\w+)\" data-what=\"[^\"]+\"></span>").Select(match => match.Groups[1].Value).ToList();
-        Assert.Equal(18, slots.Distinct().Count());
+        Assert.Equal(19, slots.Distinct().Count());
         Assert.All(slots, id => Assert.Contains($"$(\"{id}\").onclick = ", page, StringComparison.Ordinal));
         Assert.DoesNotMatch(@"<span data-refresh=[^>]*></span>\s*<button(?! class=""std (accent|small at-right)"")", page);
         Assert.DoesNotMatch(@"textContent = [^;\n]*error\.message", page);
@@ -4535,7 +4576,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         string page = WebInterface.Page("o", "m", "h");
 
         Assert.Contains("const CHUNK_STAGES = [\"Transcripts\", \"Bronze\", \"Silver\", \"Gold\"];", page, StringComparison.Ordinal);
-        Assert.Contains("<div class=\"tabs\" id=\"memoryTabs\"><button class=\"current\" data-tab=\"transcripts\">Transcripts</button><button data-tab=\"cache\">Cache</button></div>", page, StringComparison.Ordinal);
+        Assert.Contains("<div class=\"tabs\" id=\"memoryTabs\"><button class=\"current\" data-tab=\"transcripts\">Transcripts</button><button data-tab=\"spike\">Spike</button><button data-tab=\"cache\">Cache</button></div>", page, StringComparison.Ordinal);
         Assert.Contains("if (chunksTier === \"Transcripts\") { loadTierCounts(); return loadTurn(); }", page, StringComparison.Ordinal);
         Assert.Contains("callNewest(\"get_chunks\", { page: chunksPage, search: chunksSearch, tier: chunksTier, ...(chunksSort ? { sort: chunksSort } : {}) })", page, StringComparison.Ordinal);
     }

@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-29 · Build 1.2026.1229.2343 · Interface: Transcripts Spike
+
+Queue item q-c1acfc073d. A tab beside Transcripts, Spike, draws one turn left to right as the Recall Rule Set is drawn: the diagram's boxes in their places and lanes, and a line from each word to its nodes, the memories they led to, what was packed and the answer, with what the turn became above and below. One thing pointed at or pressed lights its whole way through. Transcripts is unchanged. get_transcript_turn gives what a turn became when asked with made.
+Substrate: Azure one field more in one tool's schema; Data Explorer unchanged; code about 330 lines more; tests 2 more and one walk of the page.
+
 ### 2026-12-29 · Build 1.2026.1229.2119 · Graph: White Lines, Named Metals
 
 Queue items q-0b96fd0051, q-f244a88312 and q-05543f7558. Every line on the graph is one white hairline, whoever said it and however often, so the metal is what stands out; the white is fainter the more lines are drawn, from 0.7 for a few to 0.15 for many thousand, since solid white over a graph of 3,444 lines hid its middle. The count beside a line's word still says how often it was walked, and a press beside a line takes it as often as before or oftener. Under Conversations the side bar names Bronze, Silver and Gold, each with its ball, its badge and its own count, one that holds nothing yet too, and each a switch; Conversations' own box does all three, and stands partial between. The tier's badge no longer follows each name on the graph, and the hover card and the panel still say it once. A search opening with +, such as +work, finds that word alone, by a node's own name or a word it was made from, and a search's marks are read in one place. Two tests written since #912 was approved clashed with it: one comment now reads as #912 has it, and the Pending Approval test in PageWidths.cjs stands among the widgets, so #912 joins with only its build number to settle.

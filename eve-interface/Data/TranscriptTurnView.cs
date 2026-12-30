@@ -14,7 +14,7 @@ public static class TranscriptTurnView
 
     private const int PulledLength = 60;
 
-    public static JsonObject Of(TranscriptExchange exchange, DateTimeOffset now, TimeSpan? usual, IReadOnlyList<Instruction>? instructions = null)
+    public static JsonObject Of(TranscriptExchange exchange, DateTimeOffset now, TimeSpan? usual, IReadOnlyList<Instruction>? instructions = null, JsonObject? made = null)
     {
         ArgumentNullException.ThrowIfNull(exchange);
         var vectors = exchange.Vectors;
@@ -37,10 +37,11 @@ public static class TranscriptTurnView
             ["headline"] = exchange.Timing.HasTimings ? TurnTimingAnalysis.Seconds(TurnTimingAnalysis.AnswerMs(exchange.Timing)) : "",
             ["prompt"] = Side(TranscriptPlaceholders.Prompt(exchange.Prompt, exchange.Pasted), exchange.Prompt.Trim().Length > 0 ? vectors.PromptCell : "",
                 exchange.PromptEntities, exchange.PromptChunks, exchange.PromptTiers,
-                missing, summarizing, PromptCorrection.Read(exchange.PackedPrompt, hasPacked)),
+                missing, summarizing, TranscriptLanes.UserSummaryAuthor, PromptCorrection.Read(exchange.PackedPrompt, hasPacked)),
             ["response"] = Side(MarkdownPlainText.Strip(exchange.Response), vectors.ResponseCell,
                 exchange.ResponseEntities, exchange.ResponseChunks, exchange.ResponseTiers,
-                missing, summarizing),
+                missing, summarizing, TranscriptLanes.EveSummaryAuthor),
+            ["made"] = made,
             ["path"] = Path(exchange.PackedPrompt, hasPacked),
             // Each memory packed carries its own why, its score line, so the page shows it on the pill rather than in a box of its own.
             ["packed"] = new JsonObject
@@ -76,7 +77,7 @@ public static class TranscriptTurnView
     // A side's text, then the prompt the parse read, then what parsing found, then its Bronze chunks and the Silver and Gold made from them, each
     // with its tier as the medallion badge; the old prose summary is never shown, since chunks replaced it.
     private static JsonObject Side(string text, string vectorCell, IReadOnlyList<EntityShown> entities, IReadOnlyList<ChunkShown> chunks,
-        IReadOnlyList<ChunkShown> tiers, string missing, bool chunksSpinning, PromptCorrectionShown? corrected = null)
+        IReadOnlyList<ChunkShown> tiers, string missing, bool chunksSpinning, string author, PromptCorrectionShown? corrected = null)
         => new()
         {
             ["text"] = text,
@@ -88,7 +89,8 @@ public static class TranscriptTurnView
             },
             ["vector"] = vectorCell,
             ["entities"] = new JsonArray(entities.Select(entity => (JsonNode?)new JsonObject { ["entity"] = entity.Entity, ["kind"] = entity.Kind, ["tip"] = entity.Tip, ["line"] = entity.Line }).ToArray()),
-            ["chunks"] = new JsonArray(chunks.Concat(tiers.OrderBy(tier => tier.Position)).Select(chunk => (JsonNode?)new JsonObject { ["chunk"] = chunk.Chunk, ["kind"] = chunk.Kind, ["tip"] = chunk.Tip, ["tier"] = chunk.Tier }).ToArray()),
+            ["chunks"] = new JsonArray(chunks.Concat(tiers.OrderBy(tier => tier.Position)).Select(chunk => (JsonNode?)new JsonObject { ["chunk"] = chunk.Chunk, ["kind"] = chunk.Kind, ["tip"] = chunk.Tip, ["tier"] = chunk.Tier,
+                ["key"] = chunk.Tier == ChunkTiers.Bronze ? TurnMade.Key(author, chunk.Position) : null }).ToArray()),
             ["chunksLabel"] = chunks.Count > 0 ? $"└ Chunked ({chunks.Count})" : "└ Chunked",
             ["chunksText"] = missing,
             ["chunksSpinning"] = chunksSpinning
