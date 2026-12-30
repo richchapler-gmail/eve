@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-30 · Build 1.2026.1230.753 · Testing: Two Questions, One Try
+
+Queue item q-b58f558bbb. Every try now tells a made-up person of two ships and asks for both in one message, so the read a split prompt makes runs over real rows before it goes live; a prompt of one question is never split, and no try had run it. It passes when each ship is reached and each part has a line of its own. A fact the copy wrote down without its ship is said as a warning, since the one-ship question already judges that.
+Substrate: Azure and Data Explorer unchanged; code about 65 lines more; tests 2 more.
+
 ### 2026-12-30 · Build 1.2026.1230.700 · Memory: Split, Map, Shuffle, Reduce
 
 Queue item q-b58f558bbb. While recall goes through nodes a long message is split into child prompts, up to eight, and each is matched to nodes by its own words, scored against the memories those lead to and no others, and held to its own mean and deviation. A memory two children want stands once, under the closer, and all of it goes into one packed prompt. It is one read, not one a child. Recall shows two boxes more, Split and Shuffle. The Recall Rule Set is drawn again with Split, Scoring, Thresholding, Shuffle, the stacked map and Ignore Figurative, and the closest 5.
@@ -21,6 +26,7 @@ Substrate: Azure unchanged but one more value mark_jokes takes; Data Explorer un
 
 Queue item q-c1b3a01076. Type something beside the Spike's four buttons and press Try, and all four screens draw it as they draw a turn: how it would be recalled for, then its chunks and nodes as each prompt answers, with each prompt in a box of its own between what it was given and what came of it, and what it cost. A memory pressed is lit back to the words it came from. Nothing is kept, and Back to the Transcript returns to the turn. try_recall takes turn, which packs the words by enrich_prompt's own steps and gives them back as a turn.
 Substrate: Azure unchanged but two fields on try_recall; Data Explorer unchanged; code about 110 lines more; tests 1 more and the page's walk extended.
+
 ### 2026-12-30 · Build 1.2026.1230.626 · Security: Two Old Accounts Go
 
 Queue item q-7c0147925c, its first step. The Foundry accounts eveaif and eveif, which evef replaced on December 14 and no model was ever asked on, are deleted by the Foundry project's row, each with the roles given on it, its model deployment and its project, as Azure wants a parent emptied first. The owner agreed to it on December 25 (q-8430745299). The row's probe calls either one still standing a difference, so the next deploy does it and those after find nothing; no other row waits on that one, so a refused delete turns it red and holds nothing up. The account in use is never on the list, whatever it is called. Nothing is purged, so Azure can give an account back for 48 hours. A test copy never had them, so there only the finding of nothing is tried; the deletes are tested against a stand-in for Azure. The code goes once a deploy has run it clean, and then the check that names anybody undeclared in the groups, #798, can go live.
