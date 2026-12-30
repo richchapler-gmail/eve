@@ -376,7 +376,8 @@ public static class Program
         services.AddSingleton(provider => new GoldTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()),
             (prompt, given, token) => ModelThrough(provider, JobModels.HeldModel(prompt.Job, EvaluationTools.EmbeddedCatalog()) ?? throw new InvalidOperationException($"No model is behind {prompt.Job.Name}, so no Gold can be made."),
                 GoldMaking.MaxTokens, GoldMaking.Caller, ModelThinking.Low)(prompt, given, token),
-            provider.GetRequiredService<PromptTools>().InForceAsync));
+            provider.GetRequiredService<PromptTools>().InForceAsync, prompt => JobModels.HeldModel(prompt.Job, EvaluationTools.EmbeddedCatalog()) ?? string.Empty,
+            new EmbedTexts(embed.EmbedAsync), provider.GetRequiredService<SendEvent>().SendWholeAsync));
         // The words typed on the Prompts page, put through the same steps; what it is given can write a Costs row and nothing else.
         services.AddSingleton(provider => new TryPrompts(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), provider.GetRequiredService<PromptTools>().InForceAsync,
             provider.GetRequiredService<JobModelTools>().RunsOnAsync, DataExplorerCalls.Rates(provider.GetRequiredService<NonRetryingKustoClient>()),

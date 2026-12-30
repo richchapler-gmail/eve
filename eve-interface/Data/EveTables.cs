@@ -41,8 +41,11 @@ public static class EveTables
     // What Re-Chunk kept out of Silver, each with the gate it failed.
     public const string SilverQuarantine = "SilverQuarantine";
 
-    // Gold, Distilled Chunks: the atomic facts a person's chunks about one subject support, appended, a subject's newest distillation current.
+    // Gold: a memory married from several that say the same, a version a row and a GoldId's newest current; and, until they are retired, a subject's distilled facts, its newest distillation current.
     public const string GoldChunks = "GoldChunks";
+
+    // Each look back from a memory for others of the same matter, with those it was compared with, so none is paid for twice.
+    public const string GoldComparisons = "GoldComparisons";
 
     // Silver's verdict on each word of the graph read where it was said: whether it was a thing there, and why not.
     public const string NodeVerdicts = "NodeVerdicts";

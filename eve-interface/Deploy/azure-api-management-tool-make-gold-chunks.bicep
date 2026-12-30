@@ -14,7 +14,7 @@ resource operation 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' 
   name: '${serviceName}/${restApiName}/${makeGoldChunksName}'
   properties: {
     displayName: 'make_gold_chunks'
-    description: 'The Gold that the prompts in use would make of a few Silver memories, shown and never kept.'
+    description: 'The Gold that the prompts in use would make of a few Silver memories, shown, and kept only when asked.'
     method: 'POST'
     urlTemplate: '/make_gold_chunks/invoke'
     request: {
@@ -39,7 +39,7 @@ resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = 
   name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${makeGoldChunksName}'
   properties: {
     displayName: 'make_gold_chunks'
-    description: 'Shows the Gold memories that would be made from up to five Silver memories of the person asking, and keeps none of them. For each it looks back for the Silver and Gold closest to it by cosine similarity, and whichever Gold Chunk prompts are in use join those that say the same thing into one and word it better. Returns, for each, the memories close to it with their scores, what each prompt left, and the Gold with every Gold, Silver, Bronze and transcript id behind it, or that nothing close to it is the same matter. Only an admin may call it. Call it when the person wants to see what Gold would be made of particular memories or the newest ones, never over a whole memory.'
+    description: 'Shows the Gold memories that would be made from up to five Silver memories of the person asking, and keeps them only when keep is true: a Gold made from an older Gold is its next version, and every version stays. For each it looks back for the Silver and Gold closest to it by cosine similarity, and whichever Gold Chunk prompts are in use join those that say the same thing into one and word it better. Returns, for each, the memories close to it with their scores, what each prompt left, and the Gold with every Gold, Silver, Bronze and transcript id behind it, or that nothing close to it is the same matter. Only an admin may call it. Call it when the person wants to see what Gold would be made of particular memories or the newest ones, never over a whole memory, and with keep only when the person asks for that Gold to be kept.'
     operationId: resourceId('Microsoft.ApiManagement/service/apis/operations', serviceName, restApiName, makeGoldChunksName)
   }
   dependsOn: [

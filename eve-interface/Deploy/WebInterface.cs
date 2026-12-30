@@ -5117,7 +5117,7 @@ const MOST_KEYS_COPIED = 5;
 function chunkCopied(row) {
   const some = (name, keys) => (keys || []).length ? `${name}: ${keys.slice(0, MOST_KEYS_COPIED).join(", ")}${keys.length > MOST_KEYS_COPIED ? ` and ${keys.length - MOST_KEYS_COPIED} more` : ""}` : "";
   return [[row.Tier, row.Kind, whoName(row.Who)].filter(Boolean).join(" | "), row.Chunk, row.Reason ? `Kept out: ${row.Reason}` : "",
-    [chunkSources(row), turnRange(row.FirstTurn, row.LastTurn)].filter(Boolean).join(" | "), some("Keys", row.SourceKeys), some("Transcript ids", row.SourceTurnIds)].filter(Boolean).join("\n");
+    [chunkSources(row), turnRange(row.FirstTurn, row.LastTurn)].filter(Boolean).join(" | "), some("Keys", row.SourceKeys), some("Silver ids", row.SourceSilverIds), some("Transcript ids", row.SourceTurnIds)].filter(Boolean).join("\n");
 }
 
 async function loadChunkTier() {
@@ -5154,12 +5154,12 @@ async function openChunkSources(row) {
   list.textContent = "Reading where it came from";
   $("chunkSourcesPopover").hidden = false;
   try {
-    const answer = await callTool("get_chunks", { sourceKeys: row.SourceKeys || [], sourceTurnIds: row.SourceTurnIds || [] });
+    const answer = await callTool("get_chunks", { sourceKeys: row.SourceKeys || [], sourceSilverIds: row.SourceSilverIds || [], sourceTurnIds: row.SourceTurnIds || [] });
     const chunks = answer.chunks || [], turns = answer.turns || [], silver = row.Tier === "Gold" ? answer.silver || [] : [];
     // Bronze the same turn says twice in the same words is one saying, shown once.
     const shown = chunks.filter((chunk, index) => chunks.findIndex(other => other.Created === chunk.Created && other.Chunk === chunk.Chunk) === index);
     const section = (title, count, total, items) => `<div class="panel-title"><span>${title}: ${count < total ? `${count} of ${total}` : count}</span></div>` + items.join("");
-    list.innerHTML = (silver.length ? section("Silver", silver.length, silver.length, silver.map(fact =>
+    list.innerHTML = (silver.length ? section("Silver", silver.length, Number(row.SourceSilver || 0), silver.map(fact =>
         `<div class="source"><span class="dim">${escapeText(stamp(fact.Rechunked))} | ${escapeText(fact.Subject || "")} | ${escapeText(fact.Kind || "")}</span><br>${escapeText(fact.Chunk || "")}</div>`)) : "")
       + (chunks.length ? section("Bronze", chunks.length, Number(row.SourceBronze || 0), shown.map(chunk =>
         `<div class="source"><span class="dim">${escapeText(stamp(chunk.Created))} | ${escapeText(whoName(chunk.Who))} | ${escapeText(chunk.Kind || "")}</span><br>${escapeText(chunk.Chunk || "")}</div>`)) : "")

@@ -186,7 +186,7 @@ public static class CheckHealth
             failed += await ReadSilverBackAsync(credential, context, said);
         // After the learning run, so its newest Silver is among what is looked back from.
         if (token is not null && TestInstanceUse.Marries(Environment.GetEnvironmentVariable("EVE_DEPLOY_FILES")))
-            failed += await AskBackAsync(context, TestInstanceUse.MakeGold(), TestInstanceUse.JudgeGold, token);
+            failed += await MarryAsync(credential, context, token);
         // Last, since a turn followed is not left for the learning run above.
         if (token is not null && TestInstanceUse.Follows(Environment.GetEnvironmentVariable("EVE_DEPLOY_FILES")))
         {
@@ -512,6 +512,52 @@ public static class CheckHealth
         }
         bool answered = outcome == TestInstanceUse.Outcome.Answered;
         Console.WriteLine($"{(answered ? "Healthy: " : "::error title=Graph Tiers::")}{context.PermanentPrefix}, asked to draw a graph: {detail}");
+        return answered ? 0 : 1;
+    }
+
+    // Gold kept, then read back as recall and the next look back read it; first the look back itself over made-up rows, since the copy's own can't show what is left out.
+    private static async Task<int> MarryAsync(TokenCredential credential, DeployContext context, string token)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var (outcome, detail) = (TestInstanceUse.Outcome.Failed, "no database was found");
+        try
+        {
+            if (await DataExplorerDatabase.LocateAsync(credential, context, CancellationToken.None) is { } database)
+            {
+                var client = new DataExplorerClient(database.QueryUri, database.DatabaseName, credential, new SilentLog());
+                async Task<IReadOnlyList<maas.Data.KustoRow>> ReadAsync(string query) => maas.Data.KustoTable.Read(await client.QueryAsync(query, CancellationToken.None));
+                (outcome, detail) = TestInstanceUse.JudgePretendGold(await ReadAsync(TestInstanceUse.PretendGoldQuery));
+                var ids = (await ReadAsync(TestInstanceUse.ToMarryQuery)).Select(row => row.Text("MemoryId") ?? string.Empty).ToList();
+                if (ids.Count == 0)
+                    detail += "; every memory of the parrot is in a Gold already";
+                else if (outcome == TestInstanceUse.Outcome.Answered)
+                {
+                    var since = DateTimeOffset.UtcNow.AddSeconds(-5);
+                    var (status, body) = await CallAsync(context, TestInstanceUse.MakeGold(ids), token);
+                    (outcome, string told) = TestInstanceUse.JudgeGold(status, body);
+                    detail += $"; {told}";
+                    if (outcome == TestInstanceUse.Outcome.Answered)
+                    {
+                        (outcome, string kept) = (TestInstanceUse.Outcome.Failed, "what was kept did not land");
+                        for (var asked = watch.Elapsed; watch.Elapsed - asked < BronzeWait;)
+                        {
+                            await Task.Delay(TimeSpan.FromSeconds(5));
+                            if (TestInstanceUse.JudgeGoldKept(body, await ReadAsync(TestInstanceUse.GoldKeptQuery(since))) is not { } verdict)
+                                continue;
+                            (outcome, kept) = verdict;
+                            break;
+                        }
+                        detail += $"; {kept}";
+                    }
+                }
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            (outcome, detail) = (TestInstanceUse.Outcome.Failed, OneLine(ex.Message));
+        }
+        bool answered = outcome == TestInstanceUse.Outcome.Answered;
+        Console.WriteLine($"{(answered ? "Healthy: " : "::error title=Gold::")}{context.PermanentPrefix}, asked to marry memories: {detail}, {watch.Elapsed.TotalSeconds:0}s");
         return answered ? 0 : 1;
     }
 
