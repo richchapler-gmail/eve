@@ -606,6 +606,26 @@ public sealed class InstructionsTabTests
             Assert.Equal(ChunkRechunking.Instruction.Words, read!["words"]!.GetValue<string>());
     }
 
+    // Where a prompt's size is chosen: its job's, by the id set_model takes, its own, or nowhere; and one whose job is paused says so, since the page leaves it out.
+    [Theory]
+    [InlineData("Real-Time Chunk", "modelRealTimeChunk", false, false, "its job's")]
+    [InlineData("Find", null, true, false, "its own")]
+    [InlineData("Judge", null, false, false, "held")]
+    [InlineData("Re-Chunk", "modelRechunk", false, true, "paused")]
+    [InlineData("Distill Chunks", "modelDistillChunks", false, true, "paused, the other one")]
+    public void A_prompt_says_where_its_size_is_chosen(string name, string? job, bool sized, bool paused, string equivalenceClass)
+    {
+        var prompt = maas.Functions.ModelPrompts.Answer(name, _ => ("Small", "a-model"), [])["prompts"]!.AsArray().Single()!;
+
+        Assert.True((job, sized, paused) == (prompt["job"]?.GetValue<string>(), prompt["sized"]!.GetValue<bool>(), prompt["paused"]!.GetValue<bool>()), equivalenceClass);
+        Assert.Equal("a-model", prompt["model"]!.GetValue<string>());
+    }
+
+    // Every tier says in one line what its prompts do between them, since no prompt of it says so for the rest.
+    [Fact]
+    public void A_tier_says_what_it_does_in_one_line()
+        => Assert.Empty(PromptTable.Tiers.Where(tier => tier.Does.Length is < 10 or > 100 || tier.Does.IndexOf('.') != tier.Does.Length - 1).Select(tier => tier.Name));
+
     private static IReadOnlyList<KustoRow> PromptRows(int version, string savedBy) => KustoTable.Read(
         $$"""[{"FrameType":"DataTable","TableKind":"PrimaryResult","Columns":[{"ColumnName":"PromptId"},{"ColumnName":"Version"},{"ColumnName":"SavedAt"},{"ColumnName":"SavedBy"},{"ColumnName":"Source"},{"ColumnName":"Text"}],"Rows":[["find",{{version}},"2026-12-29T12:00:00Z","{{savedBy}}","","Finds things."]]}]""");
 
@@ -640,6 +660,14 @@ public sealed class InstructionsTabTests
         if (equivalenceClass == "an earlier version")
             Assert.Equal(SilverMaking.Find.Words, version!.Words);
     }
+
+    // What a prompt does is read off the line it opens with, as a person reads it, whether or not that line is a heading.
+    [Theory]
+    [InlineData("Finds what matters.\nMore", "Finds what matters.", "a plain line")]
+    [InlineData("# Finds **what** matters\nMore", "Finds what matters", "a heading with a word in bold")]
+    [InlineData("# Rules\nMore", null, "a heading too short to say it")]
+    public void A_prompt_does_what_its_first_line_says(string words, string? does, string equivalenceClass)
+        => Assert.True((does ?? SilverMaking.Find.Does) == PromptTable.Named("Find", [FindVersion(2, words)])!.Prompt.Does, equivalenceClass);
 
     // The words a prompt is built with keep its own rule, or the page would refuse them put back; and a row's columns stand in the table's order, since they are matched by position.
     [Fact]
@@ -680,6 +708,10 @@ public sealed class InstructionsTabTests
         var cost = PromptCosts.Of(prompt, prompts, name == "Answer" ? null : "claude-haiku-5-5", calls, rates, Now);
 
         Assert.True(says is null ? cost is null : cost!["says"]!.GetValue<string>().EndsWith(says, System.StringComparison.Ordinal), $"{equivalenceClass}: {cost?["says"]}");
+        // The page's column says the same in two short lines, still owning up to an estimate and an average.
+        if (cost is not null)
+            Assert.Equal((says!.Contains("estimate", System.StringComparison.Ordinal), says.Contains("average", System.StringComparison.Ordinal), says.Contains("not called", System.StringComparison.Ordinal) ? "None in the last day" : "2 in the last day, $0.0040"),
+                (cost["call"]!.GetValue<string>().StartsWith("About ", System.StringComparison.Ordinal), cost["call"]!.GetValue<string>().EndsWith(" on average", System.StringComparison.Ordinal), cost["day"]!.GetValue<string>()));
     }
 
     // Only a changed prompt that is alone under its caller is told apart by when it was saved: its first version is the words sent before, and a shared caller's calls are nobody's.

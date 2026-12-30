@@ -122,6 +122,10 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                 minimum: 0
                 description: 'Which turn, from 0, the newest.'
               }
+              made: {
+                type: 'boolean'
+                description: 'True to also give what the turn became: the Silver and Gold memories and nodes made from it, each with what it came from.'
+              }
             }
           }
           GetGraphDrawingRequest: {

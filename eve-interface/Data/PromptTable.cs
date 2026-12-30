@@ -45,12 +45,19 @@ public static class PromptTable
 
     // A tier whose work is done by whichever of its prompts are in use: the job they run on, what Costs calls their calls, the function that sends them, what the code
     // adds beneath each, whether each may name a size of its own, and whether its rows are its list. One whose rows are not has steps the code still names, each with a reply of its own, so its words alone are data.
-    public sealed record Tier(string Name, string Group, ModelJob Job, string Caller, string UsedBy, string Adds, bool Sized, bool Iterated = true);
+    public sealed record Tier(string Name, string Group, ModelJob Job, string Caller, string UsedBy, string Adds, bool Sized, bool Iterated = true)
+    {
+        // Everything its prompts do between them, in one line.
+        public string Does { get; init; } = string.Empty;
+    }
 
-    public static Tier BronzeChunk { get; } = new("Bronze Chunk", "Bronze", JobModels.Chunk, TurnSummary.Caller, "embed_turn", BronzeSteps.Adds, false);
-    public static Tier SilverChunk { get; } = new("Silver Chunk", "Silver", JobModels.WholeSilver, SilverMaking.Caller, ChunkRefining.FunctionName, SilverMaking.Adds, true);
+    public static Tier BronzeChunk { get; } = new("Bronze Chunk", "Bronze", JobModels.Chunk, TurnSummary.Caller, "embed_turn", BronzeSteps.Adds, false)
+        { Does = "Breaks each thing said into short memories, and says what kind each one is." };
+    public static Tier SilverChunk { get; } = new("Silver Chunk", "Silver", JobModels.WholeSilver, SilverMaking.Caller, ChunkRefining.FunctionName, SilverMaking.Adds, true)
+        { Does = "Writes one memory of each matter that stands alone, and checks it against what was said." };
 
-    public static Tier SilverNode { get; } = new(NodeTiers.SilverNodeTier, NodeTiers.SilverNodeTier, JobModels.SilverNodes, NodeMaking.Caller, NodeMaking.SilverFunctionName, string.Empty, false, Iterated: false);
+    public static Tier SilverNode { get; } = new(NodeTiers.SilverNodeTier, NodeTiers.SilverNodeTier, JobModels.SilverNodes, NodeMaking.Caller, NodeMaking.SilverFunctionName, string.Empty, false, Iterated: false)
+        { Does = "Leaves out the words that name no thing, groups the rest, and says what type of thing each is." };
 
     // Gold's prompts join as their own work is moved to the table.
     public static IReadOnlyList<Tier> Tiers { get; } = [BronzeChunk, SilverChunk, SilverNode];
@@ -137,8 +144,9 @@ public static class PromptTable
             })
             .Where(version => version.PromptId.Length > 0 && version.Words.Length > 0).ToArray();
 
-    // What it does, by the line its words open with, so a prompt told to do something else says so; one that opens with no short line keeps the line it had.
-    private static string Opening(ModelPrompt prompt, string words) => words.Split('\n')[0].Trim() is { Length: >= 10 and <= 90 } line ? line : prompt.Does;
+    // What it does, by the line its words open with, without the marks that make that line a heading or bold, so a prompt told to do something else says so; one
+    // that opens with no short line keeps the line it had.
+    private static string Opening(ModelPrompt prompt, string words) => Regex.Replace(words.Split('\n')[0].Trim(), @"^#{1,6}\s+|\*\*", string.Empty) is { Length: >= 10 and <= 90 } line ? line : prompt.Does;
 
     public const string FromTheCode = "in the code";
 
