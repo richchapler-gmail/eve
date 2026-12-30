@@ -1141,7 +1141,7 @@ public sealed class EnrichFunctionTests
             if (pile)
                 piles.Enqueue(query);
             IReadOnlyList<JsonObject> rows = query.Contains("print Bar", StringComparison.Ordinal) ? [new() { ["Bar"] = 0.5, ["Cap"] = 3, ["ThroughNodes"] = on, ["NodeScore"] = 0.75 }]
-                : through ? [new() { [maas.Data.NodeRecall.PathColumn] = new JsonArray("node", "dog", 1, 0.91) }, new() { [maas.Data.NodeRecall.PathColumn] = """["pull","dog",1,7,[["t1|UserSummary|1",2,"Rex is a husky.",0.7]]]""" }, Row("Rex is a husky.")]
+                : through ? [new() { [maas.Data.NodeRecall.PathColumn] = new JsonArray("node", "dog", 1, 0.91) }, new() { [maas.Data.NodeRecall.PathColumn] = """["pull","dog",1,7,[{"key":"t1|UserSummary|1","tier":2,"words":"Rex is a husky.","score":0.7}]]""" }, Row("Rex is a husky.")]
                 : pile ? [Row("Alex asked how the dogs are.")]
                 : noun.Length > 0 && query == maas.Data.RecallQueries.ParseNouns(prompt) ? [new() { ["Noun"] = noun }] : [];
             return Task.FromResult(rows);

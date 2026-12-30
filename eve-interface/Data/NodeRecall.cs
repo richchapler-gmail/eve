@@ -77,14 +77,14 @@ public static class NodeRecall
         ];
 
     // The rows the pile carries beside its memories: every matched node with its scores, and each one's memories, the closest few with a count of all.
-    // P1 is the whole prompt's cosine, since the page matches it whole.
+    // P1 is the whole prompt's cosine, since the page matches it whole. Each memory is a bag, since a list of packed arrays was not read back as arrays when it was tried.
     public static string[] PathLets(Asked asked)
         =>
         [
             "let MatchedNodes = union (BronzeNodes | where Words in (Matched) | distinct Words | extend NodeTier = 2), (BetterNodes | where Words in (Matched) | distinct Words, NodeTier = Tier);",
             "let Pulls = Owned | join kind=inner (Named | project MemoryId, Tier, Chunk, P1, Key = iff(Tier == 2, tostring(Evidence[0]), strcat(Tier, \"|\", MemoryId))) on MemoryId",
             "| order by Words asc, NodeTier asc, P1 desc | extend Place = row_number(1, Words != prev(Words) or NodeTier != prev(NodeTier))",
-            $"| summarize Count = count(), Kept = make_list_if(pack_array(Key, Tier, substring(Chunk, 0, {(RecallPath.MostCharactersKept + 1).ToString(CultureInfo.InvariantCulture)}), P1), Place <= {RecallPath.MostChunksKept.ToString(CultureInfo.InvariantCulture)}) by Words, NodeTier;",
+            $"| summarize Count = count(), Kept = make_list_if(bag_pack(\"key\", Key, \"tier\", Tier, \"words\", substring(Chunk, 0, {(RecallPath.MostCharactersKept + 1).ToString(CultureInfo.InvariantCulture)}), \"score\", P1), Place <= {RecallPath.MostChunksKept.ToString(CultureInfo.InvariantCulture)}) by Words, NodeTier;",
             $"let {PathRows} = union (MatchedNodes | join kind=inner Near on $left.Words == $right.Entity | project {PathColumn} = pack_array(\"node\", Words, NodeTier, {string.Join(", ", Numbers(asked).Select(at => $"W{at}"))})),",
             $"  (Pulls | project {PathColumn} = pack_array(\"pull\", Words, NodeTier, Count, Kept));",
         ];
@@ -100,7 +100,7 @@ public static class NodeRecall
             asked.Words.Select((word, index) => new PathWord(word.Word, nodes.Where(node => node.Scores[index] >= asked.Bar).OrderByDescending(node => node.Scores[index])
                 .Select(node => new PathNode(node.Node, node.Tier, node.Scores[index])).ToList())).ToList(),
             said["pull"].Select(pull => new PathPull(pull[1]!.ToString(), Tier(pull[2]?.ToString()),
-                All(pull[4]).Select(chunk => new PathChunk(chunk![0]!.ToString(), Tier(chunk[1]?.ToString()), chunk[2]!.ToString(), Score(chunk[3]))).ToList(), (int)Score(pull[3]))).ToList());
+                All(pull[4]).Select(chunk => new PathChunk(chunk!["key"]!.ToString(), Tier(chunk["tier"]?.ToString()), chunk["words"]!.ToString(), Score(chunk["score"]))).ToList(), (int)Score(pull[3]))).ToList());
     }
 
     // Each word's nearest nodes, Gold first on a tie, with how many nodes stand at each line.
