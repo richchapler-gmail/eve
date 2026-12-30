@@ -109,12 +109,6 @@ public sealed class OperationalFunctions
         FunctionContext context)
         => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, NodeMaking.LineageFunctionName, _nodes.GetNodeLineageAsync, context.CancellationToken, adminOnly: true);
 
-    [Function(KeptJokes.SuspectFunctionName)]
-    public Task<IActionResult> SuspectJokesAsync(
-        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + KeptJokes.SuspectFunctionName + "/invoke")] HttpRequest request,
-        FunctionContext context)
-        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, KeptJokes.SuspectFunctionName, _operational.SuspectJokesAsync, context.CancellationToken, adminOnly: true);
-
     [Function(KeptJokes.MarkFunctionName)]
     public Task<IActionResult> MarkJokesAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + KeptJokes.MarkFunctionName + "/invoke")] HttpRequest request,

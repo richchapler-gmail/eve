@@ -27,7 +27,6 @@ public static class CostJobs
         [ChunkDistilling.Caller] = "Distill Chunks",
         [ChunkRechunking.Caller] = "Re-Chunk",
         [ChunkingComparison.Caller] = "Compare Chunking",
-        [KeptJokes.Caller] = "Suspect Jokes",
         [NodeMaking.Caller] = "Make Nodes",
         [SilverMaking.Caller] = "Make Silver",
         [GoldMaking.Caller] = "Make Gold",
