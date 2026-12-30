@@ -63,6 +63,7 @@ public static class DataExplorerTables
     public const string ChunksFunction = "route_chunks";
     public const string SummaryCacheFunction = "route_summary_cache";
     public const string GoldChunksFunction = "route_gold_chunks";
+    public const string GoldComparisonsFunction = "route_gold_comparisons";
     public const string SilverChunksFunction = "route_silver_chunks";
     public const string SilverQuarantineFunction = "route_silver_quarantine";
     public const string PhotosFunction = "route_photos";
@@ -84,7 +85,8 @@ public static class DataExplorerTables
         [EveTables.SummaryCache] = (SummaryCacheFunction, SendEvent.SummaryKind, "A benchmark history turn's summary embed_turn sent through the Event Hub, kept by its checksum, typed by the SummaryCache columns."),
         [EveTables.SilverChunks] = (SilverChunksFunction, SendEvent.SilverChunkKind, "Each Silver chunk and read-through mark rechunk_chunks sent through the Event Hub, appended, typed by the SilverChunks columns."),
         [EveTables.SilverQuarantine] = (SilverQuarantineFunction, SendEvent.SilverQuarantineKind, "Each fact rechunk_chunks kept out of Silver, with the gate it failed, sent through the Event Hub, typed by the SilverQuarantine columns."),
-        [EveTables.GoldChunks] = (GoldChunksFunction, SendEvent.GoldChunkKind, "Each Distilled Chunk distill_chunks sent through the Event Hub, appended, typed by the GoldChunks columns."),
+        [EveTables.GoldChunks] = (GoldChunksFunction, SendEvent.GoldChunkKind, "Each Gold memory made or ended, sent through the Event Hub, appended, typed by the GoldChunks columns."),
+        [EveTables.GoldComparisons] = (GoldComparisonsFunction, SendEvent.GoldComparisonKind, "Each look back Gold was made from sent through the Event Hub, appended, typed by the GoldComparisons columns."),
         [EveTables.NodeVerdicts] = (NodeVerdictsFunction, SendEvent.NodeVerdictKind, "Each verdict judge_nodes sent through the Event Hub, appended, typed by the NodeVerdicts columns."),
         [EveTables.SilverNodes] = (SilverNodesFunction, SendEvent.SilverNodeKind, "Each Silver node sent through the Event Hub, appended, typed by the SilverNodes columns."),
         [EveTables.GoldNodes] = (GoldNodesFunction, SendEvent.GoldNodeKind, "Each Gold node sent through the Event Hub, appended, typed by the GoldNodes columns."),

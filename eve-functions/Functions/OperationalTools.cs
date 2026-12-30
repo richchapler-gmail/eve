@@ -999,13 +999,14 @@ public sealed class OperationalTools
             OperationalAnswer.Page(body), OperationalAnswer.TranscriptColumns, ["Timestamp"]);
     }
 
-    // With sourceKeys or sourceTurnIds, a row's sources instead of a page: the Bronze chunks it names and the person asking's turns behind it.
+    // With sourceKeys, sourceSilverIds or sourceTurnIds, a row's sources instead of a page: the Bronze and Silver it names and the person asking's turns behind it.
     public async Task<JsonNode?> GetChunksAsync(JsonObject body, CancellationToken cancellationToken)
     {
         var keys = OperationalAnswer.Strings(body, "sourceKeys");
+        var silverIds = OperationalAnswer.Strings(body, "sourceSilverIds");
         var turnIds = OperationalAnswer.Strings(body, "sourceTurnIds");
-        if (keys.Count > 0 || turnIds.Count > 0)
-            return await GetChunkSourcesAsync(keys, turnIds, Person(body), cancellationToken).ConfigureAwait(false);
+        if (keys.Count > 0 || silverIds.Count > 0 || turnIds.Count > 0)
+            return await GetChunkSourcesAsync(keys, silverIds, turnIds, Person(body), cancellationToken).ConfigureAwait(false);
         if (Person(body) is not { } userId)
             return new JsonObject { ["message"] = "No person was named, so no chunks are read." };
         var page = _query(OperationalAnswer.ChunksQuery(body, userId), cancellationToken);
@@ -1018,13 +1019,13 @@ public sealed class OperationalTools
         return answer;
     }
 
-    private async Task<JsonNode?> GetChunkSourcesAsync(IReadOnlyList<string> keys, IReadOnlyList<string> turnIds, string? userId, CancellationToken cancellationToken)
+    private async Task<JsonNode?> GetChunkSourcesAsync(IReadOnlyList<string> keys, IReadOnlyList<string> silverIds, IReadOnlyList<string> turnIds, string? userId, CancellationToken cancellationToken)
     {
         string? chunksQuery = ChunkTiers.SourceChunksQuery(keys);
         string? turnsQuery = userId is null ? null : ChunkTiers.SourceTurnsQuery(turnIds, userId);
         var chunks = chunksQuery is null ? Task.FromResult<IReadOnlyList<KustoRow>>([]) : _query(chunksQuery, cancellationToken);
         var turns = turnsQuery is null ? Task.FromResult<IReadOnlyList<KustoRow>>([]) : _query(turnsQuery, cancellationToken);
-        string? silverQuery = userId is null ? null : ChunkTiers.SourceSilverQuery(keys, userId);
+        string? silverQuery = userId is null ? null : ChunkTiers.SourceSilverQuery(silverIds, keys, userId);
         var silver = silverQuery is null ? Task.FromResult<IReadOnlyList<KustoRow>>([]) : _query(silverQuery, cancellationToken);
         return new JsonObject
         {

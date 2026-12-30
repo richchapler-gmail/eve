@@ -574,6 +574,24 @@ public class DeploySurfaceTests
     public void ATryOfGoldFailsWhereNoModelCouldBeAsked(string memory, TestInstanceUse.Outcome expected)
         => Assert.Equal(expected, TestInstanceUse.JudgeGold(200, maas.Functions.InvokeEnvelope.Succeeded(System.Text.Json.Nodes.JsonNode.Parse($"{{\"message\":\"1\",\"memories\":[{memory}]}}")!).ToJsonString()).Outcome);
 
+    // What was kept is waited for until it has all landed, and fails where a Gold taken into another still stands, or Silver is still offered beside the Gold it is in.
+    [Theory]
+    [InlineData("2|new", 0, TestInstanceUse.Outcome.Answered)]
+    [InlineData("1|new", 0, null)]                                    // a look back still to land
+    [InlineData("2", 0, null)]                                        // the Gold still to land
+    [InlineData("2|new,old", 0, TestInstanceUse.Outcome.Failed)]      // the Gold it took in was not ended
+    [InlineData("2|new", 1, TestInstanceUse.Outcome.Failed)]          // its Silver would be married again
+    public void KeptGoldIsReadBackWhole(string landed, int offered, TestInstanceUse.Outcome? expected)
+    {
+        var output = System.Text.Json.Nodes.JsonNode.Parse("""{"memories":[{"near":[{}],"gold":{"id":"old","goldIds":[]}},{"near":[{}],"gold":{"id":"new","goldIds":["old"]}},{"message":"Married just above."}]}""")!;
+        var parts = landed.Split('|');
+        var ids = parts.Length > 1 ? parts[1].Split(',') : [];
+        string Cell(string? id) => id is null ? $"[{parts[0]},null,null,null,null,null,null]" : $"[null,\"{id}\",\"Biscuit is a parrot.\",[\"s1\"],[\"b1\"],[\"t1\"],{offered}]";
+        string rows = $$"""{"Tables":[{"TableName":"Table_0","Columns":[{"ColumnName":"Looks"},{"ColumnName":"GoldId"},{"ColumnName":"Chunk"},{"ColumnName":"SilverIds"},{"ColumnName":"ChunkKeys"},{"ColumnName":"TranscriptIds"},{"ColumnName":"StillOffered"}],"Rows":[{{string.Join(",", ids.Prepend(null).Select(Cell))}}]}]}""";
+
+        Assert.Equal(expected, TestInstanceUse.JudgeGoldKept(maas.Functions.InvokeEnvelope.Succeeded(output).ToJsonString(), maas.Data.KustoTable.Read(rows))?.Outcome);
+    }
+
     // A word both ships held would lead each question to both memories, and the try would pass with the parts not kept apart; every minute that can name a ship.
     [Fact]
     public void TheTwoShipsOfATryShareNoWord()

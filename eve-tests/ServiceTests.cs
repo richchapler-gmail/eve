@@ -2764,6 +2764,7 @@ public sealed class ServiceTests
         // A memory made from turns goes when any turn behind it was erased.
         Assert.Contains("TranscriptIds", Ids("SilverChunks"));
         Assert.Contains("TranscriptIds", Ids("GoldChunks"));
+        Assert.Contains("TranscriptIds", Ids("GoldComparisons"));
         Assert.Contains("TranscriptIds", Ids("SilverNodes"));
         Assert.Contains("TranscriptIds", Ids("GoldNodes"));
         Assert.Contains("TranscriptIds", Ids("PromptSteps"));

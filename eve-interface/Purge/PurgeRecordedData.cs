@@ -31,6 +31,7 @@ public static class PurgeRecordedData
             EveTables.SilverChunks,
             EveTables.SilverQuarantine,
             EveTables.GoldChunks,
+            EveTables.GoldComparisons,
             EveTables.PromptSteps,
             // Says whose each row is and no turn, so one person's go by PersonPredicate.
             EveTables.PackedPrompts
@@ -163,7 +164,7 @@ public static class PurgeRecordedData
         EveTables.Transcripts or EveTables.Nodes or EveTables.NodeVerdicts or EveTables.Edges or EveTables.TranscriptEntities or EveTables.Chunks or EveTables.TurnConfigurations or EveTables.Logs => $"TranscriptId in ({quotedIds})",
         EveTables.Costs => $"TranscriptId in ({quotedIds})",
         // A Silver or Gold chunk or node goes when any turn behind it goes, since its words came from that turn too; it is made again from what is left.
-        EveTables.SilverChunks or EveTables.SilverQuarantine or EveTables.GoldChunks or EveTables.SilverNodes or EveTables.GoldNodes or EveTables.PromptSteps => $"array_length(set_intersect(TranscriptIds, dynamic([{quotedIds}]))) > 0",
+        EveTables.SilverChunks or EveTables.SilverQuarantine or EveTables.GoldChunks or EveTables.GoldComparisons or EveTables.SilverNodes or EveTables.GoldNodes or EveTables.PromptSteps => $"array_length(set_intersect(TranscriptIds, dynamic([{quotedIds}]))) > 0",
         _ => null
     };
 
@@ -178,7 +179,7 @@ public static class PurgeRecordedData
                 + (any ? $" and not(tostring(Record.TranscriptId) in ({kept}) or tostring(Record.TurnId) in ({kept}))" : string.Empty),
             EveTables.Transcripts or EveTables.Nodes or EveTables.NodeVerdicts or EveTables.Edges or EveTables.TranscriptEntities or EveTables.Chunks or EveTables.TurnConfigurations or EveTables.Logs => "isnotempty(TranscriptId)" + (any ? $" and TranscriptId !in ({kept})" : string.Empty),
             EveTables.Costs => "isnotempty(TranscriptId)" + (any ? $" and TranscriptId !in ({kept})" : string.Empty),
-            EveTables.SilverChunks or EveTables.SilverQuarantine or EveTables.GoldChunks or EveTables.SilverNodes or EveTables.GoldNodes or EveTables.PromptSteps => any ? $"array_length(set_difference(TranscriptIds, dynamic([{kept}]))) > 0" : "true",
+            EveTables.SilverChunks or EveTables.SilverQuarantine or EveTables.GoldChunks or EveTables.GoldComparisons or EveTables.SilverNodes or EveTables.GoldNodes or EveTables.PromptSteps => any ? $"array_length(set_difference(TranscriptIds, dynamic([{kept}]))) > 0" : "true",
             _ => null
         };
     }
@@ -353,7 +354,7 @@ public static class PurgeRecordedData
         [EveTables.EventHubRecords, EveTables.TurnConfigurations, EveTables.Chunks, EveTables.Nodes, EveTables.NodeVerdicts, EveTables.Edges, EveTables.TranscriptEntities, EveTables.Transcripts];
 
     // Silver and Gold made from these turns alone go; one that also stands on the person's words stays, for distilling again.
-    public static readonly IReadOnlyList<string> ScheduledDistilledTables = [EveTables.SilverChunks, EveTables.SilverQuarantine, EveTables.GoldChunks, EveTables.SilverNodes, EveTables.GoldNodes, EveTables.PromptSteps];
+    public static readonly IReadOnlyList<string> ScheduledDistilledTables = [EveTables.SilverChunks, EveTables.SilverQuarantine, EveTables.GoldChunks, EveTables.GoldComparisons, EveTables.SilverNodes, EveTables.GoldNodes, EveTables.PromptSteps];
 
     // A distilled row whose every turn is among these, named in one command so no row is judged against part of the list.
     public static string WhollyFromPredicate(IReadOnlyList<string> turnIds)

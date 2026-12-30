@@ -271,6 +271,7 @@ public sealed class PurgeMemoryTests
                 ".delete table SilverChunks records <| SilverChunks | where array_length(set_intersect(TranscriptIds, dynamic([\"turn-1\", \"turn-2\"]))) > 0",
                 ".delete table SilverQuarantine records <| SilverQuarantine | where array_length(set_intersect(TranscriptIds, dynamic([\"turn-1\", \"turn-2\"]))) > 0",
                 ".delete table GoldChunks records <| GoldChunks | where array_length(set_intersect(TranscriptIds, dynamic([\"turn-1\", \"turn-2\"]))) > 0",
+                ".delete table GoldComparisons records <| GoldComparisons | where array_length(set_intersect(TranscriptIds, dynamic([\"turn-1\", \"turn-2\"]))) > 0",
                 ".delete table PromptSteps records <| PromptSteps | where array_length(set_intersect(TranscriptIds, dynamic([\"turn-1\", \"turn-2\"]))) > 0",
                 ".delete table PackedPrompts records <| PackedPrompts | where UserId == \"ash\"",
                 ".delete table Nodes records <| Nodes | where TranscriptId in (\"turn-1\", \"turn-2\")",
@@ -290,7 +291,7 @@ public sealed class PurgeMemoryTests
     // Graph alone for one user prunes the view after its rows go; Transcripts alone leaves the graph and the view as they are.
     [Theory]
     [InlineData("graph", "Nodes,NodeVerdicts,SilverNodes,GoldNodes,Edges,TranscriptEntities,NodeFirstAndLastSeen,EventHubRecords,EntityVectors")] // the graph, the verdicts on its words, the nodes made from it and its entities, then the vectors nothing holds any more
-    [InlineData("transcripts", "EventHubRecords,EventHubRecords,TurnConfigurations,Chunks,SilverChunks,SilverQuarantine,GoldChunks,PromptSteps,PackedPrompts,Transcripts,EventHubRecords,EntityVectors")] // the turns, their chunks, the Silver, quarantined and Gold chunks made from them, what each prompt did to them, the prompts packed for them, the sentences kept for speed, and nothing of the graph
+    [InlineData("transcripts", "EventHubRecords,EventHubRecords,TurnConfigurations,Chunks,SilverChunks,SilverQuarantine,GoldChunks,GoldComparisons,PromptSteps,PackedPrompts,Transcripts,EventHubRecords,EntityVectors")] // the turns, their chunks, the Silver, quarantined and Gold chunks made from them, what Gold was compared with, what each prompt did to them, the prompts packed for them, the sentences kept for speed, and nothing of the graph
     public async Task AUsersGraphAndTranscriptsGoApart(string kind, string tables)
     {
         var group = kind == "graph" ? maas.Purge.PurgeRecordedData.Graph : maas.Purge.PurgeRecordedData.Transcripts;
