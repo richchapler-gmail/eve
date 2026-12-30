@@ -308,6 +308,7 @@ public static class EnrichPrompt
                 ["promptScore"] = item.Entry.Score,
                 ["equation"] = item.Entry.Equation,
                 ["why"] = item.Why,
+                ["tier"] = maas.Data.ChunkRecall.TierName(item.Entry.Position),
             };
         }).ToArray());
         return (packed.Chunks.ToList(), notPacked);

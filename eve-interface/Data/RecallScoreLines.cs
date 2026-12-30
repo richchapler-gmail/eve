@@ -118,9 +118,9 @@ public static class RecallScoreLines
             : string.IsNullOrEmpty(closest) ? "Words" : "Words: " + Regex.Replace(closest, @" [\d.]+(?=,|$)", string.Empty);
 
     // Read apart from Read, so the score lines it reads stay as they were; a memory that just missed has no line in them.
-    public static IReadOnlyList<(double Score, string Text, string Why)> ReadNotPacked(string? notSent)
+    public static IReadOnlyList<(double Score, string Text, string Why, string Tier)> ReadNotPacked(string? notSent)
     {
-        var lines = new List<(double Score, string Text, string Why)>();
+        var lines = new List<(double Score, string Text, string Why, string Tier)>();
         bool inSection = false;
         foreach (string raw in (notSent ?? string.Empty).ReplaceLineEndings("\n").Split('\n'))
         {
@@ -131,7 +131,9 @@ public static class RecallScoreLines
                 continue;
             }
             if (inSection && NotPackedLine.Match(line) is { Success: true } next)
-                lines.Add((Number(next.Groups["score"].Value), next.Groups["text"].Value, next.Groups["why"].Value));
+                lines.Add((Number(next.Groups["score"].Value), next.Groups["text"].Value, next.Groups["why"].Value, string.Empty));
+            else if (inSection && lines.Count > 0 && line.StartsWith(PackedPromptReport.TierLabel, StringComparison.Ordinal))
+                lines[^1] = lines[^1] with { Tier = line[PackedPromptReport.TierLabel.Length..].Trim() };
         }
         return lines;
     }
