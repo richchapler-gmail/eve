@@ -557,7 +557,7 @@ window.addEventListener("message", event => {
   .flow-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; user-select: text; cursor: text; } .flow-text.typed { color: #b9c8d8; font-size: var(--font-caption); }
   .flow-word { border-bottom: 1px solid #ffe08a; color: #ffe9b0; }
   .flow .tpill.kind { flex: none; max-width: 100%; white-space: normal; } .flow .tpill .words { overflow: visible; overflow-wrap: anywhere; }
-  .flow .tpill.left-out { border-style: dashed; } .flow [data-thing] { cursor: pointer; } .flow [data-thing]:focus-visible { outline: 2px solid #ffe08a; outline-offset: 1px; }
+  .flow .tpill.left-out { border-style: dashed; } .flow.following [data-box=split] .tpill { opacity: 1; } .flow [data-thing] { cursor: pointer; } .flow [data-thing]:focus-visible { outline: 2px solid #ffe08a; outline-offset: 1px; }
   .flow :is(.tpill, .flow-word, .flow-line) { transition: opacity .15s; }
   /* One thing pointed at or pressed: its whole way through stays, moving the way the words went, and the rest goes dim. */
   .flow.following :is(.tpill, .flow-line):not(.lit) { opacity: .16; } .flow.following .flow-line:not(.lit) { opacity: .05; } .flow.following .flow-word:not(.lit) { opacity: .5; }
@@ -4736,8 +4736,8 @@ function drawFlow(turn, view, drawing) {
       fixes.length ? fixes.map(fix => { const [was, is] = fix.split(" → "); return `<div class="flow-fix"><s>${escapeText(was)}</s> → <b>${escapeText(is || "")}</b></div>`; }).join("") + `<div class="flow-side">Read as</div><div class="flow-text">${corrected.parts.map(part => part.changed ? `<b class="flow-fixed">${flowText(part.text, flow.words, "prompt")}</b>` : flowText(part.text, flow.words, "prompt")).join("")}</div>`
         : `<div class="flow-says">${escapeText(corrected && corrected.state && corrected.state !== "no changes" ? corrected.state : FLOW_NO_FIXES)}</div>`),
     // The parent prompt's children, each on its own; a prompt that says one thing is its own only child.
-    split: (turn.packed.promptChunks.length ? turn.packed.promptChunks.map((chunk, at) => [`Child ${at + 1}`, chunk.text]) : [["One child", corrected && corrected.parts.length ? corrected.parts.map(part => part.text).join("") : turn.prompt.text]])
-      .map(([name, text]) => `<div class="flow-side">${name}</div><div class="flow-text">${flowText(text, flow.words, "split")}</div>`).join(""),
+    split: (turn.packed.promptChunks.length ? turn.packed.promptChunks.map((chunk, at) => [`child ${at + 1}`, chunk.text]) : [["child 1", corrected && corrected.parts.length ? corrected.parts.map(part => part.text).join("") : turn.prompt.text]])
+      .map(([name, text]) => `<span class="pill pill-fit tpill kind"><span class="words">${flowText(text, flow.words, "split")}</span>${kindBadge(name)}</span>`).join(""),
     response: `<div class="flow-text">${escapeText(turn.response.text)}</div>` };
   const listed = box => {
     const things = flow.boxes[box];
