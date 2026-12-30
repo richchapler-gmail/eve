@@ -135,6 +135,8 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
     // The places left for a button, a row of keys and a pager, as they stand once the page has loaded, and three of them pressed.
     widgets.buttons = await evaluate(`(async () => {
         const answer = { unfilled: document.querySelectorAll('[data-button], [data-cassette], [data-pager], [data-refresh]').length };
+        // A press wired before its button is drawn reaches nothing, so each that can be pressed now has one, but Try, which sends its form.
+        answer.pressless = Object.keys(BUTTONS).filter(id => !$(id).onclick && !$(id).disabled && !$(id).hidden);
         const kept = navigator.clipboard, copy = $('turnCopy');
         Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => {} } });
         document.querySelector('#logsViews [data-view=errors]').click();
