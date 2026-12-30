@@ -2478,6 +2478,54 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True((state, parts) == (corrected["state"]!.GetValue<string>(), drawn), equivalenceClass);
     }
 
+    // Matched and Pulled show what recall kept with the Packed Prompt, or say in plain words why there is nothing kept.
+    [Theory]
+    [InlineData("• corrected: no changes", "Not Used Yet", "a turn packed without going through nodes")]
+    [InlineData("• recall path: {\"words\":[", "kept, but could not be read", "a line cut short")]
+    [InlineData("• recall path: {\"words\":[],\"pulled\":[{\"node\":\"dog\",\"tier\":\"Gold\",\"count\":1,\"chunks\":[4]}],\"chunks\":[]}", "kept, but could not be read", "a node naming a chunk that is not kept")]
+    [InlineData(null, "not applicable", "a turn with nothing packed")]
+    public void ATranscriptTurnSaysWhyItHasNoRecallPath(string? bullet, string state, string equivalenceClass)
+        => Assert.True(TurnKeeping(bullet)["path"]!["state"]!.GetValue<string>() == state, equivalenceClass);
+
+    // A word can be followed to its nodes and on to their chunks: a chunk two nodes led to is under both, each list closest first, and a node reached
+    // from two words names both.
+    [Fact]
+    public void ATranscriptTurnFollowsEachWordToItsNodesAndTheirChunks()
+    {
+        var shared = new PathChunk("t-1|UserSummary|0", ChunkTiers.Silver, "The dog waited at the airport\nall day", 0.71);
+        var line = new RecallPath(
+            [new PathWord("airport", [new PathNode("airfield", ChunkTiers.Bronze, 0.62), new PathNode("airport", ChunkTiers.Silver, 1)]), new PathWord("runway", [new PathNode("airfield", ChunkTiers.Bronze, 0.8)]), new PathWord("lamp", [])],
+            [new PathPull("airport", ChunkTiers.Silver, [new PathChunk("t-2|UserSummary|0", ChunkTiers.Bronze, "An airport is loud", 0.4), shared], 2), new PathPull("airfield", ChunkTiers.Bronze, [shared], 1)]).Line();
+
+        var path = TurnKeeping("• recall path: " + line)["path"]!;
+
+        Assert.Equal(["airport: airport Silver 1.00, airfield Bronze 0.62", "runway: airfield Bronze 0.80", "lamp: "], path["matched"]!.AsArray()
+            .Select(word => $"{word!["word"]}: " + string.Join(", ", word["nodes"]!.AsArray().Select(node => $"{node!["node"]} {node["tier"]} {node["score"]}"))));
+        Assert.Equal(["0 airport Silver 2: The dog waited at the airport\nall day Silver 0.71, An airport is loud Bronze 0.40", "0 1 airfield Bronze 1: The dog waited at the airport\nall day Silver 0.71"], path["pulled"]!.AsArray()
+            .Select(pull => $"{string.Join(" ", pull!["words"]!.AsArray())} {pull["node"]} {pull["tier"]} {pull["count"]}: " + string.Join(", ", pull["chunks"]!.AsArray().Select(chunk => $"{chunk!["words"]} {chunk["tier"]} {chunk["score"]}"))));
+    }
+
+    // A common word leads to hundreds of chunks: the closest are kept, their words cut, and the count still says how many there were.
+    [Fact]
+    public void ARecallPathKeepsTheClosestChunksAndCountsTheRest()
+    {
+        var many = Enumerable.Range(0, 300).Select(index => new PathChunk($"t-{index}", ChunkTiers.Bronze, new string('a', 5000), index / 300d)).ToList();
+
+        string line = new RecallPath([], [new PathPull("work", ChunkTiers.Bronze, many, many.Count)]).Line();
+        var pull = Assert.Single(RecallPath.Read("• recall path: " + line, true).Path!.Pulled);
+
+        Assert.Equal((300, RecallPath.MostChunksKept, "t-299"), (pull.Count, pull.Chunks.Count, pull.Chunks[0].Key));
+        Assert.True(line.Length < 10_000, $"{line.Length} characters");
+        Assert.DoesNotContain('\n', line);
+    }
+
+    private static System.Text.Json.Nodes.JsonNode TurnKeeping(string? bullet)
+    {
+        var said = DateTimeOffset.UnixEpoch.AddDays(1);
+        string packed = bullet is null ? "" : PackedPromptReport.SentBanner + " =====\nWhere is the dog?\n" + PackedPromptReport.NotSentBanner + "\nNothing was packed.\n" + PackedPromptReport.SectionRule + "\n" + bullet;
+        return TranscriptTurnView.Of(new TranscriptExchange(said, "c-1", "x-1", "t-1", "Where is the dog?", packed, "In the yard.", "v1", packed.Length, "", "", "a-model"), said.AddHours(1), null);
+    }
+
     // The line under the graph's search tells an empty box, a word that names nothing and a word that names something apart, and says the walk
     // stops at the speaker only when it met the speaker without the word naming it.
     [Theory]
@@ -3559,6 +3607,37 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     public async Task WhatNearlyCameBackIsABoxUnderTheTurn(string missed, string expected, string equivalenceClass)
     {
         string said = await RunWebInterfaceAsync($$"""notPackedHtml({{missed}}).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()""");
+
+        Assert.True(JsonSerializer.Deserialize<string>(said) == expected, $"{equivalenceClass}: {said}");
+    }
+
+    // Each half of a turn reads top to bottom as the Recall Rule Set does, and only the prompt is matched, pulled for and packed.
+    [Fact]
+    public async Task ATurnReadsInTheOrderOfTheRecallRuleSet()
+    {
+        string said = await RunWebInterfaceAsync("""
+            (() => {
+                const side = { text: "words", vector: "", entities: [], chunks: [], chunksLabel: "└ Chunked", chunksText: "", corrected: { state: "not applicable" } };
+                const labels = html => [...html.matchAll(/<div class="label[^>]*>([^<]*)</g)].map(found => found[1].replace("└ ", "")).join(", ");
+                return [labels(turnSide(side, "Prompt", false, { state: "Not Used Yet" }, "packed")), labels(turnSide({ ...side, corrected: null }, "Response", true))];
+            })()
+            """);
+
+        Assert.Equal(["Prompt, Corrected, Chunked, Parsed, Matched, Pulled, Packed", "Response, Chunked, Parsed"], JsonSerializer.Deserialize<string[]>(said)!);
+    }
+
+    // Under a node the first few chunks show and the rest are behind a count, which owns up to those that were not kept.
+    [Theory]
+    [InlineData(2, 2, "dog Gold a0 0.50 Bronze a1 0.50 Bronze", "few enough to show")]
+    [InlineData(4, 4, "dog Gold a0 0.50 Bronze a1 0.50 Bronze a2 0.50 Bronze More (1) a3 0.50 Bronze", "one more than shows")]
+    [InlineData(4, 90, "dog Gold a0 0.50 Bronze a1 0.50 Bronze a2 0.50 Bronze More (87) a3 0.50 Bronze 86 further off, counted and not kept", "more than were kept")]
+    [InlineData(0, 0, "dog Gold No chunks", "a node that led nowhere")]
+    public async Task ANodesChunksCollapseBehindTheirCount(int kept, int count, string expected, string equivalenceClass)
+    {
+        string said = await RunWebInterfaceAsync($$"""
+            turnPulled({ state: "", pulled: [{ node: "dog", tier: "Gold", words: [0], count: {{count}}, chunks: Array.from({ length: {{kept}} }, (_, index) => ({ words: "a" + index, tier: "Bronze", score: "0.50" })) }] })
+                .replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()
+            """);
 
         Assert.True(JsonSerializer.Deserialize<string>(said) == expected, $"{equivalenceClass}: {said}");
     }
