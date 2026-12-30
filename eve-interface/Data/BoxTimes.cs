@@ -19,6 +19,8 @@ public static class BoxTimes
     public const string SilverChunk = "silverChunk";
     public const string SilverNode = "silverNode";
 
+    public static IReadOnlyList<string> Names => [.. Steps.Select(step => step.Name), BronzeChunk, SilverChunk, SilverNode];
+
     // follow_bronze's line in Logs says a turn's Silver chunks' own time in these words, since its whole time waits on the nodes too.
     public const string ChunksMadeIn = "chunks made in";
 
@@ -36,7 +38,7 @@ public static class BoxTimes
         return told;
     }
 
-    // One row a source. A turn chunked again long after it was said is not in Bronze's average, and an older line, which gives one time for chunks and nodes, is in Silver's only where there were no nodes.
+    // One row a source. A saying of a spoken call is sent minutes after it was said, and a turn chunked again long after, so neither is in Bronze's average; an older line, which gives one time for chunks and nodes, is in Silver's only where there were no nodes.
     public static string AverageQuery(string userId)
     {
         string user = KustoText.Quote(userId);
@@ -46,7 +48,7 @@ public static class BoxTimes
         [
             "union",
             $"  ({EveTables.PackedPrompts} | where Created > ago(7d) and UserId == {user} | top {MostTurns} by Created desc | summarize {kept}),",
-            $"  ({EveTables.Transcripts} | where Timestamp > ago(7d) and {TranscriptUser.Is(user)} | summarize Said = max(Timestamp) by TranscriptId | top {MostTurns} by Said desc",
+            $"  ({EveTables.Transcripts} | where Timestamp > ago(7d) and {TranscriptUser.Is(user)} | extend Kept = ingestion_time() | summarize Said = max(Timestamp), Kept = min(Kept) by TranscriptId | where Kept < Said + 1m | top {MostTurns} by Said desc",
             $"    | join kind=inner ({EveTables.Chunks} | where Created > ago(7d) and UserId == {user} | extend Written = ingestion_time() | summarize Landed = min(Written) by TranscriptId) on TranscriptId",
             $"    | where Landed between (Said .. 10m) | summarize {BronzeChunk} = avg((Landed - Said) / 1ms)),",
             $"  ({EveTables.Logs} | where Timestamp > ago(7d) and Message startswith \"{SilverMaking.FollowFunctionName}: turn\" and Message has \"Silver written\" | top {MostTurns} by Timestamp desc",
@@ -57,7 +59,7 @@ public static class BoxTimes
     public static JsonObject Averages(IReadOnlyList<KustoRow> rows)
     {
         var told = new JsonObject();
-        foreach (string name in Steps.Select(step => step.Name).Concat([BronzeChunk, SilverChunk, SilverNode]))
+        foreach (string name in Names)
             if (rows.Select(row => row.Number(name)).FirstOrDefault(value => value is not null) is { } average && double.IsFinite(average))
                 told[name] = (long)Math.Round(average);
         return told;

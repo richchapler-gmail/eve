@@ -587,6 +587,16 @@ public class DeploySurfaceTests
         Assert.Equal(expected, TestInstanceUse.JudgeReadBack(200, envelope, said).Outcome);
     }
 
+    // The averages are left out of a drawn turn when their read fails, and Bronze's once counted the minutes a call's saying waited to be sent.
+    [Theory]
+    [InlineData("""{"embed":1,"words":2,"query":3,"pack":0,"bronzeChunk":36000,"silverChunk":5,"silverNode":6}""", TestInstanceUse.Outcome.Answered)] // every time told
+    [InlineData("""{"embed":1,"words":2,"query":3,"pack":0,"bronzeChunk":36000,"silverChunk":5}""", TestInstanceUse.Outcome.Failed)]                     // one source gave no row
+    [InlineData("""{"embed":1,"words":2,"query":3,"pack":0,"bronzeChunk":183000,"silverChunk":5,"silverNode":6}""", TestInstanceUse.Outcome.Failed)]    // a call's sayings counted
+    [InlineData("null", TestInstanceUse.Outcome.Failed)]                                                                                               // the read failed
+    public void ATryFailsWhenTheAverageTimesAreNotRead(string averages, TestInstanceUse.Outcome expected)
+        => Assert.Equal(expected, TestInstanceUse.JudgeTimes(200, maas.Functions.InvokeEnvelope.Succeeded(new System.Text.Json.Nodes.JsonObject
+            { [maas.Data.BoxTimes.AverageField] = System.Text.Json.Nodes.JsonNode.Parse(averages) }).ToJsonString()).Outcome);
+
     // In Flight says whether the test copy is up and what it last tried from this line alone, so a try that failed anywhere never reads as passed.
     [Theory]
     [InlineData("success", true, 0, "#684 My web page | five boxes", "Try of evetest: up, passed, #684 My web page | five boxes")] // every row and every question

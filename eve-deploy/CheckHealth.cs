@@ -186,7 +186,11 @@ public static class CheckHealth
             failed += await ReadSilverBackAsync(credential, context, said);
         // Last, since a turn followed is not left for the learning run above.
         if (token is not null && TestInstanceUse.Follows(Environment.GetEnvironmentVariable("EVE_DEPLOY_FILES")))
+        {
             failed += await FollowATurnAsync(credential, context, token);
+            // After it, since its line in Logs is what Silver's times are read from.
+            failed += await AskBackAsync(context, TestInstanceUse.DrawTimes(), TestInstanceUse.JudgeTimes, token);
+        }
         // Words from the code would chunk a turn as well, so only its line says the Prompts table was read.
         if (token is not null)
             failed += await ReadLineBackAsync(credential, context, "embed_turn", said, maas.Data.PromptTable.ChunkedByVersion);
