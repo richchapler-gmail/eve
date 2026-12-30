@@ -4459,6 +4459,21 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True(expected == drawn, $"{equivalenceClass}: {drawn}");
     }
 
+    // One function draws Markdown on every page, and whatever it does not know stands as it was typed.
+    [Theory]
+    [InlineData("1. One\\n  2) Two", "<div class=\"rule numbered\"><span>1.</span><span>One</span></div><div class=\"rule numbered sub\"><span>2)</span><span>Two</span></div>", "numbered lines, one beneath another")]
+    [InlineData("```json\\n{ **a** }\\n\\n# b\\n```\\nc", "<pre>{ **a** }\n\n# b</pre><div class=\"rule-text\">c</div>", "a block of code, its marks left alone")]
+    [InlineData("```\\n<b>", "<pre>&lt;b></pre>", "a block still being typed")]
+    [InlineData("| a | b |\\n|---|:-:|\\n| 1 \\\\| 2 | **c** |\\nd", "<div class=\"markdown-table\"><table><tr><th>a</th><th>b</th></tr><tr><td>1 | 2</td><td><span class=\"rule-name\">c</span></td></tr></table></div><div class=\"rule-text\">d</div>", "a table, and the line after it")]
+    [InlineData("a | b\\nc", "<div class=\"rule-text\">a | b</div><div class=\"rule-text\">c</div>", "a bar that makes no table")]
+    [InlineData("##### Deep\\r\\n#tag", "<div class=\"rule-heading level-3\">Deep</div><div class=\"rule-text\">#tag</div>", "a deep heading, a line end of Windows', and a mark that is no heading")]
+    public async Task MarkdownIsDrawnTheSameOnEveryPage(string text, string expected, string equivalenceClass)
+    {
+        string? drawn = JsonSerializer.Deserialize<string>(await RunWebInterfaceAsync($"markdownHtml(\"{text}\")"));
+
+        Assert.True(expected == drawn, $"{equivalenceClass}: {drawn}");
+    }
+
     // Pending Approval pressed in a real browser: what cannot be undone takes a second press, is left out of Approve All, and nothing is pressed twice while one runs.
     [Fact]
     public async Task WhatCannotBeUndoneTakesASecondPress()
@@ -4469,6 +4484,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     }
 
     // The steps of a try pressed in a real browser: words typed in one outlive another being moved, go with the try and are saved as typed, a tier's last prompt is turned off only by a press made while its warning stands, and a memory is a pill where a reason is plain.
+    // A prompt drawn as a page loses no character and runs nothing, and a size chosen for a job is each of its prompts'.
     [Theory]
     [InlineData("desk", true, "the words beside what they gave")]
     [InlineData("phone", false, "the words above what they gave")]
@@ -4476,7 +4492,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     {
         using var seen = JsonDocument.Parse(await PagesWalked.Value);
 
-        Assert.True($$$"""{"before":"Nothing tried yet","off":"Off, so a try leaves it out","listed":true,"order":"Listen,Check,Find,Write","typed":"New words","sure":true,"tried":["{}","{\"Write\":\"New words\"}"],"pills":["A <b>shed</b>","New words"],"plain":true,"saved":["New words",1,true],"sizes":1,"beside":{{{(beside ? "true" : "false")}}},"beneath":{{{(beside ? "false" : "true")}}},"past":0}"""
+        Assert.True($$$"""{"before":"Nothing tried yet","off":"Off, so a try leaves it out","listed":true,"order":"Listen,Check,Find,Write","typed":"New words","sure":true,"tried":["{}","{\"Write\":\"New words\"}"],"pills":["A <b>shed</b>","New words"],"plain":true,"saved":["New words",1,true],"preview":[true,{{{(beside ? "true,false" : "false,true")}}}],"exact":[true,true,true],"safe":[true,0,true,2],"shown":[true,false,false,true],"sized":["chunk Large","Listen,Listen Again"],"list":[2,false,1,true],"sizes":1,"beside":{{{(beside ? "true" : "false")}}},"beneath":{{{(beside ? "false" : "true")}}},"past":0}"""
             == seen.RootElement.GetProperty("widgets").GetProperty("prompts").GetProperty(width).GetRawText(), $"{equivalenceClass}: {seen.RootElement.GetProperty("widgets").GetProperty("prompts").GetProperty(width).GetRawText()}");
     }
 
