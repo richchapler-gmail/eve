@@ -294,7 +294,10 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
         window.asked = [];
         callTool = async (name, args) => {
             window.asked.push(name + ' ' + (args.page || args.name || ''));
-            if (name === 'find_photos') return { photos: [{ photoId: 'p', name: 'Lake Day', people: [], pets: ['Rex'], place: '', taken: '', description: 'Rex swims', savedAt: at, storedIn: 'Hearth', keptAt: 'Photos/lake.jpg' }] };
+            if (name === 'find_photos') return { photos: [{ photoId: 'p', name: 'Lake Day', people: [], pets: ['Rex'], place: '', taken: '', description: 'Rex swims', savedAt: at, storedIn: 'Hearth', keptAt: 'Photos/lake.jpg' },
+                { photoId: 'q', name: 'Old Barn', people: ['Alex'], pets: [], place: 'Oslo', taken: '2025-07-04T00:00:00Z', takenSureness: 'About', description: 'A long day at the barn. '.repeat(20), savedAt: at, storedIn: 'Hearth', keptAt: 'barn.jpg' },
+                { photoId: 'r', name: 'Lost', people: [], pets: [], place: '', taken: '2025-07', description: 'Gone', savedAt: at, storedIn: 'Hearth', keptAt: 'gone.jpg' }] };
+            if (args.name === 'gone.jpg') return { answered: true, answer: { refused: 'Hearth has no picture of that name' } };
             if (name === 'get_hearth_photo') return { answered: true, answer: { name: args.name, picture: dot + 'AAAA' } };
             return { answered: true, answer: args.page === 1 ? { photos: [{ name: 'lake.jpg', changed: at, taken: '', picture: dot }, { name: '<b>.heic', changed: at, why: 'Not drawn' }], pages: 2, through: 2, held: 3 }
                 : { photos: [{ name: 'dock.jpg', changed: at, taken: '2026-11-02T08:30:00', picture: dot }], pages: 2, through: 3, held: 3 } };
@@ -302,19 +305,21 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
         location.hash = 'photos';
     })()`);
     const status = "$('photosStatus').textContent";
-    await until(`${status}.endsWith('2 of 3')`);
-    const photos = { first: await evaluate("[...document.querySelectorAll('#photoCards .panel')].map(card => [card.querySelector('img').hidden, card.textContent.includes('Rex swims'), card.textContent.includes('Not drawn')])") };
+    await until(`${status}.endsWith('2 of 3') && $('photoCards').textContent.includes('no picture of that name')`);
+    const photos = { first: await evaluate("[...document.querySelectorAll('#photoCards .photo')].map(card => [card.querySelector('img').hidden, card.querySelector('.photo-why').textContent])") };
+    photos.words = await evaluate("[...document.querySelectorAll('#photoCards figcaption')].map(words => [...words.children].map(line => line.textContent.slice(0, 40)).join(' / '))");
+    photos.sizes = await evaluate("new Set([...document.querySelectorAll('#photoCards .photo')].map(card => [card.offsetWidth, card.offsetHeight].join())).size");
     await press('#photosMore');
     await until(`${status}.endsWith('3 of 3')`);
     photos.status = await evaluate(status);
     photos.more = await shows('#photosMore');
-    photos.last = await evaluate("document.querySelector('#photoCards .panel:last-child').textContent");
-    await press('#photoCards .panel:last-child img');
-    await until("document.querySelector('#photoCards .panel:last-child img').src.endsWith('AAAA')");
-    photos.expanded = await evaluate("document.querySelectorAll('#photoCards .panel.expanded').length");
-    await press('#photoCards .panel:last-child img');
-    photos.collapsed = await evaluate("!document.querySelector('#photoCards .panel.expanded') && !document.querySelector('#photoCards .panel:last-child img').src.endsWith('AAAA')");
-    photos.spilling = await evaluate("[...document.querySelectorAll('#photoCards .panel')].filter(card => card.scrollHeight > card.clientHeight + 1).length");
+    photos.last = await evaluate("document.querySelector('#photoCards .photo:last-child figcaption').textContent");
+    await press('#photoCards .photo:last-child img');
+    await until("document.querySelector('#photoCards .photo:last-child img').src.endsWith('AAAA')");
+    photos.expanded = await evaluate("document.querySelectorAll('#photoCards .photo.expanded').length");
+    await press('#photoCards .photo:last-child img');
+    photos.collapsed = await evaluate("!document.querySelector('#photoCards .photo.expanded') && !document.querySelector('#photoCards .photo:last-child img').src.endsWith('AAAA')");
+    photos.spilling = await evaluate("[...document.querySelectorAll('#photoCards .photo')].filter(card => card.scrollHeight > card.clientHeight + 1).length");
     photos.asked = await evaluate("asked.filter(each => each.includes('hearth'))");
     // What matched a memory: right of its Sum at a desk, beneath its scores on a phone, and never past the edge of Packed.
     const matched = {};

@@ -278,7 +278,7 @@ window.addEventListener("message", event => {
           /* Every gap between elements is one of three, small the default, each a multiple of Spacing: Tight 0.75, Normal 1, Roomy 1.25. */
           --spacing: 1; --gap-small: calc(4px * var(--spacing)); --gap-medium: calc(8px * var(--spacing)); --gap-large: calc(16px * var(--spacing)); }
   /* The frame, the header, the side bar, the foot and the words before signing in, is dark blue in Dark and Light alike; it holds these inks itself, so Light changes the pages alone. */
-  :root, body > header, #nav, footer.page-foot, #signedOut { --ink-strong: #fff; --nav-line: rgba(255, 255, 255, .22); --nav-line-open: rgba(255, 255, 255, .45); --grip: #a9bdd3; --nav-line-edit: rgba(255, 255, 255, .35); --ink: #e8eef6; --ink-quiet: #9fb3cc; --ink-soft: #b8c8dc; --raised: #162741; --line: #23344d; }
+  :root, body > header, #nav, footer.page-foot, #signedOut, .photo { --ink-strong: #fff; --nav-line: rgba(255, 255, 255, .22); --nav-line-open: rgba(255, 255, 255, .45); --grip: #a9bdd3; --nav-line-edit: rgba(255, 255, 255, .35); --ink: #e8eef6; --ink-quiet: #9fb3cc; --ink-soft: #b8c8dc; --raised: #162741; --line: #23344d; }
   body > header, #nav, footer.page-foot, #signedOut { color: var(--ink); color-scheme: dark; }
   :root[data-colours="light"] { --ink-strong: #000; --ink: #1b2738; --ink-quiet: #5b6b80; --ink-soft: #3a5878; --raised: #dde5ef; --line: #c8d3e0;
           --nav-line: rgba(0, 0, 0, .2); --nav-line-open: rgba(0, 0, 0, .4); --grip: #5b6b80; --nav-line-edit: rgba(0, 0, 0, .35);
@@ -425,14 +425,21 @@ window.addEventListener("message", event => {
   .test-box { background: var(--tint); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); display: flex; flex-direction: column; gap: var(--gap-small); font-size: var(--font-body); }
   .test-title { font-weight: 400; color: var(--panel-ink); }
   #page-photos .test-row { flex-wrap: wrap; } #page-photos .test-row input { flex: 1 1 130px; } #page-photos input { box-sizing: border-box; min-width: 0; max-width: 100%; }
-  .photo-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); grid-auto-rows: max-content; gap: var(--gap-medium); align-content: start; }
-  .photo-cards .dim { color: var(--panel-quiet); }
-  .photo-frame { position: relative; }
-  .photo-cards img[role="button"] { cursor: pointer; max-height: 280px; }
-  .photo-cards .panel.expanded { grid-column: 1 / -1; } .photo-cards .panel.expanded img[role="button"] { max-height: 85vh; }
+  /* The Photo Primitive, drawn by photoPrimitive: a Polaroid, every one the same size, its frame the page's dark blue in Dark and Light alike, even at the
+     sides and top and deeper beneath, where the words stand small. Pressed, it opens to the whole picture and all its words. */
+  .photo-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); grid-auto-rows: max-content; gap: var(--gap-large); align-content: start; }
+  .photo { --line: calc(var(--font-caption) * 1.4); margin: 0; min-width: 0; box-sizing: border-box; padding: var(--gap-medium); background: var(--background); color: var(--ink); border: var(--outline); border-radius: var(--corner-radius); }
+  .photo-frame { position: relative; aspect-ratio: 1; display: flex; align-items: center; justify-content: center; overflow: hidden; background: rgba(255, 255, 255, .06); }
+  .photo-frame img { width: 100%; height: 100%; object-fit: cover; } .photo-frame img[role="button"] { cursor: pointer; }
+  .photo-why { padding: var(--gap-medium); text-align: center; font-size: var(--font-caption); color: var(--ink-quiet); } .photo-frame img:not([hidden]) ~ .photo-why { display: none; }
+  .photo figcaption { height: calc(4 * var(--line)); margin: var(--gap-medium) 0; overflow: hidden; font-size: var(--font-caption); line-height: var(--line); overflow-wrap: anywhere; }
+  .photo figcaption > div { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; } .photo figcaption > .photo-words { -webkit-line-clamp: 2; }
+  .photo .dim { color: var(--ink-quiet); }
+  .photo.expanded { grid-column: 1 / -1; } .photo.expanded .photo-frame { aspect-ratio: auto; } .photo.expanded img { height: auto; max-height: 58vh; object-fit: contain; }
+  .photo.expanded figcaption { height: auto; } .photo.expanded figcaption > div { display: block; }
+  .photo:not(.expanded) .portrait-row { display: none; }
   .portrait-circle { position: absolute; box-sizing: border-box; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 2px rgba(0, 0, 0, .6); pointer-events: none; }
   .portrait-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-small); margin-top: var(--gap-small); }
-  .photo-cards img { width: 100%; max-height: 60vh; object-fit: contain; border-radius: var(--corner-radius); margin-bottom: var(--gap-small); }
   .test-row { display: flex; gap: var(--gap-medium); }
   #page-hearth .box-head { flex-wrap: wrap; }
   .test-result { white-space: pre-line; }
@@ -1301,7 +1308,7 @@ __BORROWED__
       <div class="fill" id="functionsRows" hidden></div>
     </section>
     <section id="page-interface" class="page" hidden>
-      <div class="tabs" id="interfaceTabs"><button class="current" data-tab="spacing">Spacing</button><button data-tab="pill">Pill</button><button data-tab="gap">Gap</button><button data-tab="filter">Filter</button><button data-tab="button">Button</button><button data-tab="font">Fonts</button><button data-tab="colour">Colours</button></div>
+      <div class="tabs" id="interfaceTabs"><button class="current" data-tab="spacing">Spacing</button><button data-tab="pill">Pill</button><button data-tab="gap">Gap</button><button data-tab="filter">Filter</button><button data-tab="button">Button</button><button data-tab="photo">Photo</button><button data-tab="font">Fonts</button><button data-tab="colour">Colours</button></div>
       <div class="toolbar"><span data-cassette="spacingSteps"></span><span data-cassette="cornerSteps"></span><span data-cassette="outlineSteps"></span><span class="status" id="interfaceStatus"></span></div>
       <div class="fill scroll" id="interfaceView"></div>
     </section>
@@ -2539,6 +2546,52 @@ async function photoPicture(photo) {
   return photoPictures[key] = URL.createObjectURL(new Blob(pieces, { type: "image/jpeg" }));
 }
 
+// The Photo Primitive: a name, a quiet line of who, where and when, what is going on, and why there is no picture when there is none. The file's own name says
+// nothing to a person, so it is on hover alone.
+function photoPrimitive(spec) {
+  return `<figure class="photo"><div class="photo-frame"><img alt="${escapeText(spec.name)}" hidden><span class="photo-why">${escapeText(spec.why || "")}</span></div>`
+    + `<figcaption${spec.file ? ` title="${escapeText(spec.file)}"` : ""}><div>${escapeText(spec.name)}</div>${spec.facts ? `<div class="dim">${escapeText(spec.facts)}</div>` : ""}${spec.words ? `<div class="photo-words">${escapeText(spec.words)}</div>` : ""}</figcaption>`
+    + `<div class="portrait-row"></div></figure>`;
+}
+const sayNoPhoto = (image, why) => { image.closest(".photo").querySelector(".photo-why").textContent = why; };
+
+// As much of a date as is known, 2026, 2026-12, a day or a minute, as every page writes one. It is the camera's own clock, so no time zone moves it.
+function photoWhen(taken) {
+  const [, year, month, day, clock] = /^(\d{4})(?:-(\d\d))?(?:-(\d\d))?(?:T(\d\d:\d\d))?/.exec(taken) || [];
+  if (!month) return year || "";
+  if (!day) return `${shortDate(`${year}-${month}-01`).split(" ")[0]} ${year}`;
+  return clock && clock !== "00:00" ? whenShort(`${year}-${month}-${day}T${clock}:00`) : shortDate(`${year}-${month}-${day}`);
+}
+
+// Puts a picture in its frame. Pressed, it expands to the whole of it, drawn larger where larger gives one; pressed again, it collapses.
+function showPhoto(image, small, larger) {
+  const photo = image.closest(".photo");
+  let large = larger ? "" : small;
+  image.src = small; image.hidden = false; image.tabIndex = 0; image.setAttribute("role", "button"); image.title = "See it whole";
+  const press = async () => {
+    // While a face is being chosen on it, a press says where the face is.
+    if (photo.querySelector(".portrait-circle")) return;
+    const expanded = photo.classList.toggle("expanded");
+    image.title = expanded ? "Make it small again" : "See it whole";
+    image.src = expanded && large ? large : small;
+    if (!expanded || large) return;
+    try {
+      large = await larger();
+      if (photo.classList.contains("expanded")) image.src = large;
+    } catch (error) { image.title = "The larger picture could not be read: " + error.message; }
+  };
+  image.onclick = press;
+  image.onkeydown = event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); press(); } };
+}
+
+const JPEG_WORDS = "data:image/jpeg;base64,";
+async function largeHearthPhoto(name) {
+  const said = await callTool("get_hearth_photo", { name: name }), answer = said.answer || {};
+  if (!answer.picture) throw Object.assign(new Error(answer.why || answer.failed || answer.refused || said.reason || "Hearth did not answer"), { silent: !said.answered });
+  return JPEG_WORDS + answer.picture;
+}
+
+const ON_THE_GRAPH = { words: "Put on the graph", data: { portrait: "" } };
 let photosLoads = 0;
 async function loadPhotos() {
   const search = $("photosSearch").value.trim(), load = ++photosLoads;
@@ -2547,25 +2600,41 @@ async function loadPhotos() {
   await readPage($("photosStatus"), "your photos", async () => {
     photos = (await callNewest("find_photos", { search: search, count: 20 })).photos || [];
     if (photos.length && !photosHeld) keepPhotosHeld();
-    $("photoCards").innerHTML = photos.map(photo => {
-      const facts = [photo.people.concat(photo.pets).join(", "), photo.place, photo.taken && (photo.takenSureness === "About" ? "about " : "") + photo.taken].filter(Boolean).join(" · ");
-      return `<div class="panel"><div class="photo-frame"><img alt="${escapeText(photo.name)}" hidden></div><div>${escapeText(photo.name)}</div><div class="dim">${escapeText(facts)}</div><div>${escapeText(photo.description)}</div>${photo.storedIn === "Hearth" ? `<div class="dim">Picture kept on Hearth: ${escapeText(photo.keptAt)}</div>` : ""}<div class="portrait-row"><button class="std small" data-portrait hidden>Put on the graph</button></div></div>`;
-    }).join("");
+    $("photoCards").innerHTML = photos.map(photo => photoPrimitive({ name: photo.name, words: photo.description, file: photo.keptAt,
+      facts: [photo.people.concat(photo.pets).join(", "), photo.place, photo.taken && (photo.takenSureness === "About" ? "about " : "") + photoWhen(photo.taken)].filter(Boolean).join(" · ") })).join("");
     return photos.length ? `Photos: ${photos.length}` : search ? "No photo found" : "No photos yet";
   });
-  const images = [...$("photoCards").querySelectorAll("img")];
+  const images = [...$("photoCards").querySelectorAll("img")], file = photo => photo.storedIn === "Hearth" ? photo.keptAt.split("/").pop() : "";
   // A search is over the words eve holds, and most pictures on Hearth have none yet.
-  if (!search) loadHearthPhotos(1, load, photos.map((photo, index) => ({ file: photo.storedIn === "Hearth" ? photo.keptAt.split("/").pop() : "", image: images[index] })));
+  const listed = search ? null : loadHearthPhotos(1, load, photos.map((photo, index) => ({ file: file(photo), image: images[index] })));
   for (let index = 0; index < photos.length; index++) {
-    if (!images[index].isConnected) return;
-    // Nothing to fetch for a picture that stays on Hearth: its card says where it is.
-    if (photos[index].storedIn === "Hearth") continue;
+    const image = images[index];
+    if (!image.isConnected) return;
+    if (file(photos[index])) { sayNoPhoto(image, "Reading from Hearth"); continue; }
     try {
-      images[index].src = await photoPicture(photos[index]); images[index].hidden = false;
-      const button = images[index].closest(".panel").querySelector("[data-portrait]");
-      button.hidden = false; button.onclick = () => choosePortrait(images[index], photos[index]);
+      showPhoto(image, await photoPicture(photos[index]));
+      const row = image.closest(".photo").querySelector(".portrait-row");
+      row.innerHTML = buttonPrimitive(ON_THE_GRAPH);
+      row.firstChild.onclick = () => choosePortrait(image, photos[index]);
     }
     catch (error) { sayFailed($("photosStatus"), notRead($("photosStatus"), photos[index].name), error); }
+  }
+  // One on Hearth that its first page didn't bring is asked for by name, so its card isn't left empty until its page comes. A silent Hearth is asked once.
+  await listed;
+  let silent = "";
+  for (let index = 0; index < photos.length; index++) {
+    const image = images[index], name = file(photos[index]);
+    if (!name || !image.hidden) continue;
+    if (!image.isConnected) return;
+    try {
+      if (silent) throw new Error(silent);
+      const picture = await largeHearthPhoto(name);
+      if (image.hidden) showPhoto(image, picture);
+    }
+    catch (error) {
+      if (error.silent) silent = error.message;
+      sayNoPhoto(image, "Not read from Hearth: " + error.message);
+    }
   }
 }
 
@@ -2584,10 +2653,11 @@ async function loadHearthPhotos(page, load, cards) {
     for (const photo of answer.photos) {
       let image = (cards.find(card => card.file && card.file === photo.name) || {}).image;
       if (!image) {
-        $("photoCards").insertAdjacentHTML("beforeend", hearthPhotoCard(photo));
+        // When it was taken is the camera's own word; without one the file's time is said to be that.
+        $("photoCards").insertAdjacentHTML("beforeend", photoPrimitive({ name: photo.taken ? photoWhen(photo.taken) : `File from ${shortDate(photo.changed)}`, why: photo.why, file: photo.name }));
         image = $("photoCards").lastElementChild.querySelector("img");
       }
-      if (photo.picture) showHearthPhoto(image, photo);
+      if (photo.picture && image.hidden) showPhoto(image, JPEG_WORDS + photo.picture, () => largeHearthPhoto(photo.name));
     }
     say(`On Hearth: ${answer.through} of ${answer.held}`);
     more.hidden = page >= answer.pages; more.disabled = false;
@@ -2595,39 +2665,12 @@ async function loadHearthPhotos(page, load, cards) {
   } catch (error) { if (load === photosLoads) { more.disabled = false; sayFailed(status, notRead(status, "Hearth's pictures"), error); } }
 }
 
-// When it was taken is the camera's own word; without one the file's time is said to be that.
-function hearthPhotoCard(photo) {
-  const when = photo.taken ? photo.taken.replace("T", " ").slice(0, 16) : `File from ${photo.changed.slice(0, 10)}`;
-  return `<div class="panel"><div class="photo-frame"><img alt="${escapeText(photo.name)}" hidden></div><div>${escapeText(when)}</div><div class="dim">${escapeText(photo.name)}</div>${photo.why ? `<div class="dim">${escapeText(photo.why)}</div>` : ""}</div>`;
-}
-
-// Pressed, a picture expands to the whole of it, drawn larger by Hearth; pressed again, it collapses.
-function showHearthPhoto(image, photo) {
-  const card = image.closest(".panel"), small = "data:image/jpeg;base64," + photo.picture;
-  let large = "";
-  image.src = small; image.hidden = false; image.tabIndex = 0; image.setAttribute("role", "button"); image.title = "See it whole";
-  const press = async () => {
-    const expanded = card.classList.toggle("expanded");
-    image.title = expanded ? "Make it small again" : "See it whole";
-    image.src = expanded && large ? large : small;
-    if (!expanded || large) return;
-    try {
-      const said = await callTool("get_hearth_photo", { name: photo.name }), answer = said.answer || {};
-      if (!answer.picture) throw new Error(answer.why || answer.failed || answer.refused || said.reason || "Hearth did not answer");
-      large = "data:image/jpeg;base64," + answer.picture;
-      if (card.classList.contains("expanded")) image.src = large;
-    } catch (error) { image.title = "The larger picture could not be read: " + error.message; }
-  };
-  image.onclick = press;
-  image.onkeydown = event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); press(); } };
-}
-
 // A face put on the graph: the person presses it on the photo, sizes the circle and says which node it is; eve never picks a face or names one.
 // What is sent is the square around the circle, small, so the photo itself never reaches the graph.
 const PORTRAIT_PIXELS = 160;
 
 function choosePortrait(image, photo) {
-  const frame = image.parentElement, row = image.closest(".panel").querySelector(".portrait-row");
+  const frame = image.parentElement, row = image.closest(".photo").querySelector(".portrait-row");
   // The person is on the graph by their own first name, so You is that word and is not offered twice.
   const you = String(tokenClaims().name || "").trim().toLowerCase().split(/\s+/)[0];
   const words = [...new Set(photo.people.concat(photo.pets).flatMap(name => name.toLowerCase().match(/\p{L}{2,}/gu) || []))].filter(word => word !== you);
@@ -2659,7 +2702,7 @@ function choosePortrait(image, photo) {
   size.oninput = draw;
   const done = message => {
     watch.disconnect(); circle.remove(); frame.onclick = null;
-    row.innerHTML = `<button class="std small" data-portrait>Put on the graph</button><span class="dim">${escapeText(message)}</span>`;
+    row.innerHTML = `${buttonPrimitive(ON_THE_GRAPH)}<span class="dim">${escapeText(message)}</span>`;
     row.querySelector("[data-portrait]").onclick = () => choosePortrait(image, photo);
   };
   row.querySelector("[data-cancel]").onclick = () => done("");
@@ -5749,7 +5792,7 @@ const FONT_ROLES = [["page-heading", "Extra Large", "a page's heading and a figu
   ["pill", "Small", "a pill"], ["pill-inside-pill", "Extra Small", "a pill inside a pill, on every page"], ["control", "Small", "a button or a field"],
   ["compact-control", "Small", "a toolbar's or a row's button"], ["table", "Medium", "a table"], ["code", "Medium", "code and raw text"]];
 // Interface's parts are tabs on its page, never a level of the side bar; the last tab opened is kept in this browser and opens next time.
-const INTERFACE_TABS = ["spacing", "pill", "gap", "filter", "button", "font", "colour"];
+const INTERFACE_TABS = ["spacing", "pill", "gap", "filter", "button", "photo", "font", "colour"];
 function keptInterfaceTab() {
   try { const kept = localStorage.getItem("eve.interfaceTab"); return INTERFACE_TABS.includes(kept) ? kept : "spacing"; } catch (error) { return "spacing"; }
 }
@@ -5824,6 +5867,14 @@ function openInterfaceTab(tab) {
       + section("Drawn", "an icon alone that shows on a phone too", Object.keys(BUTTON_ICONS).map(drawn => buttonPrimitive({ drawn: drawn, title: "Example" })).join(""))
       + section("Disabled", "nothing to press yet", buttonPrimitive({ words: "Example", icon: "E710", disabled: true }) + buttonPrimitive({ words: "Example", icon: "E710", main: true, disabled: true }))
       + section("Pressed", "the one chosen in a row of keys", cassettePrimitive({ data: "key", pressed: "1", keys: [["1", "One"], ["2", "Two"], ["3", "Three"]] }));
+    return;
+  }
+  if (tab === "photo") {
+    const drawing = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#7fb2d9"/><circle cx="310" cy="70" r="28" fill="#f7da7c"/><path d="M0 210 L120 110 L210 200 L290 140 L400 220 V300 H0 Z" fill="#4f7f5f"/></svg>`);
+    const samples = [["With words", { name: "An Example", facts: "Who, Where, Dec 9", words: "What is going on in it, two lines of it here and all of it once the picture is pressed" }],
+      ["With a date alone", { name: "Dec 9" }], ["Not drawn", { name: "Dec 9", why: "Why there is no picture" }]];
+    $("interfaceView").innerHTML = `<div class="panel"><div class="panel-title">Photo: every one the same size, pressed to see it whole and pressed again to make it small</div><div class="photo-cards">${samples.map(([, sample]) => photoPrimitive(sample)).join("")}</div></div>`;
+    $("interfaceView").querySelectorAll(".photo").forEach((photo, index) => { if (!samples[index][1].why) showPhoto(photo.querySelector("img"), drawing); });
     return;
   }
   if (tab === "gap") {

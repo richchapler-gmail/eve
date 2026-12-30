@@ -4012,19 +4012,23 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.EndsWith("Last Updated: 7:08:09 AM", widgets.GetProperty("toDo").GetString(), StringComparison.Ordinal);
     }
 
-    // Hearth's pictures come a page at a time after the photos eve has words for, one with both on one card, and one pressed is drawn larger until pressed again.
+    // Every photo is one Polaroid of one size. Hearth's come a page at a time after those eve has words for, one with both on one card, and one pressed is whole until pressed again.
     [Fact]
     public async Task ThePhotosPageShowsThePicturesOnHearth()
     {
         using var seen = System.Text.Json.JsonDocument.Parse(await PagesWalked.Value);
         var photos = seen.RootElement.GetProperty("photos");
 
-        Assert.Equal("[[false,true,false],[true,false,true]]", photos.GetProperty("first").GetRawText()); // each card's picture hidden, words, and why not drawn
-        Assert.Equal(("Photos: 1 | On Hearth: 3 of 3", false), (photos.GetProperty("status").GetString(), photos.GetProperty("more").GetBoolean()));
-        Assert.Equal("2026-11-02 08:30dock.jpg", photos.GetProperty("last").GetString());
+        // Each picture hidden or not, and why: brought by the first page, asked for by name, gone, and one Hearth can't draw.
+        Assert.Equal("""[[false,"Reading from Hearth"],[false,"Reading from Hearth"],[true,"Not read from Hearth: Hearth has no picture of that name"],[true,"Not drawn"]]""", photos.GetProperty("first").GetRawText());
+        Assert.Equal(["Lake Day / Rex / Rex swims", "Old Barn / Alex \u00b7 Oslo \u00b7 about Jul 4, 2025 / A long day at the barn. A long day at th", "Lost / Jul 2025 / Gone", "File from Dec 1"],
+            photos.GetProperty("words").EnumerateArray().Select(each => each.GetString()));
+        Assert.Equal(1, photos.GetProperty("sizes").GetInt32()); // every one the same size, however long its words
+        Assert.Equal(("Photos: 3 | On Hearth: 3 of 3", false), (photos.GetProperty("status").GetString(), photos.GetProperty("more").GetBoolean()));
+        Assert.Equal("Nov 2 8:30 AM", photos.GetProperty("last").GetString());
         Assert.Equal((1, true), (photos.GetProperty("expanded").GetInt32(), photos.GetProperty("collapsed").GetBoolean()));
         Assert.Equal(0, photos.GetProperty("spilling").GetInt32()); // no card runs over the one beneath it
-        Assert.Equal(["list_hearth_photos 1", "list_hearth_photos 2", "get_hearth_photo dock.jpg"], photos.GetProperty("asked").EnumerateArray().Select(each => each.GetString()));
+        Assert.Equal(["list_hearth_photos 1", "get_hearth_photo barn.jpg", "get_hearth_photo gone.jpg", "list_hearth_photos 2", "get_hearth_photo dock.jpg"], photos.GetProperty("asked").EnumerateArray().Select(each => each.GetString()));
     }
 
     // The Spike draws a turn as the Recall Rule Set is drawn, its boxes by the page's names: all of it at a high level, then recall, chunks and nodes each in
