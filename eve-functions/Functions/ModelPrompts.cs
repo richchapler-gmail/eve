@@ -50,6 +50,8 @@ public static class ModelPrompts
                 ["cost"] = costOf?.Invoke(each.Prompt), ["beforeSaving"] = each.Prompt.BeforeSaving,
                 ["changeable"] = each.Kept is not null, ["tried"] = each.Kept?.InUse == true, ["inUse"] = each.Kept?.InUse,
                 ["tier"] = each.Kept?.Tier.Name, ["position"] = each.Kept?.Position, ["reads"] = each.Kept is null ? null : each.Prompt.Reads, ["ownSize"] = each.Kept?.Size,
+                // Whether it can be moved, turned off or joined by another, and whether it may name a size of its own, as set_prompt would answer.
+                ["movable"] = each.Kept?.Tier.Iterated == true, ["sized"] = each.Kept?.Tier.Sized == true,
                 ["saved"] = each.Kept is not null && versions.FirstOrDefault(version => version.PromptId == PromptTable.IdOf(each.Prompt)) is { } version ? PromptTable.Json(version) : null,
             }).ToArray()),
         };

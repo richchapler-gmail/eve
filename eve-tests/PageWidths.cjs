@@ -152,6 +152,49 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
         callTool = kept; host.remove(); own.forEach(([element, id]) => element.id = id);
         return { ...answer, pressed };
     })()`);
+    // The prompts a try runs, pressed: what is typed in one outlives another being moved, is tried beside the saved words, and each step's two boxes are one size.
+    widgets.prompts = {};
+    for (const [name, width] of [['desk', 1600], ['phone', 390]]) {
+        await size(width);
+        widgets.prompts[name] = await evaluate(`(async () => {
+            const host = document.createElement('div'), page = document.getElementById('configurePrompts'), home = page.parentNode, kept = callTool, sent = [];
+            host.style.cssText = 'position: fixed; inset: 0; overflow: auto'; document.body.appendChild(host); host.appendChild(page); page.hidden = false;
+            const prompt = (name, tier, position, more) => ({ name, group: tier.split(' ')[0], tier, position, does: 'Does a thing.', also: [], size: 'Small', length: 2, words: name + ' words', adds: '', cost: null, changeable: true, inUse: true,
+                movable: true, sized: tier === 'Silver Chunk', saved: { version: 1, savedAt: '2026-12-29T06:00:00Z', savedBy: 'deploy', because: '' }, ...more });
+            const rows = [prompt('Listen', 'Bronze Chunk', 10), prompt('Find', 'Silver Chunk', 10), prompt('Write', 'Silver Chunk', 20), prompt('Check', 'Silver Chunk', 30, { inUse: false }), prompt('Judge', 'Team', 0, { changeable: false })];
+            const one = name => rows.find(each => each.name === name);
+            callTool = async (tool, given) => {
+                sent.push([tool, given]);
+                if (tool === 'set_prompt') { Object.assign(one(given.name), given); return { saved: true, message: 'Saved', prompts: [{ ...one(given.name) }] }; }
+                const unsaved = JSON.parse(given.unsaved).Write;
+                return { done: true, message: 'One', silver: [], graph: { nodes: [], wrong: [], unread: [], message: '' }, prompts: [], calls: ['Listen', 'Write'].map(name => ({ key: name + (name === 'Write' && unsaved || ''), prompt: name, given: 'given', gave: 'gave', error: '', cost: 0.001, milliseconds: 1000,
+                    chunks: name === 'Write' ? [{ kind: 'plan', words: unsaved || 'A <b>shed</b>' }] : [], rest: name === 'Write' ? '' : 'missing key fact' })) };
+            };
+            const step = name => stepElement(name), press = async (name, key) => { step(name).querySelector('[data-press=' + key + ']').click(); await new Promise(resolve => setTimeout(resolve, 20)); };
+            const gave = name => step(name).querySelector('[data-side=gave]'), box = element => element.getBoundingClientRect();
+            Object.keys(stepStates).forEach(name => delete stepStates[name]); tryLanes = [];
+            drawPrompts(rows.map(each => ({ ...each })));
+            const answer = { before: gave('Write').textContent, off: gave('Check').textContent, listed: document.getElementById('promptGroups').textContent.includes('Judge') && !document.getElementById('promptGroups').textContent.includes('Find') };
+            await press('Write', 'edit');
+            const field = step('Write').querySelector('textarea');
+            field.value = 'New words'; field.dispatchEvent(new Event('input', { bubbles: true }));
+            await press('Check', 'up'); await press('Check', 'up');
+            answer.order = [...document.querySelectorAll('#promptSteps [data-prompt]')].map(each => each.dataset.prompt).join();
+            answer.typed = step('Write').querySelector('textarea').value;
+            await press('Listen', 'off'); await press('Listen', 'copy'); await press('Listen', 'off'); answer.sure = one('Listen').inUse;
+            document.getElementById('tryWords').value = 'A shed'; await press('Write', 'try');
+            answer.tried = sent.filter(([tool]) => tool === 'try_prompts').map(([, given]) => given.unsaved);
+            answer.pills = [...gave('Write').querySelectorAll('.tpill > .words')].map(each => each.textContent);
+            answer.plain = gave('Listen').textContent.includes('missing key fact') && gave('Listen').textContent.includes('The same for both') && !gave('Listen').querySelector('.tpill');
+            await press('Write', 'save');
+            answer.saved = [sent.at(-1)[1].words, sent.at(-1)[1].readVersion, step('Write').querySelector('textarea') === null];
+            const pairs = [...document.querySelectorAll('#promptSteps .step-sides')].map(sides => [...sides.querySelectorAll('.step-box')].map(box));
+            answer.sizes = new Set(pairs.flat().map(each => Math.round(each.height))).size; answer.beside = pairs.every(([left, right]) => left.top === right.top); answer.beneath = pairs.every(([left, right]) => right.top > left.bottom);
+            answer.past = [...page.querySelectorAll('button, select, input, textarea')].filter(each => box(each).right > innerWidth + 1).length;
+            callTool = kept; page.hidden = true; home.appendChild(page); host.remove();
+            return answer;
+        })()`);
+    }
     // A turn's Packed Prompt, its legend against its pills, and whether a pill or a score runs past its box, at a desk and on a phone.
     const packed = {};
     for (const [name, width] of [['desk', 1600], ['phone', 390]]) {

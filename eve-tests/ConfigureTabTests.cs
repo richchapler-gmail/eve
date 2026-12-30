@@ -811,11 +811,27 @@ public sealed class InstructionsTabTests
         Assert.Equal("Real-Time Chunk, Find, Write, Who, What, When, Is It Really So", Tried(answer));
         Assert.Equal(5, asked.Count);
         Assert.InRange(asks, 4, 6); // both checks can end within one ask, or the slower be left to the next
-        Assert.Equal("""[{"memory":"Rex went to the lake.","kind":"fact","bronze":["Alex says Rex went to the lake"],"words":["I took Rex to the lake"]}]""", answer["silver"]!.ToJsonString());
+        Assert.Equal("""[{"memory":"Rex went to the lake.","kind":"statement","bronze":["Alex says Rex went to the lake"],"words":["I took Rex to the lake"]}]""", answer["silver"]!.ToJsonString());
         Assert.Equal(PromptTable.All.Select(kept => kept.Prompt.Name), answer["prompts"]!.AsArray().Select(prompt => prompt!["name"]!.GetValue<string>()));
         // 400 tokens read fresh, 100 written to the cache, 500 read from it and 200 written.
         Assert.All(answer["calls"]!.AsArray(), call => Assert.Equal(0.00165m, call!["cost"]!.GetValue<decimal>()));
         Assert.Contains(TrySaid, answer["calls"]![0]!["given"]!.GetValue<string>(), System.StringComparison.Ordinal);
+    }
+
+    // What of a reply the page draws as memories, read as eve reads it, and what is left to show in plain words.
+    [Theory]
+    [InlineData("Real-Time Chunk", "fact: Rex swam\njoke: Rex drove", "statement:Rex swam|joke:Rex drove", "", "Bronze's lines, a joke among them, and nothing called a fact")]
+    [InlineData("Real-Time Chunk", "NONE", "", "NONE", "Bronze that kept nothing")]
+    [InlineData("Find", """{"memories":[{"about":"the lake","turns":["T1"]}]}""", "", """{"memories":[{"about":"the lake","turns":["T1"]}]}""", "a matter with no words yet")]
+    [InlineData("Write", """{"memories":[{"id":"M1","memory":"Rex swam.","kind":"plan"},{"id":"M2","dropped":"missing key fact"}]}""", "plan:Rex swam.", """{"memories":[{"id":"M2","dropped":"missing key fact"}]}""", "one written and one dropped")]
+    [InlineData("Is It Really So", """{"memories":[{"id":"M1","memory":"Rex swam.","refused":"a plan"}]}""", "", """{"memories":[{"id":"M1","memory":"Rex swam.","refused":"a plan"}]}""", "one turned down, its words copied back")]
+    [InlineData("Write", "no JSON", "", "no JSON", "a reply that can't be read")]
+    [InlineData("Judge Words", """{"wrong":[]}""", "", """{"wrong":[]}""", "a tier that makes no memory")]
+    public void A_trys_memories_are_told_from_the_rest_of_a_reply(string prompt, string reply, string chunks, string rest, string equivalenceClass)
+    {
+        var shown = PromptTrial.Shown(new PromptTrial.Call("k", prompt, "", reply, "", 0m, 1), PromptTable.Named(prompt, [])!.Tier);
+
+        Assert.Equal((chunks, rest, equivalenceClass), (string.Join("|", shown["chunks"]!.AsArray().Select(chunk => $"{chunk!["kind"]}:{chunk["words"]}")), shown["rest"]!.GetValue<string>(), equivalenceClass));
     }
 
     // Silver Node's prompts follow Silver's, over the words the graph would take, and are tried though no memory was made of them.
