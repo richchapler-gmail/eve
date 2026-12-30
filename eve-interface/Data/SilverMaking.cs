@@ -362,7 +362,7 @@ public static class SilverMaking
     private static IReadOnlyList<string> Labels(JsonNode? node)
         => (node as JsonArray ?? []).Select(ChunkDistilling.Text).Select(label => label.ToUpperInvariant()).Where(label => label.Length > 0).Distinct(StringComparer.Ordinal).ToList();
 
-    private static string KindOf(JsonNode? node)
+    public static string KindOf(JsonNode? node)
         => new[] { ChunkKinds.Opinion, ChunkKinds.Plan }.FirstOrDefault(kind => string.Equals(kind, ChunkDistilling.Text(node), StringComparison.OrdinalIgnoreCase)) ?? ChunkKinds.Fact;
 
     // A list of a reply as its objects, or null when it is not there or holds anything else, so a reply cut short is never read as a short answer.

@@ -132,6 +132,32 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
     // A key other than Active shows the queue as it was last read, and says when that was.
     await evaluate("queueReadAt = new Date(2026, 0, 5, 7, 8, 9); setQueueState('todo')");
     widgets.toDo = await evaluate("$('headerUpdated').textContent");
+    // A long turn on the Transcripts page in a window of 1322 by 793 at 90%: each box three lines and no more, the rest scrolled to, Packed's legend still
+    // in view, and a box scrolled partway left there when the same turn is read again.
+    await send('Emulation.setDeviceMetricsOverride', { width: 1322, height: 793, deviceScaleFactor: 1, mobile: false });
+    widgets.turnFits = await evaluate(`(async () => {
+        location.hash = 'memory'; await new Promise(resolve => setTimeout(resolve, 150));
+        clearTimeout(turnTimer);
+        document.documentElement.style.setProperty('--magnification', 0.9);
+        const long = 'A shed by the back fence with a green door and a roof that leaks. ', fixed = { state: '', fixes: [], parts: [{ text: long.repeat(20) }] };
+        const side = { text: long.repeat(20), vector: '0.1, 0.2', entities: Array(40).fill({ entity: 'shed', kind: 'noun' }), chunks: Array(9).fill({ chunk: long, kind: 'plan', tier: 'Bronze' }), chunksText: '', chunksLabel: '└ Chunked' };
+        const step = { name: 'Recall', seconds: '1 s', startMs: 0, ms: 900, color: 'red' };
+        const turn = () => ({ exchangeId: 'one', headline: '4 seconds', timestamp: '2026-12-24T12:00:00Z', footer: [{ header: 'Model', value: 'a-model' }], prompt: { ...side, corrected: fixed }, response: side, path: { state: 'Not Used Yet' },
+            timeline: { rows: [{ title: 'Real-Time', steps: [step] }, { title: 'Async', steps: [] }], stretches: [{ start: '2026-12-24T12:00:00Z', fromMs: 0, toMs: 1000, ticks: [0], cut: '' }] },
+            packed: { why: '', has: true, text: 'A prompt', instructions: Array(12).fill(long), instructionsFor: Array(12).fill('all'), memories: Array(9).fill({ chunk: long, kind: 'plan' }), promptChunks: [] } });
+        drawTurn(turn());
+        const view = document.getElementById('turnView'), boxes = [...view.querySelectorAll('.lines')], at = element => element.getBoundingClientRect(), list = view.querySelector('.packed').parentElement, legend = view.querySelector('.value > .legend');
+        const rows = box => new Set([...box.querySelectorAll('.pills > .pill')].map(pill => at(pill)).filter(pill => pill.bottom <= at(box).bottom + 1).map(pill => Math.round(pill.top))).size;
+        const words = box => Math.round(at(box).height / (parseFloat(getComputedStyle(box.querySelector('.text')).fontSize) * 1.15));
+        const answer = { lines: boxes.map(box => box.scrollHeight <= box.clientHeight + 1 ? 'whole' : box.querySelector('.pill') ? rows(box) : words(box)).join(), pastTheFold: Math.max(0, view.scrollHeight - view.clientHeight) };
+        list.scrollTop = list.scrollHeight;
+        answer.legendStays = at(legend).top >= at(legend.parentElement).top && at(legend).bottom <= at(legend.parentElement).bottom;
+        const reached = list.scrollTop;
+        drawTurn(turn());
+        answer.keepsItsPlace = reached > 0 && view.querySelector('.packed').parentElement.scrollTop === reached;
+        document.documentElement.style.removeProperty('--magnification');
+        return answer;
+    })()`);
     // Pending Approval pressed: the first press on what cannot be undone only asks for a second, and Approve All leaves it alone.
     widgets.waitingAsks = await evaluate(`(async () => {
         const host = document.createElement('div');
@@ -152,6 +178,49 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
         callTool = kept; host.remove(); own.forEach(([element, id]) => element.id = id);
         return { ...answer, pressed };
     })()`);
+    // The prompts a try runs, pressed: what is typed in one outlives another being moved, is tried beside the saved words, and each step's two boxes are one size.
+    widgets.prompts = {};
+    for (const [name, width] of [['desk', 1600], ['phone', 390]]) {
+        await size(width);
+        widgets.prompts[name] = await evaluate(`(async () => {
+            const host = document.createElement('div'), page = document.getElementById('configurePrompts'), home = page.parentNode, kept = callTool, sent = [];
+            host.style.cssText = 'position: fixed; inset: 0; overflow: auto'; document.body.appendChild(host); host.appendChild(page); page.hidden = false;
+            const prompt = (name, tier, position, more) => ({ name, group: tier.split(' ')[0], tier, position, does: 'Does a thing.', also: [], size: 'Small', length: 2, words: name + ' words', adds: '', cost: null, changeable: true, inUse: true,
+                movable: true, sized: tier === 'Silver Chunk', saved: { version: 1, savedAt: '2026-12-29T06:00:00Z', savedBy: 'deploy', because: '' }, ...more });
+            const rows = [prompt('Listen', 'Bronze Chunk', 10), prompt('Find', 'Silver Chunk', 10), prompt('Write', 'Silver Chunk', 20), prompt('Check', 'Silver Chunk', 30, { inUse: false }), prompt('Judge', 'Team', 0, { changeable: false })];
+            const one = name => rows.find(each => each.name === name);
+            callTool = async (tool, given) => {
+                sent.push([tool, given]);
+                if (tool === 'set_prompt') { Object.assign(one(given.name), given); return { saved: true, message: 'Saved', prompts: [{ ...one(given.name) }] }; }
+                const unsaved = JSON.parse(given.unsaved).Write;
+                return { done: true, message: 'One', silver: [], graph: { nodes: [], wrong: [], unread: [], message: '' }, prompts: [], calls: ['Listen', 'Write'].map(name => ({ key: name + (name === 'Write' && unsaved || ''), prompt: name, given: 'given', gave: 'gave', error: '', cost: 0.001, milliseconds: 1000,
+                    chunks: name === 'Write' ? [{ kind: 'plan', words: unsaved || 'A <b>shed</b>' }] : [], rest: name === 'Write' ? '' : 'missing key fact' })) };
+            };
+            const step = name => stepElement(name), press = async (name, key) => { step(name).querySelector('[data-press=' + key + ']').click(); await new Promise(resolve => setTimeout(resolve, 20)); };
+            const gave = name => step(name).querySelector('[data-side=gave]'), box = element => element.getBoundingClientRect();
+            Object.keys(stepStates).forEach(name => delete stepStates[name]); tryLanes = [];
+            drawPrompts(rows.map(each => ({ ...each })));
+            const answer = { before: gave('Write').textContent, off: gave('Check').textContent, listed: document.getElementById('promptGroups').textContent.includes('Judge') && !document.getElementById('promptGroups').textContent.includes('Find') };
+            await press('Write', 'edit');
+            const field = step('Write').querySelector('textarea');
+            field.value = 'New words'; field.dispatchEvent(new Event('input', { bubbles: true }));
+            await press('Check', 'up'); await press('Check', 'up');
+            answer.order = [...document.querySelectorAll('#promptSteps [data-prompt]')].map(each => each.dataset.prompt).join();
+            answer.typed = step('Write').querySelector('textarea').value;
+            await press('Listen', 'off'); await press('Listen', 'copy'); await press('Listen', 'off'); answer.sure = one('Listen').inUse;
+            document.getElementById('tryWords').value = 'A shed'; await press('Write', 'try');
+            answer.tried = sent.filter(([tool]) => tool === 'try_prompts').map(([, given]) => given.unsaved);
+            answer.pills = [...gave('Write').querySelectorAll('.tpill > .words')].map(each => each.textContent);
+            answer.plain = gave('Listen').textContent.includes('missing key fact') && gave('Listen').textContent.includes('The same for both') && !gave('Listen').querySelector('.tpill');
+            await press('Write', 'save');
+            answer.saved = [sent.at(-1)[1].words, sent.at(-1)[1].readVersion, step('Write').querySelector('textarea') === null];
+            const pairs = [...document.querySelectorAll('#promptSteps .step-sides')].map(sides => [...sides.querySelectorAll('.step-box')].map(box));
+            answer.sizes = new Set(pairs.flat().map(each => Math.round(each.height))).size; answer.beside = pairs.every(([left, right]) => left.top === right.top); answer.beneath = pairs.every(([left, right]) => right.top > left.bottom);
+            answer.past = [...page.querySelectorAll('button, select, input, textarea')].filter(each => box(each).right > innerWidth + 1).length;
+            callTool = kept; page.hidden = true; home.appendChild(page); host.remove();
+            return answer;
+        })()`);
+    }
     // A turn's Packed Prompt, its legend against its pills, and whether a pill or a score runs past its box, at a desk and on a phone.
     const packed = {};
     for (const [name, width] of [['desk', 1600], ['phone', 390]]) {
@@ -164,8 +233,8 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
                 packed: { why: '', has: true, text: 'A prompt', instructions: Array(12).fill('An instruction of several words, as long as most are'), instructionsFor: [], memories: [{ chunk: 'A shed', kind: 'plan' }, { chunk: long, kind: 'preference', why: { tier: 'Bronze', name: 'Memory 2', numbers: '' } }],
                     promptChunks: Array.from({ length: 8 }, (_, index) => ({ number: index + 1, text: 'What of the shed?', memories: index ? [] : [{ chunk: long, kind: 'preference', scores: Array(8).fill('0.6234'), sum: '4.9872' }] })) } }, host);
             const at = element => element.getBoundingClientRect(), size = selector => parseFloat(getComputedStyle(host.querySelector(selector)).fontSize);
-            const legend = at(host.querySelector('.packed > .legend')), box = at(host.querySelector('.packed')), pills = [...host.querySelectorAll('.packed > .pills > .pill')].map(at);
-            const answer = { besideTheFirstRow: pills[0].top < legend.bottom, atTheRight: Math.abs(legend.right - box.right) < 1,
+            const frame = host.querySelector('.value:has(.packed)'), legend = at(frame.querySelector('.legend')), pills = [...host.querySelectorAll('.packed > .pills > .pill')].map(at);
+            const answer = { besideTheFirstRow: pills[0].top < legend.bottom, atTheRight: Math.abs(legend.right - (at(frame).right - parseFloat(getComputedStyle(frame).paddingRight))) < 1,
                 covered: pills.filter(pill => pill.right > legend.left && pill.left < legend.right && pill.bottom > legend.top && pill.top < legend.bottom).length,
                 past: [...host.querySelectorAll('.value .pill, .chunk-math > span')].filter(element => element.offsetParent && at(element).right > at(element.parentElement.closest('.pill, .pills, .packed')).right + 1).length,
                 wordsSeen: [...host.querySelectorAll('.pill > .words')].every(words => at(words).width >= Math.min(40, words.scrollWidth) - 1),

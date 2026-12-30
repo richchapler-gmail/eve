@@ -46,6 +46,31 @@ public static class PromptTrial
         ["key"] = call.Key, ["prompt"] = call.Prompt, ["given"] = call.Given, ["gave"] = call.Gave, ["error"] = call.Error, ["cost"] = call.Cost is { } cost ? Math.Round(cost, 8) : null, ["milliseconds"] = call.Milliseconds,
     };
 
+    // A call as the page shows it: the memories its reply holds, each with its kind, read as eve reads them, and the rest of the reply as it came, empty where nothing else is in it.
+    public static JsonObject Shown(Call call, PromptTable.Tier? tier)
+    {
+        var (chunks, rest) = tier == PromptTable.BronzeChunk ? OfBronze(call.Gave) : tier == PromptTable.SilverChunk ? OfSilver(call.Gave) : ([], call.Gave);
+        var shown = Json(call);
+        shown["chunks"] = new JsonArray(chunks.Select(chunk => (JsonNode?)new JsonObject { ["kind"] = ChunkKinds.Shown(chunk.Kind), ["words"] = chunk.Text }).ToArray());
+        shown["rest"] = rest;
+        return shown;
+    }
+
+    private static (IReadOnlyList<ChunkLine> Chunks, string Plain) OfBronze(string reply)
+        => TurnSummary.Clean(reply).Length > 0 && Chunks.Lines(reply) is { Count: > 0 } lines ? (lines, string.Empty) : ([], reply);
+
+    // One a reply wrote and neither refuses nor drops is a memory; a matter with no words yet and a reason one was turned down are not.
+    private static (IReadOnlyList<ChunkLine> Chunks, string Plain) OfSilver(string reply)
+    {
+        var given = SilverMaking.ReadChanges(reply) ?? [];
+        var written = given.Where(one => ChunkDistilling.Text(one["memory"]).Length > 0 && !SilverMaking.TurnsDown(one)).ToList();
+        if (written.Count == 0)
+            return ([], reply);
+        var others = given.Except(written).Select(one => one.DeepClone()).ToArray();
+        return (written.Select(one => new ChunkLine(SilverMaking.KindOf(one["kind"]), ChunkDistilling.Text(one["memory"]))).ToList(),
+            others.Length == 0 ? string.Empty : new JsonObject { ["memories"] = new JsonArray(others) }.ToJsonString());
+    }
+
     private static JsonNode? Parsed(string? text)
     {
         try { return string.IsNullOrWhiteSpace(text) ? null : JsonNode.Parse(text); }
@@ -112,7 +137,7 @@ public static class PromptTrial
     // A memory as the page shows it: its words, its kind, the Bronze beneath it and the words said that it rests on.
     public static JsonObject Json(SilverMaking.Talk talk, SilverMaking.Draft draft) => new()
     {
-        ["memory"] = draft.Memory, ["kind"] = draft.Kind, ["bronze"] = Lines(talk.Beneath(draft).Select(chunk => chunk.Chunk)),
+        ["memory"] = draft.Memory, ["kind"] = ChunkKinds.Shown(draft.Kind), ["bronze"] = Lines(talk.Beneath(draft).Select(chunk => chunk.Chunk)),
         ["words"] = Lines(draft.Proofs.Select(proof => proof.Words).Where(words => words.Length > 0).Distinct(StringComparer.Ordinal)),
     };
 }

@@ -457,13 +457,13 @@ window.addEventListener("message", event => {
   .pill[draggable="true"] { cursor: grab; user-select: none; }
   /* A pill that can be pressed brightens under the pointer over whatever colour it has, and its outline stays, so nothing moves or fades. */
   .pill:is([data-open], [data-toggle], [data-who], [data-why], [draggable="true"]):hover, .tier-pills > .pill:hover { background-image: linear-gradient(var(--lift), var(--lift)); }
-  .tier-pills { display: flex; flex-wrap: wrap; gap: var(--gap-medium); flex: 0 0 auto; margin-bottom: var(--gap-medium); }
+  .tier-pills { display: flex; flex-wrap: wrap; gap: var(--gap-medium); flex: 0 0 auto; }
   /* :where keeps a page's pill below .pill .pill, so the pill inside a pill is the same small size on every page. */
   .tier-pills > .pill { cursor: pointer; } .tier-pills .pill.chosen { outline: 2px solid var(--foreground); outline-offset: 1px; }
   .chunk-table { display: flex; flex-direction: column; } .chunk-table[hidden] { display: none; }
   .tier-Transcripts { background: var(--transcripts); } .tier-Bronze, .pill .pill.tier-Bronze { background: var(--bronze); color: var(--bronze-ink); } .tier-Silver, .pill .pill.tier-Silver { background: var(--silver); } .tier-Gold, .pill .pill.tier-Gold { background: var(--gold); }
-  .turn { position: relative; margin: 2px 3px var(--gap-large); padding: var(--gap-small) var(--gap-medium) var(--gap-large); background: #1f4466; border-radius: var(--corner-radius); }
-  .turn .headline { text-align: right; font-size: var(--font-panel-heading); line-height: 1.375; font-weight: 400; color: #fff; }
+  .turn { position: relative; margin: 2px 3px var(--gap-medium); padding: var(--gap-small) var(--gap-medium) calc(var(--gap-small) * 3); background: #1f4466; border-radius: var(--corner-radius); }
+  .turn .headline { text-align: right; font-size: var(--font-panel-heading); line-height: 1.1; font-weight: 400; color: #fff; }
   /* The prompt's half beside the answer's, or above it where a turn is too narrow for both; measured on the turn, since the side bar takes its share. */
   .turn { container: turn / inline-size; }
   .turn .halves { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: var(--gap-large); row-gap: var(--gap-small); align-items: start; margin-bottom: var(--gap-small); }
@@ -488,7 +488,9 @@ window.addEventListener("message", event => {
   .tpill[data-why] { cursor: pointer; }
   .turn .value { background: var(--field); border-radius: var(--corner-radius); padding: 2px var(--gap-large) 2px var(--gap-small); display: flex; gap: var(--gap-medium); align-items: flex-start; min-width: 0; cursor: pointer; }
   .turn .value .text { flex: 1; min-width: 0; font-size: var(--font-caption); line-height: 1.15; color: var(--panel-ink); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
-  .turn .value .text.one { max-height: 38px; overflow-y: auto; }
+  /* Every box of a turn grows to three lines, of words or of pills, then scrolls, so a whole turn fits a screen; what stands beside the lines stays in view. */
+  .turn .lines { --line: calc(var(--font-caption) * 1.15); display: flex; gap: var(--gap-medium); align-items: flex-start; flex: 1; min-width: 0; max-height: calc(3 * var(--line)); overflow: auto; scrollbar-width: thin; }
+  .turn .lines:has(.tpill) { --line: calc(var(--font-pill) * 1.3 + 2 * var(--pill-inset) + 2px + var(--gap-small)); }
   .turn .value .text.response { color: var(--response-ink); }
   .turn .value .text.packed { color: var(--panel-quiet); }
   .turn .value .text.missing { color: var(--panel-quiet); }
@@ -504,6 +506,8 @@ window.addEventListener("message", event => {
   .pill .pill.kind-blue { background: var(--kind-blue); } .pill .pill.kind-green { background: var(--kind-green); } .pill .pill.kind-lavender { background: var(--kind-lavender); } .pill .pill.kind-yellow { background: var(--kind-yellow); }
   .pill .pill.kind-peach { background: var(--kind-peach); } .pill .pill.kind-pink { background: var(--kind-pink); } .pill .pill.kind-teal { background: var(--kind-teal); } .pill .pill.kind-orange { background: var(--kind-orange); }
   .tpill b { font-weight: 400; }
+  /* One whose words are read where they stand, all of them, on as many lines as they take. */
+  .tpill.whole { white-space: normal; } .tpill.whole .words { overflow: visible; overflow-wrap: anywhere; }
   .tpill[data-copy] { cursor: copy; } .tpill.copied { background: #d9f0dc; border-color: #2e7d32; }
   /* Packed Prompt's parts in a pastel by what each is, named by the legend in the corner, so an instruction never reads as a memory. */
   .tpill.packed-instruction { background: var(--packed-instruction); } .tpill.packed-chunk { background: var(--packed-chunk); }
@@ -511,11 +515,11 @@ window.addEventListener("message", event => {
   /* A legend is one outlined pill of dots and their names, wherever one shows. */
   .legend { display: flex; flex-wrap: wrap; column-gap: var(--gap-medium); box-sizing: border-box; border: var(--outline); border-radius: var(--corner-radius); padding: 1px var(--gap-small) 2px; font-size: var(--font-caption); line-height: 1.3; color: var(--panel-ink); white-space: nowrap; max-width: 100%; }
   .legend i { display: inline-block; box-sizing: border-box; width: 9px; height: 9px; border: var(--outline); border-radius: var(--corner-radius); margin-right: 3px; vertical-align: middle; }
-  /* Packed's legend sits in its upper right corner. Its pills are laid as words are, so only the rows beside the legend stop short of it. */
-  .turn .packed { flex: 1; min-width: 0; container: packed / inline-size; } .turn .packed > .legend { float: right; margin: 1px 0 var(--gap-small) var(--gap-medium); }
-  .turn .packed > .pills { display: block; line-height: 0; margin: 1px 0 0; } .turn .packed > .pills > .pill { vertical-align: top; margin: 0 var(--gap-small) var(--gap-small) 0; }
-  .turn .packed > .chunk-math { margin-bottom: var(--gap-small); }
-  @container packed (max-width: 420px) { .turn .packed > .legend { float: none; width: fit-content; margin-left: 0; } }
+  /* Packed's legend stands at its right, a name to a line, or above it on a phone. */
+  .turn .value > .legend { flex: none; flex-direction: column; margin: 1px 0; }
+  .turn .packed { flex: 1; min-width: 0; container: packed / inline-size; display: flex; flex-direction: column; gap: var(--gap-small); }
+  .turn .packed > .pills { flex: none; margin: 1px 0 0; } .turn .packed > .pills:empty { display: none; }
+  @container turn (max-width: 500px) { .turn .value:has(> .legend) { flex-wrap: wrap; row-gap: var(--gap-small); } .turn .value > .legend { order: -1; flex-direction: row; } .turn .lines:has(~ .legend) { flex-basis: 100%; } }
   /* The Spike: one turn drawn as the Recall Rule Set is, left to right in three lanes, wider than the screen and scrolled sideways, its lines behind its boxes. */
   .flow-view { border-radius: var(--corner-radius); background: #0b1622; overflow: auto; }
   .flow { --font-pill: var(--font-caption); --font-pill-inside-pill: var(--font-extra-small); position: relative; box-sizing: border-box; width: max-content; min-width: 100%; height: 100%; min-height: 460px; padding: 34px 28px;
@@ -555,7 +559,7 @@ window.addEventListener("message", event => {
   .chunk-math .tpill { max-width: 560px; justify-self: start; }
   .chunk-math > .tpill { grid-column: 1; } .chunk-math .heading { align-self: end; } .chunk-math .heading.each { width: min-content; justify-self: end; }
   /* What matched a memory, in the column past its Sum; on a phone, beneath its scores and named there, since no heading stands over it. */
-  /* As wide as its columns at least, so one too wide to sit beside the legend goes beneath it rather than under it. */
+  /* As wide as its columns at least, so one too wide for its box is scrolled to rather than squeezed. */
   .chunk-math { grid-auto-columns: minmax(180px, auto); min-width: min-content; }
   .chunk-math .reason { grid-column: calc(var(--prompt-chunks) + 3); justify-self: start; color: var(--panel-ink); overflow-wrap: anywhere; }
   .chunk-math .reason.named { align-self: end; color: var(--panel-quiet); }
@@ -649,6 +653,7 @@ window.addEventListener("message", event => {
   .std.small { height: 22px; padding: 0 var(--gap-small); font-size: var(--font-compact-control); gap: var(--gap-small); }
   .std.accent { background: var(--accent); border-color: var(--accent); color: #fff; }
   .std:disabled { opacity: .5; }
+  .std > .drawn { display: block; width: 14px; height: 14px; }
   /* The desktop's icons themselves, Windows' own icon font, on the machines the owner uses. */
   .mdl { font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets"; font-size: 1em; line-height: 1; }
   /* Metadata as the desktop drew it: Words' table framed beside its filters, Locations' lines of pills, Exclusions' two drop areas of pills. */
@@ -877,20 +882,31 @@ window.addEventListener("message", event => {
   .body-line { font-size: var(--font-body); color: var(--panel-ink); }
   .add-box { background: var(--tint); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); display: flex; gap: var(--gap-medium); align-items: flex-start; }
   .add-box input, .instruction-card textarea { flex: 1; font: inherit; font-size: var(--font-control); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-small); }
-  /* The prompts: a box for each tier or team, and in it a prompt's name, what it does and its size, with its words expanded by a press. */
+  /* The prompts no try runs: a box for each tier or team, and in it a prompt's name, what it does and its size, with its words expanded by a press. */
   #promptGroups { display: flex; flex-direction: column; gap: var(--gap-medium); } #promptGroups .white-box { display: flex; flex-direction: column; gap: var(--gap-small); }
   .callout.prompt { flex-wrap: wrap; align-items: baseline; } .callout.prompt .does { flex: 1 1 320px; min-width: 0; font-size: var(--font-body); color: #000; } .callout.prompt .size { flex: none; width: 190px; font-size: var(--font-label); color: #000; }
   .callout.prompt .also { flex-basis: 100%; font-size: var(--font-label); color: #a33a00; } .callout.prompt .cost { flex-basis: 100%; font-size: var(--font-label); color: #000; }
-  .callout.prompt, .callout.prompt .version { position: relative; padding-right: 34px; } .callout.prompt .chevron { position: absolute; top: var(--gap-small); right: var(--gap-small); border: 0; background: transparent; cursor: pointer; font-family: "Segoe MDL2 Assets", "Segoe Fluent Icons"; font-size: var(--font-caption); color: #000; padding: var(--gap-small); }
-  .callout.prompt .words { flex-basis: 100%; min-width: 0; font-size: var(--font-label); white-space: pre-wrap; user-select: text; overflow-wrap: anywhere; color: #000; }
+  .callout.prompt .words { flex-basis: 100%; min-width: 0; font-size: var(--font-label); color: #000; }
   @media (max-width: 700px) { .callout.prompt .name, .callout.prompt .size { width: 100%; } }
-  .callout.prompt .change { flex-basis: 100%; min-width: 0; display: flex; flex-direction: column; gap: var(--gap-small); font-size: var(--font-label); color: #000; } .callout.prompt .foot { display: flex; flex-wrap: wrap; gap: var(--gap-small); align-items: center; }
-  .callout.prompt .foot span:first-child, .callout.prompt .foot input { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; } .callout.prompt .foot button .mdl { flex: none; }
-  .callout.prompt textarea, .callout.prompt .foot input { box-sizing: border-box; font: inherit; font-size: var(--font-control); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small); } .callout.prompt textarea { width: 100%; }
-  #promptTry { margin-bottom: var(--gap-medium); } #tryShown { display: flex; flex-direction: column; gap: var(--gap-small); margin-top: var(--gap-small); } #tryShown:empty { display: none; } #tryStatus { font-size: var(--font-label); color: #000; } .callout.prompt .foot { flex-basis: 100%; }
-  .try-lanes { flex-basis: 100%; min-width: 0; display: grid; gap: var(--gap-medium); font-size: var(--font-label); color: #000; } .try-lanes.two { grid-template-columns: repeat(2, minmax(0, 1fr)); } .try-lanes > div { min-width: 0; }
-  .try-lanes .gave { white-space: pre-wrap; user-select: text; overflow-wrap: anywhere; } @media (max-width: 700px) { .try-lanes.two { grid-template-columns: minmax(0, 1fr); } }
-  .callout.prompt .version { border-top: var(--outline); padding-top: var(--gap-small); overflow-wrap: anywhere; } .callout.prompt .version .out { color: #a33a00; } .callout.prompt .version .in { color: #1b6b2f; }
+  #configurePrompts .words { white-space: pre-wrap; user-select: text; overflow-wrap: anywhere; } #configurePrompts .tpill .words { white-space: normal; }
+  .callout.prompt, .prompt-step .version { position: relative; padding-right: 34px; } #configurePrompts .chevron { position: absolute; top: var(--gap-small); right: var(--gap-small); border: 0; background: transparent; cursor: pointer; font-family: "Segoe MDL2 Assets", "Segoe Fluent Icons"; font-size: var(--font-caption); color: inherit; padding: var(--gap-small); }
+  #configurePrompts textarea, .prompt-step input { box-sizing: border-box; width: 100%; font: inherit; font-size: var(--font-control); color: var(--control-ink); background: var(--field); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small); }
+  .prompt-foot { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: var(--gap-small); align-items: center; } .prompt-foot > span:first-child { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+  #tryStatus { font-size: var(--font-label); color: #000; } #promptTry { margin-bottom: var(--gap-medium); } #promptSteps, #tryResult { display: flex; flex-direction: column; gap: var(--gap-medium); margin-bottom: var(--gap-medium); } #promptSteps:empty, #tryResult:empty { display: none; }
+  /* A step of a try: a widget's heading, then the prompt's own words beside what they gave, or above it where the step is too narrow for both. Every box is
+     one height and scrolls inside itself, so the page behind stands still. */
+  .prompt-step { container: step / inline-size; font-size: var(--font-label); } .prompt-step > .panel-title { justify-content: flex-start; align-items: center; gap: var(--gap-small) var(--gap-medium); }
+  .prompt-step .step-cost { margin-left: auto; font-size: var(--font-label); font-weight: 400; }
+  /* Three rows the two sides share, so their boxes stand level however tall the keys above them are. */
+  .step-sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap-small) var(--gap-medium); } .step-sides > div { display: grid; grid-row: span 3; grid-template-rows: subgrid; min-width: 0; }
+  .step-below { display: flex; flex-direction: column; gap: var(--gap-small); min-width: 0; }
+  .step-keys { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-small); min-height: 24px; }
+  .prompt-step .step-box { box-sizing: border-box; height: 260px; overflow: auto; overscroll-behavior: contain; resize: none; border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); background: var(--field); font-size: var(--font-label); line-height: 1.4; }
+  @container step (max-width: 700px) { .step-sides { grid-template-columns: minmax(0, 1fr); } }
+  .step-lanes.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap-medium); }
+  .step-pills { display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-small); }
+  .prompt-step .version { overflow-wrap: anywhere; display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-small); min-height: 24px; } .prompt-step .version + .version { border-top: var(--outline); padding-top: var(--gap-small); margin-top: var(--gap-small); }
+  .prompt-step .gave, .prompt-step .step-adds { white-space: pre-wrap; user-select: text; overflow-wrap: anywhere; } .prompt-step .version .out { color: var(--mark-bad); } .prompt-step .version .in { color: var(--mark-good); }
   .instruction-card { margin: 2px 0; padding: var(--gap-small) var(--gap-medium); background: #e8f1fa; border: var(--outline); border-radius: var(--corner-radius); display: flex; flex-direction: column; gap: var(--gap-small); }
   .instruction-card .row { display: flex; gap: var(--gap-medium); align-items: flex-start; }
   .instruction-card .text { flex: 1; font-size: var(--font-body); color: var(--panel-ink); white-space: pre-wrap; user-select: text; }
@@ -946,7 +962,7 @@ window.addEventListener("message", event => {
   #nav .motto { font-size: var(--font-body); color: var(--ink-strong); text-align: center; white-space: normal; max-width: 140px; margin: 0 auto var(--gap-medium); }
   /* A box on Surface takes Surface's ink, even inside a blue box whose words are white, so its words follow Dark or Light. */
   .test-box, .turn .value, .tpill, .pill, .timeline, .turn .when, .hf-pop, tr.chosen td, .log-detail, .badge-hang, .qs-row, .widget-picker,
-  .subject-head, .white-box, .add-box, .set-detail .qs-row, .answer-card .bubble {
+  .subject-head, .white-box, .step-box, .add-box, .set-detail .qs-row, .answer-card .bubble {
     --panel-ink: var(--surface-ink); --panel-quiet: var(--surface-quiet); --panel-line: var(--control-line); color: var(--panel-ink);
   }
   /* A pale box keeps the dark ink in Dark and Light alike, since its own colour does not change with them. */
@@ -1082,11 +1098,12 @@ __BORROWED__
           <div class="white-box"><div id="modelSizes"></div><div id="jobModels"></div><div id="heldModels"></div><div class="hint-line">Prices are the maker's list prices for a million tokens, about 750,000 words.</div><div class="hint-line" id="modelsHistory"></div><div class="body-line" id="modelsStatus"></div></div></div>
       </div>
       <div class="page-part fill scroll" id="configurePrompts" hidden>
-        <div class="lead">Every prompt eve sends to a model, each with what it does. The caret at the upper right of a box shows its words, exactly as they are sent. One marked in orange does more than one job. One with Edit is changed here and in use within a minute; the others follow.</div>
+        <div class="lead">Every prompt eve sends to a model. First the ones that make a memory, in their order: each one's words on the left, to read or change, and what they gave on the right once you try something. A change is in use within a minute. The rest are beneath, each with a caret that shows its words exactly as they are sent.</div>
         <div class="blue-box" id="promptTry"><div class="box-head"><span class="title">Try</span></div><div class="white-box">
           <div class="callout prompt"><textarea id="tryWords" rows="3" maxlength="20000" placeholder="Type something, as you would say it to eve" aria-label="Words to try"></textarea>
-            <div class="foot"><span id="tryStatus" role="status">Each prompt that makes a memory is shown with what it was given and what it gave back. Words you are editing below are tried beside the saved ones. Nothing is kept.</span><button class="std small accent" id="tryRun"><span class="mdl">&#xE768;</span>Try</button></div></div>
-          <div id="tryShown"></div></div></div>
+            <div class="prompt-foot"><span id="tryStatus" role="status">Each prompt below is asked in turn. Words you are editing are tried beside the saved ones. Nothing is kept.</span><button class="std small accent" id="tryRun"><span class="mdl">&#xE768;</span>Try</button></div></div></div></div>
+        <div id="promptSteps"></div>
+        <div id="tryResult"></div>
         <div id="promptGroups"></div>
         <div class="body-line" id="promptsStatus"></div>
       </div>
@@ -3328,65 +3345,195 @@ $("configurePrompts").addEventListener("click", pressed => {
 // A prompt as it is sent: its own words, then what the code adds beneath every prompt of its tier.
 const sentPrompt = prompt => prompt.words + (prompt.adds ? `\n\nAdded by eve to every one of these:\n\n${prompt.adds}` : "");
 
-// Every prompt as get_prompts gives it, which is the one eve sends, under the tier or team it works for.
-function drawPrompts(prompts) {
+// The prompts no try runs, each as get_prompts gives it, which is the one eve sends, under the tier or team it works for.
+function drawPromptList(prompts) {
   const groups = [...new Set(prompts.map(prompt => prompt.group))];
   $("promptGroups").innerHTML = groups.map(group => `<div class="blue-box"><div class="box-head"><span class="title">${escapeText(group)}</span></div><div class="white-box">`
     + prompts.filter(prompt => prompt.group === group).map(prompt => `<div class="callout prompt"><span class="name">${escapeText(prompt.name)}</span><span class="does">${escapeText(prompt.does)}</span>`
       + `<span class="size">${escapeText(prompt.size)}, ${Number(prompt.length).toLocaleString()} words</span>`
       + (prompt.also.length ? `<span class="also">Does ${prompt.also.length + 1} jobs. Also: ${escapeText(prompt.also.join(" "))}</span>` : "")
-      + `<span class="cost">${escapeText(prompt.cost ? prompt.cost.says : "")}</span>` + (prompt.inUse === false ? `<span class="size">Off</span>` : prompt.tried === false ? `<span class="size">Left alone by Try</span>` : "") + wordsCaret(prompt.name, sentPrompt(prompt))
-      + (prompt.changeable ? `<div class="change" data-prompt="${escapeText(prompt.name)}"></div>` : "") + `</div>`).join("") + `</div></div>`).join("");
-  $("promptGroups").querySelectorAll("[data-prompt]").forEach(box => drawPromptChange(box, prompts.find(prompt => prompt.name === box.dataset.prompt)));
+      + `<span class="cost">${escapeText(prompt.cost ? prompt.cost.says : "")}</span>` + wordsCaret(prompt.name, sentPrompt(prompt)) + `</div>`).join("") + `</div></div>`).join("");
+}
+
+function drawPrompts(prompts) {
+  promptSteps = prompts.filter(prompt => prompt.changeable);
+  drawPromptSteps();
+  drawPromptList(prompts.filter(prompt => !prompt.changeable));
 }
 
 const promptSaver = by => by === "deploy" ? "the deploy" : by === tokenClaims().oid ? "you" : by === "eve" ? "eve, with your press" : "somebody else";
 const promptVersion = version => `Version ${version.version}, saved ${savedStamp(version.savedAt)} by ${promptSaver(version.savedBy)}${version.because ? `: ${version.because}` : ""}`;
 
-// The foot of a prompt that can be changed: its version with Edit and Versions, then its words in a box, or every version with what it changed and Put Back.
-function drawPromptChange(box, prompt, mode, versions, says) {
-  const button = (name, glyph, words, accent) => `<button class="std small${accent ? " accent" : ""}" data-${name}><span class="mdl">&#x${glyph};</span>${words}</button>`;
+// The prompts a try runs, in the order they are asked, those turned off among them. What is being done to each is kept here by its name and never read off
+// the page, so a step drawn again loses nothing that was typed.
+let promptSteps = [], tryLanes = [];
+const stepStates = {};
+const stepState = name => stepStates[name] || (stepStates[name] = {});
+const addState = tier => stepState(`Add ${tier}`);
+const stepElement = name => [...$("promptSteps").querySelectorAll("[data-prompt]")].find(step => step.dataset.prompt === name);
+const tierSteps = tier => promptSteps.filter(prompt => prompt.tier === tier);
+
+// The left of a step: its keys, its words in their box, to read, to change or as every version, and what is so of it beneath.
+function stepWords(prompt) {
+  const state = stepState(prompt.name), beside = tierSteps(prompt.tier), at = beside.indexOf(prompt);
+  const key = (press, drawn, title, more) => buttonPrimitive({ drawn: drawn, title: title, data: { press: press }, disabled: state.busy, ...more });
   const sentences = (kind, lines) => lines.map(line => `<div class="${kind}">${kind === "out" ? "Out" : "In"}: ${escapeText(line)}</div>`).join("");
-  box.innerHTML = `<div class="foot"><span>${escapeText(prompt.saved ? promptVersion(prompt.saved) : "The words in the code")}</span>`
-    + (mode ? button("cancel", "E711", mode === "edit" ? "Cancel" : "Close") : button("versions", "E81C", "Versions") + button("edit", "E70F", "Edit")) + `</div>`
-    + (mode === "edit" && prompt.beforeSaving ? `<div>${escapeText(prompt.beforeSaving)}</div>` : "")
-    + (mode === "edit" ? `<textarea rows="18" aria-label="${escapeText(prompt.name)} words">${escapeText(prompt.words)}</textarea>`
-      + `<div class="foot"><input placeholder="Why, in a few words" maxlength="300" aria-label="Why">${button("try", "E768", "Try")}${button("save", "E74E", "Save", true)}</div>` : "")
-    + (mode === "versions" ? versions.map((version, at) => `<div class="version"><div class="foot"><span>${escapeText(promptVersion(version))}</span>${at ? `<button class="std small" data-back="${version.version}"><span class="mdl">&#xE7A7;</span>Put Back</button>` : "<b>In use</b>"}</div>`
-      + sentences("out", version.out) + sentences("in", version.in) + (at ? wordsCaret(`${prompt.name}, version ${version.version}`, version.words) : "") + `</div>`).join("") : "")
-    + `<div class="says" role="status">${escapeText(says || "")}</div>`;
-  const press = (name, action) => { const found = box.querySelector(`[data-${name}]`); if (found) found.onclick = action; };
-  const status = box.querySelector(".says");
-  press("cancel", () => drawPromptChange(box, prompt));
-  press("edit", () => { drawPromptChange(box, prompt, "edit"); box.querySelector("textarea").focus(); });
-  press("try", () => { $("promptTry").scrollIntoView({ block: "start" }); runTry(); });
-  press("versions", async () => {
-    status.textContent = "Reading the versions";
-    try { drawPromptChange(box, prompt, "versions", (await callTool("get_prompts", { name: prompt.name, history: true })).history || []); }
-    catch (error) { sayFailed(status, "The versions could not be read, press Versions again", error); }
-  });
-  // One that is refused or fails leaves what was typed where it is.
-  const save = async (change, again) => {
-    box.querySelectorAll("button").forEach(each => each.disabled = true);
-    status.textContent = "Saving";
-    try {
-      const answer = await callTool("set_prompt", { name: prompt.name, readVersion: prompt.saved ? prompt.saved.version : undefined, ...change });
-      if (answer.saved) {
-        const now = answer.prompts[0], card = box.closest(".prompt");
-        card.querySelector(".words").textContent = sentPrompt(now);
-        card.querySelector(".cost").textContent = now.cost ? now.cost.says : "";
-        card.querySelector(".does").textContent = now.does;
-        card.querySelector(".size").textContent = `${now.size}, ${Number(now.length).toLocaleString()} words`;
-        drawPromptChange(box, now, "", [], answer.message);
-        return;
-      }
-      status.textContent = answer.message || "Not saved";
-    } catch (error) { sayFailed(status, `The prompt may not be saved, press ${again} again`, error); }
-    box.querySelectorAll("button").forEach(each => each.disabled = false);
-  };
-  press("save", () => save({ words: box.querySelector("textarea").value, because: box.querySelector("input").value }, "Save"));
-  box.querySelectorAll("[data-back]").forEach(back => back.onclick = () => save({ version: Number(back.dataset.back) }, "Put Back"));
+  const keys = state.mode === "edit" ? key("save", "save", "Save", { main: true }) + key("cancel", "cancel", "Cancel") + (prompt.inUse ? key("try", "tryIt", "Try These Words") : "")
+    : state.mode === "versions" ? key("cancel", "cancel", "Close Versions")
+    : key("edit", "edit", "Edit") + key("versions", "versions", "Versions") + key("copy", "copy", "Copy")
+      + (prompt.movable ? key("up", "up", "Move Up", { disabled: state.busy || at === 0 }) + key("down", "down", "Move Down", { disabled: state.busy || at === beside.length - 1 })
+        + (prompt.inUse ? key("off", "off", "Turn Off") : key("on", "on", "Turn On")) : "")
+      + (prompt.sized ? `<label class="dropdown"><span>Size</span><select class="filter-control" data-size aria-label="Size of model for ${escapeText(prompt.name)}"${state.busy ? " disabled" : ""}>`
+        + [...new Set(["Small", "Medium", "Large", prompt.size])].map(size => `<option${size === prompt.size ? " selected" : ""}>${escapeText(size)}</option>`).join("") + `</select></label>` : "");
+  const words = state.mode === "edit" ? `<textarea class="step-box" data-typed="words" aria-label="${escapeText(prompt.name)} words"${state.busy ? " readonly" : ""}>${escapeText(state.words)}</textarea>`
+    : `<div class="step-box" tabindex="0" role="region" aria-label="${escapeText(prompt.name)} ${state.mode === "versions" ? "versions" : "words"}">` + (state.mode !== "versions" ? `<div class="gave">${escapeText(prompt.words)}</div>`
+      : state.versions.map((version, index) => `<div class="version"><div class="prompt-foot"><span>${escapeText(promptVersion(version))}</span>`
+        + (index ? buttonPrimitive({ words: "Put Back", data: { press: "back", version: version.version }, disabled: state.busy }) : "<b>In use</b>") + `</div>`
+        + sentences("out", version.out) + sentences("in", version.in) + (index ? wordsCaret(`${prompt.name}, version ${version.version}`, version.words) : "") + `</div>`).join("")) + `</div>`;
+  const facts = [prompt.saved ? promptVersion(prompt.saved) : "The words in the code", `${Number(prompt.length).toLocaleString()} words${prompt.sized ? "" : `, on ${prompt.size}`}`, prompt.cost && prompt.cost.says,
+    prompt.also.length && `Does ${prompt.also.length + 1} jobs. Also: ${prompt.also.join(" ")}`].filter(Boolean);
+  const why = state.mode !== "edit" ? "" : `<input data-typed="because" placeholder="Why, in a few words" maxlength="300" aria-label="Why" value="${escapeText(state.because || "")}"${state.busy ? " readonly" : ""}>` + (prompt.beforeSaving ? `<div>${escapeText(prompt.beforeSaving)}</div>` : "");
+  return `<div class="step-keys">${keys}</div>${words}<div class="step-below">${why}`
+    + (prompt.adds ? `<details class="developers-part" title="Press to expand or collapse"><summary>Added by eve beneath these words</summary><div class="step-adds">${escapeText(prompt.adds)}</div></details>` : "")
+    + facts.map(fact => `<div>${escapeText(fact)}</div>`).join("") + `<div class="says" role="status">${state.says || ""}</div></div>`;
 }
+
+// A widget as the Dashboard draws one, its tier in its metal beside its name; a tier of nodes wears the metal its name opens with.
+const stepPanel = (tier, name, inner, more = {}) => `<div class="panel widget prompt-step"${more.prompt ? ` data-prompt="${escapeText(more.prompt)}"` : ""}><div class="panel-title"><span>${escapeText(name)}</span>${tierBadge(tier.split(" ")[0])}`
+  + (more.off ? `<span class="state-badge none">Off</span>` : "") + `<span class="step-cost"></span>${more.does ? `<span class="heading-status">${escapeText(more.does)}</span>` : ""}</div>${inner}</div>`;
+
+function addingStep(tier) {
+  const state = addState(tier);
+  const typed = (field, tag, more) => `<${tag} data-typed="${field}" ${more}${state.busy ? " readonly" : ""}`;
+  return `<div data-tier="${escapeText(tier)}">` + (!state.mode ? buttonPrimitive({ words: `Add a ${tier} Prompt`, icon: "E710", data: { press: "add" } })
+    : stepPanel(tier, `New ${tier} Prompt`, `<div class="step-keys">${buttonPrimitive({ drawn: "save", title: "Save", main: true, data: { press: "saveNew" }, disabled: state.busy })}${buttonPrimitive({ drawn: "cancel", title: "Cancel", data: { press: "cancelNew" }, disabled: state.busy })}</div>`
+      + typed("name", "input", `placeholder="Its name, two words as a guide" maxlength="40" aria-label="Its name" value="${escapeText(state.name || "")}"`) + ">"
+      + typed("words", "textarea", `class="step-box" placeholder="What it is to do. It goes last, and is in use within a minute of saving." aria-label="Its words"`) + `>${escapeText(state.words || "")}</textarea>`
+      + `<div class="says" role="status">${state.says || ""}</div>`)) + `</div>`;
+}
+
+// Every step again, and the button pressed last still the one a keyboard is on.
+function drawPromptSteps() {
+  const focused = document.activeElement && document.activeElement.closest && document.activeElement.closest("#promptSteps [data-press]");
+  const [on, press] = focused ? [(focused.closest("[data-prompt]") || { dataset: {} }).dataset.prompt, focused.dataset.press] : [];
+  $("promptSteps").innerHTML = [...new Set(promptSteps.map(prompt => prompt.tier))].map(tier => tierSteps(tier).map(prompt =>
+    stepPanel(prompt.tier, prompt.name, `<div class="step-sides"><div data-side="words">${stepWords(prompt)}</div><div><div class="step-keys">What it gave</div><div class="step-box" data-side="gave" tabindex="0" role="region" aria-label="What ${escapeText(prompt.name)} gave"></div></div></div>`,
+      { prompt: prompt.name, does: prompt.does, off: !prompt.inUse })).join("") + (tierSteps(tier).some(prompt => prompt.movable) ? addingStep(tier) : "")).join("");
+  drawTry();
+  const again = on && stepElement(on) && stepElement(on).querySelector(`[data-press="${press}"]`);
+  if (again) again.focus({ preventScroll: true });
+}
+
+function drawStepWords(name) {
+  const step = stepElement(name), prompt = promptSteps.find(each => each.name === name);
+  if (step && prompt) step.querySelector('[data-side="words"]').innerHTML = stepWords(prompt);
+}
+
+// One that is refused or fails leaves what was typed where it is; true when it was saved.
+async function savePrompt(name, change, again) {
+  const prompt = promptSteps.find(each => each.name === name), state = stepState(name);
+  Object.assign(state, { busy: true, says: "Saving" });
+  drawStepWords(name);
+  let saved = false;
+  try {
+    const answer = await callTool("set_prompt", { name: name, readVersion: prompt.saved ? prompt.saved.version : undefined, ...change });
+    saved = answer.saved === true;
+    state.says = escapeText(answer.message || "Not saved");
+    if (saved) {
+      if (change.words !== undefined || change.version !== undefined) stepStates[name] = { says: state.says };
+      takePrompt(answer.prompts[0]);
+    }
+  } catch (error) { state.says = failedWords(`The prompt may not be saved, press ${again} again`, error); }
+  stepState(name).busy = false;
+  if (saved) drawPromptSteps(); else drawStepWords(name);
+  return saved;
+}
+
+// A prompt as it now stands, in its place among its tier's.
+function takePrompt(now) {
+  const tiers = [...new Set(promptSteps.map(prompt => prompt.tier))];
+  promptSteps = [...promptSteps.filter(prompt => prompt.name !== now.name), now]
+    .sort((a, b) => tiers.indexOf(a.tier) - tiers.indexOf(b.tier) || a.position - b.position || (a.name < b.name ? -1 : 1));
+}
+
+// The place that puts the prompt at one place of a tier's a step up or down: a number between its new neighbors, or null when none is left between them.
+function placeBetween(places, at, up) {
+  const least = up ? places[at - 2] || 0 : places[at + 1];
+  const most = up ? places[at - 1] : places[at + 2] || Math.min(least + 20, 1001);
+  const place = Math.floor((least + most) / 2);
+  return place > least && place < most ? place : null;
+}
+
+async function movePrompt(prompt, up) {
+  const beside = tierSteps(prompt.tier), at = beside.indexOf(prompt), other = beside[at + (up ? -1 : 1)], place = placeBetween(beside.map(each => each.position), at, up);
+  const again = up ? "Move Up" : "Move Down", from = prompt.position;
+  if (place !== null) return savePrompt(prompt.name, { position: place }, again);
+  // With no number left between, the two trade theirs.
+  return await savePrompt(prompt.name, { position: other.position }, again) && savePrompt(other.name, { position: from }, again);
+}
+
+const STEP_PRESSES = {
+  edit: prompt => { Object.assign(stepState(prompt.name), { mode: "edit", words: prompt.words, because: "", says: "" }); drawStepWords(prompt.name); stepElement(prompt.name).querySelector("textarea").focus(); },
+  cancel: prompt => { stepStates[prompt.name] = {}; drawStepWords(prompt.name); },
+  save: prompt => savePrompt(prompt.name, { words: stepState(prompt.name).words, because: stepState(prompt.name).because }, "Save"),
+  try: prompt => runTry(prompt.name),
+  back: (prompt, button) => savePrompt(prompt.name, { version: Number(button.dataset.version) }, "Put Back"),
+  up: prompt => movePrompt(prompt, true),
+  down: prompt => movePrompt(prompt, false),
+  on: prompt => savePrompt(prompt.name, { inUse: true }, "Turn On"),
+  off: prompt => {
+    const state = stepState(prompt.name);
+    // The only one left does all its tier's work, so that takes a second press, made while the warning still stands there.
+    const warning = escapeText(`This is the only ${prompt.tier} prompt in use. With it off, nothing is remembered. Press Turn Off again to do it.`);
+    if (state.says !== warning && tierSteps(prompt.tier).every(each => each === prompt || !each.inUse)) {
+      state.says = warning;
+      return drawStepWords(prompt.name);
+    }
+    return savePrompt(prompt.name, { inUse: false }, "Turn Off");
+  },
+  copy: async prompt => {
+    try { await navigator.clipboard.writeText(prompt.words); stepState(prompt.name).says = "Copied"; } catch (error) { stepState(prompt.name).says = "Not copied"; }
+    drawStepWords(prompt.name);
+  },
+  versions: async prompt => {
+    const state = stepState(prompt.name);
+    Object.assign(state, { busy: true, says: "Reading the versions" });
+    drawStepWords(prompt.name);
+    try { Object.assign(state, { versions: (await callTool("get_prompts", { name: prompt.name, history: true })).history || [], mode: "versions", says: "" }); }
+    catch (error) { state.says = failedWords("The versions could not be read, press Versions again", error); }
+    state.busy = false;
+    drawStepWords(prompt.name);
+  }
+};
+const ADD_PRESSES = {
+  add: tier => { addState(tier).mode = "edit"; drawPromptSteps(); [...$("promptSteps").querySelectorAll("[data-tier]")].find(box => box.dataset.tier === tier).querySelector("input").focus(); },
+  cancelNew: tier => { delete stepStates[`Add ${tier}`]; drawPromptSteps(); },
+  saveNew: async tier => {
+    const state = addState(tier);
+    Object.assign(state, { busy: true, says: "Saving" });
+    drawPromptSteps();
+    try {
+      const answer = await callTool("set_prompt", { name: state.name || "", tier: tier, words: state.words || "" });
+      if (answer.saved) { takePrompt(answer.prompts[0]); stepState(answer.prompts[0].name).says = escapeText(answer.message); delete stepStates[`Add ${tier}`]; }
+      else state.says = escapeText(answer.message || "Not saved");
+    } catch (error) { state.says = failedWords("The prompt may not be saved, press Save again", error); }
+    state.busy = false;
+    drawPromptSteps();
+  }
+};
+$("promptSteps").addEventListener("click", event => {
+  const button = event.target.closest("[data-press]"), step = button && button.closest("[data-prompt]");
+  if (!button) return;
+  if (step) STEP_PRESSES[button.dataset.press](promptSteps.find(prompt => prompt.name === step.dataset.prompt), button);
+  else ADD_PRESSES[button.dataset.press](button.closest("[data-tier]").dataset.tier);
+});
+$("promptSteps").addEventListener("input", event => {
+  const field = event.target.dataset.typed, step = event.target.closest("[data-prompt]");
+  if (field) (step ? stepState(step.dataset.prompt) : addState(event.target.closest("[data-tier]").dataset.tier))[field] = event.target.value;
+});
+$("promptSteps").addEventListener("change", event => {
+  if (event.target.dataset.size !== undefined) savePrompt(event.target.closest("[data-prompt]").dataset.prompt, { size: event.target.value }, "the size");
+});
 
 // A model's reply as a person reads it: its JSON as named lines, and anything else as it came.
 const plainLines = (value, pad = "") => Array.isArray(value)
@@ -3400,63 +3547,85 @@ function plainReply(text) {
 
 // What of a try would be on the graph: each thing with its type and the forms it was said in, each word left out with why, and what of a reply could not be read.
 const graphTried = ({ nodes, wrong, unread, message }) => (message ? `<div>${escapeText(message)}</div>` : "")
-  + nodes.map(one => `<div class="version"><div class="gave"><b>${escapeText(one.words)}</b></div><div>${escapeText(one.type)}</div>`
+  + nodes.map(one => `<div class="version">${kindPill(one.words, one.type, { bold: true, whole: true })}`
     + (one.forms.length > 1 ? `<div>Said as: ${escapeText(one.forms.join(", "))}</div>` : "") + one.bronze.map(chunk => `<div>From Bronze: ${escapeText(chunk)}</div>`).join("") + `</div>`).join("")
   + wrong.map(one => `<div>Left out: ${escapeText(one.word)}, ${escapeText(one.why)}</div>`).join("") + unread.map(problem => `<div>Not read: ${escapeText(problem)}</div>`).join("");
 
-// A try as far as it has got: under each prompt what it was given and gave back, the saved words' beside the unsaved ones' where the two differ, then the Silver and what of it would be on the graph.
-function drawTry(lanes) {
-  const started = lanes.filter(lane => lane.answer);
-  const call = one => `<div class="version"><div class="gave">${escapeText(one.error ? `Did not answer: ${one.error}` : plainReply(one.gave))}</div>`
-    + `<div>${one.cost === null ? "An unknown price" : "$" + one.cost.toFixed(4)}, ${(one.milliseconds / 1000).toFixed(1)} seconds</div>${wordsCaret(`what ${one.prompt} was given`, `What it was given:\n${one.given}`)}</div>`;
-  const memory = one => `<div class="version"><div class="gave"><b>${escapeText(one.memory)}</b></div><div>${escapeText(one.kind)}</div>`
+// What a prompt's calls came to: one call's cost and seconds, or how many there were and theirs in all.
+const trySpend = calls => !calls.length ? "" : (calls.length > 1 ? `${calls.length} calls, ` : "")
+  + (calls.some(one => one.cost === null) ? "an unknown price" : "$" + calls.reduce((sum, one) => sum + one.cost, 0).toFixed(4)) + `, ${(calls.reduce((sum, one) => sum + one.milliseconds, 0) / 1000).toFixed(1)} seconds${calls.length > 1 ? " in all" : ""}`;
+
+// One call's answer: each chunk in it a pill, what is no chunk in plain words, and what it was given and replied, whole, behind the caret.
+const tryCall = one => `<div class="version">` + (one.error ? `<div class="gave">${escapeText(`Did not answer: ${one.error}`)}</div>` : "")
+  + (one.chunks.length ? `<div class="step-pills">${one.chunks.map(chunk => kindPill(chunk.words, chunk.kind, { whole: true })).join("")}</div>` : "")
+  + (one.rest ? `<div class="gave">${escapeText(plainReply(one.rest))}</div>` : "")
+  + wordsCaret(`what ${one.prompt} was given`, `What it was given:\n${one.given}${one.gave ? `\n\nWhat it replied:\n${one.gave}` : ""}`) + `</div>`;
+
+// A try as far as it has got: beside each prompt what it gave, the saved words' beside the unsaved ones' where the two differ, then the Silver and what of it would be on the graph.
+function drawTry() {
+  const started = tryLanes.filter(lane => lane.answer);
+  const memory = one => `<div class="version">${kindPill(one.memory, one.kind, { whole: true })}`
     + one.bronze.map(chunk => `<div>From Bronze: ${escapeText(chunk)}</div>`).join("") + one.words.map(words => `<div>From your words: "${escapeText(words)}"</div>`).join("") + `</div>`;
   // Side by side unless both went the same way, when it is said once.
-  const sides = (drawn, same) => same || started.length < 2 ? `<div class="try-lanes"><div>${lanes.length > 1 && same ? "<b>The same for both</b>" : lanes.length > 1 ? `<b>${started[0].title}</b>` : ""}${drawn(started[0])}</div></div>`
-    : `<div class="try-lanes two">${started.map(lane => `<div><b>${lane.title}</b>${drawn(lane)}</div>`).join("")}</div>`;
-  const card = (tier, name, body) => `<div class="callout prompt"><span class="name">${escapeText(name)}</span><span class="does">${escapeText(tier)}</span>${body}</div>`;
-  $("tryShown").innerHTML = !started.length ? "" : started[0].answer.prompts.map(prompt => {
-    const asked = lane => lane.answer.calls.filter(one => one.prompt === prompt.name);
-    const keys = lane => asked(lane).map(one => one.key).join();
-    return card(prompt.tier, prompt.name, sides(lane => asked(lane).map(call).join("") || `<div>${lane.answer.done ? "Not asked" : "Not asked yet"}</div>`, started.length > 1 && started.every(lane => asked(lane).length && keys(lane) === keys(started[0]))));
-  }).join("") + (started.some(lane => lane.answer.done) ? card("What would be remembered", "Silver", sides(lane => lane.answer.silver.map(memory).join("") || `<div>${escapeText(lane.answer.done ? lane.answer.message : "Not made yet")}</div>`, false))
-    + card("What would be on the graph", "Silver Node", sides(lane => lane.answer.done ? graphTried(lane.answer.graph) : "<div>Not made yet</div>", false)) : "");
+  const sides = (drawn, same) => same || started.length < 2 ? (tryLanes.length > 1 ? `<div><b>${same ? "The same for both" : started[0].title}</b></div>` : "") + drawn(started[0])
+    : `<div class="step-lanes two">${started.map(lane => `<div><b>${lane.title}</b>${drawn(lane)}</div>`).join("")}</div>`;
+  promptSteps.forEach(prompt => {
+    const step = stepElement(prompt.name), asked = lane => lane.answer.calls.filter(one => one.prompt === prompt.name), keys = lane => asked(lane).map(one => one.key).join();
+    if (!step) return;
+    const same = started.length > 1 && started.every(lane => asked(lane).length && keys(lane) === keys(started[0]));
+    const alone = same || started.length === 1;
+    step.querySelector(".step-cost").textContent = alone ? trySpend(asked(started[0])) : "";
+    step.querySelector('[data-side="gave"]').innerHTML = !prompt.inUse ? "Off, so a try leaves it out" : !tryLanes.length ? "Nothing tried yet" : !started.length ? "Not asked yet"
+      : sides(lane => (alone ? "" : `<div>${escapeText(trySpend(asked(lane)))}</div>`) + (asked(lane).map(tryCall).join("") || `<div>${lane.answer.done ? "Not asked" : "Not asked yet"}</div>`), same);
+  });
+  $("tryResult").innerHTML = !started.some(lane => lane.answer.done) ? "" : stepPanel("Silver", "What would be remembered", sides(lane => lane.answer.silver.map(memory).join("") || `<div>${escapeText(lane.answer.done ? lane.answer.message : "Not made yet")}</div>`, false))
+    + stepPanel("Silver", "What would be on the graph", sides(lane => lane.answer.done ? graphTried(lane.answer.graph) : "<div>Not made yet</div>", false));
 }
 
-// The words being edited that differ from the saved ones, by their prompt.
-const unsavedPrompts = () => Object.fromEntries([...$("promptGroups").querySelectorAll("[data-prompt] textarea")].filter(box => box.value.trim() !== box.defaultValue.trim()).map(box => [box.closest("[data-prompt]").dataset.prompt, box.value]));
+// The words being edited that differ from the saved ones, by their prompt; one that is off is in no try.
+const unsavedPrompts = () => Object.fromEntries(promptSteps.filter(prompt => prompt.inUse && stepState(prompt.name).mode === "edit" && stepState(prompt.name).words.trim() !== prompt.words.trim())
+  .map(prompt => [prompt.name, stepState(prompt.name).words]));
 
 // Every reply so far goes back with each ask, so no call is made twice and the unsaved words are held against the very same replies up to where they differ.
 const MOST_TRY_STEPS = 30;
-async function runTry() {
-  const said = $("tryWords").value.trim(), status = $("tryStatus"), unsaved = unsavedPrompts(), saidAt = new Date().toISOString(), replies = [];
+async function runTry(from) {
+  const said = $("tryWords").value.trim(), unsaved = unsavedPrompts(), saidAt = new Date().toISOString(), replies = [];
+  // Said at the top, and at the step it was pressed on, which may be a page away.
+  const tell = html => {
+    $("tryStatus").innerHTML = html;
+    if (!from) return;
+    stepState(from).says = html;
+    const says = stepElement(from) && stepElement(from).querySelector('[data-side="words"] .says');
+    if (says) says.innerHTML = html;
+  };
   if ($("tryRun").disabled) return;
-  if (!said) { status.textContent = "Type something to try first"; $("tryWords").focus(); return; }
-  const lanes = [{ title: "The saved words", unsaved: {} }].concat(Object.keys(unsaved).length ? [{ title: "Your words, not saved", unsaved: unsaved }] : []);
+  if (!said) { tell("Type something to try first"); $("tryWords").focus(); return; }
+  tryLanes = [{ title: "The saved words", unsaved: {} }].concat(Object.keys(unsaved).length ? [{ title: "Your words, not saved", unsaved: unsaved }] : []);
+  const lanes = tryLanes;
   $("tryRun").disabled = true;
-  drawTry([]);
+  drawTry();
   try {
     for (const lane of lanes) {
       for (let step = 0; step < MOST_TRY_STEPS && !(lane.answer && lane.answer.done); step++) {
         const last = lane.answer && lane.answer.calls.at(-1);
-        status.textContent = `Trying ${lanes.length > 1 ? lane.title[0].toLowerCase() + lane.title.slice(1) : "it"}${last ? `: ${last.prompt} answered` : ""}`;
+        tell(escapeText(`Trying ${lanes.length > 1 ? lane.title[0].toLowerCase() + lane.title.slice(1) : "it"}${last ? `: ${last.prompt} answered` : ""}`));
         const answer = await callTool("try_prompts", { said: said, saidAt: saidAt, unsaved: JSON.stringify(lane.unsaved), replies: JSON.stringify(replies) });
-        if (answer.refused) { status.textContent = answer.message; return; }
+        if (answer.refused) { tell(escapeText(answer.message)); return; }
         lane.answer = answer;
         const held = key => replies.filter(one => one.key === key).length, met = {};
-        for (const { given, ...one } of answer.calls) if ((met[one.key] = (met[one.key] || 0) + 1) > held(one.key)) replies.push(one);
-        drawTry(lanes);
+        for (const { given, chunks, rest, ...one } of answer.calls) if ((met[one.key] = (met[one.key] || 0) + 1) > held(one.key)) replies.push(one);
+        drawTry();
       }
     }
-    status.textContent = lanes.length > 1 ? "Tried both ways, nothing kept" : lanes[0].answer.message;
-  } catch (error) { sayFailed(status, "The try stopped, press Try again", error); }
+    tell(escapeText(lanes.length > 1 ? "Tried both ways, nothing kept" : lanes[0].answer.message));
+  } catch (error) { tell(failedWords("The try stopped, press Try again", error)); }
   finally { $("tryRun").disabled = false; }
 }
-$("tryRun").onclick = runTry;
+$("tryRun").onclick = () => runTry();
 
 async function loadPrompts() {
-  // Words being typed are never drawn over.
-  if ($("promptGroups").querySelector("textarea")) return;
+  // What is being typed or saved is never drawn over.
+  if (Object.values(stepStates).some(state => state.mode || state.busy)) return;
   await readPage($("promptsStatus"), "the prompts", async () => drawPrompts((await callTool("get_prompts", {})).prompts || []));
 }
 
@@ -3915,10 +4084,10 @@ const tierBadge = tier => tier ? `<span class="pill kindbox tier-${escapeText(ti
 // Whom a packed instruction was written for: all, the person by their short name, or one of eve's own by its name; none is drawn where it is not known.
 const instructionPill = (text, whose) => whose ? kindPill(text, whose === "me" ? queueMe() : whose, { half: true, role: "instruction" }) : textPill(text, true, "instruction");
 // The one pill of a chunk or a word with its badges. Of its options, role is its part of a Packed Prompt, and why, a packed memory's place, has a press
-// open its why instead of copying its words.
+// open its why instead of copying its words; whole shows every word where it stands, half cuts it at half a line.
 function kindPill(words, kind, options = {}) {
-  const { tip, bold, half, role, tier, why } = options, opens = why !== undefined, said = escapeText(words);
-  return `<span class="pill pill-fit tpill kind${half ? " half" : ""}${role ? " packed-" + role : ""}" ${opens ? `data-why="${why}"` : `data-copy="${said}"`} title="${said}${tip ? "\n\n" + escapeText(tip) : ""}\n\n${opens ? "Press for why" : "Press to copy"}">`
+  const { tip, bold, half, whole, role, tier, why } = options, opens = why !== undefined, said = escapeText(words);
+  return `<span class="pill pill-fit tpill kind${half ? " half" : ""}${whole ? " whole" : ""}${role ? " packed-" + role : ""}" ${opens ? `data-why="${why}"` : `data-copy="${said}"`} title="${said}${tip ? "\n\n" + escapeText(tip) : ""}\n\n${opens ? "Press for why" : "Press to copy"}">`
     + `<span class="words">${bold ? `<b>${said}</b>` : said}</span>${kindBadge(kind)}${tierBadge(tier)}</span>`;
 }
 // A legend in its one pill, each entry a color and its name.
@@ -3940,16 +4109,16 @@ document.addEventListener("click", async event => {
   try { await navigator.clipboard.writeText(pill.dataset.copy); pill.classList.add("copied"); setTimeout(() => pill.classList.remove("copied"), 900); } catch (error) { }
 });
 
-// One labelled section: its label at the left on the blue, its white box at the right, the whole of it shown when the box is pressed.
-function turnSection(label, sub, inner) {
-  return `<div class="label${sub ? " sub" : ""}">${escapeText(label)}</div><div class="value">${inner}</div>`;
+// One labelled section: its label at the left on the blue, its box at the right, three lines of it in view and the rest scrolled to, with what stays beside them.
+function turnSection(label, sub, inner, beside = "") {
+  return `<div class="label${sub ? " sub" : ""}">${escapeText(label)}</div><div class="value"><div class="lines">${inner}</div>${beside}</div>`;
 }
 
 // The prompt the parse read, each word the spelling pass changed in bold and pressed for its small menu, where what was typed joins the person's own
 // dictionary; otherwise why there is none.
 function turnCorrected(corrected) {
-  if (corrected.state) return `<div class="text one missing">${escapeText(corrected.state)}</div>`;
-  return `<div class="text one" title="${escapeText(corrected.fixes.join("\n"))}">${corrected.parts.map(part => part.changed ? `<button class="corrected-word" data-typed="${escapeText(typedAs(corrected.fixes, part.text))}">${escapeText(part.text)}</button>` : escapeText(part.text)).join("")}</div>`;
+  if (corrected.state) return `<div class="text missing">${escapeText(corrected.state)}</div>`;
+  return `<div class="text" title="${escapeText(corrected.fixes.join("\n"))}">${corrected.parts.map(part => part.changed ? `<button class="corrected-word" data-typed="${escapeText(typedAs(corrected.fixes, part.text))}">${escapeText(part.text)}</button>` : escapeText(part.text)).join("")}</div>`;
 }
 
 // What a corrected word was typed as, from the changes as they are kept, "taht → that".
@@ -4008,22 +4177,25 @@ document.addEventListener("click", event => {
   if (!pill) return;
   wordFollowed = pill.dataset.word === wordFollowed ? null : pill.dataset.word;
   followWord(pill.closest(".turn"));
+  // What the word led to may be past Pulled's three lines, so its box goes to it.
+  const led = wordFollowed !== null && pill.closest(".turn").querySelector(".path.pulled .path-line:not(.unlit)");
+  if (led) led.scrollIntoView({ block: "nearest" });
 });
 
 // A side reads top to bottom as the Recall Rule Set does: its text, Corrected on the Prompt, Chunked, its Bronze then the Silver and Gold made from them, and Parsed; the Prompt goes on to Matched, Pulled and Packed.
-function turnSide(side, label, response, path, packed) {
+function turnSide(side, label, response, path, packed, legend) {
   const entities = side.entities.length
     ? `<div class="pills">${side.entities.map(entity => kindPill(entity.entity, entity.kind, { tip: entity.tip, bold: true })).join("")}</div>`
     : `<div class="text missing">No nouns or locations found</div>`;
   const chunks = (side.chunksSpinning ? `<div class="spin"></div>` : "") + (side.chunks.length
     ? `<div class="pills">${side.chunks.map(chunk => kindPill(chunk.chunk, chunk.kind, { tip: chunk.tip, half: true, tier: chunk.tier })).join("")}</div>`
-    : `<div class="text one missing">${escapeText(side.chunksText)}</div>`);
-  return turnSection(label, false, `<div class="text one${response ? " response" : ""}">${escapeText(side.text)}</div>${side.vector ? `<div class="vector" title="Its vector's first numbers, or pending until it is made">${escapeText(side.vector)}</div>` : ""}`)
+    : `<div class="text missing">${escapeText(side.chunksText)}</div>`);
+  return turnSection(label, false, `<div class="text${response ? " response" : ""}">${escapeText(side.text)}</div>`, side.vector ? `<div class="vector" title="Its vector's first numbers, or pending until it is made">${escapeText(side.vector)}</div>` : "")
     + (side.corrected ? turnSection("└ Corrected", true, turnCorrected(side.corrected)) : "")
     + turnSection(side.chunksLabel, true, chunks)
     + turnSection("└ Parsed", true, entities)
     + (path ? turnSection("└ Matched", true, turnMatched(path)) + turnSection("└ Pulled", true, turnPulled(path)) : "")
-    + (packed ? turnSection("└ Packed", true, packed) : "");
+    + (packed ? turnSection("└ Packed", true, packed, legend) : "");
 }
 
 function turnScores(scores) {
@@ -4091,6 +4263,8 @@ let turnPage = 0, turnMore = false, turnShown = null, turnTimer = null;
 function drawTurn(turn, host) {
   const into = host || $("turnView");
   if (!host) {
+    // The same turn read again is left as it stands, so a box scrolled partway keeps its place.
+    if (turn && $("turnView").firstChild && JSON.stringify(turn) === JSON.stringify(turnShown)) return;
     if (!turn || !turnShown || turn.exchangeId !== turnShown.exchangeId) wordFollowed = null;
     turnShown = turn;
   }
@@ -4100,7 +4274,8 @@ function drawTurn(turn, host) {
   const roles = [packed.instructions.length && "instruction", ...new Set(packed.memories.map(memoryRole)), packed.has && packed.text.trim() && "prompt"].filter(Boolean);
   // A memory shown under its Prompt Chunk is not shown again above it.
   const under = new Set((packed.promptChunks || []).flatMap(chunk => chunk.memories.map(memory => packedIndex(memory, packed.memories))));
-  const packedInner = `<div class="packed" title="${escapeText(packed.why)}">${roles.length ? legendPill(roles.map(role => [`var(--packed-${role})`, PACKED_ROLE_NAMES[role]])) : ""}`
+  const legend = roles.length ? legendPill(roles.map(role => [`var(--packed-${role})`, PACKED_ROLE_NAMES[role]])) : "";
+  const packedInner = `<div class="packed" title="${escapeText(packed.why)}">`
     + `${packed.instructions.length ? `<div class="pills">${packed.instructions.map((text, index) => instructionPill(text, (packed.instructionsFor || [])[index])).join("")}</div>` : ""}`
     + `${packed.memories.length ? `<div class="pills">${packed.memories.map((memory, index) => under.has(index) ? "" : packedPill(memory, index, memoryRole(memory))).join("")}</div>` : `<div class="text missing">${escapeText(packed.why)}</div>`}`
     + `${packed.promptChunks && packed.promptChunks.length ? promptChunkMath(packed.promptChunks, packed.memories, memoryRole) : ""}`
@@ -4108,7 +4283,7 @@ function drawTurn(turn, host) {
     + `${packed.text.trim() ? (packed.has ? `<div class="pills">${textPill(packed.text.trim(), false, "prompt")}</div>` : `<div class="text missing">${boldMarkdown(packed.text)}</div>`) : ""}</div>`;
   const lanes = `<div class="lanes" style="padding-top:6px">${turn.timeline.rows.map((row, index) => `<div class="label"${index === 1 ? ' style="margin-top:13px"' : ""}>${escapeText(row.title)}</div>`).join("")}</div>`;
   into.innerHTML = `<div class="turn">${turn.headline ? `<div class="headline" title="From the prompt being complete to the answer reaching the person">${escapeText(turn.headline)}</div>` : ""}`
-    + `<div class="halves"><div class="sections">${turnSide(turn.prompt, "Prompt", false, turn.path, packedInner)}</div><div class="sections">${turnSide(turn.response, "Response", true)}</div></div>`
+    + `<div class="halves"><div class="sections">${turnSide(turn.prompt, "Prompt", false, turn.path, packedInner, legend)}</div><div class="sections">${turnSide(turn.response, "Response", true)}</div></div>`
     + `<div class="sections">${lanes}${turnTimeline(turn.timeline)}</div>`
     + (turn.footer.length ? `<div class="footer">${turn.footer.map(part => `<span class="pill pill-fit tpill"><b>${escapeText(part.header)}</b>: ${escapeText(part.value)}</span>`).join("")}</div>` : "")
     + `<div class="when" title="When this was said"><span>◷ ${escapeText(turnWhen(turn.timestamp))}</span></div></div>`;
@@ -5218,6 +5393,7 @@ function openInterfaceTab(tab) {
       + section("Main", "a box's one action", buttonPrimitive({ words: "Example", main: true }) + buttonPrimitive({ words: "Example", icon: "E710", main: true }))
       + section("Tall", "a size up, where it stands alone rather than in a row", buttonPrimitive({ words: "Example", icon: "E710", tall: true }) + buttonPrimitive({ words: "Example", icon: "E710", tall: true, main: true }))
       + section("Icon", "no words, its name on hover", buttonPrimitive({ icon: "E710", title: "Example" }) + buttonPrimitive({ icon: "E710", title: "Example", main: true }))
+      + section("Drawn", "an icon alone that shows on a phone too", Object.keys(BUTTON_ICONS).map(drawn => buttonPrimitive({ drawn: drawn, title: "Example" })).join(""))
       + section("Disabled", "nothing to press yet", buttonPrimitive({ words: "Example", icon: "E710", disabled: true }) + buttonPrimitive({ words: "Example", icon: "E710", main: true, disabled: true }))
       + section("Pressed", "the one chosen in a row of keys", `<span class="cassette">${buttonPrimitive({ words: "One", pressed: true })}${buttonPrimitive({ words: "Two" })}${buttonPrimitive({ words: "Three" })}</span>`);
     return;
@@ -5966,12 +6142,25 @@ document.addEventListener("change", event => {
 }, true);
 
 // The Button Primitive: every button on the web, its words, its icon by its number in Windows' icon font, or both. One with no words is named by its
-// title, which a screen reader says; data is its own data- names, which whoever wires it finds it by.
+// title, which a screen reader says; data is its own data- names, which whoever wires it finds it by. An icon alone is drawn, by its name here, since
+// Windows' font is on no phone and a button with neither says nothing. From GitHub's Octicons 19, MIT, Copyright (c) GitHub Inc.
+const BUTTON_ICONS = {
+  edit: "M11.013 1.427a1.75 1.75 0 0 1 2.474 0l1.086 1.086a1.75 1.75 0 0 1 0 2.474l-8.61 8.61c-.21.21-.47.364-.756.445l-3.251.93a.75.75 0 0 1-.927-.928l.929-3.25c.081-.286.235-.547.445-.758l8.61-8.61Zm.176 4.823L9.75 4.81l-6.286 6.287a.253.253 0 0 0-.064.108l-.558 1.953 1.953-.558a.253.253 0 0 0 .108-.064Zm1.238-3.763a.25.25 0 0 0-.354 0L10.811 3.75l1.439 1.44 1.263-1.263a.25.25 0 0 0 0-.354Z",
+  save: "M13.78 4.22a.75.75 0 0 1 0 1.06l-7.25 7.25a.75.75 0 0 1-1.06 0L2.22 9.28a.751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018L6 10.94l6.72-6.72a.75.75 0 0 1 1.06 0Z",
+  cancel: "M3.72 3.72a.75.75 0 0 1 1.06 0L8 6.94l3.22-3.22a.749.749 0 0 1 1.275.326.749.749 0 0 1-.215.734L9.06 8l3.22 3.22a.749.749 0 0 1-.326 1.275.749.749 0 0 1-.734-.215L8 9.06l-3.22 3.22a.751.751 0 0 1-1.042-.018.751.751 0 0 1-.018-1.042L6.94 8 3.72 4.78a.75.75 0 0 1 0-1.06Z",
+  tryIt: "M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0ZM1.5 8a6.5 6.5 0 1 0 13 0 6.5 6.5 0 0 0-13 0Zm4.879-2.773 4.264 2.559a.25.25 0 0 1 0 .428l-4.264 2.559A.25.25 0 0 1 6 10.559V5.442a.25.25 0 0 1 .379-.215Z",
+  versions: "m.427 1.927 1.215 1.215a8.002 8.002 0 1 1-1.6 5.685.75.75 0 1 1 1.493-.154 6.5 6.5 0 1 0 1.18-4.458l1.358 1.358A.25.25 0 0 1 3.896 6H.25A.25.25 0 0 1 0 5.75V2.104a.25.25 0 0 1 .427-.177ZM7.75 4a.75.75 0 0 1 .75.75v2.992l2.028.812a.75.75 0 0 1-.557 1.392l-2.5-1A.751.751 0 0 1 7 8.25v-3.5A.75.75 0 0 1 7.75 4Z",
+  copy: "M0 6.75C0 5.784.784 5 1.75 5h1.5a.75.75 0 0 1 0 1.5h-1.5a.25.25 0 0 0-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 0 0 .25-.25v-1.5a.75.75 0 0 1 1.5 0v1.5A1.75 1.75 0 0 1 9.25 16h-7.5A1.75 1.75 0 0 1 0 14.25ZM5 1.75C5 .784 5.784 0 6.75 0h7.5C15.216 0 16 .784 16 1.75v7.5A1.75 1.75 0 0 1 14.25 11h-7.5A1.75 1.75 0 0 1 5 9.25Zm1.75-.25a.25.25 0 0 0-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 0 0 .25-.25v-7.5a.25.25 0 0 0-.25-.25Z",
+  up: "M3.47 7.78a.75.75 0 0 1 0-1.06l4.25-4.25a.75.75 0 0 1 1.06 0l4.25 4.25a.751.751 0 0 1-.018 1.042.751.751 0 0 1-1.042.018L9 4.81v7.44a.75.75 0 0 1-1.5 0V4.81L4.53 7.78a.75.75 0 0 1-1.06 0Z",
+  down: "M13.03 8.22a.75.75 0 0 1 0 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0L3.47 9.28a.751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018l2.97 2.97V3.75a.75.75 0 0 1 1.5 0v7.44l2.97-2.97a.75.75 0 0 1 1.06 0Z",
+  off: "M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0ZM3.965 13.096a6.5 6.5 0 0 0 9.131-9.131ZM1.5 8a6.474 6.474 0 0 0 1.404 4.035l9.131-9.131A6.499 6.499 0 0 0 1.5 8Z",
+  on: "M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm1.5 0a6.5 6.5 0 1 0 13 0 6.5 6.5 0 0 0-13 0Zm10.28-1.72-4.5 4.5a.75.75 0 0 1-1.06 0l-2-2a.751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018l1.47 1.47 3.97-3.97a.751.751 0 0 1 1.042.018.751.751 0 0 1 .018 1.042Z"
+};
 function buttonPrimitive(spec) {
   const title = spec.title ? ` title="${escapeText(spec.title)}"${spec.words ? "" : ` aria-label="${escapeText(spec.title)}"`}` : "";
   const own = Object.entries(spec.data || {}).map(([name, value]) => ` data-${name}="${escapeText(value)}"`).join("");
   return `<button class="${["std", spec.tall ? "" : "small", spec.main ? "accent" : "", spec.pressed ? "down" : ""].filter(Boolean).join(" ")}"${spec.id ? ` id="${escapeText(spec.id)}"` : ""}${own}${title}${spec.disabled ? " disabled" : ""}>`
-    + `${spec.icon ? `<span class="mdl">&#x${escapeText(spec.icon)};</span>` : ""}${escapeText(spec.words || "")}</button>`;
+    + `${spec.drawn ? `<svg class="drawn" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="${BUTTON_ICONS[spec.drawn]}"/></svg>` : ""}${spec.icon ? `<span class="mdl">&#x${escapeText(spec.icon)};</span>` : ""}${escapeText(spec.words || "")}</button>`;
 }
 
 function showSliderValue(slider, words) { slider.parentNode.querySelector(".slider-value").textContent = words; }
