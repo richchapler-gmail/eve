@@ -48,7 +48,7 @@ public static class TakeHearthWork
 
     // What Hearth says to one request: the status job's reading, a change gathered, or a refusal naming the job it does not know, so eve hears why.
     public static async Task<JsonNode> AnswerAsync(JsonObject work, Func<CancellationToken, Task<JsonObject>> status, CancellationToken cancellationToken,
-        Func<int, string, CancellationToken, Task<string>>? gather = null, KeepMemoryFiles? files = null, RunHearthJob? jobs = null)
+        Func<int, string, CancellationToken, Task<string>>? gather = null, KeepMemoryFiles? files = null, RunHearthJob? jobs = null, ShowPhotos? photos = null)
     {
         string? job = work[HearthWork.JobField]?.GetValue<string>();
         if (job == HearthWork.StatusJob)
@@ -67,8 +67,15 @@ public static class TakeHearthWork
             catch (ArgumentException exception) { return new JsonObject { [HearthWork.FailedField] = exception.Message }; }
             catch (Exception exception) when (exception is not OperationCanceledException) { return new JsonObject { [HearthWork.FailedField] = $"Hearth could not do {job}: {exception.GetType().Name}" }; }
         }
+        if (photos is not null && HearthPhotos.IsJob(job))
+        {
+            try { return SealedAnswer.Seal(photos.Answer(job!, work), MemoryFileRules.Text(work, SealedAnswer.KeyField)); }
+            // A fault names its kind alone, as above.
+            catch (ArgumentException exception) { return new JsonObject { [HearthWork.FailedField] = exception.Message }; }
+            catch (Exception exception) when (exception is not OperationCanceledException) { return new JsonObject { [HearthWork.FailedField] = $"Hearth could not do {job}: {exception.GetType().Name}" }; }
+        }
         if (job != HearthWork.GatherChangeJob || gather is null)
-            return new JsonObject { ["refused"] = $"Hearth has no job named {job ?? "(none)"}; it knows {HearthWork.StatusJob}, {HearthWork.GatherChangeJob}, the memory files' three and {string.Join(", ", HearthJobs.Names)}" };
+            return new JsonObject { ["refused"] = $"Hearth has no job named {job ?? "(none)"}; it knows {HearthWork.StatusJob}, {HearthWork.GatherChangeJob}, the memory files' three, {HearthPhotos.ListFunctionName}, {HearthPhotos.GetFunctionName} and {string.Join(", ", HearthJobs.Names)}" };
         // Said to eve rather than thrown, since eve would otherwise only see that no answer came.
         try { return new JsonObject { [HearthWork.GatheredField] = await gather(work[HearthWork.PullField]?.GetValue<int>() ?? 0, work[HearthWork.CommitField]?.GetValue<string>() ?? "", cancellationToken) }; }
         catch (Exception exception) when (exception is not OperationCanceledException) { return new JsonObject { [HearthWork.FailedField] = exception.Message }; }

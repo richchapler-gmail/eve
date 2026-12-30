@@ -91,6 +91,7 @@ if (planned.Contains(DeviceJobs.PollHearthWork))
         repository is null ? null : ReadChange.Of(repository, installFolder).GatherAsync,
         memoryFiles,
         RunHearthJob.On(Path.GetPathRoot(installFolder)!),
+        new ShowPhotos(ClosedFolder.RootOn(Path.GetPathRoot(installFolder)!), DrawPhoto.Draw),
         provider.GetRequiredService<Microsoft.Extensions.Logging.ILogger<PollHearthWork>>()));
     if (KeepBackup.RunsHere(Environment.MachineName, Environment.UserName))
         builder.Services.AddHostedService(provider => new RunBackup(Path.GetPathRoot(installFolder)!, deviceRoute!, Token, hearthStop!.Held,

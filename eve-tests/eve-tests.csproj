@@ -70,6 +70,8 @@
     <Compile Include="..\eve-service\HearthStop.cs" Link="Service\HearthStop.cs" />
     <Compile Include="..\eve-service\TakeHearthWork.cs" Link="Service\TakeHearthWork.cs" />
     <Compile Include="..\eve-service\RunHearthJob.cs" Link="Service\RunHearthJob.cs" />
+    <Compile Include="..\eve-service\ShowPhotos.cs" Link="Service\ShowPhotos.cs" />
+    <Compile Include="..\eve-service\DrawPhoto.cs" Link="Service\DrawPhoto.cs" />
     <Compile Include="..\eve-service\SendHearthLog.cs" Link="Service\SendHearthLog.cs" />
     <Compile Include="..\eve-service\RunHearthLog.cs" Link="Service\RunHearthLog.cs" />
     <Compile Include="..\eve-service\KeepBackup.cs" Link="Service\KeepBackup.cs" />
@@ -91,6 +93,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" />
     <PackageReference Include="System.Diagnostics.EventLog" Version="8.0.1" />
+    <PackageReference Include="System.Drawing.Common" Version="8.0.11" />
     <Compile Include="..\eve-service\GatherChange.cs" Link="Service\GatherChange.cs" />
     <Compile Include="..\eve-service\ReadChange.cs" Link="Service\ReadChange.cs" />
   </ItemGroup>
