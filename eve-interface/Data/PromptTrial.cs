@@ -51,7 +51,7 @@ public static class PromptTrial
     {
         var (chunks, rest) = tier == PromptTable.BronzeChunk ? OfBronze(call.Gave) : tier == PromptTable.SilverChunk ? OfSilver(call.Gave) : ([], call.Gave);
         var shown = Json(call);
-        shown["chunks"] = new JsonArray(chunks.Select(chunk => (JsonNode?)new JsonObject { ["kind"] = chunk.Kind, ["words"] = chunk.Text }).ToArray());
+        shown["chunks"] = new JsonArray(chunks.Select(chunk => (JsonNode?)new JsonObject { ["kind"] = ChunkKinds.Shown(chunk.Kind), ["words"] = chunk.Text }).ToArray());
         shown["rest"] = rest;
         return shown;
     }
@@ -137,7 +137,7 @@ public static class PromptTrial
     // A memory as the page shows it: its words, its kind, the Bronze beneath it and the words said that it rests on.
     public static JsonObject Json(SilverMaking.Talk talk, SilverMaking.Draft draft) => new()
     {
-        ["memory"] = draft.Memory, ["kind"] = draft.Kind, ["bronze"] = Lines(talk.Beneath(draft).Select(chunk => chunk.Chunk)),
+        ["memory"] = draft.Memory, ["kind"] = ChunkKinds.Shown(draft.Kind), ["bronze"] = Lines(talk.Beneath(draft).Select(chunk => chunk.Chunk)),
         ["words"] = Lines(draft.Proofs.Select(proof => proof.Words).Where(words => words.Length > 0).Distinct(StringComparer.Ordinal)),
     };
 }

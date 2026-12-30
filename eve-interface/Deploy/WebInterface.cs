@@ -3453,13 +3453,12 @@ const STEP_PRESSES = {
   on: prompt => savePrompt(prompt.name, { inUse: true }, "Turn On"),
   off: prompt => {
     const state = stepState(prompt.name);
-    // The only one left does all its tier's work, so that takes a second press.
-    if (!state.sure && tierSteps(prompt.tier).every(each => each === prompt || !each.inUse)) {
-      state.sure = true;
-      state.says = escapeText(`This is the only ${prompt.tier} prompt in use. With it off, nothing is remembered. Press Turn Off again to do it.`);
+    // The only one left does all its tier's work, so that takes a second press, made while the warning still stands there.
+    const warning = escapeText(`This is the only ${prompt.tier} prompt in use. With it off, nothing is remembered. Press Turn Off again to do it.`);
+    if (state.says !== warning && tierSteps(prompt.tier).every(each => each === prompt || !each.inUse)) {
+      state.says = warning;
       return drawStepWords(prompt.name);
     }
-    state.sure = false;
     return savePrompt(prompt.name, { inUse: false }, "Turn Off");
   },
   copy: async prompt => {

@@ -811,7 +811,7 @@ public sealed class InstructionsTabTests
         Assert.Equal("Real-Time Chunk, Find, Write, Who, What, When, Is It Really So", Tried(answer));
         Assert.Equal(5, asked.Count);
         Assert.InRange(asks, 4, 6); // both checks can end within one ask, or the slower be left to the next
-        Assert.Equal("""[{"memory":"Rex went to the lake.","kind":"fact","bronze":["Alex says Rex went to the lake"],"words":["I took Rex to the lake"]}]""", answer["silver"]!.ToJsonString());
+        Assert.Equal("""[{"memory":"Rex went to the lake.","kind":"statement","bronze":["Alex says Rex went to the lake"],"words":["I took Rex to the lake"]}]""", answer["silver"]!.ToJsonString());
         Assert.Equal(PromptTable.All.Select(kept => kept.Prompt.Name), answer["prompts"]!.AsArray().Select(prompt => prompt!["name"]!.GetValue<string>()));
         // 400 tokens read fresh, 100 written to the cache, 500 read from it and 200 written.
         Assert.All(answer["calls"]!.AsArray(), call => Assert.Equal(0.00165m, call!["cost"]!.GetValue<decimal>()));
@@ -820,7 +820,7 @@ public sealed class InstructionsTabTests
 
     // What of a reply the page draws as memories, read as eve reads it, and what is left to show in plain words.
     [Theory]
-    [InlineData("Real-Time Chunk", "fact: Rex swam\njoke: Rex drove", "fact:Rex swam|joke:Rex drove", "", "Bronze's lines, a joke among them")]
+    [InlineData("Real-Time Chunk", "fact: Rex swam\njoke: Rex drove", "statement:Rex swam|joke:Rex drove", "", "Bronze's lines, a joke among them, and nothing called a fact")]
     [InlineData("Real-Time Chunk", "NONE", "", "NONE", "Bronze that kept nothing")]
     [InlineData("Find", """{"memories":[{"about":"the lake","turns":["T1"]}]}""", "", """{"memories":[{"about":"the lake","turns":["T1"]}]}""", "a matter with no words yet")]
     [InlineData("Write", """{"memories":[{"id":"M1","memory":"Rex swam.","kind":"plan"},{"id":"M2","dropped":"missing key fact"}]}""", "plan:Rex swam.", """{"memories":[{"id":"M2","dropped":"missing key fact"}]}""", "one written and one dropped")]
