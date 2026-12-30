@@ -7,10 +7,10 @@ Every round of work on eve, newest first. Each entry says what the round was and
 Queue item q-b58f558bbb. Every try now tells a made-up person of two ships and asks for both in one message, so the read a split prompt makes runs over real rows before it goes live; a prompt of one question is never split, and no try had run it. It passes when each ship is reached and each part has a line of its own. A fact the copy wrote down without its ship is said as a warning, since the one-ship question already judges that.
 Substrate: Azure and Data Explorer unchanged; code about 65 lines more; tests 2 more.
 
-### 2026-12-30 · Build 1.2026.1230.700 · Memory: Split, Map, Shuffle, Reduce
+### 2026-12-30 · Build 1.2026.1230.750 · Memory: Split, Map, Shuffle, Reduce
 
-Queue item q-b58f558bbb. While recall goes through nodes a long message is split into child prompts, up to eight, and each is matched to nodes by its own words, scored against the memories those lead to and no others, and held to its own mean and deviation. A memory two children want stands once, under the closer, and all of it goes into one packed prompt. It is one read, not one a child. Recall shows two boxes more, Split and Shuffle. The Recall Rule Set is drawn again with Split, Scoring, Thresholding, Shuffle, the stacked map and Ignore Figurative, and the closest 5.
-Substrate: Azure unchanged; Data Explorer's recall read has three lines more when a prompt is split; code about 60 lines more; tests 1 more and the page's walk extended.
+Queue item q-b58f558bbb. While recall goes through nodes a long message is split into child prompts, up to eight, and each is matched to nodes by its own words, scored against the memories those lead to and no others, and held to its own mean and deviation. A memory two children want stands once, under the closer, and all of it goes into one packed prompt. It is one read, not one a child. Recall shows two boxes more, Split and Shuffle. The Recall Rule Set is drawn again with Split, Scoring, Thresholding, Shuffle, the stacked map and Ignore Figurative, and the closest 5. A try now also asks try_recall a prompt in two parts, and fails unless each part is scored by itself and has memories, since the read had never been run and one question never splits.
+Substrate: Azure unchanged; Data Explorer's recall read has three lines more when a prompt is split; code about 60 lines more; tests 2 methods more and the page's walk extended.
 
 ### 2026-12-30 · Build 1.2026.1230.641 · Interface: Recall, Chunks, Nodes, Raw
 
