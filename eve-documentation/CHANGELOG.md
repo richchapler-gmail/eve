@@ -9,6 +9,13 @@ What it can't stop: a chat steered so far that it sends eve a message he never t
 A try says a yes to a prompt's own words and has the real function find it, which saves nothing and leaves the copy's prompt as it was.
 Diagram: the box By Hand names set_prompt as an admin's way to change a prompt and still agrees; no other box says how one is let through.
 Substrate: Azure unchanged but for one field and the words of one tool; Data Explorer unchanged; code about 185 lines more; tests 3 methods, 15 cases more.
+
+### 2026-12-30 · Build 1.2026.1230.1307 · Memory: Find Jokes Goes
+
+Queue item q-a16ea0fab5. The prompt Find Jokes and its tool suspect_jokes are gone, from the Prompts page, the function app and the gateway, where the next update takes the tool away. It read old memories for jokes once, on December 27; a joke is told apart as it is first remembered now. mark_jokes stays: it asks no model, and it is the only way to put back a plain fact filed as figurative, which nothing recalls until then. It takes a memory as get_transcript_turn names it, since suspect_jokes no longer names any. What was filed as a joke stays filed. What Find Jokes cost on that day is shown under its stored name, suspect-jokes.
+Diagram: no box touched.
+Substrate: Azure one tool fewer; Data Explorer unchanged; code about 250 lines fewer, its template among them; tests 1 method of 5 cases fewer.
+
 ### 2026-12-30 · Build 1.2026.1230.1215 · Interface: Every Button Is One
 
 Queue item q-abc7526351, its second and last part, after 1.2026.1230.1056. The 47 buttons still written by hand, on Metadata, Settings, Benchmarks, Evaluations, Photos, Documents, Hearth, Dashboard and the popovers, are drawn by the one Button Primitive, and so are Go on the graph, Save on a price and an evaluation's Edit and Run. Every button on 20 views was measured before and after at two widths, and those that differ differ on purpose: Words pages with the pager every other table has; Add Widget, Edit and Run wear drawn icons at the standard size; Go is three pixels taller; Not a Name and a price's Save are the size of any button in a row. What a button does has not changed. A test now lets none be written by hand, and another finds one whose press was wired before it was drawn. Tabs, links, the side bar, pills, the thumbs, a chevron, a search's cross, a widget's ✕ and the graph's collapse are not this button and stay as they are.

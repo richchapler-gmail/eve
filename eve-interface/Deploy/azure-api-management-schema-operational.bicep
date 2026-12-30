@@ -221,19 +221,6 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
             }
           }
-          SuspectJokesRequest: {
-            type: 'object'
-            properties: {
-              before: {
-                type: 'string'
-                description: 'Read the turns said before this moment, as the answer before gave it in next; now when left out.'
-              }
-              turns: {
-                type: 'integer'
-                description: 'The most turns to read; 100 when left out, which is the most there is.'
-              }
-            }
-          }
           MarkJokesRequest: {
             type: 'object'
             required: [
@@ -245,7 +232,7 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                 items: {
                   type: 'string'
                 }
-                description: 'The chunks, each by the key suspect_jokes gave it, from up to 40 turns; send all of one turn\'s together.'
+                description: 'The chunks, each as get_transcript_turn gives it, the turn\'s id, a bar and the chunk\'s key, such as id|UserSummary|1, from up to 40 turns; send all of one turn\'s together.'
               }
               kind: {
                 type: 'string'
