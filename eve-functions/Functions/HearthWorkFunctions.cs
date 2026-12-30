@@ -25,6 +25,8 @@ public sealed class HearthWorkFunctions
         _log = log;
     }
 
+    private static string? Gateway() => System.Environment.GetEnvironmentVariable(HomeBackup.GatewaySetting);
+
     // get_hearth_status, MCP tool: Hearth asked how it is, its answer or why none came.
     [Function(HearthWork.GetStatusFunctionName)]
     public Task<IActionResult> GetStatusAsync(
@@ -73,6 +75,20 @@ public sealed class HearthWorkFunctions
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + HearthWork.RunJobFunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
         => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, HearthWork.RunJobFunctionName, _work.RunJobAsync, context.CancellationToken, adminOnly: true);
+
+    // list_hearth_photos, MCP tool: a page of the pictures in Hearth's Photos folder, for the web page alone, since a chat would hand them to a model.
+    [Function(HearthPhotos.ListFunctionName)]
+    public Task<IActionResult> ListPhotosAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + HearthPhotos.ListFunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunPageAsync(request, _settings, _log, HearthPhotos.ListFunctionName, _work.ListPhotosAsync, null, context.CancellationToken, gatewayOnly: Gateway);
+
+    // get_hearth_photo, MCP tool: one of those pictures, large, for the web page alone.
+    [Function(HearthPhotos.GetFunctionName)]
+    public Task<IActionResult> GetPhotoAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + HearthPhotos.GetFunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunPageAsync(request, _settings, _log, HearthPhotos.GetFunctionName, _work.GetPhotoAsync, null, context.CancellationToken, gatewayOnly: Gateway);
 
     // take_hearth_work, private, run by Hearth's service: the oldest request still wanted.
     [Function(HearthWork.TakeFunctionName)]

@@ -70,6 +70,25 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
             }
           }
+          ListHearthPhotosRequest: {
+            type: 'object'
+            properties: {
+              page: {
+                type: 'integer'
+                description: 'Which page of eight, from 1; the first when left out.'
+              }
+            }
+          }
+          GetHearthPhotoRequest: {
+            type: 'object'
+            required: ['name']
+            properties: {
+              name: {
+                type: 'string'
+                description: 'The picture, by the name list_hearth_photos gives it.'
+              }
+            }
+          }
           WriteMemoryFileRequest: {
             type: 'object'
             required: ['name', 'text', 'sha256']
