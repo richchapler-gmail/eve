@@ -353,7 +353,7 @@ public sealed class SilverTools
         IEnumerable<SilverMaking.Draft> InOrder() => memories.Values.OrderBy(memory => int.Parse(memory.Id[1..], System.Globalization.CultureInfo.InvariantCulture));
         void Add(System.Text.Json.Nodes.JsonObject given, IReadOnlyList<string> cites, int by)
         {
-            string id = $"M{++made}", dropped = SilverMaking.DroppedIn(given);
+            string id = $"M{++made}", dropped = SilverMaking.LeftOutIn(given);
             var draft = SilverMaking.Added(id, given, talk, cites);
             if (draft is not null)
                 (memories[id], writer[id]) = (draft, by);

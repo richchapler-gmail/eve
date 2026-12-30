@@ -1705,6 +1705,29 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.True(MemoriesIn(sent).Count == 1 && MemoriesIn(sent)[0].Contains("the lake", StringComparison.Ordinal), $"{equivalenceClass}: {string.Join(" ", MemoriesIn(sent))}");
     }
 
+    // A matter turned down before it has words goes to no later prompt: handed it, a writer with nothing to write gave the turn's other matters again, and they were kept twice.
+    [Theory]
+    [InlineData("\"refused\":\"momentary\"", "Dropped", 1, "turned down with no words")]
+    [InlineData("\"dropped\":\"momentary\"", "Dropped", 1, "dropped")]
+    [InlineData("\"memory\":\"Rex slept.\",\"refused\":\"momentary\"", "Refused", 2, "turned down with words, which can be written again")]
+    public async Task AMatterTurnedDownBeforeItHasWordsGoesNoFurther(string turnedDown, string outcome, int written, string equivalenceClass)
+    {
+        var asked = new List<(string Step, string Prompt)>();
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+        var replies = new Dictionary<string, string>
+        {
+            ["Find"] = $$"""{"memories":[{"about":"the boat","turns":["T2"]},{"about":"Rex slept","turns":["T2"],{{turnedDown}}}]}""",
+            ["Write the boat"] = Boat.Replace("M2", "M1", StringComparison.Ordinal),
+            ["Write"] = """{"memories":[{"about":"selling the boat","memory":"Alex Lee said the boat will be sold."}]}""",
+        };
+
+        await MakeSilver(SilverMaker(replies, sent, asked));
+
+        Assert.Equal((written, equivalenceClass), (asked.Count(each => each.Step == "Write"), equivalenceClass));
+        Assert.Contains($"2 Find {outcome} M2 [\"t2\"] >{(written == 2 ? "Rex slept." : "")} momentary", StepsIn(sent));
+        Assert.Equal(written, MemoriesIn(sent).Count);
+    }
+
     private static PromptTable.Version PromptRow(string name, int position, string reads = "", bool off = false) => new(name.ToLowerInvariant().Replace(' ', '-'), 1, DateTimeOffset.UnixEpoch, "u1", "", $"{name}.")
         { Name = name, Tier = PromptTable.SilverChunk.Name, Position = position, Reads = reads, Off = off };
 

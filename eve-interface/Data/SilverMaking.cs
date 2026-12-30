@@ -382,6 +382,10 @@ public static class SilverMaking
     private static string RefusalIn(JsonObject given)
         => given["refused"] is JsonArray reasons ? string.Join(" ", reasons.Select(ChunkDistilling.Text).Where(reason => reason.Length > 0)) : ChunkDistilling.Text(given["refused"]);
 
+    // Why a memory a reply would add is left out: it was dropped, or turned down before it had words, which leaves a later prompt nothing to write again.
+    public static string LeftOutIn(JsonObject given)
+        => DroppedIn(given) is { Length: > 0 } dropped ? dropped : ChunkDistilling.Text(given["memory"]).Length == 0 ? RefusalIn(given) : string.Empty;
+
     public static bool TurnsDown(JsonObject given) => RefusalIn(given).Length > 0 || DroppedIn(given).Length > 0;
 
     // A memory as a reply leaves it, null for one it takes out. A part the reply leaves out stays, and so does a refusal until the words it was made of are changed.
@@ -404,7 +408,7 @@ public static class SilverMaking
         };
     }
 
-    // A memory a reply adds, standing on the turns it names, or on those the prompt was handed one memory's of; null where that is none, or nothing says which matter it is.
+    // A memory a reply adds, standing on the turns it names, or on those the prompt was handed one memory's of; null where it is left out, that is none, or nothing says which matter it is.
     public static Draft? Added(string id, JsonObject given, Talk talk, IReadOnlyList<string> cites)
-        => Changed(new Draft(string.Empty, ChunkKinds.Fact, cites, [], []) { Id = id }, given, talk) is { } draft && draft.Cites.Count > 0 && draft.About.Length + draft.Memory.Length > 0 ? draft : null;
+        => LeftOutIn(given).Length == 0 && Changed(new Draft(string.Empty, ChunkKinds.Fact, cites, [], []) { Id = id }, given, talk) is { } draft && draft.Cites.Count > 0 && draft.About.Length + draft.Memory.Length > 0 ? draft : null;
 }
