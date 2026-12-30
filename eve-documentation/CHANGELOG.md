@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-29 · Build 1.2026.1229.2306 · Interface: Transcript Fits One Screen
+### 2026-12-29 · Build 1.2026.1229.2307 · Interface: Transcript Fits One Screen
 
 Queue item q-13503e1bb3. On Transcripts every box of a turn, its texts and its pills alike, grows to three lines and then scrolls inside itself, by one style, so a whole turn is seen at once: a long made-up one went from 1,489 pixels to 526 in a window of 1322 by 793 at 90%, where the page shows 526. Packed's legend stands at the right of its list, a name to a line, and stays there while the list scrolls; on a phone it stays above. The space around a turn and under the four tiers is a little smaller. The newest turn, which the page reads again every twenty seconds, is left as it stands when nothing in it changed, so a box scrolled partway keeps its place. A word pressed in Matched brings what it led to into view in Pulled. Once recall goes through the nodes, Matched and Pulled fill too, and three lines in each run past that window by about 125 pixels.
 Substrate: Azure unchanged; Data Explorer unchanged; code about 10 lines more; tests 1 case more, 1 method.
