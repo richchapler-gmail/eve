@@ -477,6 +477,32 @@ public class DeploySurfaceTests
         Assert.Equal(expected, TestInstanceUse.JudgeTryRecall(200, maas.Functions.InvokeEnvelope.Succeeded(output).ToJsonString(), "Brave Lisbon Otter").Outcome);
     }
 
+    // Two questions in one message pass only when each ship is reached and each part was measured alone; the message itself has to be one that recall splits.
+    [Theory]
+    [InlineData(2, "Proud Riga Lynx", TestInstanceUse.Outcome.Answered)]
+    [InlineData(1, "Proud Riga Lynx", TestInstanceUse.Outcome.Failed)] // both reached by a message taken whole
+    [InlineData(2, "", TestInstanceUse.Outcome.Failed)]                // the second part led nowhere
+    public void ATryFailsWhenAMessageInTwoPartsIsNotRecalledForByEach(int lines, string second, TestInstanceUse.Outcome expected)
+    {
+        var call = TestInstanceUse.TryRecallInParts("Brave Lisbon Otter", "Proud Riga Lynx", "somebody");
+        Assert.Equal(2, maas.Data.RecallRules.Parts(call.Body[maas.Data.NodeRecall.PromptField]!.GetValue<string>(), maas.Data.NodeRecall.PageRules).Count);
+
+        var reached = new[] { "Brave Lisbon Otter", second }.Where(ship => ship.Length > 0).Select(ship => (System.Text.Json.Nodes.JsonNode?)new System.Text.Json.Nodes.JsonObject { ["chunk"] = $"The lamp aboard the ship {ship} is amber." });
+        var output = new System.Text.Json.Nodes.JsonObject
+        {
+            ["words"] = new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject { ["word"] = "lisbon", ["nearest"] = new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject { ["node"] = "lisbon" }) }),
+            ["throughNodes"] = new System.Text.Json.Nodes.JsonObject
+            {
+                ["packed"] = new System.Text.Json.Nodes.JsonArray(reached.ToArray()),
+                ["notPacked"] = new System.Text.Json.Nodes.JsonArray(),
+                ["lines"] = new System.Text.Json.Nodes.JsonArray(Enumerable.Repeat(0.5, lines).Select(line => (System.Text.Json.Nodes.JsonNode?)line).ToArray()),
+            },
+            ["today"] = new System.Text.Json.Nodes.JsonObject { ["memories"] = 2 },
+        };
+
+        Assert.Equal(expected, TestInstanceUse.JudgeTryRecallInParts(200, maas.Functions.InvokeEnvelope.Succeeded(output).ToJsonString(), "Brave Lisbon Otter", "Proud Riga Lynx").Outcome);
+    }
+
     // A look up that could not read one place must fail the try, though it answered 200.
     [Theory]
     [InlineData(null, TestInstanceUse.Outcome.Answered)]           // everywhere searched
