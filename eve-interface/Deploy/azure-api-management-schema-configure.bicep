@@ -204,6 +204,14 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                 type: 'integer'
                 description: 'Silver Follows Bronze: 1 makes the Silver of each thing said, its memories and its nodes, as soon as its Bronze is kept, 0 makes none. Turned on only when the person says so in this conversation, since each turn then costs a few model calls.'
               }
+              recallThroughNodes: {
+                type: 'integer'
+                description: 'Recall Through Nodes: 1 reads only the memories tied to the nodes that match a prompt, by the rules of the Recall Rule Set alone, 0 scores every memory. Turned on or off only when the person says so in this conversation.'
+              }
+              nodeScore: {
+                type: 'number'
+                description: 'Node Score: how close a node must be to a noun or place of the prompt for the memories tied to it to be read, 0 to 1. Used while Recall Through Nodes is on.'
+              }
             }
           }
         }

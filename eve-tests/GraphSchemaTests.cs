@@ -2519,6 +2519,21 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.DoesNotContain('\n', line);
     }
 
+    // A long dictation names dozens of nodes: the closest chunks of them all are kept, so the record stays far under Event Hub's 1 MB, and every node keeps its count.
+    [Fact]
+    public void ARecallPathOfManyNodesStaysSmall()
+    {
+        var pulled = Enumerable.Range(0, 200).Select(node => new PathPull($"node-{node}", ChunkTiers.Bronze,
+            Enumerable.Range(0, 20).Select(index => new PathChunk($"t-{node}-{index}", ChunkTiers.Bronze, new string('a', 300), node / 200d)).ToList(), 45)).ToList();
+
+        string line = new RecallPath([], pulled).Line();
+        var read = RecallPath.Read("• recall path: " + line, true).Path!.Pulled;
+
+        Assert.True(line.Length < 150_000, $"{line.Length} characters");
+        Assert.All(read, pull => Assert.Equal(45, pull.Count));
+        Assert.Equal(Enumerable.Range(185, 15).Select(node => $"node-{node}"), read.Where(pull => pull.Chunks.Count > 0).Select(pull => pull.Node));
+    }
+
     private static System.Text.Json.Nodes.JsonNode TurnKeeping(string? bullet)
     {
         var said = DateTimeOffset.UnixEpoch.AddDays(1);

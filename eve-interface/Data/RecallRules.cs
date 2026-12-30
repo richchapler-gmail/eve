@@ -95,8 +95,8 @@ public static class RecallRules
     // The latest row of each decision a rule names, read beside the settings so the page shows the words as they are recorded and none are kept in the code.
     public static string DecisionsQuery => DecisionsTable.NamedQuery(All.Select(rule => rule.DecisionId).Where(id => id.Length > 0).Distinct(StringComparer.Ordinal).ToList());
 
-    public static JsonArray Answer(double bar, int cap, IReadOnlyList<Decision> decisions)
-        => new(All.Select(rule =>
+    public static JsonArray Answer(double bar, int cap, IReadOnlyList<Decision> decisions, IReadOnlyList<RecallRule>? rules = null)
+        => new((rules ?? All).Select(rule =>
         {
             var decision = decisions.FirstOrDefault(each => each.DecisionId == rule.DecisionId && each.Status == DecisionsTable.InForce);
             return (JsonNode?)new JsonObject

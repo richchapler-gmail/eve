@@ -29,6 +29,16 @@ public sealed class RecallRankSetting
         "silverFollowsBronze", "Silver following Bronze", 0.0, 0.0, 1.0,
         "One makes a turn's Silver as soon as its Bronze lands, its memories by the Silver Chunk prompts in use and its nodes by Silver Node's two; zero makes none.", HeuristicStages.Chunk, whole: true);
 
+    // Whether recall goes through the nodes, as the Recall Rule Set draws it, or scores every memory. decision-recall-uses-only-what-the-recall-rule-set-shows
+    public static RecallRankSetting ThroughNodes { get; } = new(
+        "recallThroughNodes", "recall through nodes", 0.0, 0.0, 1.0,
+        "One reads only the memories tied to the nodes a prompt's nouns and places match, by the Recall Rule Set's rules alone; zero scores every memory.", whole: true);
+
+    // The page draws no line a node must pass, so this stands where eighteen askings of December 29, 2026 left the owner to choose: 0.5 let strangers in, 0.8 lost a misspelt name.
+    public static RecallRankSetting NodeScore { get; } = new(
+        "recallNodeScore", "node score", 0.7, 0.0, 1.0,
+        "How close a node must come to a noun or place of the prompt, by cosine, for the memories tied to it to be read.");
+
     public string HeuristicId { get; }
     public string Noun { get; }
     public double Default { get; }
