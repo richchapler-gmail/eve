@@ -107,17 +107,19 @@ public static class ChunkRecall
             .. through is null ? (string[])[] : NodeRecall.PulledLets(through, userId),
             // The mean and deviation are of every score, before the low ones go. decision-recall-uses-only-what-the-recall-rule-set-shows
             $"let Spread = {(through is null ? "Memories" : NodeRecall.Pulled)} | summarize Spreads = pack_array({string.Join(", ", each.Select(number => $"pack_array(count(), avg(P{number}), stdevp(P{number}))"))}) | extend Every = 1;",
+            .. through is null ? (string[])[] : [.. NodeRecall.PathLets(through), "let Pile ="],
             $"{(through is null ? "Memories" : NodeRecall.Pulled)} | extend Closest = {closest}{(Has(RecallRules.ClosestRead) ? $" | top {most} by Closest desc" : string.Empty)} | extend Every = 1 | join kind=inner Spread on Every",
             // Gold and Silver are numbered after the cut, so a number never runs past its tier's; the most said comes first, which settles a tie.
             "| order by array_length(TurnIds) desc, Created desc | serialize Row = row_number()",
             $"| project TurnId = tostring(TurnIds[-1]), Position = case(Tier == 0, {GoldPositions} + Row, Tier == 1, {SilverPositions} + Row, Position), Created, Chunk, Kind,",
-            $"  PromptSimilarities = pack_array({columns}), Evidence, TurnIds = iff(Tier == 2, dynamic(null), TurnIds), Spreads",
+            $"  PromptSimilarities = pack_array({columns}), Evidence, TurnIds = iff(Tier == 2, dynamic(null), TurnIds), Spreads" + (through is null ? string.Empty : ";"),
+            .. through is null ? (string[])[] : [$"union Pile, {NodeRecall.PathRows}"],
         ]);
     }
 
     // How each Prompt Chunk's scores spread, the same on every row of the pile; none for a pile with no rows.
     public static IReadOnlyList<ScoreSpread> ReadSpreads(IReadOnlyList<JsonObject> rows)
-        => List((rows ?? []).FirstOrDefault()?["Spreads"]).Select(List).Where(spread => spread.Count == 3)
+        => List((rows ?? []).Select(row => row["Spreads"]).FirstOrDefault(spreads => List(spreads).Count > 0)).Select(List).Where(spread => spread.Count == 3)
             .Select(spread => new ScoreSpread((int)Number(spread[0]), Number(spread[1]), Number(spread[2]))).ToArray();
 
     // The chunk pile's rows as candidates.

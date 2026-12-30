@@ -1125,6 +1125,44 @@ public sealed class EnrichFunctionTests
         Assert.Contains(asked, query => query.Contains("W1 >= 0.75", StringComparison.Ordinal) == (noun.Length > 0));
     }
 
+    // Off, recall scores every memory and keeps no path. On, only what the matched nodes lead to is read, by the page's rules, and the path that led there is kept;
+    // a prompt that names nothing packs no memory and asks for none.
+    [Theory]
+    [InlineData(0, "How are my dogs? They ate the couch again today.", "dogs", "Alex asked how the dogs are.", false)]
+    [InlineData(1, "How are my dogs? They ate the couch again today.", "dogs", "Rex is a husky.", true)]
+    [InlineData(1, "How are you?", "", null, true)]
+    public async Task The_switch_sends_recall_through_nodes_and_keeps_its_path(int on, string prompt, string noun, string? packed, bool kept)
+    {
+        var piles = new ConcurrentQueue<string>();
+        Task<IReadOnlyList<JsonObject>> Kusto(string query, CancellationToken token)
+        {
+            JsonObject Row(string chunk) => new() { ["TurnId"] = "t1", ["Position"] = 1, ["Chunk"] = chunk, ["Kind"] = "fact", ["PromptSimilarities"] = new JsonArray(0.7), ["Evidence"] = new JsonArray("t1|UserSummary|1"), ["Spreads"] = new JsonArray(new JsonArray(40, 0.1, 0.1)) };
+            bool pile = query.Contains("let Spread", StringComparison.Ordinal), through = query.Contains($"let {maas.Data.NodeRecall.Pulled}", StringComparison.Ordinal);
+            if (pile)
+                piles.Enqueue(query);
+            IReadOnlyList<JsonObject> rows = query.Contains("print Bar", StringComparison.Ordinal) ? [new() { ["Bar"] = 0.5, ["Cap"] = 3, ["ThroughNodes"] = on, ["NodeScore"] = 0.75 }]
+                : through ? [new() { [maas.Data.NodeRecall.PathColumn] = new JsonArray("node", "dog", 1, 0.91) }, new() { [maas.Data.NodeRecall.PathColumn] = """["pull","dog",1,7,[{"key":"t1|UserSummary|1","tier":2,"words":"Rex is a husky.","score":0.7}]]""" }, Row("Rex is a husky.")]
+                : pile ? [Row("Alex asked how the dogs are.")]
+                : noun.Length > 0 && query == maas.Data.RecallQueries.ParseNouns(prompt) ? [new() { ["Noun"] = noun }] : [];
+            return Task.FromResult(rows);
+        }
+
+        var result = await EnrichPrompt.EnrichResultAsync(prompt, null, Kusto, userId: "ash", embed: (texts, _) => Task.FromResult<IReadOnlyList<TextEmbedding>>(texts.Select(_ => new TextEmbedding([0.1, -0.2], string.Empty)).ToList()));
+
+        Assert.True(result["ok"]!.GetValue<bool>(), result.ToJsonString());
+        Assert.Equal(packed, result["packedChunks"]!.AsArray().FirstOrDefault()?["chunk"]?.GetValue<string>());
+        Assert.Equal(packed is null ? 0 : 1, piles.Count);
+        Assert.All(piles, pile => Assert.Equal(on == 1, pile.Contains("W1 >= 0.75", StringComparison.Ordinal) && !pile.Contains("PromptVector2", StringComparison.Ordinal)));
+        string? line = result["steps"]!.AsArray().Select(step => step?[maas.Data.RecallPath.Key]?.ToString()).FirstOrDefault(text => text is not null);
+        Assert.Equal(kept, line is not null);
+        if (line is null)
+            return;
+        var (path, state) = maas.Data.RecallPath.Read($"• {maas.Data.RecallPath.Label}: {line}", packed: true);
+        Assert.Equal(string.Empty, state);
+        Assert.Equal(noun.Length > 0 ? ["dogs>dog Silver 0.91"] : [], path!.Words.Select(word => $"{word.Word}>{string.Join(",", word.Nodes.Select(node => $"{node.Node} {node.Tier} {node.Score}"))}"));
+        Assert.Equal(noun.Length > 0 ? ["dog 7 Rex is a husky."] : [], path.Pulled.Select(pull => $"{pull.Node} {pull.Count} {pull.Chunks[0].Words}"));
+    }
+
     // The most rows a prompt of the most chunks brings back number within their own tier, so a Gold row is never read as Silver.
     [Fact]
     public void A_full_pile_keeps_its_tiers_apart()

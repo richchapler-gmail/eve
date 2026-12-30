@@ -32,18 +32,21 @@ public sealed record RecallPath(IReadOnlyList<PathWord> Words, IReadOnlyList<Pat
     public const int MostChunksKept = 20;
     public const int MostCharactersKept = 200;
 
+    // Of every node together: a long dictation names dozens, and past 1 MB Event Hub refuses the record and the turn keeps nothing of what was packed.
+    public const int MostChunksInAll = 300;
+
     private const string Bullet = "• ";
 
     // The bullet's value, on one line. Each chunk is kept once, however many nodes led to it, and a node names its chunks by their place in that list.
     public string Line()
     {
         var kept = Pulled.Select(pull => pull.Chunks.OrderByDescending(chunk => chunk.Score).Take(MostChunksKept).ToList()).ToList();
-        var chunks = kept.SelectMany(some => some).DistinctBy(chunk => chunk.Key).ToList();
+        var chunks = kept.SelectMany(some => some).DistinctBy(chunk => chunk.Key).OrderByDescending(chunk => chunk.Score).Take(MostChunksInAll).ToList();
         var places = chunks.Select((chunk, place) => (chunk.Key, place)).ToDictionary(pair => pair.Key, pair => pair.place, StringComparer.Ordinal);
         return new JsonObject
         {
             ["words"] = Each(Words, word => new JsonObject { ["word"] = word.Word, ["nodes"] = Each(word.Nodes, node => new JsonObject { ["node"] = node.Node, ["tier"] = node.Tier, ["score"] = node.Score }) }),
-            ["pulled"] = Each(Pulled.Zip(kept), pair => new JsonObject { ["node"] = pair.First.Node, ["tier"] = pair.First.Tier, ["count"] = Math.Max(pair.First.Count, pair.First.Chunks.Count), ["chunks"] = Each(pair.Second, chunk => JsonValue.Create(places[chunk.Key])) }),
+            ["pulled"] = Each(Pulled.Zip(kept), pair => new JsonObject { ["node"] = pair.First.Node, ["tier"] = pair.First.Tier, ["count"] = Math.Max(pair.First.Count, pair.First.Chunks.Count), ["chunks"] = Each(pair.Second.Where(chunk => places.ContainsKey(chunk.Key)), chunk => JsonValue.Create(places[chunk.Key])) }),
             ["chunks"] = Each(chunks, chunk => new JsonObject { ["key"] = chunk.Key, ["tier"] = chunk.Tier, ["words"] = Cut(chunk.Words), ["score"] = chunk.Score }),
         }.ToJsonString();
     }
