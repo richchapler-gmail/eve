@@ -2,6 +2,12 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-30 · Build 1.2026.1230.1646 · Interface: Prompts Inside Their Box
+
+Queue item q-67795cb1c8. On Conversations, Chunks and Nodes read User Prompt, Bronze, Silver, Gold and Response again, with each prompt inside its own tier's box in the order they run: its words small, what it was given, its response, and its result in plain words in place of Written and Refused. Correct Spelling is no box of its own; it is the bottom half of User Prompt on all four tabs. A word pointed at lights the statements that hold it, and one that leads nowhere no longer dims the rest. The gaps are a third of what they were, Chunks and Nodes fit the page across, and Try stands on one row with the transcript's. Each part Split makes stands in a pill of its own, as a chunk does. The first tab is Overview; the drawing it follows keeps its name, Recall Rule Set.
+Diagram: unchanged; it has spelling correction inside User Prompt already.
+Substrate: Azure unchanged; Data Explorer unchanged; page script; one browser test rewritten.
+
 ### 2026-12-30 · Build 1.2026.1230.1723 · Error: Recall Reads Led Turns
 
 Queue item q-9611de3b4e. Build 1.2026.1230.1439 gave the same rows and was no quicker live: 4.6, 5.8 and 6.3 seconds for three prompts in try_recall, against 4.8, 5.3 and 6.2 before. Nothing here could say where the wait was, so try_recall, asked with timed true, now runs the search through nodes cut off after each part it keeps, one at a time, and gives the times.
