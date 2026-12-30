@@ -2184,9 +2184,8 @@ const DOCUMENTATION = [
   ["Tables", "tablesRows", "", loadTables],
   ["Functions", "functionsRows", "", loadFunctions]];
 let documentationTab = 0, documentationText = "";
-// The one Markdown drawing, for Documentation, a queue item's description and a prompt alike: headings, lists, tables, a name in colour and code. All else
-// shows as the characters it is, a tag, a link and a picture too, so nothing in the text can run or be fetched. A search, when given, keeps the headings and
-// the lines that hold it, and marks those lines.
+// The one Markdown drawing, for Documentation, a queue item and a prompt alike. A tag, a link and a picture show as the characters they are, so nothing in
+// the text can run or be fetched. A search keeps the headings and the lines that hold it.
 function markdownHtml(text, search) {
   search = (search || "").toLowerCase();
   const inline = part => escapeText(part).replace(/\*\*(.+?)\*\*/g, `<span class="rule-name">$1</span>`).replace(/`([^`]+)`/g, `<code>$1</code>`);
@@ -6266,9 +6265,8 @@ document.addEventListener("change", event => {
   if (box.matches && box.matches("label.checkbox input")) setCheckbox(box, box.dataset.three === undefined ? checkboxState(box) : CHECKBOX_NEXT[box.dataset.state]);
 }, true);
 
-// The Button Primitive: every button on the web, its words, its icon by its number in Windows' icon font, or both. One with no words is named by its
-// title, which a screen reader says; data is its own data- names, which whoever wires it finds it by. An icon alone is drawn, by its name here, since
-// Windows' font is on no phone and a button with neither says nothing. From GitHub's Octicons 19, MIT, Copyright (c) GitHub Inc.
+// The Button Primitive's icons, for a button with no words: drawn, since Windows' icon font is on no phone, and named by its title for a screen reader.
+// From GitHub's Octicons 19, MIT, Copyright (c) GitHub Inc.
 const BUTTON_ICONS = {
   edit: "M11.013 1.427a1.75 1.75 0 0 1 2.474 0l1.086 1.086a1.75 1.75 0 0 1 0 2.474l-8.61 8.61c-.21.21-.47.364-.756.445l-3.251.93a.75.75 0 0 1-.927-.928l.929-3.25c.081-.286.235-.547.445-.758l8.61-8.61Zm.176 4.823L9.75 4.81l-6.286 6.287a.253.253 0 0 0-.064.108l-.558 1.953 1.953-.558a.253.253 0 0 0 .108-.064Zm1.238-3.763a.25.25 0 0 0-.354 0L10.811 3.75l1.439 1.44 1.263-1.263a.25.25 0 0 0 0-.354Z",
   save: "M13.78 4.22a.75.75 0 0 1 0 1.06l-7.25 7.25a.75.75 0 0 1-1.06 0L2.22 9.28a.751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018L6 10.94l6.72-6.72a.75.75 0 0 1 1.06 0Z",

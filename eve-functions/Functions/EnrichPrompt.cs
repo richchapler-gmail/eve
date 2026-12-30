@@ -263,9 +263,8 @@ public static class EnrichPrompt
         }
     }
 
-    // query_chunks, private, no route and no tool: every memory of the person by its cosine with each Prompt Chunk, or, through nodes, those they lead to and the
-    // path that led there; none, and why, when the read fails.
-    // decision-memories-are-matched-by-cosine-similarity-alone
+    // query_chunks, private, no route and no tool: each memory by its cosine with each Prompt Chunk, or, through nodes, those they lead to and the
+    // path there; none, and why, when the read fails. decision-memories-are-matched-by-cosine-similarity-alone
     private static async Task<(IReadOnlyList<maas.Data.ChunkCandidate> Chunks, IReadOnlyList<maas.Data.ScoreSpread> Spreads, maas.Data.RecallPath? Path, string? Error)> QueryChunksAsync(
         IReadOnlyList<IReadOnlyList<double>> promptVectors, string userId, string currentTurnId, QueryRows kusto, EnrichClock clock, CancellationToken cancellationToken,
         IReadOnlyList<maas.Data.RecallRule>? rules = null, maas.Data.NodeRecall.Asked? through = null)

@@ -42,8 +42,8 @@
 	Judged: datetime
 )
 
-// Silver nodes: one thing said in one or more turns, its duplicates joined, with every Bronze node, chunk and turn behind it; a SilverNodeId's newest Made is
-// its current version. Its vector is EntityVectors' for its Words. Written by make_silver_nodes when told to, never on a clock: decision-silver-and-gold-nodes-are-versions-with-their-whole-lineage
+// Silver nodes: one thing said in one turn, its word's forms together, with all behind it; a SilverNodeId's newest Made is its current version. Its vector is
+// EntityVectors' for its Words. Written by follow_bronze, or by hand: decision-silver-and-gold-nodes-are-versions-with-their-whole-lineage
 .create-merge table SilverNodes (
 	UserId: string,
 	SilverNodeId: string,
@@ -331,9 +331,8 @@ datatable(Id: string, Version: int, SavedAt: datetime, SavedBy: string, Text: st
 ]
 | where Id !in ((Instructions | distinct Id))
 
-// Every saved version of the words of each prompt a job of eve's sends to a model, one row per save, never updated, the newest in force. The deploy adds
-// the first version of one it does not have, PromptTable.SeedCommand. A tier runs those not Retired, the lowest Position first; Reads is which memories one is handed, and
-// Size its own size of model where it names one. decision-a-prompts-words-are-data
+// Every saved version of each prompt eve sends a model, the newest in force. A tier runs those not Retired, lowest Position first; Reads is which memories
+// one is handed, Size its own size of model. The deploy adds a first version where there is none. decision-a-prompts-words-are-data
 .create-merge table Prompts (
 	PromptId: string,
 	Version: int,
@@ -976,7 +975,7 @@ Heuristics
 // What each table is for, in the words the Tables tab on Documentation shows; a table made without one fails a test.
 .alter table Nodes docstring "One row per noun or place occurrence, linked to its turn and speaker."
 .alter table NodeVerdicts docstring "Silver's verdicts: whether each word read where it was said was a thing there, and why not."
-.alter table SilverNodes docstring "Silver nodes: one thing said in one or more turns, its duplicates joined, a version a row, the newest current."
+.alter table SilverNodes docstring "Silver nodes: one thing said in one turn, the forms of its word together, a version a row, the newest current."
 .alter table GoldNodes docstring "Gold nodes: the thing itself, every name for it joined, made from Silver nodes, a version a row, the newest current."
 .alter table TranscriptEntities docstring "Each turn's nouns and places as it said them, a row each."
 .alter table Chunks docstring "Bronze: each fact of each speaker's summary, a row each with its own vector."
