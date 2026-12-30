@@ -523,8 +523,10 @@ window.addEventListener("message", event => {
   /* The Spike: one turn drawn as the Recall Rule Set is, left to right in three lanes, wider than the screen and scrolled sideways, its lines behind its boxes. */
   .flow-view { border-radius: var(--corner-radius); background: #0b1622; overflow: auto; cursor: grab; } .flow-view.dragging, .flow-view.dragging * { cursor: grabbing; user-select: none; }
   .flow { --font-pill: var(--font-caption); --font-pill-inside-pill: var(--font-extra-small); position: relative; box-sizing: border-box; width: max-content; min-width: 100%; height: 100%; min-height: 460px; padding: 34px 28px;
-    display: grid; grid-template-columns: 320px 180px 320px 400px 400px 400px 460px; column-gap: 96px; row-gap: 26px; grid-template-rows: minmax(0, 5fr) minmax(0, 7fr) minmax(0, 3fr); font-size: var(--font-label); color: #fff; }
+    display: grid; grid-template-columns: 320px 180px 320px 400px 400px 400px 460px; column-gap: 96px; row-gap: 26px; grid-template-rows: minmax(0, 5fr) minmax(0, 7fr) minmax(0, 4fr); font-size: var(--font-label); color: #fff; }
   .flow > svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  /* A node is a word or two, so a box of them reads as lines of text do; each line in and out runs between the rows to its own word, over the box. */
+  .flow-box[data-box$="Node"] .flow-list { flex-flow: row wrap; align-content: flex-start; align-items: center; column-gap: var(--gap-medium); row-gap: 9px; padding-top: 7px; } .flow-box[data-box$="Node"] .flow-side { margin: 0; }
   .flow-line { fill: none; stroke: #fff; stroke-width: 1; opacity: .3; } .flow-line.far { opacity: .12; }
   .flow-box { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; border: 1px solid rgba(255, 255, 255, .55); border-radius: var(--corner-radius); background: #13263a; }
   .flow-box.tier-line-Bronze { border-color: var(--bronze); } .flow-box.tier-line-Silver { border-color: var(--silver); } .flow-box.tier-line-Gold { border-color: var(--gold); }
@@ -4523,7 +4525,7 @@ function drawFlow(turn, view) {
     return things.map((thing, index) => (thing.side && (!index || things[index - 1].side !== thing.side) ? `<div class="flow-side">From the ${thing.side}</div>` : "") + flowThing(thing)).join("");
   };
   view.innerHTML = `<div class="flow opening"><svg aria-hidden="true"></svg>` + FLOW_BOXES.map(({ box, name, lane, column, tier }) =>
-    `<section class="flow-box${tier ? " tier-line-" + tier : ""}" data-box="${box}" aria-label="${name}" style="grid-row:${lane};grid-column:${column};--column:${column - 1}"><div class="flow-name">${name}</div><div class="flow-list">${texts[box] || listed(box)}</div></section>`).join("") + `</div>`;
+    `<section class="flow-box${tier ? " tier-line-" + tier : ""}" data-box="${box}" aria-label="${name}" style="grid-row:${lane};grid-column:${column};--column:${column - 1}"><div class="flow-name">${name}</div><div class="flow-list">${texts[box] || listed(box)}</div></section>`).join("") + `<svg class="over" aria-hidden="true"></svg></div>`;
   const drawn = view.firstElementChild;
   flowShown = flow; flowPressed = null;
   let waiting = false;
@@ -4574,20 +4576,26 @@ function flowLines(drawn, flow) {
     const at = box.getBoundingClientRect(), list = box.querySelector(".flow-list").getBoundingClientRect();
     boxes[box.dataset.box] = { left: (at.left - frame.left) / scale, right: (at.right - frame.left) / scale, top: (at.top - frame.top) / scale, bottom: (at.bottom - frame.top) / scale, from: (list.top - frame.top) / scale, to: (list.bottom - frame.top) / scale };
   });
-  drawn.querySelectorAll("[data-thing]").forEach(each => { if (!things[each.dataset.thing]) { const at = each.getBoundingClientRect(); things[each.dataset.thing] = ((at.top + at.bottom) / 2 - frame.top) / scale; } });
-  const end = id => {
-    const box = boxes[id.slice(0, id.indexOf(":"))], middle = things[id] ?? (box.top + box.bottom) / 2, y = Math.min(box.to - 4, Math.max(box.from + 4, middle));
-    return { box, y, far: y !== middle };
+  drawn.querySelectorAll("[data-thing]").forEach(each => { if (!things[each.dataset.thing]) { const at = each.getBoundingClientRect(); things[each.dataset.thing] = { middle: ((at.top + at.bottom) / 2 - frame.top) / scale, top: (at.top - frame.top) / scale, bottom: (at.bottom - frame.top) / scale, left: (at.left - frame.left) / scale }; } });
+  // Where a line meets a box: at the height of its thing, or, among nodes, in the space over a word it goes to and under one it leaves, with the rest of the way to the word itself.
+  const end = (id, leaving) => {
+    const name = id.slice(0, id.indexOf(":")), box = boxes[name], thing = things[id], node = thing && name.endsWith("Node");
+    const at = !thing ? (box.top + box.bottom) / 2 : !node ? thing.middle : leaving ? thing.bottom + 3 : thing.top - 3, y = Math.min(box.to - 4, Math.max(box.from + 1, at)), far = y !== at;
+    return { box, y, far, tail: !node || far ? "" : leaving ? `M${thing.left + 10} ${thing.bottom}V${y}H${box.right}` : `M${box.left} ${y}H${thing.left + 10}V${thing.top}` };
   };
   const lit = new Set([...drawn.querySelectorAll(".flow-line.lit")].map(line => line.dataset.line));
+  const tails = [];
   drawn.querySelector("svg").innerHTML = flow.links.map(({ from, to, way }, index) => {
-    const a = end(from), b = end(to), bend = Math.max(40, (b.box.left - a.box.right) / 2);
+    const a = end(from, true), b = end(to, false), bend = Math.max(40, (b.box.left - a.box.right) / 2);
     const x = (a.box.left + a.box.right) / 2, into = b.box.left - 22;
     const drawnAs = way === "over" ? `M${x} ${a.box.top}C${x} 8 ${x - 60} 12 ${x - 120} 12L${into + 60} 12C${into - 30} 12 ${into - 30} ${b.y} ${b.box.left} ${b.y}`
       : way === "under" ? `M${x} ${a.box.bottom}C${x} ${drawn.offsetHeight - 8} ${x - 60} ${drawn.offsetHeight - 12} ${x - 120} ${drawn.offsetHeight - 12}L${into + 60} ${drawn.offsetHeight - 12}C${into - 30} ${drawn.offsetHeight - 12} ${into - 30} ${b.y} ${b.box.left} ${b.y}`
         : `M${a.box.right} ${a.y}C${a.box.right + bend} ${a.y} ${b.box.left - bend} ${b.y} ${b.box.left} ${b.y}`;
-    return `<path class="flow-line${a.far || b.far ? " far" : ""}${lit.has(String(index)) ? " lit" : ""}" data-line="${index}" d="${drawnAs}"/>`;
+    const look = `${a.far || b.far ? " far" : ""}${lit.has(String(index)) ? " lit" : ""}" data-line="${index}"`;
+    tails.push(...[a.tail, b.tail].filter(Boolean).map(tail => `<path class="flow-line tail${look} d="${tail}"/>`));
+    return `<path class="flow-line${look} d="${drawnAs}"/>`;
   }).join("");
+  drawn.querySelector("svg.over").innerHTML = tails.join("");
 }
 
 // A wheel turned over the lanes moves along them, since there is nothing above or below to go to; over a box that scrolls it moves the box.
