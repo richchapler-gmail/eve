@@ -33,7 +33,10 @@ public static class NodeMaking
     private const int LongestBefore = 600;
     private const int SayingsPerNode = 3;
 
-    public static readonly IReadOnlyList<string> Types = ["person", "animal", "place", "organization", "object", "event", "idea", "amount", "other"];
+    // The type of a thing given none that eve knows.
+    public const string OtherType = "other";
+
+    public static readonly IReadOnlyList<string> Types = ["person", "animal", "place", "organization", "object", "event", "idea", "amount", OtherType];
 
     // Silver's second prompt, asked of the words Judge Words left: only forms of one word are put together, since joining two names of one thing is Gold's.
     public static ModelPrompt GroupWords { get; } = ModelPrompt.Opening("Group Words", "Groups the words that mean the same one thing.", JobModels.SilverNodes,
@@ -288,7 +291,7 @@ public static class NodeMaking
         return groups;
     }
 
-    private static string Type(string given) => Types.FirstOrDefault(type => string.Equals(type, given, StringComparison.OrdinalIgnoreCase)) ?? "other";
+    private static string Type(string given) => Types.FirstOrDefault(type => string.Equals(type, given, StringComparison.OrdinalIgnoreCase)) ?? OtherType;
 
     private static int? Number(JsonNode? node) => node is JsonValue value && value.TryGetValue(out int number) ? number : null;
 
@@ -300,7 +303,7 @@ public static class NodeMaking
         {
             var behind = group.Places.Select(at => mentions[at]).ToList();
             return new NodeTiers.SilverNode(userId, Id(userId, behind[0].BronzeNodeId), group.Words.Length > 0 ? group.Words : behind[0].Word, Both([], behind.Select(mention => mention.Word)),
-                group.Type.Length > 0 ? group.Type : "other", Both([], behind.Select(mention => mention.BronzeNodeId)), Both([], behind.SelectMany(mention => mention.ChunkIds)),
+                group.Type.Length > 0 ? group.Type : OtherType, Both([], behind.Select(mention => mention.BronzeNodeId)), Both([], behind.SelectMany(mention => mention.ChunkIds)),
                 Both([], behind.Select(mention => mention.TranscriptId)), true, model, made);
         }).ToList();
 

@@ -4090,12 +4090,30 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         var made = TurnMade.Of(KustoTable.Read(rows),
             [new NodeTiers.SilverNode("u", "s-1", "dog", ["dog", "dogs"], "animal", [], [], ["t-1"], true, "", DateTime.UnixEpoch)],
-            [new NodeTiers.GoldNode("u", "g-1", "rex", ["rex"], "animal", ["s-1"], [], [], ["t-1"], true, "", DateTime.UnixEpoch)], "t-1");
+            [new NodeTiers.GoldNode("u", "g-1", "rex", ["rex"], "animal", ["s-1"], [], [], ["t-1"], true, "", DateTime.UnixEpoch)], null, "t-1");
 
         Assert.Equal("""{"tier":"Silver","chunk":"Rex is a husky.","kind":"statement","from":["UserSummary|2"]}""", made["memories"]![0]!.ToJsonString());
         Assert.Equal(["dog", "dogs"], made["nodes"]![0]!["from"]!.AsArray().Select(form => form!.GetValue<string>()));
         Assert.Equal("s-1", made["nodes"]![1]!["from"]![0]!.GetValue<string>());
         Assert.Equal("UserSummary|2", TurnMade.Key(TranscriptLanes.UserSummaryAuthor, 2));
+    }
+
+    // A turn with no steps says why in words, so one made before they were kept never reads as one no prompt worked on.
+    [Theory]
+    [InlineData("kept", "", "steps there to draw")]
+    [InlineData("before", "What each prompt did was not kept when this turn was made.", "made before steps were kept")]
+    [InlineData("nothing", "No prompt's work on this turn is kept, and nothing was made from it.", "nothing made of it")]
+    [InlineData("unread", "What each prompt did could not be read.", "a read that failed")]
+    public void ATurnSaysWhyItHasNoSteps(string turn, string says, string equivalenceClass)
+    {
+        IReadOnlyList<NodeTiers.SilverNode> silver = turn == "nothing" ? [] : [new NodeTiers.SilverNode("u", "s-1", "dog", ["dog"], "animal", [], [], ["t-1"], true, "", DateTime.UnixEpoch)];
+        IReadOnlyList<PromptSteps.Step>? steps = turn == "unread" ? null : turn != "kept" ? [] : [new PromptSteps.Step("Silver Chunk", "Write", 20, 3, PromptSteps.Written, ["t-1", "t-2"]) { MemoryId = "M1", After = "Rex swam.", Kind = "fact", BronzeKeys = ["t-1|UserSummary|2", "t-2|UserSummary|0"] }];
+
+        var made = TurnMade.Of([], silver, [], steps, "t-1");
+
+        Assert.Equal((says, turn == "kept" ? 1 : 0, equivalenceClass), (made["stepsMessage"]!.GetValue<string>(), made["steps"]!.AsArray().Count, equivalenceClass));
+        if (turn == "kept")
+            Assert.Equal("""{"tier":"Silver Chunk","prompt":"Write","place":20,"version":3,"outcome":"Written","why":"","memoryId":"M1","about":"","before":"","after":"Rex swam.","kind":"statement","from":["UserSummary|2"]}""", made["steps"]![0]!.ToJsonString());
     }
 
     // One walk through the pages in a real browser, which each test of what a person sees there reads.

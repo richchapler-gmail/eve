@@ -576,13 +576,14 @@ public static class CheckHealth
             if (status == 200)
             {
                 (status, body) = await CallAsync(context, TestInstanceUse.Joke(), token);
-                detail = $"no Silver node of a turn told to it landed; the turn answered {status}: {OneLine(body)}";
+                detail = $"no Silver node of a turn told to it, or no step of the prompts that made it, landed; the turn answered {status}: {OneLine(body)}";
             }
             for (var since = watch.Elapsed; status == 200 && watch.Elapsed - since < BronzeWait;)
             {
                 await Task.Delay(TimeSpan.FromSeconds(5));
                 if (TestInstanceUse.JudgeFollowed(maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.FollowedLinesQuery(said), CancellationToken.None)),
-                        maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.FollowedNodesQuery(said), CancellationToken.None))) is not { } verdict)
+                        maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.FollowedNodesQuery(said), CancellationToken.None)),
+                        maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.FollowedStepsQuery(said), CancellationToken.None))) is not { } verdict)
                     continue;
                 (outcome, detail) = verdict;
                 break;

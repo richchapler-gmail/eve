@@ -377,20 +377,27 @@ public static class TestInstanceUse
     public static string FollowedNodesQuery(DateTimeOffset since)
         => $"{EveTables.SilverNodes} | where UserId == {KustoText.Quote(UserId)} and Made >= {KustoText.Time(since)} | summarize arg_max(Made, *) by SilverNodeId | project Words, Type, BronzeNodeIds, ChunkIds, TranscriptIds";
 
-    // Null while the line or a node is still to land.
-    public static (Outcome Outcome, string Detail)? JudgeFollowed(IReadOnlyList<KustoRow> lines, IReadOnlyList<KustoRow> nodes)
+    // What each prompt did to them, read back in the order a turn's are, since a row whose fields missed its columns lands empty and says nothing.
+    public static string FollowedStepsQuery(DateTimeOffset since)
+        => $"{EveTables.PromptSteps} | where UserId == {KustoText.Quote(UserId)} and Made >= {KustoText.Time(since)}{PromptSteps.InOrder}";
+
+    // Null while the line, a node or either tier's steps are still to land.
+    public static (Outcome Outcome, string Detail)? JudgeFollowed(IReadOnlyList<KustoRow> lines, IReadOnlyList<KustoRow> nodes, IReadOnlyList<KustoRow> stepRows)
     {
         string said = OneLine(string.Join(" / ", lines.Select(row => row.Text("Message"))));
         if (lines.Any(row => row.Text("Level") == LogLevels.Error))
             return (Outcome.Failed, $"a turn was not followed whole: {said}");
-        if (lines.Count == 0 || nodes.Count == 0)
+        var steps = stepRows.Select(PromptSteps.Read).ToList();
+        if (lines.Count == 0 || nodes.Count == 0 || new[] { PromptTable.SilverChunk, PromptTable.SilverNode }.Any(tier => steps.All(step => step.Tier != tier.Name)))
             return null;
+        string did = string.Join(", ", steps.Select(step => $"{step.Prompt} {step.Outcome}{(step.Words.Count > 0 ? $" [{string.Join(", ", step.Words.Select(word => $"{word.Text} {word.Outcome}"))}]" : string.Empty)}"));
+        bool whole = steps.All(step => step.Outcome.Length > 0 && step.Place > 0 && step.TranscriptIds.Count > 0 && (step.Tier != PromptTable.SilverNode.Name || step.Words.All(word => word.Text.Length > 0 && word.Outcome.Length > 0) && step.Words.Count > 0));
         string kept = string.Join(", ", nodes.Select(row => $"{row.Text("Words")} {row.Text("Type")} [{row.Strings("BronzeNodeIds").Count} Bronze, {row.Strings("ChunkIds").Count} chunks]"));
-        return (nodes.All(row => row.Strings("BronzeNodeIds").Count > 0 && row.Strings("TranscriptIds").Count > 0) ? Outcome.Answered : Outcome.Failed, $"{nodes.Count} Silver nodes made by themselves: {kept}; {said}");
+        return (whole && nodes.All(row => row.Strings("BronzeNodeIds").Count > 0 && row.Strings("TranscriptIds").Count > 0) ? Outcome.Answered : Outcome.Failed, $"{nodes.Count} Silver nodes made by themselves: {kept}; {steps.Count} steps: {did}; {said}");
     }
 
     // What follow_bronze runs, by file.
-    private static readonly string[] FollowingFiles = ["SilverFunctions.cs", "SilverTools.cs", "SilverMaking.cs", "NodeTools.cs", "NodeMaking.cs", "NodeJudging.cs", "TurnClaims.cs"];
+    private static readonly string[] FollowingFiles = ["SilverFunctions.cs", "SilverTools.cs", "SilverMaking.cs", "NodeTools.cs", "NodeMaking.cs", "NodeJudging.cs", "TurnClaims.cs", "PromptSteps.cs"];
 
     // Whether this try follows a turn: for a change to what follows one, or one whose files are not known, since it adds minutes.
     public static bool Follows(string? changedFiles) => string.IsNullOrWhiteSpace(changedFiles) || Touches(changedFiles, FollowingFiles);

@@ -85,7 +85,8 @@ public static class PromptTable
     {
         var rows = versions.GroupBy(version => version.PromptId, StringComparer.Ordinal).Select(same => same.First()).ToList();
         return rows.Select(Of).OfType<Kept>().Concat(All.Where(kept => rows.All(row => row.PromptId != IdOf(kept.Prompt))))
-            .OrderBy(kept => Tiers.ToList().IndexOf(kept.Tier)).ThenBy(kept => kept.Position).ThenBy(kept => kept.Prompt.Name, StringComparer.Ordinal).ToList();
+            .OrderBy(kept => Tiers.ToList().IndexOf(kept.Tier)).ThenBy(kept => kept.Position).ThenBy(kept => kept.Prompt.Name, StringComparer.Ordinal)
+            .Select(kept => kept with { Prompt = kept.Prompt with { Place = kept.Position } }).ToList();
     }
 
     public static IReadOnlyList<ModelPrompt> InUse(Tier tier, IReadOnlyList<Version> versions) => Standing(versions).Where(kept => kept.Tier == tier && kept.InUse).Select(kept => kept.Prompt).ToList();
