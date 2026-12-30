@@ -46,7 +46,7 @@ public static class GoldMaking
         public bool Married { get; init; }
     }
 
-    // One look back that was paid for: the memory, those it was compared with and the Gold it gave, empty when none.
+    // One look back that was paid for: the memory, those it was compared with and the Gold it gave, empty when none; with the turns behind every one of them, so an erase of any takes it.
     public sealed record Comparison(string UserId, string MemoryId, IReadOnlyList<string> NearIds, string GoldId, IReadOnlyList<string> TranscriptIds, string Model, DateTime Compared);
 
     // The Gold as it stands between prompts; it has no words until a prompt writes them.

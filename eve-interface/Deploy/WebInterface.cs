@@ -362,7 +362,6 @@ window.addEventListener("message", event => {
   .toolbar .status { margin-left: auto; color: var(--panel-quiet); font-size: var(--font-body); }
   /* The standard button, as the desktop's: small type and the one outline on a field, whatever bar it sits on, its icon centred on its words. */
   .toolbar button:hover { border-color: #8f98a3; }
-  .toolbar button .glyph { color: var(--panel-quiet); }
   button { background: var(--button); color: #fff; border: 0; border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); font-size: var(--font-control); cursor: pointer; }
   button.link { background: transparent; border: 0; padding: 0; font-size: var(--font-control); color: #c8d6e8; }
   button.link:hover { text-decoration: underline; }
@@ -641,7 +640,7 @@ window.addEventListener("message", event => {
   .graph-hops { display: flex; justify-content: space-between; align-items: center; }
   .graph-hops input { width: 80px; }
   .graph-search-line { font-size: var(--font-label); }
-  #graphGo { background: var(--field); color: var(--control-ink); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); font-size: var(--font-control); }
+  #graphGo { justify-content: center; }
   .graph-side-content { display: flex; flex-direction: column; gap: var(--gap-small); flex: 1; min-height: 0; }
   .graph-side-content .panel-title { color: rgba(255, 255, 255, .6); }
   /* Ten bars to start and the rest by scrolling, so the kinds above it have room for their counts. */
@@ -704,8 +703,7 @@ window.addEventListener("message", event => {
   .rules .markdown-table { overflow-x: auto; margin: var(--gap-small) 0; } .rules table { border-collapse: collapse; } .rules th, .rules td { border: var(--outline); padding: 2px var(--gap-medium); text-align: left; vertical-align: top; }
   .rules .rule-name { color: var(--link); } .rules code { font-size: var(--font-code); color: var(--code-ink); } .rules .match { background: #fff1a8; }
   .reading { padding: 24px; font-size: var(--font-body); color: var(--panel-quiet); }
-  .words-pager { display: flex; align-items: center; padding: var(--gap-small) var(--gap-medium); border-top: 1px solid var(--panel-line); font-size: var(--font-body); color: var(--panel-quiet); }
-  .words-pager span { flex: 1; text-align: center; }
+  .words-frame .table-footer { padding: var(--gap-small) var(--gap-medium); border-top: 1px solid var(--panel-line); }
   .words-pane { overflow-y: auto; display: flex; flex-direction: column; gap: var(--gap-large); font-size: var(--font-body); }
   .words-pane .pane-title { font-weight: 400; margin-bottom: var(--gap-small); }
   .words-pane label.checkbox { display: flex; margin: 2px 0; }
@@ -757,7 +755,6 @@ window.addEventListener("message", event => {
   .badge-hang { position: absolute; right: -5px; bottom: -9px; background: var(--field); border-radius: var(--corner-radius); }
   /* An evaluation is a benchmark's blue box and its runs are set cards, as the desktop drew both; a run's account opens inside its card. */
   .evaluation-box > .head .evaluation-buttons { margin-left: auto; display: inline-flex; gap: var(--gap-small); }
-  .evaluation-box > .head button.icon { width: 24px; height: 24px; padding: 0; font-size: var(--font-control); line-height: 1.6; text-align: center; }
   .run-card { flex-direction: column; } .run-card .run-body { min-width: 0; width: 100%; }
   .run-card .run-title { display: flex; align-items: center; gap: var(--gap-medium); } .run-card .run-title .state-badge { background: var(--field); }
   .evaluation-box .head .evaluation-score { margin-left: auto; font-weight: 400; } .evaluation-box .head .evaluation-trend { margin-left: auto; color: #cfe0f5; }
@@ -815,7 +812,6 @@ window.addEventListener("message", event => {
   /* Add Widget is an icon at the page's top right, where a page's own add button belongs, so it covers no widget; its picker opens beneath it. */
   #page-dashboard { position: relative; }
   .dashboard-add { display: flex; justify-content: flex-end; align-items: center; gap: var(--gap-small); padding: 0 var(--gap-medium); }
-  .dashboard-add svg { width: 1.4em; height: 1.4em; display: block; }
   .widget-picker { position: absolute; top: 44px; right: 18px; z-index: 30; box-shadow: 0 6px 18px rgba(0, 0, 0, .25); background: var(--field); border-radius: var(--corner-radius); padding: var(--gap-medium) var(--gap-medium); display: flex; flex-direction: column; gap: var(--gap-small); max-width: 520px; font-size: var(--font-body); }
   .widget-picker[hidden] { display: none; }
   .widget-offer { display: flex; gap: var(--gap-medium); align-items: center; justify-content: space-between; }
@@ -982,7 +978,6 @@ window.addEventListener("message", event => {
   .tabs button { background: transparent; color: var(--panel-quiet); border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: var(--gap-small) 2px; font-size: var(--font-body); }
   .tabs button.current { color: var(--panel-ink); font-weight: 400; border-bottom-color: var(--accent); }
   table.tree td.actions { white-space: nowrap; text-align: right; }
-  table.tree button.step { background: transparent; color: var(--panel-quiet); border: var(--outline); padding: 0 var(--gap-small); font-size: var(--font-compact-control); }
   table.tree textarea { width: 100%; box-sizing: border-box; min-height: 60px; font: inherit; }
   #notes { font-size: var(--font-body); color: var(--panel-quiet); margin: 0; }
   .popover { position: fixed; top: 52px; right: 24px; width: 380px; max-height: 70vh; overflow: auto; z-index: 10; background: var(--field); color: var(--control-ink); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-medium) var(--gap-medium); box-shadow: 0 6px 24px rgba(0,0,0,.35); }
@@ -1043,9 +1038,9 @@ __BORROWED__
 <body>
 <header><div class="left"><button class="link" id="menuButton" aria-expanded="false" aria-controls="nav">Menu</button><div class="brand"><div class="name"><h1>eve</h1></div><div class="build"><button class="link build" id="buildLink">__BUILD__</button><span id="headerUpdated"></span></div></div></div><div class="corner"><div class="who"><button class="link person" id="person">Sign In</button></div></div></header>
 <div id="personMenu" class="popover menu" hidden><button class="link" id="signOut">Sign Out</button></div>
-<div id="chunkSourcesPopover" class="popover sources" hidden><div class="panel-title"><span>Sources</span><button class="std small" id="chunkSourcesClose">Close</button></div><div id="chunkSourcesList"></div></div>
-<div id="whyPopover" class="popover sources" hidden><div class="panel-title"><span>Why</span><button class="std small" id="whyClose">Close</button></div><div id="whyList"></div></div>
-<div id="whatsNewPopover" class="popover" hidden><div class="panel-title"><span>What's New</span><button class="std small" id="whatsNewClose">Close</button></div><div id="whatsNewList"></div></div>
+<div id="chunkSourcesPopover" class="popover sources" hidden><div class="panel-title"><span>Sources</span><span data-button="chunkSourcesClose"></span></div><div id="chunkSourcesList"></div></div>
+<div id="whyPopover" class="popover sources" hidden><div class="panel-title"><span>Why</span><span data-button="whyClose"></span></div><div id="whyList"></div></div>
+<div id="whatsNewPopover" class="popover" hidden><div class="panel-title"><span>What's New</span><span data-button="whatsNewClose"></span></div><div id="whatsNewList"></div></div>
 <main>
   <div id="signedOut" hidden>
     <p>Sign in with your Microsoft Entra account, from the upper right.</p>
@@ -1053,7 +1048,7 @@ __BORROWED__
   <div id="signedIn" class="shell" hidden>
     <nav id="nav"></nav>
     <section id="page-dashboard" class="page" hidden>
-      <div class="dashboard-add"><button id="dashboardAdd" class="std small" title="Add Widget" aria-label="Add Widget"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="6" height="6" rx="1"/><rect x="11.5" y="2.5" width="6" height="6" rx="1"/><rect x="2.5" y="11.5" width="6" height="6" rx="1"/><path d="M14.5 11.5v6M11.5 14.5h6"/></svg></button><span data-refresh="dashboardRefresh" data-what="every widget"></span></div>
+      <div class="dashboard-add"><span data-button="dashboardAdd"></span><span data-refresh="dashboardRefresh" data-what="every widget"></span></div>
       <div class="widget-picker" id="widgetPicker" hidden></div>
       <div class="grid-stack fill" id="dashboard"></div>
       <div class="updated" data-updated></div>
@@ -1073,16 +1068,16 @@ __BORROWED__
       <div class="tabs" id="metadataTabs"><button class="current" data-tab="words">Words</button><button data-tab="locations">Locations</button><button data-tab="names">Names</button><button data-tab="exclusions">Exclusions</button><button data-tab="dictionary">Dictionary</button></div>
       <div class="page-part fill" id="metadataWords">
         <div class="toolbar"><span data-filter="lexiconChoice"></span>
-          <button class="std small" data-lexicon-step="download_lexicon" title="Download the lexicon from its published source and convert it"><span class="mdl">&#xE896;</span> Download</button><button class="std small" data-lexicon-step="stage_lexicon" title="Load the downloaded rows into Data Explorer beside its table"><span class="mdl">&#xE8F4;</span> Stage</button><button class="std small" data-lexicon-step="import_lexicon" title="Replace the lexicon's words with the staged rows"><span class="mdl">&#xE8B5;</span> Import</button><span class="status" id="lexiconStatus"></span>
-          <button class="std small" data-sources="lexicon" title="The lexicons these words come from, listed on Sources"><span class="mdl">&#xE8F1;</span> Sources</button><span data-filter="wordsSearch"></span></div>
+          <span data-button="lexiconDownload"></span><span data-button="lexiconStage"></span><span data-button="lexiconImport"></span><span class="status" id="lexiconStatus"></span>
+          <span data-button="lexiconSources"></span><span data-filter="wordsSearch"></span></div>
         <div class="words-body fill">
           <div class="words-frame"><div class="fill" id="wordsTable"></div>
-            <div class="words-pager"><button class="std" id="wordsPrevious"><span class="mdl">&#xE76B;</span>Previous</button><span id="wordsStatus"></span><button class="std" id="wordsNext"><span class="mdl">&#xE76C;</span>Next</button></div></div>
+            <div class="table-footer"><span class="status" id="wordsStatus"></span><span data-pager="words" data-back="Previous" data-on="Next"></span></div></div>
           <div class="words-pane" id="wordsPane"></div>
         </div>
       </div>
       <div class="page-part fill scroll" id="metadataLocations" hidden>
-        <div class="toolbar"><button class="std small at-right" data-sources="locations" title="GeoNames, where these locations come from, listed on Sources"><span class="mdl">&#xE8F1;</span> Sources</button></div>
+        <div class="toolbar"><span data-button="locationsSources"></span></div>
         <div class="body-line quiet-line" id="locationsStatus"></div>
         <div id="locationsTree" class="location-lines"></div>
       </div>
@@ -1093,16 +1088,16 @@ __BORROWED__
       </div>
       <div class="page-part fill scroll" id="metadataExclusions" hidden>
         <div class="lead">Words fnParse leaves untagged whatever the lexicons say, so they never become a node or an edge: a shout, a stray letter, anything ridiculous. One already on the graph leaves it at once. Found as they come; each row says who excluded it and why, and Include brings it back whole.</div>
-        <div class="exclusion-add"><input id="exclusionsWord" placeholder="A word"><input id="exclusionsReason" placeholder="Why it is out, in plain words"><button class="std accent" id="exclusionsAdd"><span class="mdl">&#xE711;</span>Exclude</button></div>
+        <div class="exclusion-add"><input id="exclusionsWord" placeholder="A word"><input id="exclusionsReason" placeholder="Why it is out, in plain words"><span data-button="exclusionsAdd"></span></div>
         <div class="lead" id="metadataStatus"></div>
         <div class="exclusion-heading">Excluded</div>
         <div class="exclusion-area excluded" id="exclusionsExcluded"></div>
-        <div class="exclusion-heading-row"><span class="exclusion-heading">Proposed from the build's own lexicons</span><button class="std" id="exclusionsEvery" title="Put every proposed word on the list, each with its reason"><span class="mdl">&#xE711;</span>Exclude every proposed</button></div>
+        <div class="exclusion-heading-row"><span class="exclusion-heading">Proposed from the build's own lexicons</span><span data-button="exclusionsEvery"></span></div>
         <div class="exclusion-area proposed" id="exclusionsProposed"></div>
       </div>
       <div class="page-part fill scroll" id="metadataDictionary" hidden>
         <div class="lead">Words of your own, left as you type them. A word here is never corrected; press one to take it out.</div>
-        <div class="toolbar"><input id="dictionaryWord" placeholder="A word" aria-label="A word to add"><button class="std small accent" id="dictionaryAdd"><span class="mdl">&#xE710;</span>Add</button><span class="status" id="dictionaryStatus"></span></div>
+        <div class="toolbar"><input id="dictionaryWord" placeholder="A word" aria-label="A word to add"><span data-button="dictionaryAdd"></span><span class="status" id="dictionaryStatus"></span></div>
         <div class="exclusion-area" id="dictionaryWords"></div>
       </div>
       <div class="updated" data-updated></div>
@@ -1110,20 +1105,20 @@ __BORROWED__
     <section id="page-settings" class="page" hidden>
       <div class="tabs" id="configureTabs"><button class="current" data-tab="packing">Packing</button><button data-tab="models">Models</button><button data-tab="prompts">Prompts</button><button data-tab="instructions">Instructions</button><button data-tab="purge">Purge</button><button data-tab="users">Users</button></div>
       <div class="page-part fill" id="configureUsers" hidden>
-        <div class="toolbar"><span>Everybody who has used eve, the latest first</span><button class="std small at-right" id="addUserOpen" title="Give someone new a sign-in to eve">Add a Person</button></div>
-        <div class="test-box" id="addUserBox" hidden><div class="test-title">Makes an account for someone new and lets them use eve. The one-time password is shown here once and never kept</div><div class="test-row"><input id="addUserName" placeholder="The account's name before the @, such as alex-phone"><input id="addUserDisplayName" placeholder="The name shown, optional"><button id="addUserRun" class="std small accent">▶ Add</button></div><div id="addUserResult" class="test-result"></div></div>
+        <div class="toolbar"><span>Everybody who has used eve, the latest first</span><span data-button="addUserOpen"></span></div>
+        <div class="test-box" id="addUserBox" hidden><div class="test-title">Makes an account for someone new and lets them use eve. The one-time password is shown here once and never kept</div><div class="test-row"><input id="addUserName" placeholder="The account's name before the @, such as alex-phone"><input id="addUserDisplayName" placeholder="The name shown, optional"><span data-button="addUserRun"></span></div><div id="addUserResult" class="test-result"></div></div>
         <div class="panel fill" id="usersTable"></div>
         <div class="table-footer"><span class="status" id="usersStatus"></span></div>
       </div>
       <div class="page-part fill scroll" id="configurePurge" hidden>
         <div class="lead">Empties your own recorded rows, one kind at a time, and nobody else's. The tables, functions and what a deploy seeds all stay. This cannot be undone.</div>
-        <div class="blue-box"><div class="box-head"><span class="title">Purge</span><button class="std accent" id="purgeRun"><span class="mdl">&#xE74D;</span>Purge</button></div>
+        <div class="blue-box"><div class="box-head"><span class="title">Purge</span><span data-button="purgeRun"></span></div>
           <div class="white-box"><div id="purgeKinds"></div>
             <div class="body-line" id="purgeStatus"></div></div></div>
       </div>
       <div class="page-part fill scroll" id="configurePacking">
         <div class="lead">How Enrich chooses the memories packed into every prompt after your words. Changes apply on the next transcript once saved.</div>
-        <div class="blue-box"><div class="box-head"><span class="title">Packing</span><button class="std accent" id="packingSave"><span class="mdl">&#xE74E;</span>Save</button></div>
+        <div class="blue-box"><div class="box-head"><span class="title">Packing</span><span data-button="packingSave"></span></div>
           <div class="white-box"><div id="packingSettings"></div><div class="hint-line" id="packingHistory"></div><div class="body-line" id="packingStatus"></div></div></div>
         <div class="blue-box"><div class="box-head"><span class="title">Rules</span></div>
           <div class="white-box"><div class="hint-line">Everything that decides which memories come back, read from what runs. A rule taken off this list stops acting.</div><div id="recallRules"></div></div></div>
@@ -1137,7 +1132,7 @@ __BORROWED__
         <div class="lead">Every prompt eve sends to a model. First the ones that make a memory, in their order: each one's words on the left, to read or change, and what they gave on the right once you try something. A change is in use within a minute. The rest are beneath, each with a caret that shows its words. A prompt reads as a page; As It Is Sent shows it character for character, as a model gets it.</div>
         <div class="blue-box" id="promptTry"><div class="box-head"><span class="title">Try</span></div><div class="white-box">
           <div class="callout"><textarea id="tryWords" rows="3" maxlength="20000" placeholder="Type something, as you would say it to eve" aria-label="Words to try"></textarea>
-            <div class="prompt-foot"><span id="tryStatus" role="status">Each prompt below is asked in turn. Words you are editing are tried beside the saved ones. Nothing is kept.</span><button class="std small accent" id="tryRun"><span class="mdl">&#xE768;</span>Try</button></div></div></div></div>
+            <div class="prompt-foot"><span id="tryStatus" role="status">Each prompt below is asked in turn. Words you are editing are tried beside the saved ones. Nothing is kept.</span><span data-button="tryRun"></span></div></div></div></div>
         <div id="promptSteps"></div>
         <div id="tryResult"></div>
         <div id="promptGroups"></div>
@@ -1145,7 +1140,7 @@ __BORROWED__
       </div>
       <div class="page-part fill scroll" id="configureInstructions" hidden>
         <div class="lead" id="instructionsStatus" hidden></div>
-        <div class="add-box"><input id="newInstruction" placeholder="A new instruction, said as you would say it to her"><label class="dropdown"><span>For</span><select id="newInstructionFor" class="filter-control"></select></label><button class="std small accent" id="addInstruction"><span class="mdl">&#xE710;</span>Add</button></div>
+        <div class="add-box"><input id="newInstruction" placeholder="A new instruction, said as you would say it to her"><label class="dropdown"><span>For</span><select id="newInstructionFor" class="filter-control"></select></label><span data-button="addInstruction"></span></div>
         <div id="instructionList"></div>
       </div>
       <div class="updated" data-updated></div>
@@ -1153,7 +1148,7 @@ __BORROWED__
     <section id="page-benchmarks" class="page" hidden>
       <div class="tabs" id="benchmarkTabs"><button class="current" data-tab="sets">Benchmarks</button><button data-tab="questions">Questions</button><button data-tab="questionSets">Question Sets</button></div>
       <div class="page-part fill" id="benchmarkSets">
-        <div class="toolbar"><button class="std small" data-step="download_benchmark" disabled><span class="mdl">&#xE896;</span> Download</button><button class="std small" data-step="import_benchmark" disabled><span class="mdl">&#xE8B5;</span> Import</button><button class="std small" data-step="stage_benchmark" disabled><span class="mdl">&#xE8F4;</span> Stage</button><span data-refresh="benchmarksRefresh" data-what="the benchmarks"></span><button class="std small at-right" data-sources="benchmark" title="Every benchmark set and its state, listed on Sources"><span class="mdl">&#xE8F1;</span> Sources</button></div>
+        <div class="toolbar"><span data-button="benchmarkDownload"></span><span data-button="benchmarkImport"></span><span data-button="benchmarkStage"></span><span data-refresh="benchmarksRefresh" data-what="the benchmarks"></span><span data-button="benchmarkSources"></span></div>
         <div class="lead" id="benchmarksStatus">Download a set, then import it into Data Explorer and stage it; select a set to see it in detail below. Oracle is the smallest; start there.</div>
         <div class="scroll" id="benchmarkGroups"></div>
         <div class="set-detail fill scroll" id="benchmarkDetail"></div>
@@ -1167,7 +1162,7 @@ __BORROWED__
       </div>
       <div class="page-part fill" id="benchmarkQuestionSets" hidden>
         <div class="set-line">Sets of <select id="questionSetsFlavor"></select> version <select id="questionSetsVersion" title="Each version is its own shuffle; an evaluation keeps the questions it drew, and scores are compared within one version"></select>
-          <button class="std small" id="questionSetsNew" title="Deal the questions into ten new sets with a fresh shuffle, saved as the next version; earlier versions and the evaluations drawn from them stay as they are"><span class="mdl">&#xE8B1;</span>New version</button>
+          <span data-button="questionSetsNew"></span>
           <span data-refresh="questionSetsRefresh" data-what="the question sets"></span></div>
         <div class="question-sets fill"><div class="scroll" id="questionSetsTable"></div><div class="question-sets-right"><div id="questionSetsBars"></div><div class="question-set-detail scroll" id="questionSetDetail"></div></div></div>
         <div class="table-footer"><span class="status" id="questionSetsStatus"></span></div>
@@ -1178,7 +1173,7 @@ __BORROWED__
       <div class="tabs" id="evaluationTabs"><button class="current" data-tab="list">Evaluations</button><button data-tab="run">Run</button></div>
       <div class="page-part fill" id="evaluationsListPart">
       <div class="toolbar">
-        <button id="evaluationsNew" class="std small" title="Write a new evaluation, starting from the one chosen or from a Smoke Test"><span class="glyph">＋</span>New</button>
+        <span data-button="evaluationsNew"></span>
         <span data-refresh="evaluationsRefresh" data-what="the evaluations"></span>
         <span class="status" id="evaluationsStatus"></span>
       </div>
@@ -1231,7 +1226,7 @@ __BORROWED__
         <div class="graph-side" id="graphSide"><button class="graph-collapse" id="graphCollapse" title="Collapse the search">›</button><div class="graph-side-name" id="graphSideName">Search</div>
           <div class="graph-side-content" id="graphSideContent">
             <div class="graph-search"><span data-filter="graphSearch"></span><label class="graph-hops">Hops<input id="graphHops" type="number" min="1" step="1" value="1" title="Hops: how far from the matched nodes to draw. 1 is direct connections, 2 is the neighbourhood. The walk reaches the &quot;user&quot; node but does not cross it, because it touches most of the graph."></label>
-              <div class="graph-search-line" id="graphSearchLine" hidden></div><button id="graphGo">Go</button></div>
+              <div class="graph-search-line" id="graphSearchLine" hidden></div><span data-button="graphGo"></span></div>
             <div class="graph-selection" id="graphSelection"></div>
             <div class="graph-rule"></div>
             <div class="graph-kinds" id="graphKinds"></div>
@@ -1248,10 +1243,10 @@ __BORROWED__
     <section id="page-photos" class="page" hidden>
       <div class="toolbar"><span data-refresh="photosRefresh" data-what="your photos"></span><span data-filter="photosSearch"></span></div>
       <div class="fill scroll photo-cards" id="photoCards"></div>
-      <div class="table-footer"><span class="status" id="photosStatus"></span><button class="std small" id="photosMore" title="Show the next pictures from Hearth" hidden>More</button></div>
+      <div class="table-footer"><span class="status" id="photosStatus"></span><span data-button="photosMore"></span></div>
       <div class="test-box"><div class="test-title">Test: add_photo</div>
         <div class="test-row"><input id="photoFile" type="file" accept="image/jpeg"><input id="photoDescription" placeholder="What is going on in it"></div>
-        <div class="test-row"><input id="photoPeople" placeholder="People, a comma between"><input id="photoPets" placeholder="Pets, a comma between"><input id="photoPlace" placeholder="Where"><input id="photoTaken" placeholder="When, such as 2026-12-20, if the camera did not say"><button id="photoAdd" class="std small accent">＋ Add</button></div>
+        <div class="test-row"><input id="photoPeople" placeholder="People, a comma between"><input id="photoPets" placeholder="Pets, a comma between"><input id="photoPlace" placeholder="Where"><input id="photoTaken" placeholder="When, such as 2026-12-20, if the camera did not say"><span data-button="photoAdd"></span></div>
         <div id="photoAddResult" class="test-result"></div></div>
       <div class="updated" data-updated></div>
     </section>
@@ -1260,7 +1255,7 @@ __BORROWED__
       <div class="page-part fill" id="storageDirectories">
         <div class="lead">This is the plan for where your files will go, not your files: there are none to show until Hearth holds them.</div>
         <div class="panel fill" id="storageDirectoriesTable"></div>
-        <div class="table-footer"><span class="status" id="storageDirectoriesStatus"></span><button class="std small" id="storageAddPhoto" title="Add a photo to memory">＋ Photo</button></div>
+        <div class="table-footer"><span class="status" id="storageDirectoriesStatus"></span><span data-button="storageAddPhoto"></span></div>
       </div>
       <div class="page-part fill" id="storageRules" hidden>
         <div class="panel fill" id="storageRulesTable"></div>
@@ -1270,7 +1265,7 @@ __BORROWED__
     </section>
     <section id="page-hearth" class="page" hidden>
       <div class="toolbar"><span data-refresh="hearthRefresh" data-what="how Hearth is"></span><span class="status" id="hearthStatus"></span></div>
-      <div class="blue-box"><div class="box-head"><span class="title">Hearth</span><button class="std accent" id="hearthSwitch" disabled></button></div>
+      <div class="blue-box"><div class="box-head"><span class="title">Hearth</span><span data-button="hearthSwitch"></span></div>
         <div class="white-box"><div id="hearthFacts"></div></div></div>
       <div class="panel fill"><div class="panel-title">Files</div><div class="fill" id="hearthFiles"></div></div>
       <div class="table-footer"><span class="status" id="hearthFilesStatus"></span></div>
@@ -2009,7 +2004,7 @@ async function loadPrices() {
     }), value => "$" + Number(value).toFixed(2));
     $("priceRows").innerHTML = models.map(model => `<tr data-model="${escapeText(model.model)}"><td>${escapeText(model.model)}</td>`
       + RATE_FIELDS.map(field => `<td class="number"><input class="rate" data-field="${field}" value="${model.current[field]}"></td>`).join("")
-      + `<td>${escapeText(model.current.effectiveFrom.slice(0, 10))}</td><td><button class="step" data-save="1">Save</button></td></tr>`).join("");
+      + `<td>${escapeText(model.current.effectiveFrom.slice(0, 10))}</td><td>${buttonPrimitive({ words: "Save", data: { save: "" } })}</td></tr>`).join("");
     $("priceRows").querySelectorAll("button[data-save]").forEach(button => button.onclick = () => savePrice(button.closest("tr")));
   });
 }
@@ -2449,7 +2444,7 @@ async function askForHearth() {
 
 function drawHearthSwitch() {
   $("hearthSwitch").disabled = false;
-  $("hearthSwitch").innerHTML = hearthStopped ? `<span class="mdl">&#xE768;</span>${hearthStartArmed ? "Press again to start" : "Start"}` : `<span class="mdl">&#xE71A;</span>Stop`;
+  $("hearthSwitch").innerHTML = hearthStopped ? buttonInside({ words: hearthStartArmed ? "Press again to start" : "Start", icon: "E768" }) : buttonInside({ words: "Stop", icon: "E71A" });
   $("hearthSwitch").title = hearthStopped ? "Let Hearth work for eve again" : "Cut Hearth off from eve until you start it again";
 }
 
@@ -2676,7 +2671,7 @@ function choosePortrait(image, photo) {
   const words = [...new Set(photo.people.concat(photo.pets).flatMap(name => name.toLowerCase().match(/\p{L}{2,}/gu) || []))].filter(word => word !== you);
   row.innerHTML = `<span class="portrait-hint">Press the face</span>${sliderPrimitive({ label: "Circle", least: 8, most: 100, step: 1, value: 35, width: 120, title: "How much of the photo the circle takes" })}
     <select title="Which node on the graph it is">${you ? `<option value="${escapeText(you)}">You</option>` : ""}${words.map(word => `<option value="${escapeText(word)}">${escapeText(word)}</option>`).join("")}</select>
-    <button class="std small" data-save>Save</button><button class="std small" data-off title="Take the picture off that node">Show its icon</button><button class="std small" data-cancel>Cancel</button>`;
+    ${buttonPrimitive({ words: "Save", data: { save: "" } })}${buttonPrimitive({ words: "Show its icon", data: { off: "" }, title: "Take the picture off that node" })}${buttonPrimitive({ words: "Cancel", data: { cancel: "" } })}`;
   const circle = document.createElement("div"), size = row.querySelector("input"), hint = row.querySelector(".portrait-hint");
   circle.className = "portrait-circle";
   frame.appendChild(circle);
@@ -3131,9 +3126,8 @@ async function loadWords() {
       { field: "wordNetNames", headerName: "WordNet", width: 100, flex: 0 },
       { field: "wiktionaryNames", headerName: "Wiktionary", width: 100, flex: 0 },
       { field: "brownNames", headerName: "Brown", width: 100, flex: 0 },
-      { field: "word", headerName: "", flex: 1, cellRenderer: cell => { const button = document.createElement("button"); button.className = "std small";
-        button.title = "Put this word on the exclusion list, so it never becomes a node or an edge"; button.innerHTML = '<span class="mdl">&#xE711;</span>Exclude';
-        button.onclick = () => setExclusions([cell.value], true, "Excluded from Words"); return button; } }
+      { field: "word", headerName: "", flex: 1, cellRenderer: cell => buttonElement({ words: "Exclude", icon: "E711", title: "Put this word on the exclusion list, so it never becomes a node or an edge" },
+        () => setExclusions([cell.value], true, "Excluded from Words")) }
     ], answer.words || [], { pagination: false, defaultColDef: { sortable: false, filter: false, resizable: true }, rowClassRules: { unused: params => params.data && params.data.used === false } });
     $("wordsPrevious").disabled = wordsPage === 0; $("wordsNext").disabled = wordsPage + 1 >= wordsPages;
     return `Page ${(wordsPage + 1).toLocaleString()} of ${wordsPages.toLocaleString()}: ${(answer.total || 0).toLocaleString()} words`;
@@ -3223,17 +3217,11 @@ async function loadNames() {
       { field: "turns", headerName: "Transcripts", maxWidth: 110 },
       { field: "byPerson", headerName: "Yours", maxWidth: 110, headerTooltip: "Transcripts where you said it, not eve" },
       { field: "last", headerName: "Last", valueFormatter: cell => cell.value ? formatWhen(cell.value) : "" },
-      { headerName: "", field: "name", maxWidth: 110, sortable: false, filter: false, cellRenderer: cell => {
-          const button = document.createElement("button");
-          button.className = "std";
-          button.textContent = "Not a Name";
-          button.onclick = async () => {
-            $("namesStatus").textContent = `Taking out ${cell.value}`;
-            try { await excludeAndPurge([cell.value], "Blocked as not a name on the web"); loadNames(); }
-            catch (error) { sayFailed($("namesStatus"), `${cell.value} is still here, press Not a Name again`, error); }
-          };
-          return button;
-        } }
+      { headerName: "", field: "name", maxWidth: 110, sortable: false, filter: false, cellRenderer: cell => buttonElement({ words: "Not a Name" }, async () => {
+          $("namesStatus").textContent = `Taking out ${cell.value}`;
+          try { await excludeAndPurge([cell.value], "Blocked as not a name on the web"); loadNames(); }
+          catch (error) { sayFailed($("namesStatus"), `${cell.value} is still here, press Not a Name again`, error); }
+        }) }
     ], names);
     return names.length ? `${names.length.toLocaleString()} names` : (answer.message || "No names found yet");
   });
@@ -3366,12 +3354,12 @@ function drawPurge() {
   disarmPurge();
 }
 
-function disarmPurge() { purgeArmed = false; $("purgeRun").innerHTML = `<span class="mdl">&#xE74D;</span>Purge`; }
+function disarmPurge() { purgeArmed = false; $("purgeRun").innerHTML = buttonInside(BUTTONS.purgeRun); }
 
 async function runPurge() {
   const kinds = [...$("purgeKinds").querySelectorAll("input:checked")].map(box => box.dataset.purge);
   if (!kinds.length) { $("purgeStatus").textContent = "Tick what to empty"; return; }
-  if (!purgeArmed) { purgeArmed = true; $("purgeRun").innerHTML = `<span class="mdl">&#xE74D;</span>Press again to purge`; $("purgeStatus").textContent = `Purge your own ${kinds.join(", ")}: this cannot be undone`; return; }
+  if (!purgeArmed) { purgeArmed = true; $("purgeRun").innerHTML = buttonInside({ ...BUTTONS.purgeRun, words: "Press again to purge" }); $("purgeStatus").textContent = `Purge your own ${kinds.join(", ")}: this cannot be undone`; return; }
   disarmPurge();
   const said = [];
   for (const kind of kinds) {
@@ -3402,8 +3390,8 @@ function drawInstructions() {
     const editing = instruction.id === instructionEditing;
     return `<div class="instruction-card" data-id="${escapeText(instruction.id)}"><div class="row">`
       + (editing ? `<textarea rows="2">${escapeText(instruction.text)}</textarea>` : `<div class="text">${escapeText(instruction.text)}</div>`)
-      + `<div class="actions">${editing ? `<button class="std small accent" data-save><span class="mdl">&#xE74E;</span>Save</button><button class="std small" data-cancel><span class="mdl">&#xE711;</span>Cancel</button>`
-        : `<label class="dropdown"><span>For</span><select class="filter-control" data-for>${forOptions(instruction.for, instruction.savedBy)}</select></label><button class="std small" data-delete><span class="mdl">&#xE74D;</span>Delete</button><button class="std small" data-edit><span class="mdl">&#xE70F;</span>Edit</button>`}</div></div>`
+      + `<div class="actions">${editing ? buttonPrimitive({ words: "Save", icon: "E74E", main: true, data: { save: "" } }) + buttonPrimitive({ words: "Cancel", icon: "E711", data: { cancel: "" } })
+        : `<label class="dropdown"><span>For</span><select class="filter-control" data-for>${forOptions(instruction.for, instruction.savedBy)}</select></label>${buttonPrimitive({ words: "Delete", icon: "E74D", data: { delete: "" } })}${buttonPrimitive({ words: "Edit", icon: "E70F", data: { edit: "" } })}`}</div></div>`
       + `<div class="footer">Saved ${escapeText(savedStamp(instruction.savedAt))} by ${escapeText(instruction.savedBy || "unknown")}</div></div>`;
   }).join("");
   $("instructionList").querySelectorAll(".instruction-card").forEach(card => {
@@ -3867,7 +3855,6 @@ async function runTry(from) {
   } catch (error) { tell(failedWords("The try stopped, press Try again", error)); }
   finally { $("tryRun").disabled = false; }
 }
-$("tryRun").onclick = () => runTry();
 
 async function loadPrompts() {
   // What is being typed or saved is never drawn over.
@@ -4007,8 +3994,8 @@ function drawQuestionCards() {
     return `<div class="question-card${question.contested ? " contested" : ""}" data-id="${escapeText(question.id)}"><div class="lines"><div class="question">${escapeText(question.question)}</div>`
       + `<div class="expected">Expected: ${escapeText(question.answer)}</div></div>`
       + (open ? `<div class="contest-box"><div class="standing">${escapeText(question.standing)}</div><textarea placeholder="Why the expected answer is wrong, in plain words"></textarea>`
-        + `<div class="presses"><button class="std" data-contest="true"${question.contested ? " disabled" : ""} title="Contest: set this question aside from every draw"><span class="mdl">&#xE7BA;</span>Contest</button>`
-        + `<button class="std" data-contest="false"${question.contested ? "" : " disabled"} title="Withdraw the contest: bring this question back into every draw"><span class="mdl">&#xE7A7;</span>Withdraw</button></div></div>` : "")
+        + `<div class="presses">${buttonPrimitive({ words: "Contest", icon: "E7BA", tall: true, data: { contest: true }, disabled: question.contested, title: "Contest: set this question aside from every draw" })}`
+        + `${buttonPrimitive({ words: "Withdraw", icon: "E7A7", tall: true, data: { contest: false }, disabled: !question.contested, title: "Withdraw the contest: bring this question back into every draw" })}</div></div>` : "")
       + `<div class="footing">${question.contested ? "<b>Contested · </b>" : ""}${escapeText(question.id)} · ${escapeText(question.type)}</div></div>`;
   }).join("");
   $("questionCards").querySelectorAll(".question-card").forEach(card => {
@@ -4163,14 +4150,14 @@ function drawEvaluations() {
     return `<div class="bench-group evaluation-box"><div class="head" data-evaluation="${escapeText(evaluation.id)}"><span>${open ? "▾" : "▸"} ${escapeText(evaluation.name)}</span>`
       + `<span class="reference">${escapeText(evaluation.id)} ${escapeText(evaluation.version)} | ${escapeText(evaluation.facts)}</span>`
       + evaluationScore(runs)
-      + `<span class="evaluation-buttons"><button class="icon" title="Edit" aria-label="Edit" data-edit="${escapeText(evaluation.id)}">✎</button><button class="icon" title="Run" aria-label="Run" data-run="${escapeText(evaluation.id)}">▶</button></span></div>`
+      + `<span class="evaluation-buttons">${buttonPrimitive({ drawn: "edit", title: "Edit", data: { edit: evaluation.id } })}${buttonPrimitive({ drawn: "tryIt", title: "Run", data: { run: evaluation.id } })}</span></div>`
       + (open ? (runs.length === 0 ? `<div class="facts run-none">No runs yet</div>` : runs.map(run => {
         const finished = run.status === "succeeded" || run.status === "failed" || run.status === "cancelled";
         return `<div class="set-card run-card${runShown === run.id ? " selected" : ""}"><div class="run-body">`
           + `<div class="run-title"><span class="name">${escapeText(run.id)}</span><span class="line">${escapeText(run.model)}</span>`
           + `<span class="run-score">${run.score ? "Score " + escapeText(run.score) : ""}</span>${runBadge(run.status)}</div>`
           + `<div class="run-foot"><span class="facts">${escapeText(run.started)}${run.ended ? " to " + escapeText(run.ended) : ""}</span>`
-          + (finished ? `<button class="std small" data-detail="${escapeText(run.id)}">Detail ›</button>` : "") + `</div>`
+          + (finished ? buttonPrimitive({ words: "Detail ›", data: { detail: run.id } }) : "") + `</div>`
           + `</div></div>`;
       }).join("")) : "") + `</div>`;
   }).join(""))
@@ -4254,7 +4241,7 @@ let evaluationChosenJson = "";
 function drawEvaluationEditor(json, saving) {
   $("evaluationsDetail").hidden = false;
   $("evaluationsDetail").innerHTML = `<div class="note">${saving}</div><textarea id="evaluationJson" class="evaluation-json" spellcheck="false">${escapeText(json)}</textarea>`
-    + `<div class="toolbar"><button class="std accent" id="evaluationSave"><span class="glyph">✓</span>Save</button><button class="std small" id="evaluationClose">Close</button><span class="status" id="evaluationSaveStatus"></span></div>`;
+    + `<div class="toolbar">${buttonPrimitive({ words: "✓ Save", main: true, tall: true, id: "evaluationSave" })}${buttonPrimitive({ words: "Close", id: "evaluationClose" })}<span class="status" id="evaluationSaveStatus"></span></div>`;
   $("evaluationSave").onclick = saveEvaluation;
   $("evaluationClose").onclick = () => { $("evaluationsDetail").hidden = true; $("evaluationsDetail").innerHTML = ""; };
 }
@@ -5243,8 +5230,6 @@ async function openChunkSources(row) {
   } catch (error) { sayFailed(list, "Where it came from could not be read, press it again", error); }
 }
 
-$("chunkSourcesClose").onclick = () => { $("chunkSourcesPopover").hidden = true; };
-$("whyClose").onclick = () => { $("whyPopover").hidden = true; };
 
 let cachePage = 0, cacheMore = false, cacheSearch = "";
 
@@ -5537,7 +5522,7 @@ function drawWidgetPicker() {
   const chosen = dashboardChosen();
   const offered = DASHBOARD_WIDGETS.filter(widget => !chosen.includes(widget.id));
   $("widgetPicker").innerHTML = offered.length ? offered.map(widget => `<div class="widget-offer"><div><b>${escapeText(widget.title)}</b><div class="dim">${escapeText(widget.about)}</div></div>`
-    + `<button class="std small accent" data-add="${widget.id}"><span class="mdl">&#xE710;</span>Add</button></div>`).join("") : `<div class="note">Every widget is on the dashboard.</div>`;
+    + buttonPrimitive({ words: "Add", icon: "E710", main: true, data: { add: widget.id } }) + `</div>`).join("") : `<div class="note">Every widget is on the dashboard.</div>`;
   $("widgetPicker").querySelectorAll("[data-add]").forEach(button => button.onclick = () => changeDashboard(dashboardChosen().concat(button.dataset.add), button.dataset.add));
 }
 
@@ -6621,7 +6606,7 @@ document.addEventListener("change", event => {
 }, true);
 
 // The Button Primitive's icons, for a button with no words: drawn, since Windows' icon font is on no phone, and named by its title for a screen reader.
-// From GitHub's Octicons 19, MIT, Copyright (c) GitHub Inc.
+// From GitHub's Octicons 19, MIT, Copyright (c) GitHub Inc., but for widget, which is eve's own.
 const BUTTON_ICONS = {
   edit: "M11.013 1.427a1.75 1.75 0 0 1 2.474 0l1.086 1.086a1.75 1.75 0 0 1 0 2.474l-8.61 8.61c-.21.21-.47.364-.756.445l-3.251.93a.75.75 0 0 1-.927-.928l.929-3.25c.081-.286.235-.547.445-.758l8.61-8.61Zm.176 4.823L9.75 4.81l-6.286 6.287a.253.253 0 0 0-.064.108l-.558 1.953 1.953-.558a.253.253 0 0 0 .108-.064Zm1.238-3.763a.25.25 0 0 0-.354 0L10.811 3.75l1.439 1.44 1.263-1.263a.25.25 0 0 0 0-.354Z",
   save: "M13.78 4.22a.75.75 0 0 1 0 1.06l-7.25 7.25a.75.75 0 0 1-1.06 0L2.22 9.28a.751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018L6 10.94l6.72-6.72a.75.75 0 0 1 1.06 0Z",
@@ -6631,20 +6616,59 @@ const BUTTON_ICONS = {
   copy: "M0 6.75C0 5.784.784 5 1.75 5h1.5a.75.75 0 0 1 0 1.5h-1.5a.25.25 0 0 0-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 0 0 .25-.25v-1.5a.75.75 0 0 1 1.5 0v1.5A1.75 1.75 0 0 1 9.25 16h-7.5A1.75 1.75 0 0 1 0 14.25ZM5 1.75C5 .784 5.784 0 6.75 0h7.5C15.216 0 16 .784 16 1.75v7.5A1.75 1.75 0 0 1 14.25 11h-7.5A1.75 1.75 0 0 1 5 9.25Zm1.75-.25a.25.25 0 0 0-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 0 0 .25-.25v-7.5a.25.25 0 0 0-.25-.25Z",
   up: "M3.47 7.78a.75.75 0 0 1 0-1.06l4.25-4.25a.75.75 0 0 1 1.06 0l4.25 4.25a.751.751 0 0 1-.018 1.042.751.751 0 0 1-1.042.018L9 4.81v7.44a.75.75 0 0 1-1.5 0V4.81L4.53 7.78a.75.75 0 0 1-1.06 0Z",
   down: "M13.03 8.22a.75.75 0 0 1 0 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0L3.47 9.28a.751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018l2.97 2.97V3.75a.75.75 0 0 1 1.5 0v7.44l2.97-2.97a.75.75 0 0 1 1.06 0Z",
+  widget: "M2.25 1.25h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1Zm.5 1.5v3h3v-3ZM9.75 1.25h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1Zm.5 1.5v3h3v-3ZM2.25 8.75h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1Zm.5 1.5v3h3v-3ZM11 8.75h1.5V11h2.25v1.5H12.5v2.25H11V12.5H8.75V11H11Z",
   off: "M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0ZM3.965 13.096a6.5 6.5 0 0 0 9.131-9.131ZM1.5 8a6.474 6.474 0 0 0 1.404 4.035l9.131-9.131A6.499 6.499 0 0 0 1.5 8Z",
   on: "M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm1.5 0a6.5 6.5 0 1 0 13 0 6.5 6.5 0 0 0-13 0Zm10.28-1.72-4.5 4.5a.75.75 0 0 1-1.06 0l-2-2a.751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018l1.47 1.47 3.97-3.97a.751.751 0 0 1 1.042.018.751.751 0 0 1 .018 1.042Z"
 };
+// What stands in a button, which one that changes its words is given again.
+const buttonInside = spec => `${spec.drawn ? `<svg class="drawn" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="${BUTTON_ICONS[spec.drawn]}"/></svg>` : ""}${spec.icon ? `<span class="mdl">&#x${escapeText(spec.icon)};</span>` : ""}${escapeText(spec.words || "")}`;
 // In a form a button sends it, so one that does something else there says sends: false.
 function buttonPrimitive(spec) {
   const title = spec.title ? ` title="${escapeText(spec.title)}"${spec.words ? "" : ` aria-label="${escapeText(spec.title)}"`}` : "";
   const own = Object.entries(spec.data || {}).map(([name, value]) => ` data-${name}="${escapeText(value)}"`).join("");
-  return `<button${spec.sends === false ? ` type="button"` : ""} class="${["std", spec.tall ? "" : "small", spec.main ? "accent" : "", spec.pressed ? "down" : ""].filter(Boolean).join(" ")}"${spec.id ? ` id="${escapeText(spec.id)}"` : ""}${own}${title}${spec.disabled ? " disabled" : ""}${spec.hidden ? " hidden" : ""}>`
-    + `${spec.drawn ? `<svg class="drawn" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="${BUTTON_ICONS[spec.drawn]}"/></svg>` : ""}${spec.icon ? `<span class="mdl">&#x${escapeText(spec.icon)};</span>` : ""}${escapeText(spec.words || "")}</button>`;
+  return `<button${spec.sends === false ? ` type="button"` : ""} class="${["std", spec.tall ? "" : "small", spec.main ? "accent" : "", spec.pressed ? "down" : "", spec.atRight ? "at-right" : ""].filter(Boolean).join(" ")}"${spec.id ? ` id="${escapeText(spec.id)}"` : ""}${own}${title}${spec.disabled ? " disabled" : ""}${spec.hidden ? " hidden" : ""}>`
+    + buttonInside(spec) + `</button>`;
+}
+// The same button as an element with its press, for a table's cell.
+function buttonElement(spec, press) {
+  const holder = document.createElement("div");
+  holder.innerHTML = buttonPrimitive(spec);
+  holder.firstChild.onclick = press;
+  return holder.firstChild;
 }
 // A row of keys with one down at a time, each found by its data, and the two buttons that page a table back and on.
 const cassettePrimitive = spec => `<span class="cassette"${spec.id ? ` id="${escapeText(spec.id)}"` : ""}>${spec.keys.map(([value, words]) => buttonPrimitive({ words: words, pressed: value === spec.pressed, data: { [spec.data]: value } })).join("")}</span>`;
 const pagerButtons = (back, on) => buttonPrimitive({ words: "‹ Newer", ...back }) + buttonPrimitive({ words: "Older ›", ...on });
 const BUTTONS = {
+  chunkSourcesClose: { words: "Close" },
+  whyClose: { words: "Close" },
+  whatsNewClose: { words: "Close" },
+  dashboardAdd: { drawn: "widget", title: "Add Widget" },
+  lexiconDownload: { words: "Download", icon: "E896", data: { "lexicon-step": "download_lexicon" }, title: "Download the lexicon from its published source and convert it" },
+  lexiconStage: { words: "Stage", icon: "E8F4", data: { "lexicon-step": "stage_lexicon" }, title: "Load the downloaded rows into Data Explorer beside its table" },
+  lexiconImport: { words: "Import", icon: "E8B5", data: { "lexicon-step": "import_lexicon" }, title: "Replace the lexicon's words with the staged rows" },
+  lexiconSources: { words: "Sources", icon: "E8F1", data: { sources: "lexicon" }, title: "The lexicons these words come from, listed on Sources" },
+  locationsSources: { words: "Sources", icon: "E8F1", atRight: true, data: { sources: "locations" }, title: "GeoNames, where these locations come from, listed on Sources" },
+  exclusionsAdd: { words: "Exclude", icon: "E711", main: true, tall: true },
+  exclusionsEvery: { words: "Exclude every proposed", icon: "E711", tall: true, title: "Put every proposed word on the list, each with its reason" },
+  dictionaryAdd: { words: "Add", icon: "E710", main: true },
+  addUserOpen: { words: "Add a Person", atRight: true, title: "Give someone new a sign-in to eve" },
+  addUserRun: { words: "▶ Add", main: true },
+  purgeRun: { words: "Purge", icon: "E74D", main: true, tall: true },
+  packingSave: { words: "Save", icon: "E74E", main: true, tall: true },
+  tryRun: { words: "Try", icon: "E768", main: true },
+  addInstruction: { words: "Add", icon: "E710", main: true },
+  benchmarkDownload: { words: "Download", icon: "E896", data: { step: "download_benchmark" }, disabled: true },
+  benchmarkImport: { words: "Import", icon: "E8B5", data: { step: "import_benchmark" }, disabled: true },
+  benchmarkStage: { words: "Stage", icon: "E8F4", data: { step: "stage_benchmark" }, disabled: true },
+  benchmarkSources: { words: "Sources", icon: "E8F1", atRight: true, data: { sources: "benchmark" }, title: "Every benchmark set and its state, listed on Sources" },
+  questionSetsNew: { words: "New version", icon: "E8B1", title: "Deal the questions into ten new sets with a fresh shuffle, saved as the next version; earlier versions and the evaluations drawn from them stay as they are" },
+  evaluationsNew: { words: "＋ New", title: "Write a new evaluation, starting from the one chosen or from a Smoke Test" },
+  graphGo: { words: "Go", tall: true },
+  photosMore: { words: "More", hidden: true, title: "Show the next pictures from Hearth" },
+  photoAdd: { words: "＋ Add", main: true },
+  storageAddPhoto: { words: "＋ Photo", title: "Add a photo to memory" },
+  hearthSwitch: { main: true, tall: true, disabled: true },
   queueAdd: { words: "Add", icon: "E710" },
   turnCopy: { words: "Copy", drawn: "copy" },
   chunksCopy: { words: "Copy", drawn: "copy", disabled: true, title: "Copy the memories chosen; Ctrl or Shift chooses several" },
@@ -6855,6 +6879,9 @@ $("exclusionsEvery").onclick = async () => {
   for (const reason of [...new Set(proposed.map(word => word.because || ""))]) await setExclusions(proposed.filter(word => (word.because || "") === reason).map(word => word.word), true, reason);
 };
 $("buildLink").onclick = () => { drawQueueWidget($("whatsNewList"), whatsNewWidget); $("whatsNewPopover").hidden = false; };
+$("chunkSourcesClose").onclick = () => { $("chunkSourcesPopover").hidden = true; };
+$("whyClose").onclick = () => { $("whyPopover").hidden = true; };
+$("tryRun").onclick = () => runTry();
 $("whatsNewClose").onclick = () => { $("whatsNewPopover").hidden = true; };
 wireTabs("costTabs", openCostTab);
 $("queueSearch").onchange = showQueueFiltered;

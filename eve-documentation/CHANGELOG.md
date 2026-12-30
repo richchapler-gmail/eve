@@ -7,6 +7,35 @@ Every round of work on eve, newest first. Each entry says what the round was and
 Queue item q-df4ffb92f5. Every photo is one Polaroid, drawn by photoPrimitive: the page's dark blue for its frame in Dark and Light alike, a square window the picture fills, and its words small beneath, all of one size. Pressed, it opens to the whole picture and all its words, and pressed again it is small. A photo of eve's own kept on Hearth shows its picture whichever page of Hearth's it is on, and in a search too, since it is asked for by name; before, its card only said where the file was. One that can't be shown says why in its window. A date reads as every page writes one, and a file's own name is on hover alone. Put on the graph shows once a photo is opened, where the whole face can be pressed. Interface has a Photo tab.
 Diagram: no box touched; Hearth's two photo jobs are asked as before.
 Substrate: Azure unchanged; Data Explorer unchanged; code about 51 lines more; tests the same count, the page's walk extended.
+### 2026-12-30 · Build 1.2026.1230.1520 · Memory: Gold On The Drawing
+
+Queue item q-6e0f82340e. What a Gold memory is, as the owner settled it on December 30, is on the Recall Rule Set before any of it is built: one fact only his life holds, known by its subject and its topic, joined only with what shares both and was said by the same one. Its six prompts take the place of two, and subject and topic are columns. What runs is still the first form, by hand and shown only.
+Diagram: Gold Chunk on the recall rule set; the three chunk boxes are taller for it and what stands beneath them is lower, with nothing else changed.
+Substrate: Azure unchanged; Data Explorer unchanged; no code; no tests changed.
+
+### 2026-12-30 · Build 1.2026.1230.1307 · Memory: Find Jokes Goes
+
+Queue item q-a16ea0fab5. The prompt Find Jokes and its tool suspect_jokes are gone, from the Prompts page, the function app and the gateway, where the next update takes the tool away. It read old memories for jokes once, on December 27; a joke is told apart as it is first remembered now. mark_jokes stays: it asks no model, and it is the only way to put back a plain fact filed as figurative, which nothing recalls until then. It takes a memory as get_transcript_turn names it, since suspect_jokes no longer names any. What was filed as a joke stays filed. What Find Jokes cost on that day is shown under its stored name, suspect-jokes.
+Diagram: no box touched.
+Substrate: Azure one tool fewer; Data Explorer unchanged; code about 250 lines fewer, its template among them; tests 1 method of 5 cases fewer.
+
+### 2026-12-30 · Build 1.2026.1230.1215 · Interface: Every Button Is One
+
+Queue item q-abc7526351, its second and last part, after 1.2026.1230.1056. The 47 buttons still written by hand, on Metadata, Settings, Benchmarks, Evaluations, Photos, Documents, Hearth, Dashboard and the popovers, are drawn by the one Button Primitive, and so are Go on the graph, Save on a price and an evaluation's Edit and Run. Every button on 20 views was measured before and after at two widths, and those that differ differ on purpose: Words pages with the pager every other table has; Add Widget, Edit and Run wear drawn icons at the standard size; Go is three pixels taller; Not a Name and a price's Save are the size of any button in a row. What a button does has not changed. A test now lets none be written by hand, and another finds one whose press was wired before it was drawn. Tabs, links, the side bar, pills, the thumbs, a chevron, a search's cross, a widget's ✕ and the graph's collapse are not this button and stay as they are.
+Diagram: no box touched.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 30 lines more; tests 2 cases more.
+
+### 2026-12-30 · Build 1.2026.1230.1114 · Memory: Erased Pairs Go Whole
+
+Queue item q-6e0f82340e. When Gold compares a memory with others, the row that remembers it now names the turns behind every one of them, not only the first. An erase of any of those turns takes the row, so no id of an erased memory is left in it; the pairs that remain can be compared again, which is the price. Found by the Security Manager's reading of #987. Nothing keeps Gold yet.
+Diagram: no box names this column; no change.
+Substrate: Azure unchanged; Data Explorer unchanged; code 1 line more; tests one check more in a method there was.
+
+### 2026-12-30 · Build 1.2026.1230.1428 · Error: Recall Scores Fewer Memories
+
+Queue item q-9611de3b4e. Since Recall Through Nodes was switched on at 5:26 AM Central on December 30, the middle search went from 1.5 seconds to 3.3. That road worked out how close all 82,000 memories were to the prompt, and then kept the few dozen to two thousand its nodes lead to. Now the nodes are matched and the memories they lead to are found first, and those alone are scored (ChunkRecall.ScoredLets, NodeRecall.PulledLets). The rows and scores it gives are meant to be the same; the road that scores everything, used when the switch is off, is unchanged to the letter.
+Diagram: the Recall Rule Set draws Match Nodes, Pull Associated, then Scoring, and the query now runs in that order; no change.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 28 lines more; tests one case extended.
 
 ### 2026-12-30 · Build 1.2026.1230.1008 · Memory: Gold Kept In Versions
 

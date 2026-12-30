@@ -4550,7 +4550,9 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         var slots = System.Text.RegularExpressions.Regex.Matches(page, "<span data-refresh=\"(\\w+)\" data-what=\"[^\"]+\"></span>").Select(match => match.Groups[1].Value).ToList();
         Assert.Equal(19, slots.Distinct().Count());
         Assert.All(slots, id => Assert.Contains($"$(\"{id}\").onclick = ", page, StringComparison.Ordinal));
-        Assert.DoesNotMatch(@"<span data-refresh=[^>]*></span>\s*(<button(?! class=""std (accent|small at-right)"")|<span data-(button|cassette|pager))", page);
+        Assert.DoesNotMatch(@"<span data-refresh=[^>]*></span>\s*(<button|<span data-(cassette|pager))", page);
+        Assert.All(System.Text.RegularExpressions.Regex.Matches(page, @"<span data-refresh=[^>]*></span>\s*<span data-button=""(\w+)""").Select(match => match.Groups[1].Value),
+            next => Assert.Matches($@"\n  {next}: \{{[^\n]*atRight: true", page));
         Assert.DoesNotMatch(@"textContent = [^;\n]*error\.message", page);
         Assert.DoesNotMatch(@"[a-z]+_[a-z_]+ failed", page);
     }
@@ -4587,6 +4589,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     // A row of keys and a pager are the same buttons set side by side, so neither can drift from them.
     [Theory]
     [InlineData("cassettePrimitive({ id: \"views\", data: \"view\", pressed: \"b\", keys: [[\"a\", \"One\"], [\"b\", \"<b>\"]] })", "<span class=\"cassette\" id=\"views\"><button class=\"std small\" data-view=\"a\">One</button><button class=\"std small down\" data-view=\"b\">&lt;b></button></span>", "keys with one down")]
+    [InlineData("buttonPrimitive({ words: \"Withdraw\", tall: true, atRight: true, data: { contest: false } })", "<button class=\"std at-right\" data-contest=\"false\">Withdraw</button>", "one held to the right of its bar, its data a no")]
+    [InlineData("buttonInside({ ...BUTTONS.purgeRun, words: \"Press again\" })", "<span class=\"mdl\">&#xE74D;</span>Press again", "what stands in one, its words changed")]
     [InlineData("pagerButtons({ id: \"turnNewer\" }, { words: \"Next ›\", disabled: true })", "<button class=\"std small\" id=\"turnNewer\">‹ Newer</button><button class=\"std small\" disabled>Next ›</button>", "a pager, one side named by its page and at its end")]
     public async Task KeysAndPagersAreMadeOfTheButtonPrimitive(string expression, string expected, string equivalenceClass)
     {
@@ -4595,15 +4599,13 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True(expected == drawn, $"{equivalenceClass}: {drawn}");
     }
 
-    // A page that writes a standard button by hand brings back the second look; the number is what is left to move and only goes down.
+    // A page that writes a standard button by hand brings back the second look, so none does: a place in the markup, or the primitive in a script.
     [Fact]
-    public void NoNewButtonIsWrittenByHand()
+    public void NoButtonIsWrittenByHand()
     {
         string page = WebInterface.Page("o", "m", "h").Replace(WebInterface.GraphPageJson(), string.Empty, StringComparison.Ordinal);
 
-        Assert.InRange(System.Text.RegularExpressions.Regex.Matches(page, @"<button[^>]*class=""std\b|className = ""std\b").Count, 0, 47);
-        foreach (string done in new[] { "queue", "memory", "logs", "cost", "interface", "decisions" })
-            Assert.DoesNotMatch(@"class=""std\b", System.Text.RegularExpressions.Regex.Match(page, $"<section id=\"page-{done}\".*?</section>", System.Text.RegularExpressions.RegexOptions.Singleline).Value);
+        Assert.DoesNotMatch(@"<button[^>]*class=""std\b|className = ""std\b", page);
     }
 
     // In a real browser every place left for a button holds one, wired as before: keys, a pager at its first page, Copy, which says Copied and then Copy again, and a form sent by one.
@@ -4612,7 +4614,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     {
         using var seen = JsonDocument.Parse(await PagesWalked.Value);
 
-        Assert.Equal("""{"unfilled":0,"keys":["Logs","errors"],"pager":["‹ Newer","Older ›"],"copy":["Copied","Copy"],"icon":true,"sent":[true,"back","sent","try"],"save":"std small accent"}""",
+        Assert.Equal("""{"unfilled":0,"pressless":["spikeTry"],"keys":["Logs","errors"],"pager":["‹ Newer","Older ›"],"copy":["Copied","Copy"],"icon":true,"sent":[true,"back","sent","try"],"save":"std small accent"}""",
             System.Text.RegularExpressions.Regex.Unescape(seen.RootElement.GetProperty("widgets").GetProperty("buttons").GetRawText()));
     }
 
