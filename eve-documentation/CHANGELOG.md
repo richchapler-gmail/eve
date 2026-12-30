@@ -6,7 +6,7 @@ Every round of work on eve, newest first. Each entry says what the round was and
 
 Queue item q-a16ea0fab5. The prompt Find Jokes and its tool suspect_jokes are gone, from the Prompts page, the function app and the gateway, where the next update takes the tool away. It read old memories for jokes once, on December 27; a joke is told apart as it is first remembered now. mark_jokes stays: it asks no model, and it is the only way to put back a plain fact filed as figurative, which nothing recalls until then. It takes a memory as get_transcript_turn names it, since suspect_jokes no longer names any. What was filed as a joke stays filed. What Find Jokes cost on that day is shown under its stored name, suspect-jokes.
 Diagram: no box touched.
-Substrate: Azure one tool fewer; Data Explorer unchanged; code about 235 lines fewer; tests 1 method and 5 cases fewer.
+Substrate: Azure one tool fewer; Data Explorer unchanged; code about 250 lines fewer, its template among them; tests 1 method of 5 cases fewer.
 
 ### 2026-12-30 · Build 1.2026.1230.1008 · Memory: Gold Kept In Versions
 
