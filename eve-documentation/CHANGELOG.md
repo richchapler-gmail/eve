@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-30 · Build 1.2026.1230.923 · Security: Unknown Access Named
+### 2026-12-30 · Build 1.2026.1230.924 · Security: Unknown Access Named
 
 Queue item q-7c0147925c, from two findings of the Security Manager on December 24. Any identity or role in eve's part of Azure that nobody set up is named after every update. A try signs in as the live eve's deploy identity, so it could make a second identity in her group, trusted from outside and given the same roles, and the check on who the first one trusts would say all is well. The row Group Access (CheckGroupAccess) lists the managed identities in the live eve's group and in each test copy's, who each trusts, and the roles given in the group, and names every one deploy-manifest.json does not declare. Main's deploy fails that row on what it finds or could not read, and no other row waits on it; a copy's try reads the same and only says it. A role given above the group is left out, and one on a resource since deleted is said and fails nothing. It writes and deletes nothing and needs no new right. It was built on December 24 and waited for two old Foundry accounts to go; they went with 1.2026.1230.645, so the code that deleted them, RetireFoundryAccounts, goes too, with its tests.
 Diagram: Deploy engine names the row and agrees with DeployAll and the manifest.
