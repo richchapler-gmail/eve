@@ -71,7 +71,8 @@ public static class NodeRecall
             $"  (Memories | where Tier == 2 | project Key = tostring(Evidence[0]), TranscriptId = tostring(TurnIds[0]), Chunk | extend Theirs = tostring(split(Key, \"|\")[1]) == \"{TranscriptLanes.UserSummaryAuthor}\"",
             "    | join kind=inner (BronzeNodes | where Words in (Matched)) on TranscriptId, Theirs | where Chunk has Words | project Words, NodeTier = 2, Key),",
             "  (BetterNodes | where Words in (Matched) | mv-expand Key = ChunkIds to typeof(string) | project Words, NodeTier = Tier, Key) | distinct Words, NodeTier, Key);",
-            "let Named = materialize(Memories | extend MemoryId = hash(strcat(Tier, \"|\", Chunk, \"|\", Created)));",
+            // By what it was made from too, since both sides of a turn can say the same words at the same moment and only one be led to.
+            "let Named = materialize(Memories | extend MemoryId = hash(strcat(Tier, \"|\", Chunk, \"|\", Created, \"|\", tostring(Evidence))));",
             "let Owned = materialize(Named | project MemoryId, Evidence | mv-expand Key = Evidence to typeof(string) | join kind=inner Leads on Key | distinct Words, NodeTier, MemoryId);",
             $"let {Pulled} = materialize(Named | where MemoryId in ((Owned | distinct MemoryId)) | project-away MemoryId);",
         ];
