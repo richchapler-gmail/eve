@@ -374,7 +374,7 @@ public static class EnrichPrompt
 
     // The prompt's nouns and places from parse_nouns and parse_locations, the same functions enrich_prompt calls, read at once; a word both find
     // is a place, until the winnowing after parsing decides it.
-    private static async Task<List<(string Noun, string Kind, string Location)>> ParsePromptAsync(
+    private static async Task<(List<(string Noun, string Kind, string Location)> Terms, string Corrected)> ParsePromptAsync(
         string original, string userId, QueryRows kusto, EnrichClock clock, CancellationToken cancellationToken)
     {
         long started = clock.Start(StepParse);
@@ -397,7 +397,7 @@ public static class EnrichPrompt
         parsed["terms"] = new JsonArray(terms.Select(term => term.Noun).Distinct(StringComparer.Ordinal).Select(noun => (JsonNode?)noun).ToArray());
         parsed["query"] = query.Length > 4000 ? query[..4000] + "…" : query;
         clock.Mark(StepParse, started, parsed);
-        return terms;
+        return (terms, corrected);
     }
 
     // parse_nouns' nouns and the prompt's places as one list, a word both find kept as both.
@@ -505,6 +505,9 @@ public static class EnrichPrompt
         // The prompt's chunks, each recalled for on its own.
         public IReadOnlyList<string> PromptChunks { get; init; } = [];
 
+        // The prompt once its spelling is corrected, as the parse read it.
+        public string Corrected { get; init; } = string.Empty;
+
         // The prompt's words to match nodes by, when recall goes through them; null when it scores every memory.
         public maas.Data.NodeRecall.Asked? Through { get; init; }
     }
@@ -533,7 +536,7 @@ public static class EnrichPrompt
         if (throughNodes is not null)
             _ = settingsRead.ContinueWith(read => throughNodes.TrySetResult(read.IsCompletedSuccessfully && Number(read.Result.FirstOrDefault() ?? new JsonObject(), "ThroughNodes") >= 1), TaskScheduler.Default);
         long wordsStarted = clock.Start(StepQuery);
-        var terms = await ParsePromptAsync(original, userId, kusto, clock, cancellationToken).ConfigureAwait(false);
+        var (terms, corrected) = await ParsePromptAsync(original, userId, kusto, clock, cancellationToken).ConfigureAwait(false);
         var wordsRead = terms.Count == 0 ? Task.FromResult<IReadOnlyList<maas.Data.PromptWord>>([])
             : EmbedWordsAsync(terms.Select(term => (term.Noun, term.Kind)).ToList(), kusto, embed, keep, clock, cancellationToken);
 
@@ -550,6 +553,7 @@ public static class EnrichPrompt
             DateTimeOffset.TryParse(Text(row, "Timestamp"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) ? at : (DateTimeOffset?)null,
             JsonKinds.PythonText(row["Prompt"]), JsonKinds.PythonText(row["Response"]))));
         bool through = Number(settingsRow, "ThroughNodes") >= 1;
+        var children = maas.Data.RecallRules.Parts(original, through ? maas.Data.NodeRecall.PageRules : null);
         return new PackRead(
             terms.Select(term => term.Noun).Distinct(StringComparer.Ordinal).ToList(),
             words.OrderBy(word => word.Noun, StringComparer.Ordinal)
@@ -559,14 +563,18 @@ public static class EnrichPrompt
         {
             Places = terms.Where(term => term.Location.Length > 0).Select(term => (term.Noun, term.Location)).ToList(),
             Words = words,
-            PromptChunks = maas.Data.RecallRules.Parts(original, through ? maas.Data.NodeRecall.PageRules : null),
-            Through = through ? maas.Data.NodeRecall.Asked.Of(words, Number(settingsRow, "NodeScore") ?? maas.Data.RecallRankSetting.NodeScore.Default) : null,
+            PromptChunks = children,
+            Corrected = corrected,
+            Through = through ? Asked(words, Number(settingsRow, "NodeScore") ?? maas.Data.RecallRankSetting.NodeScore.Default, children, corrected) : null,
             Replaced = replaced,
         };
     }
 
-    // try_recall: one prompt recalled as today and through nodes, side by side, writing nothing. The road through nodes goes by the page's rules alone, so the prompt
-    // is matched whole. decision-recall-uses-only-what-the-recall-rule-set-shows
+    // Each child's own words are found in it as it reads once its spelling is corrected, wherever the correction splits the same way.
+    private static maas.Data.NodeRecall.Asked Asked(IReadOnlyList<maas.Data.PromptWord> words, double bar, IReadOnlyList<string> children, string corrected)
+        => maas.Data.NodeRecall.Asked.Of(words, bar).Split(maas.Data.RecallRules.Parts(corrected, maas.Data.NodeRecall.PageRules) is { } mended && mended.Count == children.Count ? mended : children);
+
+    // try_recall: one prompt recalled as today and through nodes, side by side, writing nothing. The road through nodes goes by the page's rules alone. decision-recall-uses-only-what-the-recall-rule-set-shows
     public static async Task<JsonObject> TryRecallAsync(string prompt, string userId, double? nodeScore, QueryRows kusto, EmbedTexts embed, CancellationToken cancellationToken)
     {
         var clock = new EnrichClock();
@@ -574,7 +582,7 @@ public static class EnrichPrompt
         var parts = maas.Data.RecallRules.Parts(prompt);
         var vectors = await EmbedAsync(prompt, parts, kusto, embed, null, clock, cancellationToken).ConfigureAwait(false);
         var read = await readTask.ConfigureAwait(false);
-        var asked = maas.Data.NodeRecall.Asked.Of(read.Words, nodeScore ?? read.Threshold);
+        var asked = Asked(read.Words, nodeScore ?? read.Threshold, parts, read.Corrected);
 
         async Task<JsonObject> Road(IReadOnlyList<List<double>> given, IReadOnlyList<maas.Data.RecallRule> rules, maas.Data.NodeRecall.Asked? through)
         {
@@ -595,8 +603,9 @@ public static class EnrichPrompt
             };
         }
 
-        var today = Road(vectors.Count > 1 ? vectors.Skip(1).ToList() : vectors, maas.Data.RecallRules.All, null);
-        var through = Road([vectors[0]], maas.Data.NodeRecall.PageRules, asked);
+        var each = vectors.Count > 1 ? vectors.Skip(1).ToList() : vectors;
+        var today = Road(each, maas.Data.RecallRules.All, null);
+        var through = Road(each, maas.Data.NodeRecall.PageRules, asked);
         var nodes = asked.Words.Count == 0 ? [] : await kusto(maas.Data.NodeRecall.NearestQuery(asked, userId), cancellationToken).ConfigureAwait(false);
         return new JsonObject
         {
@@ -727,7 +736,7 @@ public static class EnrichPrompt
                     vectors = await embedTask.ConfigureAwait(false);
                     if (await throughNodes.Task.ConfigureAwait(false) && (await pack.ConfigureAwait(false)).Through is { } asked)
                         return asked.Words.Count == 0 ? ([], [], new maas.Data.RecallPath([], []), null)
-                            : await QueryChunksAsync([vectors[0]], user, turnId, kusto, clock, cancellationToken, maas.Data.NodeRecall.PageRules, asked).ConfigureAwait(false);
+                            : await QueryChunksAsync(vectors.Count > 1 ? vectors.Skip(1).ToList() : vectors, user, turnId, kusto, clock, cancellationToken, maas.Data.NodeRecall.PageRules, asked).ConfigureAwait(false);
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
                 {

@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-30 · Build 1.2026.1230.700 · Memory: Split, Map, Shuffle, Reduce
+
+Queue item q-b58f558bbb. While recall goes through nodes a long message is split into child prompts, up to eight, and each is matched to nodes by its own words, scored against the memories those lead to and no others, and held to its own mean and deviation. A memory two children want stands once, under the closer, and all of it goes into one packed prompt. It is one read, not one a child. Recall shows two boxes more, Split and Shuffle. The Recall Rule Set is drawn again with Split, Scoring, Thresholding, Shuffle, the stacked map and Ignore Figurative, and the closest 5.
+Substrate: Azure unchanged; Data Explorer's recall read has three lines more when a prompt is split; code about 60 lines more; tests 1 more and the page's walk extended.
+
 ### 2026-12-30 · Build 1.2026.1230.641 · Interface: Recall, Chunks, Nodes, Raw
 
 Queue items q-d1d30d4bf9 and q-d85ad7a53b. The Spike tab is gone: Everything, Recall, Chunks and Nodes are tabs of Conversations, and Transcripts is Raw, after them. An old link opens the new tab. The line beneath each box's name is gone. Match Chunks is two boxes: Scoring, each memory's number, the closest first, and Thresholding, which were kept and why each of the others was left out.

@@ -39,10 +39,10 @@ public static class RecallRules
     public static readonly RecallRule PurerFirst = new("Gold Before Silver", "2026-12-21", RecallRuleWord.OnThePage, RuleSet,
         (_, _) => "When two score the same, Gold goes before Silver, and Silver before Bronze.");
 
-    public static readonly RecallRule EachPart = new("Each Part Alone", "2026-12-22", RecallRuleWord.AskedFor, EachPrompt,
-        (_, _) => $"A long message is cut into its parts, {ChunkPrompt.MostChunks} at most, and each part brings back its own.");
+    public static readonly RecallRule EachPart = new("Split And Map", "2026-12-22", RecallRuleWord.OnThePage, EachPrompt,
+        (_, _) => $"A long message is split into child prompts, {ChunkPrompt.MostChunks} at most, and each brings back its own memories, all at once.");
 
-    public static readonly RecallRule IgnoreFigurative = new("Ignore Figurative", "2026-12-27", RecallRuleWord.AskedFor, "decision-a-joke-is-kept-and-never-remembered",
+    public static readonly RecallRule IgnoreFigurative = new("Ignore Figurative", "2026-12-27", RecallRuleWord.OnThePage, "decision-a-joke-is-kept-and-never-remembered",
         (_, _) => "What wasn't meant word for word, such as a joke, sarcasm or a saying, isn't brought back.") { Kind = ChunkKinds.Figurative };
 
     public static readonly RecallRule GoldOnce = new("Gold Said Twice", "2026-12-25", RecallRuleWord.AskedFor, "decision-a-gold-fact-is-shown-once",
@@ -54,8 +54,8 @@ public static class RecallRules
     public static readonly RecallRule EnoughToMeasure = new("Enough To Measure", "2026-12-23", RecallRuleWord.NotAsked, string.Empty,
         (_, _) => $"With fewer than {RecallList.FewestToMeasure} memories to compare, Stands Out isn't used, since the average of so few says little.");
 
-    public static readonly RecallRule OnceOnly = new("Once For Two Parts", "2026-12-22", RecallRuleWord.NotAsked, string.Empty,
-        (_, _) => "A memory two parts of a message both want comes back once, for the part it is closer to.");
+    public static readonly RecallRule OnceOnly = new("Shuffle", "2026-12-22", RecallRuleWord.OnThePage, RuleSet,
+        (_, _) => "A memory two child prompts both want comes back once, for the one it is closer to.");
 
     public static readonly RecallRule MostSaidFirst = new("Most Said First", "2026-12-22", RecallRuleWord.NotAsked, string.Empty,
         (_, _) => "When two Gold or two Silver memories score the same, the one said in more turns goes first.");
