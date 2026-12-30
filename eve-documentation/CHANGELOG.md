@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-30 · Build 1.2026.1230.1043 · Memory: Erased Pairs Go Whole
+### 2026-12-30 · Build 1.2026.1230.1114 · Memory: Erased Pairs Go Whole
 
 Queue item q-6e0f82340e. When Gold compares a memory with others, the row that remembers it now names the turns behind every one of them, not only the first. An erase of any of those turns takes the row, so no id of an erased memory is left in it; the pairs that remain can be compared again, which is the price. Found by the Security Manager's reading of #987. Nothing keeps Gold yet.
 Diagram: no box names this column; no change.
