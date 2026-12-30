@@ -4433,6 +4433,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("{ words: \"Save\", tall: true, disabled: true }", "<button class=\"std\" disabled>Save</button>", "tall and held")]
     [InlineData("{ words: \"One\", pressed: true }", "<button class=\"std small down\">One</button>", "a key that is pressed")]
     [InlineData("{ icon: \"E711\", title: \"Close\" }", "<button class=\"std small\" title=\"Close\" aria-label=\"Close\"><span class=\"mdl\">&#xE711;</span></button>", "an icon alone")]
+    [InlineData("{ drawn: \"up\", title: \"Move Up\" }", "<button class=\"std small\" title=\"Move Up\" aria-label=\"Move Up\"><svg class=\"drawn\" viewBox=\"0 0 16 16\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M3.47 7.78a.75.75 0 0 1 0-1.06l4.25-4.25a.75.75 0 0 1 1.06 0l4.25 4.25a.751.751 0 0 1-.018 1.042.751.751 0 0 1-1.042.018L9 4.81v7.44a.75.75 0 0 1-1.5 0V4.81L4.53 7.78a.75.75 0 0 1-1.06 0Z\"/></svg></button>", "an icon alone that is drawn")]
     [InlineData("{ words: \"<b>\", title: \"a\\\"b\", data: { of: \"\\\"><i>\" } }", "<button class=\"std small\" data-of=\"&quot;>&lt;i>\" title=\"a&quot;b\">&lt;b></button>", "markup in everything it is given")]
     public async Task EveryButtonIsDrawnByTheButtonPrimitive(string spec, string expected, string equivalenceClass)
     {
@@ -4448,6 +4449,34 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         using var seen = JsonDocument.Parse(await PagesWalked.Value);
 
         Assert.Equal("""{"all":"Approve All","first":["Press again, this cannot be undone",0],"held":true,"pressed":["erase true","one false","one true","two true"]}""", seen.RootElement.GetProperty("asks").GetRawText());
+    }
+
+    // The steps of a try pressed in a real browser: words typed in one outlive another being moved, go with the try and are saved as typed, a tier's last prompt takes a second press to turn off, and a memory is a pill where a reason is plain.
+    [Theory]
+    [InlineData("desk", true, "the words beside what they gave")]
+    [InlineData("phone", false, "the words above what they gave")]
+    public async Task APromptIsChangedAndTriedWhereItStands(string width, bool beside, string equivalenceClass)
+    {
+        using var seen = JsonDocument.Parse(await PagesWalked.Value);
+
+        Assert.True($$$"""{"before":"Nothing tried yet","off":"Off, so a try leaves it out","listed":true,"order":"Listen,Check,Find,Write","typed":"New words","sure":true,"tried":["{}","{\"Write\":\"New words\"}"],"pills":["A <b>shed</b>","New words"],"plain":true,"saved":["New words",1,true],"sizes":1,"beside":{{{(beside ? "true" : "false")}}},"beneath":{{{(beside ? "false" : "true")}}},"past":0}"""
+            == seen.RootElement.GetProperty("prompts").GetProperty(width).GetRawText(), $"{equivalenceClass}: {seen.RootElement.GetProperty("prompts").GetProperty(width).GetRawText()}");
+    }
+
+    // A prompt moved goes to a number between its new neighbors, so one save moves it; with none left between, the page trades the two.
+    [Theory]
+    [InlineData("[10, 20, 30], 2, true", "15", "up between two")]
+    [InlineData("[10, 20], 1, true", "5", "up to first")]
+    [InlineData("[10, 20, 30], 0, false", "25", "down between two")]
+    [InlineData("[10, 20], 0, false", "30", "down to last")]
+    [InlineData("[1, 2], 1, true", "null", "up with nothing below the first")]
+    [InlineData("[10, 20, 21], 0, false", "null", "down with no number between")]
+    [InlineData("[10, 1000], 0, false", "null", "down past the last place there is")]
+    public async Task AMovedPromptTakesANumberBetweenItsNewNeighbors(string given, string expected, string equivalenceClass)
+    {
+        string place = await RunWebInterfaceAsync($"placeBetween({given})");
+
+        Assert.True(expected == place, $"{equivalenceClass}: {place}");
     }
 
     // The six font sizes and Zoom's steps are named once in FontScale for the web and the desktop alike: the page carries the same six and steps,

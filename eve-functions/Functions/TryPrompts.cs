@@ -114,7 +114,7 @@ public sealed class TryPrompts
         {
             ["done"] = done, ["message"] = message, [PromptTrial.SaidAtField] = saidAt.ToString("O", CultureInfo.InvariantCulture),
             ["prompts"] = new JsonArray(PromptTrial.Prompts(versions).Select(kept => (JsonNode?)new JsonObject { ["tier"] = kept.Tier.Group, ["name"] = kept.Prompt.Name, ["unsaved"] = unsaved.Any(version => version.PromptId == PromptTable.IdOf(kept.Prompt)) }).ToArray()),
-            ["calls"] = new JsonArray(steps.Calls.Select(call => (JsonNode?)PromptTrial.Json(call)).ToArray()),
+            ["calls"] = new JsonArray(steps.Calls.Select(call => (JsonNode?)PromptTrial.Shown(call, PromptTable.Named(call.Prompt, versions)?.Tier)).ToArray()),
             ["silver"] = silver, ["graph"] = nodes,
         };
 
