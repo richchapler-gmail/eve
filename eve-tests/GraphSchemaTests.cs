@@ -4092,7 +4092,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(["User Prompt", "Bronze Node", "Judge", "Group", "Silver Node", "Gold Node", "Response"], Texts(kept.GetProperty("nodes")));
         Assert.Equal(["Addedthe M1", "Droppedthe M2momentary"], Texts(kept.GetProperty("find")));
         Assert.Equal(["RefusedIt is <b>green</b>.which shed", "RewrittenIt is green.The shed is green.", "1 let pass"], Texts(kept.GetProperty("check")));
-        Assert.Equal(["No Thingmya pointer", "Thing", "shed"], Texts(kept.GetProperty("judge")));
+        Assert.Equal(["No Thingmya pointer", "one word had no verdict", "Thing", "shed"], Texts(kept.GetProperty("judge")));
         Assert.Equal(["Joinedshed, sheds → shedplace", "Kept as it was", "oslo (place)"], Texts(kept.GetProperty("group")));
         Assert.Equal(["Addedthe M1", "Droppedthe M2momentary", "$0.0012, 0.9 seconds"], Texts(kept.GetProperty("tried"))); // a try tells it the same way
         Assert.Contains("step0: none", Texts(kept.GetProperty("feet")));

@@ -4675,7 +4675,7 @@ function flowCount(turn, flow, box) {
 }
 
 // What one prompt gave: what it did to each memory or word where that is known, else its memories as pills and anything else as named lines, and what it cost.
-const flowStep = step => ((step.effects || []).length ? flowEffects(step.effects) : step.calls.map(one => (one.error ? `<div class="flow-says">${escapeText(`Did not answer: ${one.error}`)}</div>` : "") + one.chunks.map(chunk => flowPlain(chunk.words, chunk.kind)).join("")
+const flowStep = step => ((step.effects || []).length ? step.calls.filter(one => one.error).map(one => `<div class="flow-says">${escapeText(`Did not answer: ${one.error}`)}</div>`).join("") + flowEffects(step.effects) : step.calls.map(one => (one.error ? `<div class="flow-says">${escapeText(`Did not answer: ${one.error}`)}</div>` : "") + one.chunks.map(chunk => flowPlain(chunk.words, chunk.kind)).join("")
   + (one.rest ? `<div class="flow-text">${escapeText(plainReply(one.rest))}</div>` : "")).join("") || `<div class="flow-says">${escapeText(step.waits)}</div>`) + (step.calls.length ? `<div class="flow-says">${escapeText(trySpend(step.calls))}</div>` : "");
 // What it changed, turned down or took out, each with its words before and after and why; what it let pass is only counted, since nothing came of it.
 function flowEffects(effects) {
@@ -4685,6 +4685,7 @@ function flowEffects(effects) {
   return order.flatMap(id => memories.filter(each => each.memoryId === id && each.outcome !== "Passed")).map(each => effect(each.outcome, each.after || (each.before ? "" : each.about), each.before !== each.after ? each.before : "", each.why)).join("")
     + (passed ? `<div class="flow-says">${passed.toLocaleString()} let pass</div>` : "")
     + words.filter(word => word.outcome === "No Thing" || word.outcome === "Unread").map(word => effect(word.outcome, word.word, "", word.why)).join("")
+    + effects.filter(effect => effect.words && effect.why).map(effect => `<div class="flow-says">${escapeText(effect.why)}</div>`).join("")
     + words.filter(word => word.outcome === "Joined").map(word => effect("Joined", `${word.from.join(", ")} → ${word.word}`, "", word.type)).join("")
     + (words.some(word => word.outcome === "Thing") ? `<div class="flow-side">Thing</div><div class="flow-text">${escapeText(words.filter(word => word.outcome === "Thing").map(word => word.word).join(", "))}</div>` : "")
     + (whole.length ? `<div class="flow-side">Kept as it was</div><div class="flow-text">${escapeText(whole.map(word => word.type ? `${word.word} (${word.type})` : word.word).join(", "))}</div>` : "");
