@@ -4608,7 +4608,7 @@ const flowWord = word => String(word).toLowerCase();
 function flowOf(turn) {
   const boxes = Object.fromEntries(Object.keys(FLOW_BOXES).map(box => [box, []])), links = [], known = new Set();
   const add = (box, id, thing) => { const at = `${box}:${id}`; if (!known.has(at)) { known.add(at); boxes[box].push({ id: at, ...thing }); } return at; };
-  const link = (from, to) => { if (known.has(from) && known.has(to) && !links.some(each => each.from === from && each.to === to)) links.push({ from, to }); };
+  const link = (from, to, quiet) => { if (known.has(from) && known.has(to) && !links.some(each => each.from === from && each.to === to)) links.push({ from, to, quiet }); };
   known.add("prompt:whole"); known.add("response:whole");
 
   const words = turn.prompt.entities.map(entity => entity.entity);
@@ -4629,7 +4629,7 @@ function flowOf(turn) {
       if (chunk.key) bronze[chunk.key] = id;
       link(`${side}:whole`, id);
       // A statement is made from the whole of what was said, so a word's own way to those that hold it is drawn once the word is pointed at.
-      if (side === "prompt") words.filter(word => flowText(chunk.chunk, [word], "").includes("flow-word")).forEach(word => { link(`prompt:${flowWord(word)}`, id); links.at(-1).quiet = true; });
+      if (side === "prompt") words.filter(word => flowText(chunk.chunk, [word], "").includes("flow-word")).forEach(word => link(`prompt:${flowWord(word)}`, id, true));
     });
   const made = turn.made || { memories: [...turn.prompt.chunks, ...turn.response.chunks].filter(chunk => chunk.tier !== "Bronze").map(chunk => ({ ...chunk, from: [] })), nodes: [] };
   const silver = made.memories.filter(memory => memory.tier === "Silver"), gold = made.memories.filter(memory => memory.tier === "Gold");
@@ -4811,7 +4811,7 @@ function drawFlow(turn, view, drawing) {
   drawn.addEventListener("pointerleave", () => { if (!flowPressed) followFlow(drawn, flow, null); });
   const press = event => { const read = event.target.closest(".flow-prompt-words"); if (read) { read.classList.toggle("whole"); again(); return; } const thing = thingAt(event); flowPressed = thing === flowPressed ? null : thing; followFlow(drawn, flow, flowPressed, true); };
   drawn.addEventListener("click", press);
-  drawn.addEventListener("keydown", event => { if (event.key === "Enter" && thingAt(event)) press(event); });
+  drawn.addEventListener("keydown", event => { if (event.key === "Enter" && (thingAt(event) || event.target.closest(".flow-prompt-words"))) press(event); });
   flowLines(drawn, flow);
 }
 
