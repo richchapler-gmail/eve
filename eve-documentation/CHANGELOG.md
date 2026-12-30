@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-30 · Build 1.2026.1230.106 · Deploy: Old Fold Leaves Azure
+### 2026-12-30 · Build 1.2026.1230.109 · Deploy: Old Fold Leaves Azure
 
 Queue item q-dd5304ca72. The hourly fold of December 9, which Re-Chunk replaced, leaves the Data Factory whole: the medallion pipeline's row, its successor, deletes trigger_fold and then pipeline_fold, once its own pipeline is written and read back, and its probe calls either one still standing a difference, so the next deploy does it and those after find nothing. The owner agreed to it on December 25 (q-8430745299). The medallion stays paused. The code that dropped the first four leftovers, three empty tables, fold_chunks and 31 old Silver rows, ran clean on December 29 and is gone with its tests. A test copy never had a fold, so there only the finding of nothing is tried; the deletes themselves are tested against a stand-in for the factory, a refused one and one stopped halfway among them.
 Substrate: Azure one pipeline and one trigger fewer; Data Explorer unchanged; code about 12 lines fewer; tests 3 cases fewer, 1 method fewer.
