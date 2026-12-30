@@ -521,7 +521,7 @@ window.addEventListener("message", event => {
   .turn .packed > .pills { flex: none; margin: 1px 0 0; } .turn .packed > .pills:empty { display: none; }
   @container turn (max-width: 500px) { .turn .value:has(> .legend) { flex-wrap: wrap; row-gap: var(--gap-small); } .turn .value > .legend { order: -1; flex-direction: row; } .turn .lines:has(~ .legend) { flex-basis: 100%; } }
   /* The Spike: one turn drawn as the Recall Rule Set is, left to right in three lanes, wider than the screen and scrolled sideways, its lines behind its boxes. */
-  .flow-view { border-radius: var(--corner-radius); background: #0b1622; overflow: auto; }
+  .flow-view { border-radius: var(--corner-radius); background: #0b1622; overflow: auto; cursor: grab; } .flow-view.dragging, .flow-view.dragging * { cursor: grabbing; user-select: none; }
   .flow { --font-pill: var(--font-caption); --font-pill-inside-pill: var(--font-extra-small); position: relative; box-sizing: border-box; width: max-content; min-width: 100%; height: 100%; min-height: 460px; padding: 34px 28px;
     display: grid; grid-template-columns: 320px 180px 320px 400px 400px 400px 460px; column-gap: 96px; row-gap: 26px; grid-template-rows: minmax(0, 5fr) minmax(0, 7fr) minmax(0, 3fr); font-size: var(--font-label); color: #fff; }
   .flow > svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -531,7 +531,7 @@ window.addEventListener("message", event => {
   .flow-name { flex: none; text-align: center; font-size: var(--font-panel-heading); padding: var(--gap-small) var(--gap-medium) 0; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
   .flow-list { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .4) transparent; padding: var(--gap-small) var(--gap-medium) var(--gap-medium); display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-small); }
   .flow-says { color: #b9c8d8; font-size: var(--font-caption); } .flow-side { color: #b9c8d8; font-size: var(--font-caption); margin-top: 2px; }
-  .flow-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; user-select: text; } .flow-text.typed { color: #b9c8d8; font-size: var(--font-caption); }
+  .flow-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; user-select: text; cursor: text; } .flow-text.typed { color: #b9c8d8; font-size: var(--font-caption); }
   .flow-word { border-bottom: 1px solid #ffe08a; color: #ffe9b0; }
   .flow .tpill.kind { flex: none; max-width: 100%; white-space: normal; } .flow .tpill .words { overflow: visible; overflow-wrap: anywhere; }
   .flow .tpill.left-out { border-style: dashed; } .flow [data-thing] { cursor: pointer; } .flow [data-thing]:focus-visible { outline: 2px solid #ffe08a; outline-offset: 1px; }
@@ -4496,7 +4496,7 @@ function flowOf(turn) {
   turn.packed.memories.filter(memory => memory.kind === "conversation").forEach(memory => link(add("pack", `turn|${memory.chunk}`, { words: memory.chunk, role: "conversation" }), "response:whole"));
   turn.packed.instructions.forEach((text, index) => add("pack", `instruction|${index}`, { words: text, badge: (turn.packed.instructionsFor[index] === "me" ? queueMe() : turn.packed.instructionsFor[index]) || "instruction", role: "instruction" }));
 
-  return { boxes, links, words, says: { match: path.state, pull: path.state, pack: turn.packed.has ? "" : turn.packed.text } };
+  return { boxes, links, words, says: { match: path.state, pull: path.state, pack: turn.packed.has ? "" : turn.packed.text, ...(made.unread ? Object.fromEntries(["silverChunk", "goldChunk", "silverNode", "goldNode"].map(box => [box, "Could not be read, press Refresh"])) : {}) } };
 }
 
 // The words of a text a parse took from it, each marked where it stands, the longest first so a name is one thing and not its parts.
@@ -4598,6 +4598,29 @@ function wheelAlong(event) {
   view.scrollLeft += event.deltaY;
   event.preventDefault();
 }
+
+// A hand takes hold of the lanes with the mouse and drags them, from anywhere but a text, whose words can be selected, and a box's own scroll bar; a finger
+// scrolls them already. Moved a few pixels it is a drag, and the click that ends one presses nothing.
+const DRAG_PIXELS = 4;
+let dragEnded = false;
+function dragAlong(event) {
+  const view = event.currentTarget, list = event.target.closest(".flow-list"), edge = list && list.getBoundingClientRect();
+  dragEnded = false;
+  if (event.pointerType !== "mouse" || event.button !== 0 || event.target.closest(".flow-text") || event.target === view || (event.target === list && event.clientX > edge.left + list.clientWidth * edge.width / list.offsetWidth)) return;
+  const from = { x: event.clientX, y: event.clientY, left: view.scrollLeft, top: view.scrollTop };
+  const move = moved => {
+    const across = moved.clientX - from.x, down = moved.clientY - from.y;
+    if (!dragEnded && Math.hypot(across, down) < DRAG_PIXELS) return;
+    dragEnded = true;
+    view.classList.add("dragging");
+    view.scrollLeft = from.left - across; view.scrollTop = from.top - down;
+  };
+  const stop = () => { view.classList.remove("dragging"); window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", stop); window.removeEventListener("pointercancel", stop); };
+  window.addEventListener("pointermove", move); window.addEventListener("pointerup", stop); window.addEventListener("pointercancel", stop);
+  event.preventDefault();
+}
+const dropDragClick = event => { if (dragEnded) { dragEnded = false; event.stopPropagation(); event.preventDefault(); } };
+const letDrag = view => { view.addEventListener("pointerdown", dragAlong); view.addEventListener("click", dropDragClick, true); };
 
 async function loadSpike() {
   await readPage($("spikeStatus"), "the transcript", async () => {
@@ -6382,6 +6405,7 @@ $("logDetailClose").onclick = () => showLogDetail(null);
 $("turnRefresh").onclick = () => loadTurn();
 $("spikeRefresh").onclick = () => loadSpike();
 $("spikeView").addEventListener("wheel", wheelAlong, { passive: false });
+letDrag($("spikeView"));
 $("spikeNewer").onclick = () => { if (spikePage > 0) { spikePage--; loadSpike(); } };
 $("spikeOlder").onclick = () => { if (spikeMore) { spikePage++; loadSpike(); } };
 $("turnNewer").onclick = () => { if (turnPage > 0) { turnPage--; loadTurn(); } };

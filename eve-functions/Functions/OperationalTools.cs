@@ -98,7 +98,7 @@ public sealed class OperationalTools
         };
     }
 
-    // What the turn became; a read that fails leaves the turn drawn without it.
+    // What the turn became; a read that fails leaves the turn drawn without it, and says so.
     private async Task<JsonObject?> MadeOfAsync(string userId, string turnId, CancellationToken cancellationToken)
     {
         if (turnId.Length == 0)
@@ -112,7 +112,7 @@ public sealed class OperationalTools
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
-            return null;
+            return TurnMade.Unread(exception);
         }
     }
 

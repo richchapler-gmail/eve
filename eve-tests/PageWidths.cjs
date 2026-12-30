@@ -308,6 +308,13 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
         answer.lit = [...host.querySelectorAll('.tpill.lit .words')].map(words => words.textContent);
         word.click();
         answer.letGo = !host.querySelector('.following, .lit');
+        // A drag moves the lanes and presses nothing, though it ends on a word; a text is left to be selected, and a still press is a press.
+        letDrag(host);
+        const mouse = (kind, target, x) => target.dispatchEvent(new PointerEvent(kind, { bubbles: true, cancelable: true, pointerType: 'mouse', button: 0, clientX: x, clientY: 300 }));
+        const pill = host.querySelector('.flow .tpill'), dragged = (target, by) => { host.scrollLeft = 200; mouse('pointerdown', target, 500); mouse('pointermove', target, 500 - by); const held = host.classList.contains('dragging'); mouse('pointerup', target, 500 - by); target.click(); const pressed = !!host.querySelector('.following'); if (pressed) target.click(); return [Math.round(host.scrollLeft), held, pressed]; };
+        answer.drag = { far: dragged(pill, 150), still: dragged(pill, 1), text: dragged(host.querySelector('.flow-text'), 150) };
+        drawFlow({ ...turn, made: { memories: [], nodes: [], unread: 'busy' } }, host);
+        answer.unread = host.querySelector('[data-box=silverNode]').textContent;
         drawFlow({ ...turn, made: null, path: { state: 'Not Used Yet', matched: [], pulled: [] } }, host); await settled();
         answer.withoutNodes = { says: host.querySelector('[data-box=match]').textContent, lines: lines().filter(line => line.startsWith('prompt:whole > score:')).length };
         drawFlow(null, host);
