@@ -60,7 +60,7 @@ public static class TurnSummary
         NamesEveryThing + "Leave out greetings, filler and anything general. Write nothing else. If the text holds nothing worth keeping, answer " + NoFacts + ".")
     {
         Also = ["Says what kind each one is, such as an opinion, a plan or a joke."],
-        NeedsWords = [.. ChunkKinds.All.Where(kind => kind != ChunkKinds.Summary), NoFacts],
+        NeedsWords = [.. ChunkKinds.All.Where(kind => kind != ChunkKinds.Summary && !ChunkKinds.NotMeant.Contains(kind)), NoFacts],
         BeforeSaving = "The next evaluation reads its whole history again with the new words, about $2 for PerLTQA, and its score can't be compared with the ones before.",
         Caller = Caller,
     };

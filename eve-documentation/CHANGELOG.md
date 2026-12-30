@@ -2,6 +2,21 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-30 · Build 1.2026.1230.641 · Interface: Recall, Chunks, Nodes, Raw
+
+Queue items q-d1d30d4bf9 and q-d85ad7a53b. The Spike tab is gone: Everything, Recall, Chunks and Nodes are tabs of Conversations, and Transcripts is Raw, after them. An old link opens the new tab. The line beneath each box's name is gone. Match Chunks is two boxes: Scoring, each memory's number, the closest first, and Thresholding, which were kept and why each of the others was left out.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 10 lines fewer; tests brought along.
+
+### 2026-12-30 · Build 1.2026.1230.637 · Memory: Ignore Figurative
+
+Queue item q-a18801c9a1. What is not meant word for word, a joke, sarcasm, a saying or an exaggeration, is one kind, figurative, in place of joke. It is kept in Bronze with its badge, and nothing that remembers reads it: not Silver, not Gold, and not recall, which let jokes through while it goes through nodes. A row already filed as a joke reads as figurative, and none is rewritten. On the Spike such a piece is dashed and says it goes no further. The prompt that marks them is a row of its own, Ignore Figurative, waiting for the owner's press.
+Substrate: Azure unchanged but one more value mark_jokes takes; Data Explorer unchanged; code about 25 lines more; tests brought along and 2 checks more.
+
+### 2026-12-30 · Build 1.2026.1230.625 · Interface: Try On Every Spike
+
+Queue item q-c1b3a01076. Type something beside the Spike's four buttons and press Try, and all four screens draw it as they draw a turn: how it would be recalled for, then its chunks and nodes as each prompt answers, with each prompt in a box of its own between what it was given and what came of it, and what it cost. A memory pressed is lit back to the words it came from. Nothing is kept, and Back to the Transcript returns to the turn. try_recall takes turn, which packs the words by enrich_prompt's own steps and gives them back as a turn.
+Substrate: Azure unchanged but two fields on try_recall; Data Explorer unchanged; code about 110 lines more; tests 1 more and the page's walk extended.
+
 ### 2026-12-30 · Build 1.2026.1230.626 · Security: Two Old Accounts Go
 
 Queue item q-7c0147925c, its first step. The Foundry accounts eveaif and eveif, which evef replaced on December 14 and no model was ever asked on, are deleted by the Foundry project's row, each with the roles given on it, its model deployment and its project, as Azure wants a parent emptied first. The owner agreed to it on December 25 (q-8430745299). The row's probe calls either one still standing a difference, so the next deploy does it and those after find nothing; no other row waits on that one, so a refused delete turns it red and holds nothing up. The account in use is never on the list, whatever it is called. Nothing is purged, so Azure can give an account back for 48 hours. A test copy never had them, so there only the finding of nothing is tried; the deletes are tested against a stand-in for Azure. The code goes once a deploy has run it clean, and then the check that names anybody undeclared in the groups, #798, can go live.

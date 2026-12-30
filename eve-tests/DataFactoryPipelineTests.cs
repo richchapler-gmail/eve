@@ -784,7 +784,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     [Fact]
     public void AJokeIsNeverReadForSilverNorCountedAsLeft()
         => Assert.All([ChunkRechunking.BronzeQuery("u1"), ChunkRechunking.BronzeQuery("u1", "Rex"), SilverMaking.UnreadQuery("u1"), SilverMaking.UnreadCountQuery("u1"), SilverMaking.BronzeQuery("u1", ["t1"])],
-            query => Assert.Contains("Kind != \"joke\"", query));
+            query => Assert.Contains("Kind !in (\"figurative\", \"joke\")", query));
 
     // The medallion's order: a distilled subject is picked again once Silver is rechunked after its newest Gold, by when it was rechunked rather
     // than when it was said, ahead of subjects never distilled, which go busiest first; a call with no subject takes the first of the same order.
@@ -2046,7 +2046,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
 
     // Recall reads a turn's latest writing alone, so a joke filed later goes back with its whole turn, or every true thing said beside it would be forgotten.
     [Theory]
-    [InlineData("", "joke", 1, "fact")]          // filed as a joke, and the Silver standing on it ends
+    [InlineData("", "figurative", 1, "fact")]          // filed as a joke, and the Silver standing on it ends
     [InlineData("opinion", "opinion", 0, "fact")] // taken back: the kind alone changes
     [InlineData("statement", "fact", 0, "joke")]  // taken back by the word shown, kept as the word its row holds
     public async Task AChunkFiledAsAJokeTakesItsWholeTurnWithIt(string kind, string filed, int silverEnded, string was)
