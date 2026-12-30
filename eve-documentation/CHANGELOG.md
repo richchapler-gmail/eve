@@ -2,11 +2,12 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-30 · Build 1.2026.1230.1607 · Memory: Gold By Subject And Topic
+### 2026-12-30 · Build 1.2026.1230.1613 · Memory: One Gold Per Topic
 
 Queue item q-6e0f82340e, the first piece of Gold as it is drawn on the Recall Rule Set. A Gold memory is known by its subject and its topic, such as a dog and its looks, and there is one current Gold of the two for each speaker: a new one is the next version of the one before, however either was spelled or spaced. Once a prompt names the two, the code hands the prompts after it the Gold that stands already, close or not, and makes nothing where that one is left out, so nothing it says is lost; a Gold of another topic can't be a source. Looking back is held to one speaker in code: what the person said is compared only with what they said, and what eve said only with hers. A memory that stands on both, 32 of the 150 Silver read on December 30, stays Silver. The two prompts in use name no subject or topic, so until the six take their place only the speaker rule is felt. Gold is still made by hand alone, and none of the owner's is kept.
 Diagram: Gold Chunk on the page named prompted says the same speaker, and one current for each subject and topic; the recall rule set, drawn by #995, already says both.
 Substrate: Azure unchanged; Data Explorer one column more, Topic on GoldChunks; code about 70 lines more; tests 6 cases more.
+
 ### 2026-12-30 · Build 1.2026.1230.1520 · Memory: Gold On The Drawing
 
 Queue item q-6e0f82340e. What a Gold memory is, as the owner settled it on December 30, is on the Recall Rule Set before any of it is built: one fact only his life holds, known by its subject and its topic, joined only with what shares both and was said by the same one. Its six prompts take the place of two, and subject and topic are columns. What runs is still the first form, by hand and shown only.
