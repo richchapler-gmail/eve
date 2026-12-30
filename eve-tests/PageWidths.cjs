@@ -364,5 +364,6 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
         host.remove();
         return answer;
     })()`);
-    console.log(JSON.stringify({ past, headings, desk, phone, widgets, packed, matched, photos, spike }));
+    // In letters every console passes on whole, since the one on a Windows runner spoils an arrow or a curled quote.
+    console.log(JSON.stringify({ past, headings, desk, phone, widgets, packed, matched, photos, spike }).replace(/[\u0080-\uffff]/g, letter => '\\u' + letter.charCodeAt(0).toString(16).padStart(4, '0')));
 }).then(() => server.close(), error => { console.error(error.stack); process.exitCode = 1; server.close(); }));
