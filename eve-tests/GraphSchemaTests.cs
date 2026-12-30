@@ -4068,6 +4068,16 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("Not Used Yet", spike.GetProperty("withoutNodes").GetProperty("says").GetString(), StringComparison.Ordinal);
         Assert.Equal(2, spike.GetProperty("withoutNodes").GetProperty("lines").GetInt32());
         Assert.Equal("No transcripts recorded.", spike.GetProperty("none").GetString());
+
+        var trial = spike.GetProperty("trial");
+        Assert.Equal(["User Prompt", "Listen", "Bronze Chunk", "Find", "Write", "Silver Chunk"], Texts(trial.GetProperty("boxes")));
+        Assert.Equal(["User Prompt", "Bronze Node", "Judge", "Silver Node"], Texts(trial.GetProperty("nodes")));
+        Assert.Contains("the shed", trial.GetProperty("gave").GetString(), StringComparison.Ordinal);
+        Assert.Contains("$0.0012, 0.9 seconds", trial.GetProperty("gave").GetString(), StringComparison.Ordinal);
+        Assert.Equal(["Alex asked about the shed", "Alex wonders if the shed is green"], Texts(trial.GetProperty("lit")));
+        Assert.StartsWith("A try stops here", Texts(trial.GetProperty("all"))[0], StringComparison.Ordinal);
+        Assert.Equal("1 statement", Texts(trial.GetProperty("all"))[1]);
+        Assert.Equal(0, trial.GetProperty("wrong").GetInt32());
     }
 
     // What a turn became names only this turn's Bronze, by the same key its own memories carry, so a line can join the two.

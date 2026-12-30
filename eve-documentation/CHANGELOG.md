@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-30 · Build 1.2026.1230.625 · Interface: Try On Every Spike
+
+Queue item q-c1b3a01076. Type something beside the Spike's four buttons and press Try, and all four screens draw it as they draw a turn: how it would be recalled for, then its chunks and nodes as each prompt answers, with each prompt in a box of its own between what it was given and what came of it, and what it cost. A memory pressed is lit back to the words it came from. Nothing is kept, and Back to the Transcript returns to the turn. try_recall takes turn, which packs the words by enrich_prompt's own steps and gives them back as a turn.
+Substrate: Azure unchanged but two fields on try_recall; Data Explorer unchanged; code about 110 lines more; tests 1 more and the page's walk extended.
+
 ### 2026-12-30 · Build 1.2026.1230.545 · Interface: Spike's Four Drawings
 
 Queue item q-415c44a271. The Spike draws a turn four ways: Everything on one screen, each box with how much is in it and a press to its detail, then Recall, Chunks and Nodes. Each box says what it does in a line; Correct Spelling shows each word changed; Match Chunks shows what was matched with what, a bar and a tier on every memory, and why the rest were left out; what recall read of Gold, Silver and Bronze stands in a box for each; and the time analysis stands beneath. A memory left out of a Packed Prompt now keeps its tier.

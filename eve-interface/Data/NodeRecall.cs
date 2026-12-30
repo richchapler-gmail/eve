@@ -13,6 +13,9 @@ public static class NodeRecall
     public const string FunctionName = "try_recall";
     public const string PromptField = "prompt";
     public const string NodeScoreField = "nodeScore";
+
+    // True for the words packed exactly as a prompt is, given back as a Transcript is drawn, in place of the two roads side by side.
+    public const string TurnField = "turn";
     public const string NamesNothing = "It names no thing or place, so no node is matched and nothing comes back.";
 
     // The table the pile scores in place of every memory.

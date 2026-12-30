@@ -535,6 +535,8 @@ window.addEventListener("message", event => {
   .flow > svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   /* A node is a word or two, so a box of them reads as lines of text do; each line in and out runs between the rows to its own word, over the box. */
   .flow-box.of-words .flow-list { flex-flow: row wrap; align-content: flex-start; align-items: center; column-gap: var(--gap-medium); row-gap: 9px; padding-top: 7px; } .flow-box.of-words .flow-side { margin: 0; flex-basis: 100%; }
+  #spikeSaying { flex: none; display: flex; flex-wrap: wrap; gap: var(--gap-small); align-items: center; } #spikeSay { flex: 1 1 220px; min-width: 0; }
+  .flow.stepped { grid-template-rows: minmax(0, 1fr) !important; } .flow.stepped .flow-box:not(#none) { grid-row: 1 !important; } .flow-line.quiet:not(.lit) { opacity: 0 !important; }
   .flow-line { fill: none; stroke: #fff; stroke-width: 1; opacity: .3; } .flow-line.far { opacity: .12; }
   /* A box is as big as what it holds, up to its column's width and its lane's share of the height, and scrolls past that. */
   .flow-box { position: relative; place-self: start; min-width: 0; max-width: 100%; min-height: 0; max-height: 100%; display: flex; flex-direction: column; border: 1px solid rgba(255, 255, 255, .55); border-radius: var(--corner-radius); background: #13263a; }
@@ -1201,7 +1203,7 @@ __BORROWED__
         <div class="table-footer"><span class="status" id="chunksStatus"></span><button id="chunksNewer" class="std small">‹ Newer</button><button id="chunksOlder" class="std small">Older ›</button></div>
       </div>
       <div class="page-part fill" id="opSpike" hidden>
-        <div><span class="cassette" id="spikeFlows"><button class="std small down" data-flow="all">Everything</button><button class="std small" data-flow="recall">Recall</button><button class="std small" data-flow="chunk">Chunks</button><button class="std small" data-flow="node">Nodes</button></span></div>
+        <form id="spikeSaying"><span class="cassette" id="spikeFlows"><button type="button" class="std small down" data-flow="all">Everything</button><button type="button" class="std small" data-flow="recall">Recall</button><button type="button" class="std small" data-flow="chunk">Chunks</button><button type="button" class="std small" data-flow="node">Nodes</button></span><input id="spikeSay" class="filter-control" maxlength="20000" autocomplete="off" placeholder="Try something, as you would say it to eve" aria-label="Words to try"><button class="std small accent" id="spikeTry"><span class="mdl">&#xE768;</span>Try</button><button type="button" class="std small" id="spikeBack" hidden>Back to the Transcript</button></form>
         <div class="fill flow-view" id="spikeView"></div>
         <div class="turn" id="spikeTimes"></div>
         <div class="table-footer"><span class="status" id="spikeStatus"></span><button id="spikeNewer" class="std small">‹ Newer</button><button id="spikeOlder" class="std small">Older ›</button><span data-refresh="spikeRefresh" data-what="the transcript"></span></div>
@@ -3777,6 +3779,16 @@ const unsavedPrompts = () => Object.fromEntries(promptSteps.filter(prompt => pro
 
 // Every reply so far goes back with each ask, so no call is made twice and the unsaved words are held against the very same replies up to where they differ.
 const MOST_TRY_STEPS = 30;
+async function trySteps(asked, replies, wanted, heard) {
+  let answer = null;
+  for (let step = 0; step < MOST_TRY_STEPS && !(answer && answer.done) && wanted(); step++) {
+    answer = await callTool("try_prompts", { ...asked, replies: JSON.stringify(replies) });
+    const met = {}, held = key => replies.filter(one => one.key === key).length;
+    if (!answer.refused) for (const { given, chunks, rest, ...one } of answer.calls) if ((met[one.key] = (met[one.key] || 0) + 1) > held(one.key)) replies.push(one);
+    if (wanted()) heard(answer);
+  }
+  return answer;
+}
 async function runTry(from) {
   const said = $("tryWords").value.trim(), unsaved = unsavedPrompts(), saidAt = new Date().toISOString(), replies = [];
   // Said at the top, and at the step it was pressed on, which may be a page away.
@@ -3795,16 +3807,15 @@ async function runTry(from) {
   drawTry();
   try {
     for (const lane of lanes) {
-      for (let step = 0; step < MOST_TRY_STEPS && !(lane.answer && lane.answer.done); step++) {
-        const last = lane.answer && lane.answer.calls.at(-1);
-        tell(escapeText(`Trying ${lanes.length > 1 ? lane.title[0].toLowerCase() + lane.title.slice(1) : "it"}${last ? `: ${last.prompt} answered` : ""}`));
-        const answer = await callTool("try_prompts", { said: said, saidAt: saidAt, unsaved: JSON.stringify(lane.unsaved), replies: JSON.stringify(replies) });
-        if (answer.refused) { tell(escapeText(answer.message)); return; }
-        lane.answer = answer;
-        const held = key => replies.filter(one => one.key === key).length, met = {};
-        for (const { given, chunks, rest, ...one } of answer.calls) if ((met[one.key] = (met[one.key] || 0) + 1) > held(one.key)) replies.push(one);
+      const trying = last => tell(escapeText(`Trying ${lanes.length > 1 ? lane.title[0].toLowerCase() + lane.title.slice(1) : "it"}${last ? `: ${last.prompt} answered` : ""}`));
+      trying();
+      const answer = await trySteps({ said: said, saidAt: saidAt, unsaved: JSON.stringify(lane.unsaved) }, replies, () => true, heard => {
+        if (heard.refused) return;
+        lane.answer = heard;
+        trying(heard.calls.at(-1));
         drawTry();
-      }
+      });
+      if (answer.refused) { tell(escapeText(answer.message)); return; }
     }
     tell(escapeText(lanes.length > 1 ? "Tried both ways, nothing kept" : lanes[0].answer.message));
   } catch (error) { tell(failedWords("The try stopped, press Try again", error)); }
@@ -4523,6 +4534,10 @@ const FLOWS = Object.fromEntries(Object.entries({
 // The same said in a few words, for the high level.
 const FLOW_BRIEF = { prompt: "What you said", spell: "Misspellings fixed", parse: "Things and places you named", match: "Your words to nodes", pull: "Nodes to their memories", score: "What you said to each memory", pack: "What I answer from", response: "What I answered",
   bronzeChunk: "What was said, in pieces", silverChunk: "Each piece, standing alone", goldChunk: "Said twice, kept once", bronzeNode: "Each thing, as it was said", silverNode: "Forms joined, mistakes out", goldNode: "Every name for one thing" };
+// A turn that holds what each prompt gave stands them in the way through, each between what it was given and what came of it.
+const FLOW_STEPS = { chunk: ["prompt", "Bronze Chunk", "bronzeChunk", "Silver Chunk", "silverChunk"], node: ["prompt", "bronzeNode", "Silver Node", "silverNode"] };
+const flowBoxes = (turn, drawing) => !turn.steps || !FLOW_STEPS[drawing] ? FLOWS[drawing] : FLOW_STEPS[drawing].flatMap(box => FLOW_BOXES[box] ? [FLOWS[drawing].find(each => each.box === box)]
+  : turn.steps.filter(step => step.tier === box).map(step => ({ box: step.box, name: step.name, does: step.calls.length ? "What this prompt gave" : "Not asked", step }))).map((each, at) => ({ ...each, lane: 1, column: at + 1 }));
 // How the boxes of the high level lead to one another, as the Recall Rule Set draws them.
 const FLOW_WAYS = [["prompt", "spell"], ["spell", "parse"], ["parse", "match"], ["match", "pull"], ["pull", "score"], ["score", "pack"], ["pack", "response"], ["prompt", "bronzeChunk"], ["bronzeChunk", "silverChunk"], ["silverChunk", "goldChunk"], ["parse", "bronzeNode"], ["bronzeNode", "silverNode"], ["silverNode", "goldNode"]];
 // How many memories of a tier are listed beside those that went on to be matched.
@@ -4602,7 +4617,7 @@ function flowOf(turn) {
   turn.packed.memories.filter(memory => memory.kind === "conversation").forEach(memory => link(add("pack", `turn|${memory.chunk}`, { words: memory.chunk, role: "conversation", group: "Past Conversations" }), "response:whole"));
   turn.packed.instructions.forEach((text, index) => add("pack", `instruction|${index}`, { words: text, badge: (turn.packed.instructionsFor[index] === "me" ? queueMe() : turn.packed.instructionsFor[index]) || "instruction", role: "instruction", group: "Instructions" }));
 
-  return { boxes, links, words, says: { match: path.state, pull: path.state, pack: turn.packed.has ? "" : turn.packed.text, ...(made.unread ? Object.fromEntries(["silverChunk", "goldChunk", "silverNode", "goldNode"].map(box => [box, "Could not be read, press Refresh"])) : {}) } };
+  return { boxes, links, words, says: { match: path.state, pull: path.state, pack: turn.packed.has ? "" : turn.packed.text, ...turn.says, ...(made.unread ? Object.fromEntries(["silverChunk", "goldChunk", "silverNode", "goldNode"].map(box => [box, "Could not be read, press Refresh"])) : {}) } };
 }
 
 // Why a memory stayed out, in words a reader needs no rule to follow.
@@ -4637,14 +4652,23 @@ function flowCount(turn, flow, box) {
   return many(things.length, box === "parse" ? "word" : box.endsWith("Chunk") ? "statement" : "node");
 }
 
+// What one prompt gave: its memories as pills, anything else as named lines, and what it cost.
+const flowStep = step => (step.calls.map(one => (one.error ? `<div class="flow-says">${escapeText(`Did not answer: ${one.error}`)}</div>` : "") + one.chunks.map(chunk => flowPlain(chunk.words, chunk.kind)).join("")
+  + (one.rest ? `<div class="flow-text">${escapeText(plainReply(one.rest))}</div>` : "")).join("") || `<div class="flow-says">${escapeText(step.waits)}</div>`) + (step.calls.length ? `<div class="flow-says">${escapeText(trySpend(step.calls))}</div>` : "");
+const flowPlain = (words, kind) => `<span class="pill pill-fit tpill kind"><span class="words">${escapeText(words)}</span>${kindBadge(kind)}</span>`;
+
 let spikePage = 0, spikeMore = false, spikeFlow = "all", spikeTurn = null, flowShown = null, flowPressed = null;
 
 function drawFlow(turn, view, drawing) {
   if (!turn) { view.innerHTML = `<div class="note">No transcripts recorded.</div>`; flowShown = null; return; }
-  const flow = flowOf(turn), shown = new Set(FLOWS[drawing].map(({ box }) => box)), boxOf = id => id.slice(0, id.indexOf(":")), corrected = turn.prompt.corrected, fixes = corrected ? corrected.fixes : [];
+  const flow = flowOf(turn), placed = flowBoxes(turn, drawing), shown = new Set(placed.map(({ box }) => box)), boxOf = id => id.slice(0, id.indexOf(":")), corrected = turn.prompt.corrected, fixes = corrected ? corrected.fixes : [];
   // The high level leads a box to a box; a detail drawing leads a thing to a thing.
   const high = drawing === "all";
   flow.links = high ? FLOW_WAYS.map(([from, to]) => ({ from: `${from}:whole`, to: `${to}:whole` })) : flow.links.filter(({ from, to }) => shown.has(boxOf(from)) && shown.has(boxOf(to)));
+  // Prompts between two boxes: a box leads to the next, and what a thing led to past them is drawn once it is pressed.
+  const stepped = placed.some(each => each.step), at = Object.fromEntries(placed.map(({ box, column }) => [box, column]));
+  if (stepped) flow.links = [...flow.links.map(each => ({ ...each, quiet: at[boxOf(each.to)] - at[boxOf(each.from)] > 1 })),
+    ...placed.slice(1).filter((each, index) => each.step || placed[index].step).map(({ box, column }) => ({ from: `${placed[column - 2].box}:whole`, to: `${box}:whole` }))];
   const texts = {
     prompt: `<div class="flow-text">${flowText(turn.prompt.text, flow.words, "prompt")}</div>`,
     spell: fixes.length ? `<div class="flow-side">Changed</div>${fixes.map(fix => { const [was, is] = fix.split(" → "); return `<div class="flow-fix"><s>${escapeText(was)}</s> → <b>${escapeText(is || "")}</b></div>`; }).join("")}<div class="flow-side">Read as</div><div class="flow-text">${corrected.parts.map(part => part.changed ? `<b class="flow-fixed">${flowText(part.text, flow.words, "spell")}</b>` : flowText(part.text, flow.words, "spell")).join("")}</div>` : `<div class="flow-says">${escapeText(corrected && corrected.state && corrected.state !== "no changes" ? corrected.state : FLOW_EMPTY.spell)}</div>`,
@@ -4657,8 +4681,8 @@ function drawFlow(turn, view, drawing) {
       + (box === "pull" ? `<div class="flow-says">The closest of ${turn.path.pulled.reduce((sum, pull) => sum + pull.count, 0).toLocaleString()}</div>` : "");
     return things.map((thing, index) => { const heading = thing.group || thing.side, last = index && (things[index - 1].group || things[index - 1].side); return (heading && heading !== last ? `<div class="flow-side">${escapeText(heading)}</div>` : "") + flowThing(thing); }).join("");
   };
-  view.innerHTML = `<div class="flow opening" data-flow="${drawing}"><svg aria-hidden="true"></svg>` + FLOWS[drawing].map(({ box, name, does, lane, column, tier }) =>
-    `<section class="flow-box${tier ? " tier-line-" + tier : ""}${!high && FLOW_WORDS.has(box) ? " of-words" : ""}" data-box="${box}" aria-label="${name}"${high ? ` tabindex="0" title="${escapeText(does)}. Press to see it in detail."` : ""} style="grid-row:${lane};grid-column:${column};--column:${column - 1}"><div class="flow-name">${name}</div><div class="flow-does">${escapeText(high ? FLOW_BRIEF[box] : does)}</div><div class="flow-list">${high ? `<div class="flow-text">${escapeText(flowCount(turn, flow, box))}</div>` : (box === "score" && flow.boxes.score.length ? `<div class="flow-side">You said</div><div class="flow-text">“${escapeText(flowCut(turn.prompt.text, 140))}”</div>` : "") + (texts[box] || listed(box))}</div></section>`).join("") + `<svg class="over" aria-hidden="true"></svg></div>`;
+  view.innerHTML = `<div class="flow${turn.redrawn ? "" : " opening"}${stepped ? " stepped" : ""}" data-flow="${drawing}"${stepped ? ` style="grid-template-columns:repeat(${placed.length}, fit-content(420px))"` : ""}><svg aria-hidden="true"></svg>` + placed.map(({ box, name, does, lane, column, tier, step }) =>
+    `<section class="flow-box${tier ? " tier-line-" + tier : ""}${!high && FLOW_WORDS.has(box) ? " of-words" : ""}" data-box="${box}" aria-label="${name}"${high ? ` tabindex="0" title="${escapeText(does)}. Press to see it in detail."` : ""} style="grid-row:${lane};grid-column:${column};--column:${column - 1}"><div class="flow-name">${name}</div><div class="flow-does">${escapeText(high ? FLOW_BRIEF[box] : does)}</div><div class="flow-list">${high ? `<div class="flow-text">${escapeText(flowCount(turn, flow, box))}</div>` : (box === "score" && flow.boxes.score.length ? `<div class="flow-side">You said</div><div class="flow-text">“${escapeText(flowCut(turn.prompt.text, 140))}”</div>` : "") + (step ? flowStep(step) : texts[box] || listed(box))}</div></section>`).join("") + `<svg class="over" aria-hidden="true"></svg></div>`;
   const drawn = view.firstElementChild;
   flowShown = flow; flowPressed = null;
   let waiting = false;
@@ -4719,9 +4743,9 @@ function flowLines(drawn, flow) {
   };
   const lit = new Set([...drawn.querySelectorAll(".flow-line.lit")].map(line => line.dataset.line));
   const tails = [];
-  drawn.querySelector("svg").innerHTML = flow.links.map(({ from, to }, index) => {
+  drawn.querySelector("svg").innerHTML = flow.links.map(({ from, to, quiet }, index) => {
     const a = end(from, true), b = end(to, false), bend = Math.max(high ? 8 : 36, (b.box.left - a.box.right) / 2);
-    const look = `${a.far || b.far ? " far" : ""}${lit.has(String(index)) ? " lit" : ""}" data-line="${index}"`;
+    const look = `${a.far || b.far ? " far" : ""}${quiet ? " quiet" : ""}${lit.has(String(index)) ? " lit" : ""}" data-line="${index}"`;
     tails.push(...[a.tail, b.tail].filter(Boolean).map(tail => `<path class="flow-line tail${look} d="${tail}"/>`));
     return `<path class="flow-line${look} d="M${a.box.right} ${a.y}C${a.box.right + bend} ${a.y} ${b.box.left - bend} ${b.y} ${b.box.left} ${b.y}"/>`;
   }).join("");
@@ -4759,7 +4783,50 @@ function dragAlong(event) {
 const dropDragClick = event => { if (dragEnded) { dragEnded = false; event.stopPropagation(); event.preventDefault(); } };
 const letDrag = view => { view.addEventListener("pointerdown", dragAlong); view.addEventListener("click", dropDragClick, true); };
 
+// A try drawn as a turn is: how it would be recalled for, then its chunks and nodes as each prompt answers, and nothing kept. Bronze is what the last of its
+// prompts gave, the jokes too, and Silver names the Bronze it came from by its words.
+const SPIKE_TRIED = { response: "A try stops here, at what the answer would be made from", goldChunk: "A try stops at Silver: Gold joins a memory to all the others", goldNode: "A try stops at Silver: Gold joins a node to all the others" };
+function triedTurn(turn, tried, failed) {
+  const waits = failed || (!tried ? "Not asked yet" : tried.done ? tried.message || "None" : "Not made yet"), calls = tried ? tried.calls : [], prompts = tried ? tried.prompts : [];
+  const steps = prompts.map((prompt, at) => { const own = calls.filter(one => one.prompt === prompt.name); return { box: `step${at}`, tier: prompt.tierName, name: prompt.name, calls: own, waits: failed || (tried.done ? "Not asked" : "Not asked yet") }; });
+  const cutting = steps.filter(step => step.tier === "Bronze Chunk" && step.calls.length).at(-1), bronze = cutting ? cutting.calls.flatMap(one => one.chunks).map((chunk, at) => ({ chunk: chunk.words, kind: chunk.kind, tier: "Bronze", key: `try|${at}` })) : [];
+  const from = words => bronze.filter(chunk => words.includes(chunk.chunk)).map(chunk => chunk.key), graph = tried ? tried.graph : { nodes: [], message: "" };
+  return { ...turn, redrawn: !!tried, steps, prompt: { ...turn.prompt, chunks: bronze }, response: { ...turn.response, text: SPIKE_TRIED.response },
+    says: { bronzeChunk: waits, silverChunk: waits, silverNode: failed || (tried && tried.done && graph.message) || waits, goldChunk: SPIKE_TRIED.goldChunk, goldNode: SPIKE_TRIED.goldNode },
+    made: { memories: tried ? tried.silver.map(memory => ({ tier: "Silver", chunk: memory.memory, kind: memory.kind, from: from(memory.bronze) })) : [], nodes: graph.nodes.map((node, at) => ({ tier: "Silver", id: `try${at}`, node: node.words, from: node.forms })) } };
+}
+let spikeTried = 0;
+async function trySpike() {
+  const said = $("spikeSay").value.trim(), mine = ++spikeTried, wanted = () => mine === spikeTried, tell = words => { if (wanted()) $("spikeStatus").textContent = words; };
+  if (!said) { tell("Type something to try first"); $("spikeSay").focus(); return; }
+  $("spikeTry").disabled = true;
+  tell("Trying it: finding what comes back");
+  try {
+    const recalled = await callTool("try_recall", { prompt: said, turn: true, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+    if (!wanted()) return;
+    if (!recalled.turn) { tell(recalled.message || "Nothing came back, press Try again"); return; }
+    const draw = (tried, failed) => { const view = $("spikeView"), left = view.scrollLeft; spikeTurn = triedTurn(recalled.turn, tried, failed); drawFlow(spikeTurn, view, spikeFlow); view.scrollLeft = left; };
+    draw(null);
+    $("spikeTimes").innerHTML = turnTimes(recalled.turn.timeline);
+    $("spikeBack").hidden = false;
+    tell("Trying it: asking each prompt");
+    let last = null;
+    try {
+      const tried = await trySteps({ said: said, saidAt: new Date().toISOString(), unsaved: "{}" }, [], wanted, answer => {
+        if (answer.refused) return;
+        last = answer; draw(answer);
+        if (answer.calls.length) tell(`Trying it: ${answer.calls.at(-1).prompt} answered`);
+      });
+      if (tried && tried.refused) draw(last, tried.message);
+      tell(tried && tried.refused ? tried.message : "A try, nothing kept");
+    } catch (error) { if (wanted()) { draw(last, "The try stopped"); sayFailed($("spikeStatus"), "The try stopped, press Try again", error); } }
+  } catch (error) { if (wanted()) sayFailed($("spikeStatus"), "The try stopped, press Try again", error); }
+  finally { if (wanted()) $("spikeTry").disabled = false; }
+}
+
 async function loadSpike() {
+  // A transcript asked for ends a try that is still running.
+  spikeTried++; $("spikeTry").disabled = false; $("spikeBack").hidden = true;
   await readPage($("spikeStatus"), "the transcript", async () => {
     const answer = await callNewest("get_transcript_turn", { page: spikePage, made: true });
     if (answer.message) return answer.message;
@@ -6542,6 +6609,8 @@ $("logsAuto").onchange = () => { if ($("logsAuto").checked) loadLogs(); };
 $("logDetailClose").onclick = () => showLogDetail(null);
 $("turnRefresh").onclick = () => loadTurn();
 $("spikeRefresh").onclick = () => loadSpike();
+$("spikeSaying").onsubmit = event => { event.preventDefault(); trySpike(); };
+$("spikeBack").onclick = () => loadSpike();
 $("spikeView").addEventListener("wheel", wheelAlong, { passive: false });
 letDrag($("spikeView"));
 function showFlow(drawing) {

@@ -77,8 +77,29 @@ public sealed class EnrichEntryPoints
         string userId = (JsonKinds.StringOrNull(body["userId"]) ?? string.Empty).Trim();
         if (prompt.Length == 0 || userId.Length == 0)
             return new JsonObject { ["message"] = prompt.Length == 0 ? $"Give the words to recall for as {maas.Data.NodeRecall.PromptField}." : EnrichPrompt.NoUserMessage };
+        if (body[maas.Data.NodeRecall.TurnField] is JsonValue drawn && drawn.TryGetValue(out bool turn) && turn)
+            return await TryTurnAsync(prompt, userId, JsonKinds.StringOrNull(body["timeZone"]) ?? string.Empty, QueryRowsAsync, _embed, new DateTimeOffset(_utcNow(), TimeSpan.Zero), cancellationToken).ConfigureAwait(false);
         double? nodeScore = JsonKinds.TryReadPythonFloat(body[maas.Data.NodeRecall.NodeScoreField], out double given) ? given : null;
         return await EnrichPrompt.TryRecallAsync(prompt, userId, nodeScore, QueryRowsAsync, _embed, cancellationToken).ConfigureAwait(false);
+    }
+
+    // try_recall's turn: the words packed by enrich_prompt's own steps with nothing sent to be kept, then read back as a Transcript's row is, so the Spike draws a
+    // try with what draws a turn. decision-a-try-runs-the-real-prompts-and-keeps-nothing
+    public static async Task<JsonObject> TryTurnAsync(string prompt, string userId, string timeZone, EnrichPrompt.QueryRows kusto, EmbedTexts embed, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var shown = await EnrichPromptCoreAsync(prompt, kusto, cancellationToken, embed, send: null, now, userId, timeZone: timeZone).ConfigureAwait(false);
+        if (JsonKinds.StringOrNull(shown["recallError"]) is { Length: > 0 } error)
+            return new JsonObject { ["message"] = error };
+        string packed = ShownText(shown);
+        IEnumerable<maas.Data.EntityShown> Named(string key, string kind) => (JsonKinds.StringOrNull(shown[key]) ?? string.Empty).Split(" | ", StringSplitOptions.RemoveEmptyEntries)
+            .Select(word => new maas.Data.EntityShown(kind, word.Split(" → ")[0], string.Empty));
+        var exchange = new maas.Data.TranscriptExchange(now, string.Empty, maas.Data.PromptTrial.TranscriptId, maas.Data.PromptTrial.TranscriptId, prompt, packed, string.Empty, string.Empty, packed.Length, string.Empty, string.Empty, string.Empty)
+        {
+            UserId = userId,
+            PromptEntities = [.. Named("nouns", "noun"), .. Named("locations", "location")],
+            Timing = new maas.Data.RecordedTurnTiming(null, maas.Data.TurnTimingAnalysis.FromEnrichSteps(packed)),
+        };
+        return new JsonObject { [maas.Data.NodeRecall.TurnField] = maas.Data.TranscriptTurnView.Of(exchange, now, null) };
     }
 
     // enrich_prompt, the one enrichment: for the person the gateway names, enrich_prompt's own steps, recall and packing included, answered in a few
