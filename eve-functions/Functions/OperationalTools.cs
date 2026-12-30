@@ -91,10 +91,29 @@ public sealed class OperationalTools
         var shown = exchanges.Take(1).ToArray();
         return new JsonObject
         {
-            ["turn"] = shown.Length == 0 ? null : TranscriptTurnView.Of(shown[0], _now(), TranscriptExchange.UsualSummarizing(shown), await instructions.ConfigureAwait(false)),
+            ["turn"] = shown.Length == 0 ? null : TranscriptTurnView.Of(shown[0], _now(), TranscriptExchange.UsualSummarizing(shown), await instructions.ConfigureAwait(false),
+                body[TurnMade.Asked] is JsonValue asked && asked.TryGetValue(out bool wanted) && wanted ? await MadeOfAsync(userId, shown[0].TurnId, cancellationToken).ConfigureAwait(false) : null),
             ["page"] = page,
             ["more"] = exchanges.Count > 1
         };
+    }
+
+    // What the turn became; a read that fails leaves the turn drawn without it.
+    private async Task<JsonObject?> MadeOfAsync(string userId, string turnId, CancellationToken cancellationToken)
+    {
+        if (turnId.Length == 0)
+            return null;
+        try
+        {
+            var memories = _query(TurnMade.MemoriesQuery(userId, turnId), cancellationToken);
+            var silver = (await _query(NodeMaking.SilverQuery(userId, [], [turnId], []), cancellationToken).ConfigureAwait(false)).Select(NodeMaking.Silver).ToList();
+            var gold = silver.Count == 0 ? [] : (await _query(NodeMaking.GoldQuery(userId, [], silver.Select(node => node.SilverNodeId).ToList(), []), cancellationToken).ConfigureAwait(false)).Select(NodeMaking.Gold).ToList();
+            return TurnMade.Of(await memories.ConfigureAwait(false), silver, gold, turnId);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            return null;
+        }
     }
 
     // Whom an instruction was for is worth a pill and never a turn, so a read that fails leaves the pills off.
