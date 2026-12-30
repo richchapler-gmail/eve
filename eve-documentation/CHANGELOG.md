@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-30 · Build 1.2026.1230.1015 · Interface: Graph Search Clears
+### 2026-12-30 · Build 1.2026.1230.1005 · Interface: Graph Search Clears
 
 Queue item q-0663f97d2b. The graph's search box is the page's one search box now, so it wears a cross while it holds words; one press takes the words, what they had narrowed the graph to and the line about them, and the whole graph is back. Words still wait for Go or Enter, since each search draws the graph again. A search cleared while it is still being read is let go, so its answer never lands on the whole graph.
 Diagram: no box touched.
