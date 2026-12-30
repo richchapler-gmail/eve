@@ -278,6 +278,24 @@ public static class TestInstanceUse
             : (OutputOf(pressed.Body) as JsonObject)?["done"]?.ToString() != "true" ? (Outcome.Failed, $"{pressed.Status}, the page's press started nothing: {OneLine(pressed.Body)}")
             : (Outcome.Answered, "a chat only asked, could not answer itself, and the page's press started it");
 
+    // A wording the person said yes to in a chat, on the real tables: the prompt's own words are said back to it, so once the yes is found there is nothing to
+    // save and the copy's prompt stays as it is. decision-a-wording-settled-in-a-chat-is-saved-without-a-press
+    public const string SettledPrompt = "Judge Words";
+    private const string SettledYes = "Yes, save this:";
+
+    public static Call ReadSettled() => new(PromptTable.GetFunctionName, new JsonObject { [PromptTable.NameField] = SettledPrompt }, SignedInFrom(OwnerPress.FromChat));
+
+    public static string SettledWords(string body) => ((OutputOf(body) as JsonObject)?["prompts"] as JsonArray)?.FirstOrDefault()?["words"]?.ToString() ?? string.Empty;
+
+    public static Call SaySettled(string words) => new("enrich_prompt", new JsonObject { ["prompt"] = $"{SettledYes} {words}" }, SignedInFrom(OwnerPress.FromChat));
+
+    public static Call SaveSettled(string words)
+        => new(PromptTable.SetFunctionName, new JsonObject { [PromptTable.NameField] = SettledPrompt, [PromptTable.WordsField] = words, [ApprovedWording.QuoteField] = SettledYes }, SignedInFrom(OwnerPress.FromChat));
+
+    public static (Outcome Outcome, string Detail) JudgeSettled((int Status, string Body) settled)
+        => (OutputOf(settled.Body) as JsonObject)?["message"]?.ToString().Contains("already says this", StringComparison.Ordinal) == true ? (Outcome.Answered, "the person's yes was found, and only then was it let past the press")
+            : (Outcome.Failed, $"{settled.Status}, the person's yes to a wording was not found: {OneLine(settled.Body)}");
+
     private static JsonNode? OutputOf(string body)
     {
         try { return JsonNode.Parse(body)?["output"]; }

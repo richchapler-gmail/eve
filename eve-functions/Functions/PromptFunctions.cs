@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging;
 namespace maas.Functions;
 
 // get_prompts', set_prompt's and try_prompts' HTTP entry points, on the routes Eve MCP's tools call; an admin's alone, as every setting is.
-// set_prompt from a chat only asks: a press on the web page changes a prompt.
+// set_prompt from a chat only asks, for a press on the web page, unless the person has just said yes to the very words: decision-a-wording-settled-in-a-chat-is-saved-without-a-press
 public sealed class PromptFunctions
 {
     private readonly PromptTools _prompts;
@@ -36,7 +36,7 @@ public sealed class PromptFunctions
     public Task<IActionResult> SetAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + PromptTable.SetFunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
-        => AnswerHttpInvoke.RunPressedAsync(request, _settings, _log, _press, PromptTable.SetFunctionName, context.CancellationToken);
+        => AnswerHttpInvoke.RunPageAsync(request, _settings, _log, PromptTable.SetFunctionName, _press.WorkOf(PromptTable.SetFunctionName), (body, token) => _prompts.SetFromChatAsync(_press, body, token), context.CancellationToken);
 
     [Function(PromptTrial.FunctionName)]
     public Task<IActionResult> TryAsync(

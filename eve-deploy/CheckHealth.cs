@@ -145,6 +145,7 @@ public static class CheckHealth
                 judging = JudgeSayingsAsync(context, token);
                 parted = AskInPartsAsync(credential, context, token, ship, TestInstanceUse.OtherShip(said));
                 failed += await PressAsync(context, token);
+                failed += await SettleAsync(context, token);
                 failed += await DeveloperAsync(context, token);
                 failed += await EraseAsync(context, token);
                 failed += await TryPromptsAsync(context, token);
@@ -459,6 +460,18 @@ public static class CheckHealth
         var (outcome, detail) = TestInstanceUse.JudgePress(asked, waiting, chatAnswered.Status, pressed);
         bool answered = outcome == TestInstanceUse.Outcome.Answered;
         Console.WriteLine($"{(answered ? "Healthy: " : "::error title=Press::")}{context.PermanentPrefix}, asked to start Hearth: {detail}, {watch.Elapsed.TotalSeconds:0}s");
+        return answered ? 0 : 1;
+    }
+
+    // A yes said in a chat lets the very words it was to past the press, found where enrich_prompt keeps what was typed.
+    private static async Task<int> SettleAsync(DeployContext context, string token)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        string words = TestInstanceUse.SettledWords((await CallAsync(context, TestInstanceUse.ReadSettled(), token)).Body);
+        await CallAsync(context, TestInstanceUse.SaySettled(words), token);
+        var (outcome, detail) = TestInstanceUse.JudgeSettled(await CallAsync(context, TestInstanceUse.SaveSettled(words), token));
+        bool answered = outcome == TestInstanceUse.Outcome.Answered;
+        Console.WriteLine($"{(answered ? "Healthy: " : "::error title=Settled::")}{context.PermanentPrefix}, asked to save a settled wording: {detail}, {watch.Elapsed.TotalSeconds:0}s");
         return answered ? 0 : 1;
     }
 
