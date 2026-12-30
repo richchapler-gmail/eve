@@ -4677,7 +4677,7 @@ const flowTimeline = timeline => turnTimes({ ...timeline, rows: timeline.rows.ma
 const flowSeconds = ms => ms < 950 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
 // The blue foot of a box, as the Recall Rule Set draws it: the averages until something is tried, then the try's own. Boxes that share a time share one foot, the words in its middle.
 function flowFoot(turn, box, step) {
-  if (step) return step.calls.length ? `<div class="flow-foot">${flowSeconds(step.calls.reduce((sum, one) => sum + one.milliseconds, 0))}</div>` : `<div class="flow-foot">not yet</div>`;
+  if (step) return step.calls.length ? `<div class="flow-foot">${flowSeconds(step.calls.reduce((sum, one) => sum + one.milliseconds, 0))}</div>` : `<div class="flow-foot">${turn.tried ? "not timed" : "not yet"}</div>`;
   const [name, ...boxes] = FLOW_TIMES.find(([, ...boxes]) => boxes.includes(box)) || [""], at = boxes.indexOf(box);
   const times = turn.steps ? turn.times : turn.averages || turn.times || {}, ms = times[name], words = typeof ms === "number" ? `${!turn.steps && turn.averages ? "avg " : ""}${flowSeconds(ms)}` : name && turn.steps && !turn.tried ? "not yet" : "not timed";
   return `<div class="flow-foot${at > 0 ? " joined" : ""}${at < boxes.length - 1 ? " joins" : ""}">${boxes.length < 2 || at === 1 ? words : ""}</div>`;
