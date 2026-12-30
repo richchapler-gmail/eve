@@ -109,7 +109,8 @@ public sealed class GoldTools
         var made = _now();
         var records = new List<byte[]>
         {
-            SendEvent.Encode(new GoldMaking.Comparison(userId, sources[0].Id, sources.Skip(1).Select(source => source.Id).ToList(), gold?.Id ?? string.Empty, sources[0].TranscriptIds, model, made.UtcDateTime), SendEvent.GoldComparisonKind),
+            SendEvent.Encode(new GoldMaking.Comparison(userId, sources[0].Id, sources.Skip(1).Select(source => source.Id).ToList(), gold?.Id ?? string.Empty,
+                sources.SelectMany(source => source.TranscriptIds).Distinct(StringComparer.Ordinal).ToList(), model, made.UtcDateTime), SendEvent.GoldComparisonKind),
         };
         if (gold is not null)
         {
