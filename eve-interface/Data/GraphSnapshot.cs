@@ -179,7 +179,6 @@ public static class GraphSnapshotJson
         var drawnKinds = snapshot.Nodes.Select(KindOf).ToHashSet(StringComparer.Ordinal);
         var kinds = GraphKinds.All.Where(kind => drawnKinds.Contains(kind.Name)).ToArray();
         var metals = TierMetals.All.Where(metal => snapshot.Nodes.Any(node => node.Tier == metal.Tier)).ToArray();
-        long mostWalkedEdge = snapshot.Edges.Count == 0 ? 1 : snapshot.Edges.Max(edge => EdgeCount(snapshot, edge));
         var payload = new
         {
             kind = "snapshot",
@@ -210,11 +209,13 @@ public static class GraphSnapshotJson
             // Each also in every metal drawn, by its tier.
             kinds = kinds.Select(kind => new { name = kind.Name, words = kind.Words, badge = kind.Badge, svg = kind.Svg, onMetal = kind.OnMetal, counted = kind.Source == GraphKinds.Conversation,
                 metals = metals.ToDictionary(metal => metal.Tier, kind.SvgOn) }).ToArray(),
-            metals = metals.Select(metal => new { tier = metal.Tier, color = metal.Colour, light = metal.Light, dark = metal.Dark, ink = metal.Ink }).ToArray(),
+            metals = metals.Select(metal => new { tier = metal.Tier, color = metal.Colour, light = metal.Light, dark = metal.Dark }).ToArray(),
 
-            // Where they came from, the headings they stand under in the side bar, each with its kinds.
+            // Where they came from, the headings they stand under in the side bar, each with its kinds, and under conversations every tier in its
+            // metal, one that holds nothing yet too, where tiers were read.
             sources = GraphKinds.Sources.Where(source => kinds.Any(kind => kind.Source == source.Name))
-                .Select(source => new { name = source.Name, words = source.Words, svg = metals.Length > 0 ? source.SvgOn(metals[0]) : source.Svg, kinds = kinds.Where(kind => kind.Source == source.Name).Select(kind => kind.Name).ToArray() }).ToArray(),
+                .Select(source => new { name = source.Name, words = source.Words, svg = source.Svg, kinds = kinds.Where(kind => kind.Source == source.Name).Select(kind => kind.Name).ToArray(),
+                    tiers = (source.OnMetal && metals.Length > 0 ? TierMetals.All : []).Select(metal => new { name = metal.Tier, svg = source.SvgOn(metal) }).ToArray() }).ToArray(),
 
             portraits = snapshot.Portraits ?? new Dictionary<string, string>(),
 
@@ -257,11 +258,7 @@ public static class GraphSnapshotJson
                 source = edge.SourceNodeId,
                 target = edge.TargetNodeId,
                 type = edge.EdgeType,
-                occurrenceCount = snapshot.TrailMode ? edge.Weight : edge.OccurrenceCount,
-                weight = snapshot.TrailMode ? edge.Weight : edge.OccurrenceCount,
-                width = 0,
                 count = EdgeCount(snapshot, edge),
-                strength = GraphStrength.Opacity(EdgeCount(snapshot, edge), mostWalkedEdge),
                 author = snapshot.NodeOnlyMode
                     ? GraphNodeAuthors.BucketFor(edge.Provenance.Author)
                     : GraphAuthorPalette.BucketFor(edge.Provenance.Author, edge.Provenance.Origin)

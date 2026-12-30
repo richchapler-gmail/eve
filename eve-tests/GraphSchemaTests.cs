@@ -2519,6 +2519,21 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.DoesNotContain('\n', line);
     }
 
+    // A long dictation names dozens of nodes: the closest chunks of them all are kept, so the record stays far under Event Hub's 1 MB, and every node keeps its count.
+    [Fact]
+    public void ARecallPathOfManyNodesStaysSmall()
+    {
+        var pulled = Enumerable.Range(0, 200).Select(node => new PathPull($"node-{node}", ChunkTiers.Bronze,
+            Enumerable.Range(0, 20).Select(index => new PathChunk($"t-{node}-{index}", ChunkTiers.Bronze, new string('a', 300), node / 200d)).ToList(), 45)).ToList();
+
+        string line = new RecallPath([], pulled).Line();
+        var read = RecallPath.Read("• recall path: " + line, true).Path!.Pulled;
+
+        Assert.True(line.Length < 150_000, $"{line.Length} characters");
+        Assert.All(read, pull => Assert.Equal(45, pull.Count));
+        Assert.Equal(Enumerable.Range(185, 15).Select(node => $"node-{node}"), read.Where(pull => pull.Chunks.Count > 0).Select(pull => pull.Node));
+    }
+
     private static System.Text.Json.Nodes.JsonNode TurnKeeping(string? bullet)
     {
         var said = DateTimeOffset.UnixEpoch.AddDays(1);
@@ -4094,9 +4109,11 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("null", "[\"Name\"]", "3 of 4 nodes, 3 edges", "a kind hidden")]
     [InlineData("[\"dog\",\"rex\"]", "[]", "2 of 4 nodes, 3 edges", "a search")]
     [InlineData("[\"dog\",\"rex\"]", "[\"Name\"]", "1 of 4 nodes, 3 edges", "both at once")]
+    [InlineData("null", "[\"Silver\"]", "3 of 4 nodes, 3 edges", "a tier hidden")]
+    [InlineData("null", "[\"Location\"]", "4 nodes, 3 edges", "a kind hidden leaves a node that goes by its tier")]
     public async Task TheGraphSaysHowMuchOfItIsShown(string reached, string hidden, string expected, string equivalenceClass)
     {
-        const string nodes = "[{ id: \"dog\", kind: \"Noun\" }, { id: \"yard\", kind: \"Noun\" }, { id: \"rex\", kind: \"Name\" }, { id: \"texas\", kind: \"Location\" }]";
+        const string nodes = "[{ id: \"dog\", kind: \"Noun\" }, { id: \"yard\", kind: \"Noun\" }, { id: \"rex\", kind: \"Name\" }, { id: \"texas\", kind: \"Location\", tier: \"Silver\" }]";
         string said = await RunWebInterfaceAsync($"graphStatusWords({{ status: \"4 nodes, 3 edges\", filter: {{ nodeIds: {reached} }}, snapshot: {{ nodes: {nodes} }} }}, new Set({hidden}))");
 
         Assert.True($"\"{expected}\"" == said, $"{equivalenceClass}: {said}");
@@ -4448,7 +4465,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     {
         using var seen = JsonDocument.Parse(await PagesWalked.Value);
 
-        Assert.Equal("""{"all":"Approve All","first":["Press again, this cannot be undone",0],"held":true,"pressed":["erase true","one false","one true","two true"]}""", seen.RootElement.GetProperty("asks").GetRawText());
+        Assert.Equal("""{"all":"Approve All","first":["Press again, this cannot be undone",0],"held":true,"pressed":["erase true","one false","one true","two true"]}""", seen.RootElement.GetProperty("widgets").GetProperty("waitingAsks").GetRawText());
     }
 
     // The steps of a try pressed in a real browser: words typed in one outlive another being moved, go with the try and are saved as typed, a tier's last prompt takes a second press to turn off, and a memory is a pill where a reason is plain.
@@ -4460,7 +4477,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         using var seen = JsonDocument.Parse(await PagesWalked.Value);
 
         Assert.True($$$"""{"before":"Nothing tried yet","off":"Off, so a try leaves it out","listed":true,"order":"Listen,Check,Find,Write","typed":"New words","sure":true,"tried":["{}","{\"Write\":\"New words\"}"],"pills":["A <b>shed</b>","New words"],"plain":true,"saved":["New words",1,true],"sizes":1,"beside":{{{(beside ? "true" : "false")}}},"beneath":{{{(beside ? "false" : "true")}}},"past":0}"""
-            == seen.RootElement.GetProperty("prompts").GetProperty(width).GetRawText(), $"{equivalenceClass}: {seen.RootElement.GetProperty("prompts").GetProperty(width).GetRawText()}");
+            == seen.RootElement.GetProperty("widgets").GetProperty("prompts").GetProperty(width).GetRawText(), $"{equivalenceClass}: {seen.RootElement.GetProperty("widgets").GetProperty("prompts").GetProperty(width).GetRawText()}");
     }
 
     // A prompt moved goes to a number between its new neighbors, so one save moves it; with none left between, the page trades the two.

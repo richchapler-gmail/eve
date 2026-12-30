@@ -7,7 +7,7 @@ using System.Text.Json.Nodes;
 namespace maas.Data;
 
 // Match Nodes and Pull Associated, boxes 3 and 4 of the Recall Rule Set: the prompt's nouns and places against the person's nodes by cosine, then every memory that
-// stands on a chunk of a matched node, with nothing scored. Only try_recall reads by it. decision-recall-uses-only-what-the-recall-rule-set-shows
+// stands on a chunk of a matched node, with nothing scored. try_recall reads by it, and recall itself while Recall Through Nodes is on. decision-recall-uses-only-what-the-recall-rule-set-shows
 public static class NodeRecall
 {
     public const string FunctionName = "try_recall";
@@ -17,6 +17,9 @@ public static class NodeRecall
 
     // The table the pile scores in place of every memory.
     public const string Pulled = "Pulled";
+
+    public const string PathRows = "PathKept";
+    public const string PathColumn = "Path";
 
     // The nearest nodes shown for each word, matched or not, so a line between them can be chosen by eye.
     public const int MostShown = 12;
@@ -63,13 +66,43 @@ public static class NodeRecall
         [
             .. NodeLets(asked, userId),
             $"let Matched = materialize(Near | where {string.Join(" or ", Numbers(asked).Select(at => $"W{at} >= {asked.Bar.ToString("0.####", CultureInfo.InvariantCulture)}"))} | project Entity);",
-            "let ChunkKeys = materialize(union",
+            // Which chunk each matched node leads to, so what was pulled can be told node by node.
+            "let Leads = materialize(union",
             $"  (Memories | where Tier == 2 | project Key = tostring(Evidence[0]), TranscriptId = tostring(TurnIds[0]), Chunk | extend Theirs = tostring(split(Key, \"|\")[1]) == \"{TranscriptLanes.UserSummaryAuthor}\"",
-            "    | join kind=inner (BronzeNodes | where Words in (Matched)) on TranscriptId, Theirs | where Chunk has Words | distinct Key),",
-            "  (BetterNodes | where Words in (Matched) | mv-expand Key = ChunkIds to typeof(string) | distinct Key) | distinct Key);",
-            "let Named = materialize(Memories | extend MemoryId = hash(strcat(Tier, \"|\", Chunk, \"|\", Created)));",
-            $"let {Pulled} = materialize(Named | where MemoryId in ((Named | project MemoryId, Evidence | mv-expand Key = Evidence to typeof(string) | where Key in (ChunkKeys) | distinct MemoryId)) | project-away MemoryId);",
+            "    | join kind=inner (BronzeNodes | where Words in (Matched)) on TranscriptId, Theirs | where Chunk has Words | project Words, NodeTier = 2, Key),",
+            "  (BetterNodes | where Words in (Matched) | mv-expand Key = ChunkIds to typeof(string) | project Words, NodeTier = Tier, Key) | distinct Words, NodeTier, Key);",
+            // By what it was made from too, since both sides of a turn can say the same words at the same moment and only one be led to.
+            "let Named = materialize(Memories | extend MemoryId = hash(strcat(Tier, \"|\", Chunk, \"|\", Created, \"|\", tostring(Evidence))));",
+            "let Owned = materialize(Named | project MemoryId, Evidence | mv-expand Key = Evidence to typeof(string) | join kind=inner Leads on Key | distinct Words, NodeTier, MemoryId);",
+            $"let {Pulled} = materialize(Named | where MemoryId in ((Owned | distinct MemoryId)) | project-away MemoryId);",
         ];
+
+    // The rows the pile carries beside its memories: every matched node with its scores, and each one's memories, the closest few with a count of all.
+    // P1 is the whole prompt's cosine, since the page matches it whole. Each memory is a bag, since a list of packed arrays was not read back as arrays when it was tried.
+    public static string[] PathLets(Asked asked)
+        =>
+        [
+            "let MatchedNodes = union (BronzeNodes | where Words in (Matched) | distinct Words | extend NodeTier = 2), (BetterNodes | where Words in (Matched) | distinct Words, NodeTier = Tier);",
+            "let Pulls = Owned | join kind=inner (Named | project MemoryId, Tier, Chunk, P1, Key = iff(Tier == 2, tostring(Evidence[0]), strcat(Tier, \"|\", MemoryId))) on MemoryId",
+            "| order by Words asc, NodeTier asc, P1 desc | extend Place = row_number(1, Words != prev(Words) or NodeTier != prev(NodeTier))",
+            $"| summarize Count = count(), Kept = make_list_if(bag_pack(\"key\", Key, \"tier\", Tier, \"words\", substring(Chunk, 0, {(RecallPath.MostCharactersKept + 1).ToString(CultureInfo.InvariantCulture)}), \"score\", P1), Place <= {RecallPath.MostChunksKept.ToString(CultureInfo.InvariantCulture)}) by Words, NodeTier;",
+            $"let {PathRows} = union (MatchedNodes | join kind=inner Near on $left.Words == $right.Entity | project {PathColumn} = pack_array(\"node\", Words, NodeTier, {string.Join(", ", Numbers(asked).Select(at => $"W{at}"))})),",
+            $"  (Pulls | project {PathColumn} = pack_array(\"pull\", Words, NodeTier, Count, Kept));",
+        ];
+
+    // What those rows say, as a turn keeps it.
+    public static RecallPath ReadPath(Asked asked, IReadOnlyList<JsonObject> rows)
+    {
+        static double Score(JsonNode? value) => double.Parse(value!.ToString(), CultureInfo.InvariantCulture);
+        static JsonArray All(JsonNode? value) => value as JsonArray ?? (value?.ToString() is { } text && text.StartsWith('[') ? JsonNode.Parse(text) as JsonArray : null) ?? [];
+        var said = rows.Select(row => All(row[PathColumn])).Where(line => line.Count > 0).ToLookup(line => line[0]!.ToString());
+        var nodes = said["node"].Select(node => (Node: node[1]!.ToString(), Tier: Tier(node[2]?.ToString()), Scores: node.Skip(3).Select(Score).ToList())).ToList();
+        return new RecallPath(
+            asked.Words.Select((word, index) => new PathWord(word.Word, nodes.Where(node => node.Scores[index] >= asked.Bar).OrderByDescending(node => node.Scores[index])
+                .Select(node => new PathNode(node.Node, node.Tier, node.Scores[index])).ToList())).ToList(),
+            said["pull"].Select(pull => new PathPull(pull[1]!.ToString(), Tier(pull[2]?.ToString()),
+                All(pull[4]).Select(chunk => new PathChunk(chunk!["key"]!.ToString(), Tier(chunk["tier"]?.ToString()), chunk["words"]!.ToString(), Score(chunk["score"]))).ToList(), (int)Score(pull[3]))).ToList());
+    }
 
     // Each word's nearest nodes, Gold first on a tie, with how many nodes stand at each line.
     public static string NearestQuery(Asked asked, string userId)

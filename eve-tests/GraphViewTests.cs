@@ -560,7 +560,29 @@ public sealed class GraphViewTests
         Assert.Equal(5, root.GetProperty("edgeLabels").GetInt32());
     }
 
-    // In the page each tier is its metal, with a face, and beside its name what it is and its tier.
+    // Every line is one white hairline whoever said it, so the metal is what stands out.
+    [Fact]
+    public async Task Browser_draws_every_line_as_one_white_hairline()
+    {
+        static string[] Looks(JsonElement root) => root.GetProperty("looks").EnumerateArray().Select(look => look.GetString()!).ToArray();
+        var walked = Looks(await RenderedInBrowserAsync(BrowserRender.MissingEndpoint));
+        var photo = Looks(await RenderedInBrowserAsync(BrowserRender.Photo));
+
+        Assert.NotEqual(walked[0].Split(' ')[0], photo[0].Split(' ')[0]);
+        Assert.StartsWith("0 rgba(255,255,255,", Assert.Single(walked.Concat(photo).Select(look => look[(look.IndexOf(' ', StringComparison.Ordinal) + 1)..]).Distinct()), StringComparison.Ordinal);
+    }
+
+    // A tier switched off takes its own nodes off the graph, whatever kind they are, and leaves the other tiers.
+    [Fact]
+    public async Task Browser_a_tier_switched_off_takes_its_own_nodes_away()
+    {
+        var root = await RenderedInBrowserAsync(BrowserRender.HideSilver);
+
+        Assert.Empty(root.GetProperty("errors").EnumerateArray());
+        Assert.Equal(["bronze", "gold"], root.GetProperty("drawnAuthors").EnumerateArray().Select(node => node.GetString()!.Split('=')[0]));
+    }
+
+    // In the page each tier is its metal, with a face, and beside its name what it is alone, since the metal says its tier.
     [Fact]
     public async Task Browser_draws_each_tier_in_its_metal()
     {
@@ -569,7 +591,7 @@ public sealed class GraphViewTests
         Assert.Empty(root.GetProperty("errors").EnumerateArray());
         Assert.Empty(root.GetProperty("consoleErrors").EnumerateArray());
         Assert.Equal(3, root.GetProperty("icons").GetInt32());
-        Assert.Equal(6, root.GetProperty("badges").GetInt32());
+        Assert.Equal(3, root.GetProperty("badges").GetInt32());
         Assert.Equal(TierMetals.All.Select(metal => $"{metal.Tier.ToLowerInvariant()}={metal.Colour}").Order(StringComparer.Ordinal), root.GetProperty("colors").EnumerateArray().Select(each => each.GetString()));
     }
 
@@ -702,6 +724,9 @@ public sealed class GraphViewTests
         Assert.Equal([$"button:{tier}", "coat:Bronze"], drawing["nodes"]!.AsArray().Select(node => $"{node!["id"]}:{node["tier"]}"));
         Assert.Equal(["button>coat"], drawing["links"]!.AsArray().Select(link => $"{link!["source"]}>{link["target"]}"));
         Assert.Equal(new[] { "Bronze", tier }.Distinct(), drawing["metals"]!.AsArray().Select(metal => metal!["tier"]!.ToString()));
+        // The side bar names every tier, one that holds nothing yet too, each in its own metal.
+        Assert.Equal(TierMetals.All.Select(metal => metal.Tier), drawing["sources"]![0]!["tiers"]!.AsArray().Select(each => each!["name"]!.ToString()));
+        Assert.All(TierMetals.All.Zip(drawing["sources"]![0]!["tiers"]!.AsArray()), pair => Assert.Contains(pair.First.Colour, pair.Second!["svg"]!.ToString(), StringComparison.Ordinal));
         Assert.Equal(rank > 0, drawing["portraits"]!["button"] is not null);
         Assert.StartsWith(rows + "; Speaker=", string.Join("; ", pressed!["rows"]!.AsArray().Select(row => $"{row!["label"]}={row["text"]}")), StringComparison.Ordinal);
         Assert.All(asked, query => Assert.Contains("SilverNodes | where UserId in (\"u1\") | summarize arg_max(Made, IsCurrent", query, StringComparison.Ordinal));
@@ -718,7 +743,7 @@ public sealed class GraphViewTests
         Assert.DoesNotContain("Taken", reader.BuildNodesQuery() + new GraphTrailsReader((_, _) => Task.FromResult(string.Empty)).BuildTrailsQuery(), StringComparison.Ordinal);
         Assert.Equal("", drawn["nodes"]![0]!["tier"]!.ToString());
         Assert.Empty(drawn["metals"]!.AsArray());
-        Assert.Contains("#e8eef6", drawn["sources"]![0]!["svg"]!.ToString(), StringComparison.Ordinal);
+        Assert.Empty(drawn["sources"]![0]!["tiers"]!.AsArray());
     }
 
     // A word judged no thing where it was said is left out of what is drawn, counted and pressed, its edges with it.
@@ -843,7 +868,7 @@ public sealed class GraphViewTests
         Assert.Contains("where UserId == \"u\\\"1\"", asked);
     }
 
-    private enum BrowserRender { MissingEndpoint, HideEve, Error, HideNames, Photo, Tiers }
+    private enum BrowserRender { MissingEndpoint, HideEve, Error, HideNames, Photo, Tiers, HideSilver }
 
     // One headless browser renders them all, because starting it is most of each render's time; the first test to ask starts it.
     private static readonly Lazy<Task<JsonElement[]>> BrowserRenders = new(RenderAllInBrowserAsync);
@@ -870,7 +895,7 @@ public sealed class GraphViewTests
             with { NodeOnlyMode = true, TrailMode = true, Kinds = new Dictionary<string, string>() };
 
         // In BrowserRender's order, since each test reads its result by that position.
-        (GraphSnapshot Snapshot, string Mode)[] jobs = [(dogVisitsPark, "snapshot"), (dogVisitsPark, "hide-eve"), (dogAlone, "error"), (dogAndRex, "hide-names"), (Pictured(), "snapshot"), (tiers, "snapshot")];
+        (GraphSnapshot Snapshot, string Mode)[] jobs = [(dogVisitsPark, "snapshot"), (dogVisitsPark, "hide-eve"), (dogAlone, "error"), (dogAndRex, "off-Name"), (Pictured(), "snapshot"), (tiers, "snapshot"), (tiers, "off-Silver")];
 
         var payloadPaths = new List<string>();
         var start = new ProcessStartInfo("node") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };

@@ -181,7 +181,7 @@ public static class GraphNodeSizing
     public static double ValueForTurns(long turns) => Math.Max(1, turns);
 }
 
-// How solid a node or trail is drawn, from how often it was walked against the most walked on the page.
+// How solid a node is drawn, from how often it was walked against the most walked on the page.
 // Log scale, because walk counts run from one to hundreds and a straight line would leave nearly everything faint.
 public static class GraphStrength
 {
