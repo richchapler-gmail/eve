@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-30 · Build 1.2026.1230.1458 · Error: Recall Reads Led Turns
+### 2026-12-30 · Build 1.2026.1230.1501 · Error: Recall Reads Led Turns
 
 Queue item q-9611de3b4e. Build 1.2026.1230.1439 scored only the memories the nodes lead to and gave the same rows, but asked live it was no quicker: 4.6, 5.8 and 6.3 seconds for three prompts in try_recall, against 4.8, 5.3 and 6.2 before. Scoring was not the wait, and nothing here could say what was. So two things: with timed true, try_recall runs the search through nodes cut off after each part it keeps, one at a time, and says how long each took; and that search now matches the nodes first and reads only the chunks of the turns they lead to, where it read all 82,000, brought each to its newest writing and hashed it before asking the nodes. With Recall Through Nodes off nothing changes.
 The rows are meant to be the same, and that it is quicker is not yet shown: the test copy is too small to tell. Both are to be read live with the three prompts on the item, and timed says where any wait still is.
