@@ -65,6 +65,7 @@ public static class DeployStepCatalog
             [DeployDataExplorerSchema.StepId] = () => new DeployDataExplorerSchema(credential),
             ["azure-event-hub"] = () => new DeployAzureEventHub(credential),
             [CheckGitHubDeployTrusts.StepId] = () => new CheckGitHubDeployTrusts(credential),
+            [CheckGroupAccess.StepId] = () => new CheckGroupAccess(credential, () => services.Administrator?.Invoke()),
             [DeployGitHubDeployIdentity.StepId] = () => new DeployGitHubDeployIdentity(credential),
             [DeployGitHubDeployIdentity.TestCopyStepId] = () => new DeployGitHubDeployIdentity(credential),
             [DeployCustomRole.SharedGroupStepId] = () => new DeployCustomRole(credential, DeployCustomRole.SharedGroupStepId, DeployCustomRole.SharedGroup),

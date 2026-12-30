@@ -21,15 +21,11 @@ public sealed class CheckGitHubDeployTrusts(Func<string, TokenCredential> creden
 
     public TimeSpan ProbeTimeout => TimeSpan.FromSeconds(60);
 
-    // The live eve as a context of its own, so a copy's try asks for the trusts she declares and not the copy's.
-    private static DeployContext LiveEve(DeployContext context)
-        => context.SharedParentsHome() with { SharedParentsPrefix = null, SharedParentsResourceGroupName = null };
-
     // Whether the deploy may go on, and what is said. A list nobody could read stops the live eve's own deploy; a copy's try only says so, since a copy's
     // own identity is not to read the live eve's: decision-each-test-copy-signs-in-as-itself
     public static (bool MayGoOn, string Said) Judge(DeployContext context, int status, string credentialsJson, string mainSubject)
     {
-        var live = LiveEve(context);
+        var live = context.LiveEve();
         string name = DeployGitHubDeployIdentity.IdentityName(live);
         return status is < 200 or > 299 ? (context.SharesParents, $"who {name} trusts could not be read: {status}")
             : DeployGitHubDeployIdentity.TrustsAsDeclared(live, credentialsJson, mainSubject) ? (true, $"{name} trusts main and test and nobody else")
@@ -42,7 +38,7 @@ public sealed class CheckGitHubDeployTrusts(Func<string, TokenCredential> creden
             return (false, "no github.com remote named origin in .git/config, so nobody can say whom to trust");
         string subject = await DeployGitHubDeployIdentity.SubjectOfAsync(named, cancellationToken);
         using var http = await DeployArmCredential.CreateClientAsync(credentialFactory(context.TenantId), TimeSpan.FromSeconds(30), cancellationToken);
-        using var response = await http.GetAsync(DeployGitHubDeployIdentity.CredentialsUri(LiveEve(context)), cancellationToken);
+        using var response = await http.GetAsync(DeployGitHubDeployIdentity.CredentialsUri(context.LiveEve()), cancellationToken);
         return Judge(context, (int)response.StatusCode, await response.Content.ReadAsStringAsync(cancellationToken), subject);
     }
 

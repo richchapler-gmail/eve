@@ -513,6 +513,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DataExplorerDatabase.cs" Link="Deploy\DataExplorerDatabase.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\ArmTemplateDeployment.cs" Link="Deploy\ArmTemplateDeployment.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployAzureEventHub.cs" Link="Deploy\DeployAzureEventHub.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\CheckGroupAccess.cs" Link="Deploy\CheckGroupAccess.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\CheckGitHubDeployTrusts.cs" Link="Deploy\CheckGitHubDeployTrusts.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployGitHubDeployIdentity.cs" Link="Deploy\DeployGitHubDeployIdentity.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployCustomRole.cs" Link="Deploy\DeployCustomRole.cs" />
@@ -532,7 +533,6 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployMicrosoftFoundry.cs" Link="Deploy\DeployMicrosoftFoundry.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployMicrosoftFoundryModel.cs" Link="Deploy\DeployMicrosoftFoundryModel.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployMicrosoftFoundryProject.cs" Link="Deploy\DeployMicrosoftFoundryProject.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\RetireFoundryAccounts.cs" Link="Deploy\RetireFoundryAccounts.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployPermanentResourceGroup.cs" Link="Deploy\DeployPermanentResourceGroup.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\GenerateTimestamp.cs" Link="Deploy\GenerateTimestamp.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\ManifestDeployStep.cs" Link="Deploy\ManifestDeployStep.cs" />
