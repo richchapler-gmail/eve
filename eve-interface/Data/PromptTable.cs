@@ -49,6 +49,9 @@ public static class PromptTable
     {
         // Everything its prompts do between them, in one line.
         public string Does { get; init; } = string.Empty;
+
+        // Whether try_prompts runs them over words typed on the page, which Gold's need other memories for.
+        public bool Tried { get; init; } = true;
     }
 
     public static Tier BronzeChunk { get; } = new("Bronze Chunk", "Bronze", JobModels.Chunk, TurnSummary.Caller, "embed_turn", BronzeSteps.Adds, false)
@@ -59,8 +62,10 @@ public static class PromptTable
     public static Tier SilverNode { get; } = new(NodeTiers.SilverNodeTier, NodeTiers.SilverNodeTier, JobModels.SilverNodes, NodeMaking.Caller, NodeMaking.SilverFunctionName, string.Empty, false, Iterated: false)
         { Does = "Leaves out the words that name no thing, groups the rest, and says what type of thing each is." };
 
-    // Gold's prompts join as their own work is moved to the table.
-    public static IReadOnlyList<Tier> Tiers { get; } = [BronzeChunk, SilverChunk, SilverNode];
+    public static Tier GoldChunk { get; } = new("Gold Chunk", "Gold", JobModels.WholeGold, GoldMaking.Caller, GoldMaking.ToolName, GoldMaking.Adds, true)
+        { Does = "Joins the memories that say the same thing into one, and says it better.", Tried = false };
+
+    public static IReadOnlyList<Tier> Tiers { get; } = [BronzeChunk, SilverChunk, SilverNode, GoldChunk];
 
     // A row written before tiers were named in full holds only its group.
     private static Tier? TierNamed(string name) => Tiers.FirstOrDefault(tier => string.Equals(tier.Name, name.Trim(), StringComparison.OrdinalIgnoreCase) || string.Equals(tier.Group, name.Trim(), StringComparison.OrdinalIgnoreCase));
@@ -78,7 +83,7 @@ public static class PromptTable
 
     // The prompts eve was built with, each its row's first version and what runs if the table can't be read; changing one here changes nothing once it is in the table.
     public static IReadOnlyList<Kept> All { get; } = [new Kept(BronzeChunk, Gap, TurnSummary.Instruction), .. SilverMaking.Prompts.Select((prompt, at) => new Kept(SilverChunk, (at + 1) * Gap, prompt)),
-        .. NodeMaking.SilverPrompts.Select((prompt, at) => new Kept(SilverNode, (at + 1) * Gap, prompt))];
+        .. NodeMaking.SilverPrompts.Select((prompt, at) => new Kept(SilverNode, (at + 1) * Gap, prompt)), .. GoldMaking.Prompts.Select((prompt, at) => new Kept(GoldChunk, (at + 1) * Gap, prompt))];
 
     // Every prompt there is, in its tier's order: the table's rows, and any built-in one the table has no row for.
     public static IReadOnlyList<Kept> Standing(IReadOnlyList<Version> versions)

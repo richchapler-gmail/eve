@@ -24,8 +24,9 @@ public static class JobModels
     public static ModelJob QueueAsks { get; } = new("modelEnterQueueAsks", "Queue Manager", "Finds what you asked for in a conversation and puts it on your list.");
     public static ModelJob SecurityManager { get; } = new("modelSecurityManager", "Security Manager", "Reads a finished change for ways in before it goes live.");
 
-    // What a prompt runs on that is no choice of the page's: Silver and its nodes run Small, the judge is held, and each evaluation names what answers.
+    // What a prompt runs on that is no choice of the page's: Silver, its nodes and Gold run Small, the judge is held, and each evaluation names what answers.
     public static ModelJob WholeSilver { get; } = new("wholeSilver", "Whole Silver", "Makes whole Silver memories of what was said, every quarter hour.");
+    public static ModelJob WholeGold { get; } = new("wholeGold", "Whole Gold", "Joins the memories that say the same thing into one, for a few named by hand.");
     public static ModelJob SilverNodes { get; } = new("silverNodes", "Silver Nodes", "Takes out the words that name no thing and puts together the forms of one, for a few turns at a time.");
     public static ModelJob Judge { get; } = new("judge", "Judge", "Grades each evaluation answer. Held where it is, since a different judge's scores cannot be compared with the old ones.");
     public static ModelJob EvaluationAnswer { get; } = new("answer", "Answer", "Answers an evaluation's questions on the model the evaluation names.");
@@ -53,7 +54,7 @@ public static class JobModels
             .GroupBy(row => row.Text("Id")!, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => new Choice(catalog.SizeOf(group.First().Text("Text"))!, group.First().Time("Timestamp"), group.First().Text("Source") ?? string.Empty), StringComparer.Ordinal);
 
-    private static bool HeldSmall(ModelJob job) => job == WholeSilver || job == SilverNodes;
+    private static bool HeldSmall(ModelJob job) => job == WholeSilver || job == WholeGold || job == SilverNodes;
 
     // The exact model a job runs: Small for one held there, the one behind its chosen size, or the one Deploy All set while none is chosen.
     public static string ModelFor(ModelJob job, IReadOnlyDictionary<string, Choice> choices, ModelCatalog catalog, Func<ModelJob, string> deployed)
