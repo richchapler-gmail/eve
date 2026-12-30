@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-30 · Build 1.2026.1230.307 · Interface: Spike's Roomier Bottom Row
+
+Queue item q-8300a3bb91. On Spike the nodes of a turn stand several to a line, and the bottom row is taller, so a turn's nodes are read without scrolling. A line in or out of one runs between the rows to the word itself.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 10 lines more; tests 1 check more in the page's walk.
+
 ### 2026-12-30 · Build 1.2026.1230.217 · Documentation: Words Catch Up
 
 Queue item q-30fecdcae9, from the nightly documentation look. The schema's comment and docstring for SilverNodes say what a Silver node is since follow_bronze makes it, one thing said in one turn, and that joining duplicates is Gold's; refine_chunks says it may be paused; six new comments of three lines or more are two or fewer; and the diagram's box for what an admin does by hand names get_prompts, set_prompt and try_prompts. Nothing runs differently.

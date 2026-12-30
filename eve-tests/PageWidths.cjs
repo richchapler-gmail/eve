@@ -300,7 +300,7 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
         document.body.appendChild(host);
         const lines = () => flowShown.links.map(link => link.from + ' > ' + link.to), settled = () => new Promise(resolve => setTimeout(resolve, 60));
         drawFlow(turn, host); await settled();
-        const answer = { lines: lines(), drawn: host.querySelectorAll('.flow-line').length, wrong: [...host.querySelectorAll('.flow-line')].filter(line => /NaN|undefined/.test(line.getAttribute('d'))).length,
+        const answer = { lines: lines(), drawn: host.querySelectorAll('.flow-line:not(.tail)').length, tails: [...host.querySelectorAll('.flow-line.tail')].filter(tail => tail.dataset.line === String(flowShown.links.findIndex(link => link.to === 'silverNode:s2'))).length, wrong: [...host.querySelectorAll('.flow-line')].filter(line => /NaN|undefined/.test(line.getAttribute('d'))).length,
             boxes: [...host.querySelectorAll('.flow-name')].map(name => name.textContent), marked: [...host.querySelectorAll('.flow-word')].map(word => word.textContent),
             sideways: host.scrollWidth > host.clientWidth, tall: host.scrollHeight > host.clientHeight + 1 };
         const word = host.querySelector('.flow-word');
