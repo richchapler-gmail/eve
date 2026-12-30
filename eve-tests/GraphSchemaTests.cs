@@ -4203,6 +4203,15 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains($"<label class=\\\"checkbox\\\" title=\\\"{words}\\\">", drawn);
     }
 
+    // The graph's search box holds words with a cross that gives the whole graph back; the words themselves wait for Enter or Go.
+    [Fact]
+    public async Task TheGraphsSearchIsClearedByItsCross()
+    {
+        using var seen = JsonDocument.Parse(await PagesWalked.Value);
+
+        Assert.Equal("""{"fits":true,"crossEmpty":false,"crossHeld":true,"neverSearched":[],"searched":["dog"],"line":"Nothing in this graph is named dog","cleared":[""],"after":"|true|9 nodes|false","pickedCleared":[""],"overtaken":"9 nodes|everything|false"}""", seen.RootElement.GetProperty("graph").GetRawText());
+    }
+
     // The switches beside the graph: what is drawn of what, with a search and a hidden kind both narrowing it.
     [Theory]
     [InlineData("null", "[]", "4 nodes, 3 edges", "nothing narrowed")]
