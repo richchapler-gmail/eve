@@ -4078,6 +4078,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.StartsWith("A try stops here", Texts(trial.GetProperty("all"))[0], StringComparison.Ordinal);
         Assert.Equal("1 statement", Texts(trial.GetProperty("all"))[1]);
         Assert.Equal(0, trial.GetProperty("wrong").GetInt32());
+        Assert.Equal(["Every shed gets its day", "Dashed: not meant word for word, so it goes no further"], Texts(trial.GetProperty("figurative")));
     }
 
     // What a turn became names only this turn's Bronze, by the same key its own memories carry, so a line can join the two.

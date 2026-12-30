@@ -341,10 +341,10 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
         // A try: each prompt between what it was given and what came of it, and a memory pressed is lit back to the words it came from.
         const asked = (prompt, chunks, rest) => ({ key: prompt, prompt, given: '', gave: '', error: '', cost: 0.0012, milliseconds: 900, chunks, rest });
         const said = 'Alex asked about the shed', tried = triedTurn(turn, { done: true, message: '1 Silver memory, shown and not kept.', prompts: [['Bronze Chunk', 'Listen'], ['Silver Chunk', 'Find'], ['Silver Chunk', 'Write'], ['Silver Node', 'Judge']].map(([tierName, name]) => ({ tierName, name })),
-            calls: [asked('Listen', [{ words: said, kind: 'question' }], ''), asked('Find', [], '{"matters":[{"about":"the shed"}]}'), asked('Write', [{ words: 'Alex wonders if the shed is green', kind: 'fact' }], '')],
+            calls: [asked('Listen', [{ words: said, kind: 'question' }, { words: 'Every shed gets its day', kind: 'figurative' }], ''), asked('Find', [], '{"matters":[{"about":"the shed"}]}'), asked('Write', [{ words: 'Alex wonders if the shed is green', kind: 'fact' }], '')],
             silver: [{ memory: 'Alex wonders if the shed is green', kind: 'fact', bronze: [said], words: [] }], graph: { nodes: [{ words: 'shed', forms: ['shed'], type: 'place', bronze: [] }], wrong: [], unread: [], message: '' } });
         drawFlow(tried, host, 'chunk'); await settled();
-        const trial = { boxes: names(), wrong: wrong(), gave: host.querySelector('[data-box=step1] .flow-list').textContent };
+        const trial = { boxes: names(), wrong: wrong(), gave: host.querySelector('[data-box=step1] .flow-list').textContent, figurative: [host.querySelector('[data-box=bronzeChunk] .left-out .words').textContent, host.querySelector('[data-box=bronzeChunk] .flow-list').lastElementChild.textContent] };
         host.querySelector('[data-box=silverChunk] .tpill').click(); trial.lit = pills();
         drawFlow(tried, host, 'node'); await settled(); trial.nodes = names();
         drawFlow(tried, host, 'all'); await settled(); trial.all = [host.querySelector('[data-box=response] .flow-text').textContent, host.querySelector('[data-box=silverChunk] .flow-text').textContent];

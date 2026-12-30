@@ -1092,6 +1092,7 @@ public sealed class EnrichFunctionTests
         Assert.DoesNotContain("let Spread = Memories", query, StringComparison.Ordinal);
         Assert.DoesNotContain("NotKnown", query, StringComparison.Ordinal);
         Assert.DoesNotContain("Misread", query, StringComparison.Ordinal);
+        Assert.Contains("| where Kind !in (\"figurative\", \"joke\"))", query, StringComparison.Ordinal);
         Assert.All(new[] { query, maas.Data.NodeRecall.NearestQuery(Asked(0.7, "dogs", "lake"), "ash") }, each => { Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(each)); Assert.DoesNotContain("\n\n", each, StringComparison.Ordinal); });
     }
 
@@ -1401,7 +1402,7 @@ public sealed class EnrichFunctionTests
         string query = maas.Data.ChunkRecall.Pile([[0.1]], "ash", "current");
 
         Assert.Contains("Position = iff(Author == \"EveSummary\", Position + 1000, Position)", query, StringComparison.Ordinal);
-        Assert.Contains("| where Kind !in (\"question\", \"joke\"));", query, StringComparison.Ordinal);
+        Assert.Contains("| where Kind !in (\"question\", \"figurative\", \"joke\"));", query, StringComparison.Ordinal);
         Assert.Contains("and Answered == false | distinct TranscriptId;", query, StringComparison.Ordinal);
         Assert.Contains("| where Author != \"EveSummary\" or TranscriptId !in (NotKnown)", query, StringComparison.Ordinal);
         Assert.DoesNotContain("Payload", query, StringComparison.Ordinal);

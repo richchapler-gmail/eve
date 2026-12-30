@@ -32,7 +32,7 @@ public static class NodeRecall
 
     // The page's rules and no other. Its previously created chunks leave out the message itself, and reading the closest first changes nothing that is packed.
     public static readonly IReadOnlyList<RecallRule> PageRules =
-        [RecallRules.CosineSimilarity, RecallRules.Bar, RecallRules.StandsOut, RecallRules.MostPacked, RecallRules.PurerFirst, RecallRules.Hides, RecallRules.NotItself, RecallRules.ClosestRead];
+        [RecallRules.CosineSimilarity, RecallRules.Bar, RecallRules.StandsOut, RecallRules.MostPacked, RecallRules.PurerFirst, RecallRules.Hides, RecallRules.NotItself, RecallRules.ClosestRead, RecallRules.IgnoreFigurative];
 
     // The words of a prompt that have a vector, each once, and how close a node must be to one of them.
     public sealed record Asked(IReadOnlyList<(string Word, string Vector)> Words, double Bar)

@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-30 · Build 1.2026.1230.637 · Memory: Ignore Figurative
+
+Queue item q-a18801c9a1. What is not meant word for word, a joke, sarcasm, a saying or an exaggeration, is one kind, figurative, in place of joke. It is kept in Bronze with its badge, and nothing that remembers reads it: not Silver, not Gold, and not recall, which let jokes through while it goes through nodes. A row already filed as a joke reads as figurative, and none is rewritten. On the Spike such a piece is dashed and says it goes no further. The prompt that marks them is a row of its own, Ignore Figurative, waiting for the owner's press.
+Substrate: Azure unchanged but one more value mark_jokes takes; Data Explorer unchanged; code about 25 lines more; tests brought along and 2 checks more.
+
 ### 2026-12-30 · Build 1.2026.1230.625 · Interface: Try On Every Spike
 
 Queue item q-c1b3a01076. Type something beside the Spike's four buttons and press Try, and all four screens draw it as they draw a turn: how it would be recalled for, then its chunks and nodes as each prompt answers, with each prompt in a box of its own between what it was given and what came of it, and what it cost. A memory pressed is lit back to the words it came from. Nothing is kept, and Back to the Transcript returns to the turn. try_recall takes turn, which packs the words by enrich_prompt's own steps and gives them back as a turn.

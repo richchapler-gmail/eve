@@ -4283,7 +4283,7 @@ const turnWhen = iso => formatWhen(iso);
 // A pill pressed copies its whole words, which its width may have cut short; its hover says what it is and where it came from.
 const textPill = (text, half, role) => `<span class="pill pill-fit tpill${half ? " half" : ""}${role ? " packed-" + role : ""}" data-copy="${escapeText(text)}" title="${escapeText(text)}\n\nPress to copy"><span class="words">${escapeText(text)}</span></span>`;
 // Each kind's pastel, by name, a chunk's and a word's alike; one not named here stays near white.
-const KIND_PASTELS = { statement: "blue", preference: "pink", opinion: "lavender", plan: "green", question: "yellow", joke: "orange", noun: "yellow", name: "peach", location: "teal", verb: "green", adjective: "lavender", instruction: "blue", transcript: "lavender" };
+const KIND_PASTELS = { statement: "blue", preference: "pink", opinion: "lavender", plan: "green", question: "yellow", figurative: "orange", joke: "orange", noun: "yellow", name: "peach", location: "teal", verb: "green", adjective: "lavender", instruction: "blue", transcript: "lavender" };
 const kindBadge = kind => !kind ? "" : `<span class="pill kindbox${KIND_PASTELS[kind] ? " kind-" + KIND_PASTELS[kind] : ""}">${escapeText(kind)}</span>`;
 const tierBadge = tier => tier ? `<span class="pill kindbox tier-${escapeText(tier)}">${escapeText(tier)}</span>` : "";
 // Whom a packed instruction was written for: all, the person by their short name, or one of eve's own by its name; none is drawn where it is not known.
@@ -4572,7 +4572,7 @@ function flowOf(turn) {
   const bronze = {};
   for (const [side, name] of [["prompt", "Prompt"], ["response", "Response"]])
     turn[side].chunks.filter(chunk => chunk.tier === "Bronze").forEach(chunk => {
-      const id = add("bronzeChunk", `${side}|${chunk.chunk}`, { words: chunk.chunk, badge: chunk.kind, side: name });
+      const id = add("bronzeChunk", `${side}|${chunk.chunk}`, { words: chunk.chunk, badge: chunk.kind, side: name, out: chunk.kind === "figurative" });
       if (chunk.key) bronze[chunk.key] = id;
       link(`${side}:whole`, id);
     });
@@ -4679,7 +4679,8 @@ function drawFlow(turn, view, drawing) {
     // What was read of each tier stands by itself, the empty ones too, so it shows which were used.
     if (box === "match" || box === "pull") return ["Gold", "Silver", "Bronze"].map(tier => { const own = things.filter(thing => thing.tier === tier); return `<div class="flow-tier tier-line-${tier}"><div class="flow-side">${tier} ${box === "match" ? "Node" : "Chunk"}</div>${own.length ? own.map(thing => flowThing({ ...thing, tier: "" })).join("") : `<div class="flow-says">None</div>`}</div>`; }).join("")
       + (box === "pull" ? `<div class="flow-says">The closest of ${turn.path.pulled.reduce((sum, pull) => sum + pull.count, 0).toLocaleString()}</div>` : "");
-    return things.map((thing, index) => { const heading = thing.group || thing.side, last = index && (things[index - 1].group || things[index - 1].side); return (heading && heading !== last ? `<div class="flow-side">${escapeText(heading)}</div>` : "") + flowThing(thing); }).join("");
+    return things.map((thing, index) => { const heading = thing.group || thing.side, last = index && (things[index - 1].group || things[index - 1].side); return (heading && heading !== last ? `<div class="flow-side">${escapeText(heading)}</div>` : "") + flowThing(thing); }).join("")
+      + (box === "bronzeChunk" && things.some(thing => thing.out) ? `<div class="flow-says">Dashed: not meant word for word, so it goes no further</div>` : "");
   };
   view.innerHTML = `<div class="flow${turn.redrawn ? "" : " opening"}${stepped ? " stepped" : ""}" data-flow="${drawing}"${stepped ? ` style="grid-template-columns:repeat(${placed.length}, fit-content(420px))"` : ""}><svg aria-hidden="true"></svg>` + placed.map(({ box, name, does, lane, column, tier, step }) =>
     `<section class="flow-box${tier ? " tier-line-" + tier : ""}${!high && FLOW_WORDS.has(box) ? " of-words" : ""}" data-box="${box}" aria-label="${name}"${high ? ` tabindex="0" title="${escapeText(does)}. Press to see it in detail."` : ""} style="grid-row:${lane};grid-column:${column};--column:${column - 1}"><div class="flow-name">${name}</div><div class="flow-does">${escapeText(high ? FLOW_BRIEF[box] : does)}</div><div class="flow-list">${high ? `<div class="flow-text">${escapeText(flowCount(turn, flow, box))}</div>` : (box === "score" && flow.boxes.score.length ? `<div class="flow-side">You said</div><div class="flow-text">“${escapeText(flowCut(turn.prompt.text, 140))}”</div>` : "") + (step ? flowStep(step) : texts[box] || listed(box))}</div></section>`).join("") + `<svg class="over" aria-hidden="true"></svg></div>`;
@@ -4784,7 +4785,7 @@ const dropDragClick = event => { if (dragEnded) { dragEnded = false; event.stopP
 const letDrag = view => { view.addEventListener("pointerdown", dragAlong); view.addEventListener("click", dropDragClick, true); };
 
 // A try drawn as a turn is: how it would be recalled for, then its chunks and nodes as each prompt answers, and nothing kept. Bronze is what the last of its
-// prompts gave, the jokes too, and Silver names the Bronze it came from by its words.
+// prompts gave, the figures of speech too, and Silver names the Bronze it came from by its words.
 const SPIKE_TRIED = { response: "A try stops here, at what the answer would be made from", goldChunk: "A try stops at Silver: Gold joins a memory to all the others", goldNode: "A try stops at Silver: Gold joins a node to all the others" };
 function triedTurn(turn, tried, failed) {
   const waits = failed || (!tried ? "Not asked yet" : tried.done ? tried.message || "None" : "Not made yet"), calls = tried ? tried.calls : [], prompts = tried ? tried.prompts : [];

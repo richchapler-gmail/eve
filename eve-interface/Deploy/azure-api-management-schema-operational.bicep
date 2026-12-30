@@ -243,6 +243,7 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               kind: {
                 type: 'string'
                 enum: [
+                  'figurative'
                   'joke'
                   'statement'
                   'opinion'
@@ -250,7 +251,7 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                   'plan'
                   'question'
                 ]
-                description: 'joke when left out; another kind takes back a chunk that was meant after all.'
+                description: 'figurative when left out, which a joke is too; another kind takes back a chunk that was meant after all.'
               }
             }
           }

@@ -329,8 +329,8 @@ public static class TestInstanceUse
         var (plain, joke) = (Kinds(PlainFactWord), Kinds(JokeWord));
         if (plain.Length == 0 || joke.Length == 0)
             return null;
-        return plain.Contains(ChunkKinds.Joke)
-            ? (Outcome.Failed, "a plain fact was filed as a joke, so it would be forgotten")
+        return plain.Any(ChunkKinds.NotMeant.Contains)
+            ? (Outcome.Failed, "a plain fact was filed as figurative, so it would be forgotten")
             : (Outcome.Answered, $"a plain fact was kept as a {plain[0]} and a joke was filed as a {joke[0]}");
     }
 
