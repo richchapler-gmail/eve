@@ -41,6 +41,7 @@ public static class TranscriptTurnView
             ["response"] = Side(MarkdownPlainText.Strip(exchange.Response), vectors.ResponseCell,
                 exchange.ResponseEntities, exchange.ResponseChunks, exchange.ResponseTiers,
                 missing, summarizing),
+            ["path"] = Path(exchange.PackedPrompt, hasPacked),
             // Each memory packed carries its own why, its score line, so the page shows it on the pill rather than in a box of its own.
             ["packed"] = new JsonObject
             {
@@ -92,6 +93,28 @@ public static class TranscriptTurnView
             ["chunksText"] = missing,
             ["chunksSpinning"] = chunksSpinning
         };
+
+    // Matched and Pulled: each parsed word with its nodes, each node with its chunks, closest first, and which words led to it, so one can be followed through.
+    private static JsonObject Path(string kept, bool packed)
+    {
+        var (path, state) = RecallPath.Read(kept, packed);
+        return new JsonObject
+        {
+            ["state"] = state,
+            ["matched"] = new JsonArray((path?.Words ?? []).Select(word => (JsonNode?)new JsonObject
+            {
+                ["word"] = word.Word,
+                ["nodes"] = new JsonArray(word.Nodes.OrderByDescending(node => node.Score).Select(node => (JsonNode?)new JsonObject { ["node"] = node.Node, ["tier"] = node.Tier, ["score"] = Two(node.Score) }).ToArray())
+            }).ToArray()),
+            ["pulled"] = new JsonArray((path?.Pulled ?? []).Select(pull => (JsonNode?)new JsonObject
+            {
+                ["node"] = pull.Node, ["tier"] = pull.Tier, ["count"] = pull.Count,
+                ["words"] = new JsonArray(path!.Words.Select((word, index) => (word, index)).Where(pair => pair.word.Nodes.Any(node => node.Node == pull.Node && node.Tier == pull.Tier))
+                    .Select(pair => (JsonNode?)JsonValue.Create(pair.index)).ToArray()),
+                ["chunks"] = new JsonArray(pull.Chunks.OrderByDescending(chunk => chunk.Score).Select(chunk => (JsonNode?)new JsonObject { ["words"] = chunk.Words, ["tier"] = chunk.Tier, ["score"] = Two(chunk.Score) }).ToArray())
+            }).ToArray())
+        };
+    }
 
     private static int Place(RecallScoreLine line)
         => int.TryParse(line.Name.Replace("Memory ", string.Empty, StringComparison.Ordinal), out int number) ? number : 0;

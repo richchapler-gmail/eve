@@ -464,6 +464,20 @@ window.addEventListener("message", event => {
   .tier-Transcripts { background: var(--transcripts); } .tier-Bronze, .pill .pill.tier-Bronze { background: var(--bronze); color: var(--bronze-ink); } .tier-Silver, .pill .pill.tier-Silver { background: var(--silver); } .tier-Gold, .pill .pill.tier-Gold { background: var(--gold); }
   .turn { position: relative; margin: 2px 3px var(--gap-large); padding: var(--gap-small) var(--gap-medium) var(--gap-large); background: #1f4466; border-radius: var(--corner-radius); }
   .turn .headline { text-align: right; font-size: var(--font-panel-heading); line-height: 1.375; font-weight: 400; color: #fff; }
+  /* The prompt's half beside the answer's, or above it where a turn is too narrow for both; measured on the turn, since the side bar takes its share. */
+  .turn { container: turn / inline-size; }
+  .turn .halves { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: var(--gap-large); row-gap: var(--gap-small); align-items: start; margin-bottom: var(--gap-small); }
+  @container turn (max-width: 800px) { .turn .halves { grid-template-columns: minmax(0, 1fr); } }
+  .turn .halves .tpill.half { max-width: 100%; }
+  /* Matched and Pulled: a word or a node, then what it led to; a word pressed leaves lit only its own. */
+  .turn .path { display: flex; flex-direction: column; gap: var(--gap-small); flex: 1; min-width: 0; margin: 1px 0; }
+  .turn .path-line { display: flex; gap: var(--gap-medium); align-items: baseline; }
+  .turn .path-line > .tpill { flex: none; max-width: 40%; }
+  .turn .path-line .pills { margin: 0; }
+  .turn .path-line .not-packed { flex-basis: 100%; margin: 0; } .turn .not-packed { font-size: var(--font-caption); }
+  @container turn (max-width: 500px) { .turn .path.pulled .path-line { flex-wrap: wrap; row-gap: var(--gap-small); } .turn .path.pulled .path-line > .tpill { max-width: 100%; } .turn .path.pulled .path-line > .pills { flex: 1 0 100%; padding-left: var(--gap-medium); box-sizing: border-box; } }
+  .turn .path-line.unlit { opacity: 0.25; }
+  .tpill[data-word] { cursor: pointer; }
   .turn .sections { display: grid; grid-template-columns: 112px minmax(0, 1fr); column-gap: var(--gap-medium); row-gap: var(--gap-small); }
   .turn .label { font-size: var(--font-label); line-height: 1.15; color: #d6e2ee; margin-top: 2px; }
   /* A name beneath another is a size down, which is also the size of the words it stands beside. */
@@ -498,10 +512,10 @@ window.addEventListener("message", event => {
   .legend { display: flex; flex-wrap: wrap; column-gap: var(--gap-medium); box-sizing: border-box; border: var(--outline); border-radius: var(--corner-radius); padding: 1px var(--gap-small) 2px; font-size: var(--font-caption); line-height: 1.3; color: var(--panel-ink); white-space: nowrap; max-width: 100%; }
   .legend i { display: inline-block; box-sizing: border-box; width: 9px; height: 9px; border: var(--outline); border-radius: var(--corner-radius); margin-right: 3px; vertical-align: middle; }
   /* Packed's legend sits in its upper right corner. Its pills are laid as words are, so only the rows beside the legend stop short of it. */
-  .turn .packed { flex: 1; min-width: 0; } .turn .packed > .legend { float: right; margin: 1px 0 var(--gap-small) var(--gap-medium); }
+  .turn .packed { flex: 1; min-width: 0; container: packed / inline-size; } .turn .packed > .legend { float: right; margin: 1px 0 var(--gap-small) var(--gap-medium); }
   .turn .packed > .pills { display: block; line-height: 0; margin: 1px 0 0; } .turn .packed > .pills > .pill { vertical-align: top; margin: 0 var(--gap-small) var(--gap-small) 0; }
   .turn .packed > .chunk-math { margin-bottom: var(--gap-small); }
-  @media (max-width: 700px) { .turn .packed > .legend { float: none; width: fit-content; margin-left: 0; } }
+  @container packed (max-width: 700px) { .turn .packed > .legend { float: none; width: fit-content; margin-left: 0; } }
   .spin { width: 12px; height: 12px; border: 2px solid #c7d6e6; border-top-color: var(--accent); border-radius: 50%; animation: spin 0.9s linear infinite; flex: none; margin-top: 1px; }
   @keyframes spin { to { transform: rotate(360deg); } }
   .score { display: grid; grid-template-columns: 72px 160px auto minmax(0, 1fr); column-gap: var(--gap-medium); align-items: center; font-size: var(--font-label); line-height: 1.15; }
@@ -521,7 +535,7 @@ window.addEventListener("message", event => {
   .chunk-math { grid-auto-columns: minmax(180px, auto); min-width: min-content; }
   .chunk-math .reason { grid-column: calc(var(--prompt-chunks) + 3); justify-self: start; color: var(--panel-ink); overflow-wrap: anywhere; }
   .chunk-math .reason.named { align-self: end; color: var(--panel-quiet); }
-  @media (max-width: 700px) {
+  @container packed (max-width: 700px) {
     .chunk-math { min-width: 0; } .chunk-math .reason { grid-column: 1 / -1; } .chunk-math .reason.named { display: none; }
     .chunk-math .reason::before { content: "Match Reason: "; color: var(--panel-quiet); }
   }
@@ -529,9 +543,9 @@ window.addEventListener("message", event => {
   .chunk-math .number.own { color: var(--panel-ink); font-weight: 600; }
   .chunk-math .number.sum { color: var(--panel-ink); border-left: var(--outline); padding-left: var(--gap-medium); }
   .chunk-math .heading { text-align: right; color: var(--panel-quiet); }
-  /* On a phone a memory has its own line and its scores the next, going on to another when there are many, headings and scores alike. */
-  @media (max-width: 700px) {
-    .tpill.half { max-width: 100%; }
+  @media (max-width: 700px) { .tpill.half { max-width: 100%; } }
+  /* In half a page or on a phone a memory has its own line and its scores the next, going on to another when there are many, headings and scores alike. */
+  @container packed (max-width: 700px) {
     .chunk-math { grid-template-columns: repeat(auto-fill, 50px); column-gap: var(--gap-small); }
     .chunk-math > .tpill { grid-column: 1 / -1; max-width: 100%; } .chunk-math > span:empty:first-child { display: none; }
     .chunk-math .number.sum { padding-left: 0; }
@@ -3861,7 +3875,7 @@ const turnWhen = iso => formatWhen(iso);
 const textPill = (text, half, role) => `<span class="pill pill-fit tpill${half ? " half" : ""}${role ? " packed-" + role : ""}" data-copy="${escapeText(text)}" title="${escapeText(text)}\n\nPress to copy"><span class="words">${escapeText(text)}</span></span>`;
 // Each kind's pastel, by name, a chunk's and a word's alike; one not named here stays near white.
 const KIND_PASTELS = { statement: "blue", preference: "pink", opinion: "lavender", plan: "green", question: "yellow", joke: "orange", noun: "yellow", name: "peach", location: "teal", verb: "green", adjective: "lavender", instruction: "blue", transcript: "lavender" };
-const kindBadge = kind => `<span class="pill kindbox${KIND_PASTELS[kind] ? " kind-" + KIND_PASTELS[kind] : ""}">${escapeText(kind)}</span>`;
+const kindBadge = kind => !kind ? "" : `<span class="pill kindbox${KIND_PASTELS[kind] ? " kind-" + KIND_PASTELS[kind] : ""}">${escapeText(kind)}</span>`;
 const tierBadge = tier => tier ? `<span class="pill kindbox tier-${escapeText(tier)}">${escapeText(tier)}</span>` : "";
 // Whom a packed instruction was written for: all, the person by their short name, or one of eve's own by its name; none is drawn where it is not known.
 const instructionPill = (text, whose) => whose ? kindPill(text, whose === "me" ? queueMe() : whose, { half: true, role: "instruction" }) : textPill(text, true, "instruction");
@@ -3924,8 +3938,45 @@ document.addEventListener("click", event => {
   };
 }, true);
 
-// A side reads its text, then Corrected on the Prompt, then Parsed, then Chunked, its Bronze then the Silver and Gold made from them, each with its tier badge; the Prompt adds Packed past Chunked.
-function turnSide(side, label, response, packed) {
+// Matched, each parsed word with its nodes, and Pulled, each matched node with its chunks, both as recall kept them; or the plain words for why there is none.
+const pathLine = (words, head, pills) => `<div class="path-line" data-words="${words.join(" ")}">${head}<div class="pills">${pills}</div></div>`;
+const PATH_CHUNKS_SHOWN = 3;
+
+function turnMatched(path) {
+  if (path.state) return `<div class="text missing">${escapeText(path.state)}</div>`;
+  if (!path.matched.length) return `<div class="text missing">No nouns or locations to match</div>`;
+  return `<div class="path">${path.matched.map((word, index) => pathLine([index],
+    `<span class="pill pill-fit tpill" data-word="${index}" title="${escapeText(word.word)}\n\nPress to follow it alone"><span class="words">${escapeText(word.word)}</span></span>`,
+    word.nodes.length ? word.nodes.map(node => kindPill(node.node, node.score, { tier: node.tier, tip: "How close it came to " + word.word })).join("") : `<div class="text missing">No node close enough</div>`)).join("")}</div>`;
+}
+
+function turnPulled(path) {
+  if (path.state) return `<div class="text missing">${escapeText(path.state)}</div>`;
+  if (!path.pulled.length) return `<div class="text missing">No node to pull from</div>`;
+  const pill = chunk => kindPill(chunk.words, chunk.score, { tier: chunk.tier, half: true, tip: "How close it came to the prompt" });
+  return `<div class="path pulled">${path.pulled.map(pull => {
+    const more = pull.count - PATH_CHUNKS_SHOWN, unkept = pull.count - pull.chunks.length;
+    return pathLine(pull.words, kindPill(pull.node, "", { tier: pull.tier, tip: "A matched node" }),
+      (pull.chunks.length ? pull.chunks.slice(0, PATH_CHUNKS_SHOWN).map(pill).join("") : `<div class="text missing">No chunks</div>`)
+      + (more > 0 && pull.chunks.length ? `<details class="developers-part not-packed" title="Press to expand or collapse"><summary>More (${more.toLocaleString()})</summary><div class="pills">${pull.chunks.slice(PATH_CHUNKS_SHOWN).map(pill).join("")}</div>`
+        + (unkept > 0 ? `<div class="text missing">${unkept.toLocaleString()} further off, counted and not kept</div>` : "") + `</details>` : ""));
+  }).join("")}</div>`;
+}
+
+// The word pressed, kept through the newest turn's own refreshing and let go when another turn is shown or it is pressed again.
+let wordFollowed = null;
+function followWord(turn) {
+  turn.querySelectorAll(".path-line").forEach(line => line.classList.toggle("unlit", wordFollowed !== null && !line.dataset.words.split(" ").includes(wordFollowed)));
+}
+document.addEventListener("click", event => {
+  const pill = event.target.closest && event.target.closest(".tpill[data-word]");
+  if (!pill) return;
+  wordFollowed = pill.dataset.word === wordFollowed ? null : pill.dataset.word;
+  followWord(pill.closest(".turn"));
+});
+
+// A side reads top to bottom as the Recall Rule Set does: its text, Corrected on the Prompt, Chunked, its Bronze then the Silver and Gold made from them, and Parsed; the Prompt goes on to Matched, Pulled and Packed.
+function turnSide(side, label, response, path, packed) {
   const entities = side.entities.length
     ? `<div class="pills">${side.entities.map(entity => kindPill(entity.entity, entity.kind, { tip: entity.tip, bold: true })).join("")}</div>`
     : `<div class="text missing">No nouns or locations found</div>`;
@@ -3934,8 +3985,9 @@ function turnSide(side, label, response, packed) {
     : `<div class="text one missing">${escapeText(side.chunksText)}</div>`);
   return turnSection(label, false, `<div class="text one${response ? " response" : ""}">${escapeText(side.text)}</div>${side.vector ? `<div class="vector" title="Its vector's first numbers, or pending until it is made">${escapeText(side.vector)}</div>` : ""}`)
     + (side.corrected ? turnSection("└ Corrected", true, turnCorrected(side.corrected)) : "")
-    + turnSection("└ Parsed", true, entities)
     + turnSection(side.chunksLabel, true, chunks)
+    + turnSection("└ Parsed", true, entities)
+    + (path ? turnSection("└ Matched", true, turnMatched(path)) + turnSection("└ Pulled", true, turnPulled(path)) : "")
     + (packed ? turnSection("└ Packed", true, packed) : "");
 }
 
@@ -4003,7 +4055,10 @@ let turnPage = 0, turnMore = false, turnShown = null, turnTimer = null;
 // Into Memory's Transcripts by default, or into any widget that shows a turn.
 function drawTurn(turn, host) {
   const into = host || $("turnView");
-  if (!host) turnShown = turn;
+  if (!host) {
+    if (!turn || !turnShown || turn.exchangeId !== turnShown.exchangeId) wordFollowed = null;
+    turnShown = turn;
+  }
   if (!turn) { into.innerHTML = `<div class="note">No transcripts recorded${!host && $("turnSearch").value.trim() ? " that hold that" : ""}.</div>`; return; }
   const packed = turn.packed;
   const memoryRole = memory => memory.kind === "conversation" ? "conversation" : "chunk";
@@ -4018,11 +4073,11 @@ function drawTurn(turn, host) {
     + `${packed.text.trim() ? (packed.has ? `<div class="pills">${textPill(packed.text.trim(), false, "prompt")}</div>` : `<div class="text missing">${boldMarkdown(packed.text)}</div>`) : ""}</div>`;
   const lanes = `<div class="lanes" style="padding-top:6px">${turn.timeline.rows.map((row, index) => `<div class="label"${index === 1 ? ' style="margin-top:13px"' : ""}>${escapeText(row.title)}</div>`).join("")}</div>`;
   into.innerHTML = `<div class="turn">${turn.headline ? `<div class="headline" title="From the prompt being complete to the answer reaching the person">${escapeText(turn.headline)}</div>` : ""}`
-    + `<div class="sections">${turnSide(turn.prompt, "Prompt", false, packedInner)}`
-    + turnSide(turn.response, "Response", true)
-    + lanes + turnTimeline(turn.timeline) + `</div>`
+    + `<div class="halves"><div class="sections">${turnSide(turn.prompt, "Prompt", false, turn.path, packedInner)}</div><div class="sections">${turnSide(turn.response, "Response", true)}</div></div>`
+    + `<div class="sections">${lanes}${turnTimeline(turn.timeline)}</div>`
     + (turn.footer.length ? `<div class="footer">${turn.footer.map(part => `<span class="pill pill-fit tpill"><b>${escapeText(part.header)}</b>: ${escapeText(part.value)}</span>`).join("")}</div>` : "")
     + `<div class="when" title="When this was said"><span>◷ ${escapeText(turnWhen(turn.timestamp))}</span></div></div>`;
+  if (!host) followWord(into);
 }
 
 async function loadTurn(quiet) {
