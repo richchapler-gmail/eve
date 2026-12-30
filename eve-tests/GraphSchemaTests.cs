@@ -4546,7 +4546,9 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         var slots = System.Text.RegularExpressions.Regex.Matches(page, "<span data-refresh=\"(\\w+)\" data-what=\"[^\"]+\"></span>").Select(match => match.Groups[1].Value).ToList();
         Assert.Equal(19, slots.Distinct().Count());
         Assert.All(slots, id => Assert.Contains($"$(\"{id}\").onclick = ", page, StringComparison.Ordinal));
-        Assert.DoesNotMatch(@"<span data-refresh=[^>]*></span>\s*(<button(?! class=""std (accent|small at-right)"")|<span data-(button|cassette|pager))", page);
+        Assert.DoesNotMatch(@"<span data-refresh=[^>]*></span>\s*(<button|<span data-(cassette|pager))", page);
+        Assert.All(System.Text.RegularExpressions.Regex.Matches(page, @"<span data-refresh=[^>]*></span>\s*<span data-button=""(\w+)""").Select(match => match.Groups[1].Value),
+            next => Assert.Matches($@"\n  {next}: \{{[^\n]*atRight: true", page));
         Assert.DoesNotMatch(@"textContent = [^;\n]*error\.message", page);
         Assert.DoesNotMatch(@"[a-z]+_[a-z_]+ failed", page);
     }
