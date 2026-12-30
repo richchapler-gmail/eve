@@ -2,6 +2,12 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-30 · Build 1.2026.1230.1601 · Memory: Gold By Subject And Topic
+
+Queue item q-6e0f82340e, the first piece of Gold as it is drawn on the Recall Rule Set. A Gold memory is known by its subject and its topic, such as a dog and its looks, and there is one current Gold of the two for each speaker: a new one is the next version of the one before, however either was spelled or spaced. Once a prompt names the two, the code hands the prompts after it the Gold that stands already, close or not, and makes nothing where that one is left out, so nothing it says is lost; a Gold of another topic can't be a source. Looking back is held to one speaker in code: what the person said is compared only with what they said, and what eve said only with hers. A memory that stands on both, 32 of the 150 Silver read on December 30, stays Silver. The two prompts in use name no subject or topic, so until the six take their place only the speaker rule is felt. Gold is still made by hand alone, and none of the owner's is kept.
+Diagram: Gold Chunk on the update page says the same speaker, and one current for each subject and topic; the recall rule set, drawn by #995, already says both.
+Substrate: Azure unchanged; Data Explorer one column more, Topic on GoldChunks; code about 70 lines more; tests 6 cases more.
+
 ### 2026-12-30 · Build 1.2026.1230.1307 · Memory: Find Jokes Goes
 
 Queue item q-a16ea0fab5. The prompt Find Jokes and its tool suspect_jokes are gone, from the Prompts page, the function app and the gateway, where the next update takes the tool away. It read old memories for jokes once, on December 27; a joke is told apart as it is first remembered now. mark_jokes stays: it asks no model, and it is the only way to put back a plain fact filed as figurative, which nothing recalls until then. It takes a memory as get_transcript_turn names it, since suspect_jokes no longer names any. What was filed as a joke stays filed. What Find Jokes cost on that day is shown under its stored name, suspect-jokes.

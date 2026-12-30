@@ -33,7 +33,7 @@ public static class ChunkDistilling
     // not ValidFrom, since old Bronze rechunked today is new Silver said long ago; a distilled-through mark counts, so a barren subject is not asked again.
     public static string PicksQuery(string userId, int count)
         => string.Join("\n",
-            $"let Golds = {EveTables.GoldChunks} | where UserId == {KustoText.Quote(userId)} | summarize Distilled = max(Distilled) by Subject = tolower(Subject);",
+            $"let Golds = {EveTables.GoldChunks} | where UserId == {KustoText.Quote(userId)} and isempty(GoldId) | summarize Distilled = max(Distilled) by Subject = tolower(Subject);",
             $"{ChunkRechunking.CurrentRows} | where UserId == {KustoText.Quote(userId)} and isnotempty(Subject)",
             "| extend Subject = tolower(Subject)",
             "| join kind=leftouter Golds on Subject",
@@ -61,12 +61,12 @@ public static class ChunkDistilling
     public const int FewestTurns = 2;
     public const string OneTurn = "was said in one turn only";
 
-    // Two kinds stand until the older is retired: a married Gold's newest version by its id, and a distilled one by its subject's newest distillation, whose id is worked out
-    // from its words. Either is gone once its id's newest row ends it; a distilled-through mark is no Gold.
+    // Two kinds stand until the older is retired: a married Gold's newest version by its id, whatever its subject was called before, and a distilled one by its subject's newest
+    // distillation, whose id is worked out from its words. Either is gone once its id's newest row ends it; a distilled-through mark is no Gold.
     public static string CurrentQuery
         => string.Join("\n",
-            $"{EveTables.GoldChunks} | where isnotempty(Chunk)",
-            $"| join kind=inner ({EveTables.GoldChunks} | where isnotempty(Chunk) | summarize Distilled = max(Distilled) by UserId, Subject, GoldId) on UserId, Subject, GoldId, Distilled",
+            $"{EveTables.GoldChunks} | where isnotempty(Chunk) | extend Married = isnotempty(GoldId), Apart = iff(isempty(GoldId), Subject, '')",
+            $"| join kind=inner ({EveTables.GoldChunks} | where isnotempty(Chunk) | summarize Distilled = max(Distilled) by UserId, Apart = iff(isempty(GoldId), Subject, ''), GoldId) on UserId, Apart, GoldId, Distilled",
             "| extend GoldId = iff(isempty(GoldId), hash_sha256(strcat(Subject, '|', Chunk)), GoldId)",
             $"| join kind=leftanti ({EveTables.GoldChunks} | where isnotempty(GoldId) | summarize arg_max(Distilled, IsCurrent) by UserId, GoldId | where IsCurrent == false) on UserId, GoldId");
 
@@ -208,6 +208,9 @@ public static class ChunkDistilling
 
         // False on the row that ends a Gold married into another.
         public bool IsCurrent { get; init; } = true;
+
+        // What is told of the subject, such as its looks; the two are what a married Gold is known by. A distilled one has none.
+        public string Topic { get; init; } = string.Empty;
     }
 
     // The row a distillation that made no fact leaves, a Gold row of no words, so the subject waits for new Silver instead of taking a place in every run.
