@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-30 · Build 1.2026.1230.217 · Documentation: Words Catch Up
+
+Queue item q-30fecdcae9, from the nightly documentation look. The schema's comment and docstring for SilverNodes say what a Silver node is since follow_bronze makes it, one thing said in one turn, and that joining duplicates is Gold's; refine_chunks says it may be paused; six new comments of three lines or more are two or fewer; and the diagram's box for what an admin does by hand names get_prompts, set_prompt and try_prompts. Nothing runs differently.
+Substrate: Azure unchanged; Data Explorer unchanged but one table's docstring; code 6 lines fewer, all comments; tests unchanged.
+
 ### 2026-12-30 · Build 1.2026.1230.152 · Interface: Spike Drags By Hand
 
 Queue item q-8e859b89a8. On Spike a mouse takes hold of the lanes with a hand and drags them, from anywhere but a text, which can still be selected; a drag is never taken for a press. When what a turn became cannot be read, the Silver and Gold boxes say so and no longer look empty.

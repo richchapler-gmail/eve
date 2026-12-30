@@ -56,9 +56,8 @@ public static class ChunkRecall
 
     public static string TierName(int position) => Tier(position) switch { 0 => ChunkTiers.Gold, 1 => ChunkTiers.Silver, _ => ChunkTiers.Bronze };
 
-    // Every current memory of the person, one read for however many Prompt Chunks: Bronze by its own vector, Silver and Gold by the one MemoryVectors keeps for
-    // its words. The spread is of every score, and only then are the closest kept. Asked through nodes, only the memories they lead to are scored.
-    // decision-recall-uses-only-what-the-recall-rule-set-shows
+    // Every current memory of the person in one read, or, through nodes, only those they lead to. The spread is of every score, and only then are the closest
+    // kept, or the bar would be set by the best alone. decision-recall-uses-only-what-the-recall-rule-set-shows
     public static string Pile(IReadOnlyList<IReadOnlyList<double>> promptVectors, string userId, string currentTurnId, IReadOnlyList<RecallRule>? rules = null, NodeRecall.Asked? through = null)
     {
         bool Has(RecallRule rule) => (rules ?? RecallRules.All).Contains(rule);

@@ -320,9 +320,8 @@ public sealed class SilverTools
     // What the prompts left standing, how many matters the first of them found, and what no reply of a prompt's could be read for, a line each.
     public sealed record Standing(IReadOnlyList<SilverMaking.Draft> Kept, int Found, IReadOnlyList<string> Unread);
 
-    // Every prompt in use, one after another, each handed the same thing and giving back the same thing. The first is handed the whole talk and no memory; each after it is asked once for
-    // every memory it reads, with that memory's own turns alone. A memory a later prompt writes again goes once more past the prompts that had read its old words. It names no prompt, so
-    // the table alone says which there are. Nothing is written here, so try_prompts runs these same steps. decision-a-prompts-words-are-data
+    // The prompts in use, in order: the first reads the whole talk, each after it one memory with that memory's own turns. A memory written again goes past the
+    // prompts that read its old words. Names no prompt and writes nothing, so try_prompts runs these same steps. decision-a-prompts-words-are-data
     public static async Task<Standing> KeptAsync(Ask model, SilverMaking.Talk talk, IReadOnlyList<ModelPrompt> prompts, CancellationToken cancellationToken)
     {
         using var gate = new SemaphoreSlim(SilverMaking.MostCallsAtOnce);
