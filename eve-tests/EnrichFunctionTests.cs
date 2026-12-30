@@ -1096,6 +1096,23 @@ public sealed class EnrichFunctionTests
         Assert.All(new[] { query, maas.Data.NodeRecall.NearestQuery(Asked(0.7, "dogs", "lake"), "ash") }, each => { Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(each)); Assert.DoesNotContain("\n\n", each, StringComparison.Ordinal); });
     }
 
+    // A prompt split in two is one read: each child is scored against what its own words led to alone, so its mean and deviation are its own, and a word no child says goes to both.
+    [Fact]
+    public void Each_child_is_scored_against_what_its_own_words_lead_to()
+    {
+        var asked = Asked(0.7, "dogs", "lake", "oslo").Split(["How are my dogs?", "Is the lake cold?"]);
+        Assert.Equal([[0, 2], [1, 2]], asked.Children.Select(child => child.ToArray()));
+        Assert.Empty(Asked(0.7, "dogs").Split(["How are my dogs?"]).Children);
+
+        string query = maas.Data.ChunkRecall.Pile([[0.1, -0.2], [0.3, 0.1]], "ash", "current", maas.Data.NodeRecall.PageRules, asked);
+
+        Assert.Contains("C1 = toint(W1 >= 0.7 or W3 >= 0.7), C2 = toint(W2 >= 0.7 or W3 >= 0.7)", query, StringComparison.Ordinal);
+        Assert.Contains("extend P1 = iff(C1 == 1, P1, real(null)), P2 = iff(C2 == 1, P2, real(null))", query, StringComparison.Ordinal);
+        Assert.Contains("countif(isnotnull(P2))", query, StringComparison.Ordinal);
+        Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(query));
+        Assert.DoesNotContain("\n\n", query, StringComparison.Ordinal);
+    }
+
     // The try gives each road's own answer for one prompt, and says so when the prompt names nothing a node could be matched by.
     [Theory]
     [InlineData("How are my dogs?", "dogs", "")]
@@ -1176,7 +1193,7 @@ public sealed class EnrichFunctionTests
         Assert.True(result["ok"]!.GetValue<bool>(), result.ToJsonString());
         Assert.Equal(packed, result["packedChunks"]!.AsArray().FirstOrDefault()?["chunk"]?.GetValue<string>());
         Assert.Equal(packed is null ? 0 : 1, piles.Count);
-        Assert.All(piles, pile => Assert.Equal(on == 1, pile.Contains("W1 >= 0.75", StringComparison.Ordinal) && !pile.Contains("PromptVector2", StringComparison.Ordinal)));
+        Assert.All(piles, pile => Assert.Equal(on == 1, pile.Contains("W1 >= 0.75", StringComparison.Ordinal) && pile.Contains("countif(isnotnull(P2))", StringComparison.Ordinal)));
         string? line = result["steps"]!.AsArray().Select(step => step?[maas.Data.RecallPath.Key]?.ToString()).FirstOrDefault(text => text is not null);
         Assert.Equal(kept, line is not null);
         if (line is null)

@@ -32,7 +32,8 @@ public static class NodeRecall
 
     // The page's rules and no other. Its previously created chunks leave out the message itself, and reading the closest first changes nothing that is packed.
     public static readonly IReadOnlyList<RecallRule> PageRules =
-        [RecallRules.CosineSimilarity, RecallRules.Bar, RecallRules.StandsOut, RecallRules.MostPacked, RecallRules.PurerFirst, RecallRules.Hides, RecallRules.NotItself, RecallRules.ClosestRead, RecallRules.IgnoreFigurative];
+        [RecallRules.CosineSimilarity, RecallRules.Bar, RecallRules.StandsOut, RecallRules.MostPacked, RecallRules.PurerFirst, RecallRules.Hides, RecallRules.NotItself, RecallRules.ClosestRead, RecallRules.IgnoreFigurative,
+        RecallRules.EachPart, RecallRules.OnceOnly];
 
     // The words of a prompt that have a vector, each once, and how close a node must be to one of them.
     public sealed record Asked(IReadOnlyList<(string Word, string Vector)> Words, double Bar)
@@ -40,6 +41,22 @@ public static class NodeRecall
         public static Asked Of(IEnumerable<PromptWord> words, double bar)
             => new(words.Where(word => word.Embedding is JsonArray { Count: > 0 }).GroupBy(word => word.Noun, StringComparer.Ordinal)
                 .Select(same => (same.Key, RecallQueries.Shortened(same.First().Embedding!.AsArray()))).ToList(), Math.Clamp(bar, 0, 1));
+
+        // The words of each child a prompt was split into, by their places in Words; none for a prompt that is its own only child.
+        public IReadOnlyList<IReadOnlyList<int>> Children { get; init; } = [];
+
+        // Each word goes to every child that says it; one no child says, as a word mended after the split may be, goes to them all, so none is lost.
+        public Asked Split(IReadOnlyList<string> children)
+        {
+            if (children.Count < 2)
+                return this;
+            var said = Words.Select(word => children.Select((child, at) => (child, at)).Where(pair => Says(pair.child, word.Word)).Select(pair => pair.at).ToList()).ToList();
+            return this with { Children = children.Select((_, child) => (IReadOnlyList<int>)Enumerable.Range(0, Words.Count).Where(word => said[word].Count == 0 || said[word].Contains(child)).ToList()).ToList() };
+        }
+
+        private static bool Says(string child, string word)
+            => System.Text.RegularExpressions.Regex.IsMatch(child, $@"(?<![\p{{L}}\p{{N}}]){System.Text.RegularExpressions.Regex.Escape(word)}(?![\p{{L}}\p{{N}}])",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
     }
 
     private static IEnumerable<int> Numbers(Asked asked) => Enumerable.Range(1, asked.Words.Count);
@@ -77,18 +94,31 @@ public static class NodeRecall
             // By what it was made from too, since both sides of a turn can say the same words at the same moment and only one be led to.
             "let Named = materialize(Memories | extend MemoryId = hash(strcat(Tier, \"|\", Chunk, \"|\", Created, \"|\", tostring(Evidence))));",
             "let Owned = materialize(Named | project MemoryId, Evidence | mv-expand Key = Evidence to typeof(string) | join kind=inner Leads on Key | distinct Words, NodeTier, MemoryId);",
-            $"let {Pulled} = materialize(Named | where MemoryId in ((Owned | distinct MemoryId)) | project-away MemoryId);",
+            .. asked.Children.Count == 0 ? (string[])[$"let {Pulled} = materialize(Named | where MemoryId in ((Owned | distinct MemoryId)) | project-away MemoryId);"] : ChildLets(asked),
         ];
 
+    // The map: a child is scored against the memories its own words led to and no others, so its mean and deviation are of those alone, and every other score of its is empty.
+    private static string[] ChildLets(Asked asked)
+    {
+        string bar = asked.Bar.ToString("0.####", CultureInfo.InvariantCulture);
+        string Each(Func<int, string> written) => string.Join(", ", Enumerable.Range(1, asked.Children.Count).Select(written));
+        return
+        [
+            $"let WordsOf = materialize(Near | where Entity in (Matched) | project Entity, {Each(child => $"C{child} = {(asked.Children[child - 1].Count == 0 ? "0" : $"toint({string.Join(" or ", asked.Children[child - 1].Select(word => $"W{word + 1} >= {bar}"))})")}")});",
+            $"let Led = Owned | join kind=inner WordsOf on $left.Words == $right.Entity | summarize {Each(child => $"C{child} = max(C{child})")} by MemoryId;",
+            $"let {Pulled} = materialize(Named | join kind=inner Led on MemoryId | extend {Each(child => $"P{child} = iff(C{child} == 1, P{child}, real(null))")} | project-away MemoryId, MemoryId1, {Each(child => $"C{child}")});",
+        ];
+    }
+
     // The rows the pile carries beside its memories: every matched node with its scores, and each one's memories, the closest few with a count of all.
-    // P1 is the whole prompt's cosine, since the page matches it whole. Each memory is a bag, since a list of packed arrays was not read back as arrays when it was tried.
+    // Each is scored by the child it is closest to. Each memory is a bag, since a list of packed arrays was not read back as arrays when it was tried.
     public static string[] PathLets(Asked asked)
         =>
         [
             "let MatchedNodes = union (BronzeNodes | where Words in (Matched) | distinct Words | extend NodeTier = 2), (BetterNodes | where Words in (Matched) | distinct Words, NodeTier = Tier);",
-            "let Pulls = Owned | join kind=inner (Named | project MemoryId, Tier, Chunk, P1, Key = iff(Tier == 2, tostring(Evidence[0]), strcat(Tier, \"|\", MemoryId))) on MemoryId",
-            "| order by Words asc, NodeTier asc, P1 desc | extend Place = row_number(1, Words != prev(Words) or NodeTier != prev(NodeTier))",
-            $"| summarize Count = count(), Kept = make_list_if(bag_pack(\"key\", Key, \"tier\", Tier, \"words\", substring(Chunk, 0, {(RecallPath.MostCharactersKept + 1).ToString(CultureInfo.InvariantCulture)}), \"score\", P1), Place <= {RecallPath.MostChunksKept.ToString(CultureInfo.InvariantCulture)}) by Words, NodeTier;",
+            $"let Pulls = Owned | join kind=inner (Named | project MemoryId, Tier, Chunk, Closest = {(asked.Children.Count == 0 ? "P1" : $"max_of({string.Join(", ", Enumerable.Range(1, asked.Children.Count).Select(child => $"P{child}"))})")}, Key = iff(Tier == 2, tostring(Evidence[0]), strcat(Tier, \"|\", MemoryId))) on MemoryId",
+            "| order by Words asc, NodeTier asc, Closest desc | extend Place = row_number(1, Words != prev(Words) or NodeTier != prev(NodeTier))",
+            $"| summarize Count = count(), Kept = make_list_if(bag_pack(\"key\", Key, \"tier\", Tier, \"words\", substring(Chunk, 0, {(RecallPath.MostCharactersKept + 1).ToString(CultureInfo.InvariantCulture)}), \"score\", Closest), Place <= {RecallPath.MostChunksKept.ToString(CultureInfo.InvariantCulture)}) by Words, NodeTier;",
             $"let {PathRows} = union (MatchedNodes | join kind=inner Near on $left.Words == $right.Entity | project {PathColumn} = pack_array(\"node\", Words, NodeTier, {string.Join(", ", Numbers(asked).Select(at => $"W{at}"))})),",
             $"  (Pulls | project {PathColumn} = pack_array(\"pull\", Words, NodeTier, Count, Kept));",
         ];

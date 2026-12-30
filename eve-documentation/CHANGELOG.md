@@ -6,6 +6,38 @@ Every round of work on eve, newest first. Each entry says what the round was and
 
 Queue item q-abc7526351, its first part. On Queue, Memory, Logs and Cost every button is drawn by the one Button Primitive, and so on every page are Refresh, the rows of keys and the pagers. Copy wears one icon where it had three; an icon alone that was an empty box on a phone is now drawn there; and an item's Save is the standard main button, no longer green. What a button does has not changed. 47 written by hand are left, on the other pages, and a test lets that number only go down.
 Substrate: Azure unchanged; Data Explorer unchanged; code about 33 lines more; tests 5 cases more, and the scripts' answers print plain letters.
+### 2026-12-30 · Build 1.2026.1230.941 · Memory: Gold Shown Before Kept
+
+Queue item q-6e0f82340e. make_gold_chunks takes up to five Silver memories, looks back for the Silver and Gold closest to each, and shows the one Gold memory the Gold Chunk prompts in use would make of those that say the same, with everything behind it. It writes nothing and nothing runs it. Its two prompts, Marry Duplicates and Improve Language, are in the Prompts table and on the page from the first day.
+Substrate: Azure one tool more; Data Explorer unchanged; code about 350 lines more; tests 6 methods more.
+
+### 2026-12-30 · Build 1.2026.1230.933 · Interface: Times In The Boxes
+
+Queue item q-98707c80ed. On Recall Rule Set (Everything until now), Recall, Chunks and Nodes each box has a blue foot with its time, as the Recall Rule Set draws it: the week's averages until something is tried, then the try's own. Boxes one read or one step does together share a foot: Correct Spelling, Split and Parse Words; Match Nodes, Pull Associated and Scoring; Thresholding, Shuffle and Pack Prompt. Bronze Node, both Golds and Response are not timed and say so. get_transcript_turn gives the averages when made is asked for, from the newest 200 turns of the week, and follow_bronze's line in Logs now says the chunks' own time apart from the nodes'. The time chart stays beneath, the one turn's own times beside the averages, its legend in the boxes' names. What stands under a box's name is smaller and in lower case. The first tab is named Recall Rule Set, as the drawing is, and an old link to Everything still opens it; Try stands at the bottom of each of the four; and they open on the last thing the person said, stepping past what eve said unasked.
+Diagram: the Recall Rule Set already draws the blue feet; no change.
+Substrate: Azure unchanged; Data Explorer one read more when a turn is drawn; code about 110 lines more; tests 1 more and the page's walk extended.
+### 2026-12-30 · Build 1.2026.1230.904 · Error: One Thing Written Thrice
+
+Queue item q-500b536e2d. One thing said is remembered once again. When the prompt that finds what is worth remembering turned a matter down as refused and not as dropped, the matter had no words yet and still went on to the next prompt, since a refusal means that something is to be written again. Handed a memory with nothing to write, the writer gave the turn's other matters a second time, and past the checks a third: one turn kept nine memories of three things. In another turn two matters turned down as momentary were written and kept. A matter turned down before it has words is now left out there with its reason, as a dropped one is; one turned down with words is still written again. No prompt's words change, a later prompt may still add a memory, and what was kept twice before this stays until Gold joins it.
+Diagram: Silver Chunk's box matches the code.
+Substrate: Azure unchanged; Data Explorer unchanged; code 4 lines more; tests 3 cases more, 1 method more.
+
+### 2026-12-30 · Build 1.2026.1230.753 · Testing: Two Questions, One Try
+
+Queue item q-b58f558bbb. Every try now tells a made-up person of two ships and asks for both in one message, so the read a split prompt makes runs over real rows before it goes live; a prompt of one question is never split, and no try had run it. It passes when each ship is reached and each part has a line of its own. A fact the copy wrote down without its ship is said as a warning, since the one-ship question already judges that.
+Substrate: Azure and Data Explorer unchanged; code about 65 lines more; tests 2 more.
+
+### 2026-12-30 · Build 1.2026.1230.750 · Memory: Split, Map, Shuffle, Reduce
+
+Queue item q-b58f558bbb. While recall goes through nodes a long message is split into child prompts, up to eight, and each is matched to nodes by its own words, scored against the memories those lead to and no others, and held to its own mean and deviation. A memory two children want stands once, under the closer, and all of it goes into one packed prompt. It is one read, not one a child. Recall shows two boxes more, Split and Shuffle. The Recall Rule Set is drawn again with Split, Scoring, Thresholding, Shuffle, the stacked map and Ignore Figurative, and the closest 5. A try now also asks try_recall a prompt in two parts, and fails unless each part is scored by itself and has memories, since the read had never been run and one question never splits.
+Substrate: Azure unchanged; Data Explorer's recall read has three lines more when a prompt is split; code about 60 lines more; tests 2 methods more and the page's walk extended.
+
+### 2026-12-30 · Build 1.2026.1230.713 · Memory: Each Prompt's Effect Kept
+
+Queue item q-209fe07521. What each of Silver's prompts did to what the owner said is kept, a step a row in the new table PromptSteps, sent in one piece with the memories and nodes it tells of: the prompt with its place and version, the memory's words before and after, what it refused or dropped and why, and for a node prompt each word and what became of it. A memory sent back past an earlier prompt is a step more. get_transcript_turn gives the steps under made, or says in words why there are none, and try_prompts gives the same steps from the same code. Where only the steps make a send too large, the memories are kept without them and the turn's line in Logs says so. Erasing a turn erases its steps. Bronze keeps nothing more, since what was said and the chunks made of it are on the turn already. By the last fifteen hours' counts a day adds about 2,000 rows. A try now waits for both tiers' steps of the turn it follows and reads them back.
+Diagram: Silver Chunk and Silver Node match the code; neither names the table yet, and eve draws the steps there.
+Substrate: Azure unchanged; Data Explorer one table and one routing function more; code about 255 lines more, which buys the effect of every prompt seen; tests 12 cases more, 5 methods more.
+
 ### 2026-12-30 · Build 1.2026.1230.641 · Interface: Recall, Chunks, Nodes, Raw
 
 Queue items q-d1d30d4bf9 and q-d85ad7a53b. The Spike tab is gone: Everything, Recall, Chunks and Nodes are tabs of Conversations, and Transcripts is Raw, after them. An old link opens the new tab. The line beneath each box's name is gone. Match Chunks is two boxes: Scoring, each memory's number, the closest first, and Thresholding, which were kept and why each of the others was left out.

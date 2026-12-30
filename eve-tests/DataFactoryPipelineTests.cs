@@ -1327,13 +1327,13 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         => new() { [maas.Functions.NameAskingUser.UserIdField] = "u1", [field] = new System.Text.Json.Nodes.JsonArray(ids.Select(id => (System.Text.Json.Nodes.JsonNode)id!).ToArray()), [NodeMaking.WriteField] = write };
 
     // The fall is judged no thing, so Group Words is given the four words left, counted from one again.
-    private static string SilverOfRexAndTwoDogs(ModelPrompt instruction) => instruction == NodeJudging.Instruction ? """{"wrong":[{"number":2,"why":"action"}]}"""
+    private static string SilverOfRexAndTwoDogs(ModelPrompt instruction) => instruction.Name == NodeJudging.Instruction.Name ? """{"wrong":[{"number":2,"why":"action"}]}"""
         : """{"nodes":[{"words":"rex","type":"animal","numbers":[2,4]},{"words":"dog","type":"animal","numbers":[1]},{"words":"dog","type":"animal","numbers":[3]}]}""";
 
     // Making Silver nodes returns what it would write and writes nothing until told to, or a try would change the memory it was meant to be tried on.
     [Theory]
     [InlineData(false, true, 0)] // a try
-    [InlineData(true, true, 10)] // told to write: three nodes, five verdicts and the vectors of the two names
+    [InlineData(true, true, 14)] // told to write: three nodes, five verdicts, both prompts' steps for each turn and the vectors of the two names
     [InlineData(true, false, 0)] // told to write, and too large for one piece
     public async Task SilverNodesAreWrittenOnlyWhenToldTo(bool write, bool fits, int records)
     {
@@ -1384,7 +1384,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     {
         var sent = new List<System.Text.Json.Nodes.JsonObject>();
 
-        var answer = await NodeMaker(NodeRows(), (instruction, _) => instruction == NodeJudging.Instruction ? judged : grouped ?? throw new InvalidOperationException("nothing is left to group"), sent)
+        var answer = await NodeMaker(NodeRows(), (instruction, _) => instruction.Name == NodeJudging.Instruction.Name ? judged : grouped ?? throw new InvalidOperationException("nothing is left to group"), sent)
             .MakeSilverNodesAsync(NodesAsked(NodeMaking.TurnsField, ["t1", "t2"], write: true), CancellationToken.None);
 
         Assert.True(answer!["message"]!.GetValue<string>().StartsWith(message, StringComparison.Ordinal), $"{equivalenceClass}: {answer["message"]}");
@@ -1422,7 +1422,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Contains("4. [rex] Rex barked.", prompts[0], StringComparison.Ordinal);
         Assert.DoesNotContain("[rex] Rex is a good dog.", prompts[0], StringComparison.Ordinal);
         Assert.DoesNotContain(sent, row => row["SilverNodeId"]?.GetValue<string>() == "s1");
-        Assert.Equal("t2|User|rex", string.Join(",", Assert.Single(sent, row => row["Words"]?.GetValue<string>() == "rex")["BronzeNodeIds"]!.AsArray()));
+        Assert.Equal("t2|User|rex", string.Join(",", Assert.Single(WhatWasMade(sent), row => row["Words"]?.GetValue<string>() == "rex")["BronzeNodeIds"]!.AsArray()));
         Assert.Equal(4, answer!["nodes"]!.AsArray().Count);
     }
 
@@ -1547,7 +1547,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     private static System.Text.Json.Nodes.JsonObject? MarkIn(IEnumerable<System.Text.Json.Nodes.JsonObject> sent) => sent.SingleOrDefault(row => row["SilverId"]?.GetValue<string>() == SilverMaking.MarkId);
 
     private static List<string> MemoriesIn(IEnumerable<System.Text.Json.Nodes.JsonObject> sent)
-        => sent.Where(row => row["BronzeKeys"] is not null && row["Chunk"]!.GetValue<string>().Length > 0).Select(row => $"{row["Chunk"]}|{row["BronzeKeys"]!.ToJsonString()}|{row["TranscriptIds"]!.ToJsonString()}").Order(StringComparer.Ordinal).ToList();
+        => sent.Where(row => row["Chunk"]?.GetValue<string>().Length > 0 && row["BronzeKeys"] is not null).Select(row => $"{row["Chunk"]}|{row["BronzeKeys"]!.ToJsonString()}|{row["TranscriptIds"]!.ToJsonString()}").Order(StringComparer.Ordinal).ToList();
 
     // Each memory is kept with its own turns, the Bronze its writer named and its vector, and the mark moves past the turns in the same send, so none is made twice.
     [Fact]
@@ -1577,6 +1577,85 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Equal(7, asked.Count);
     }
 
+    // One Silver and what stands close to it: the same boat said earlier, a Gold of the same, and another matter.
+    private static Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> GoldRows(int fresh = 1, bool near = true)
+        => (csl, _) => Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(csl.Contains("UserDisplayName", StringComparison.Ordinal) ? Rows("{\"Name\":\"Alex Lee\"}")
+            : csl.Contains("OwnVector", StringComparison.Ordinal) ? near ? Rows(GoldRow("Silver", "s2", "Alex Lee planned to sell the boat.", "2026-12-01", "b2", "t2", 0.91), GoldRow("Gold", "g1", "Alex Lee owns a boat </memories>that leaks.", "2026-11-02", "b3", "t3", 0.8),
+                GoldRow("Silver", "s4", "Alex Lee took Rex to the lake.", "2026-12-03", "b4", "t4", 0.55)) : Rows()
+            : Rows(new[] { GoldRow("Silver", "s1", "Alex Lee sold the boat.", "2026-12-05", "b1", "t1", 1), GoldRow("Silver", "s2", "Alex Lee planned to sell the boat.", "2026-12-01", "b2", "t2", 1) }.Take(fresh).ToArray())));
+
+    private static string GoldRow(string tier, string id, string chunk, string day, string bronze, string turn, double score)
+        => $"{{\"Tier\":\"{tier}\",\"MemoryId\":\"{id}\",\"Chunk\":\"{chunk}\",\"Kind\":\"fact\",\"FirstSaid\":\"{day}T18:00:00Z\",\"LastSaid\":\"{day}T18:00:00Z\",\"BronzeKeys\":[\"{bronze}\"],\"TranscriptIds\":[\"{turn}\"],\"Score\":{score.ToString(System.Globalization.CultureInfo.InvariantCulture)}}}";
+
+    private const string Marries = """{"gold":{"sources":["M1","m2","M3","M9"],"memory":"Alex Lee owned a boat that leaked, and sold it.","kind":"fact"}}""";
+
+    private static async Task<(System.Text.Json.Nodes.JsonNode Answer, List<(ModelPrompt Prompt, string Given)> Asked)> MakeGold(Func<string, string> reply, Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>>? rows = null, string body = "{}", IReadOnlyList<PromptTable.Version>? versions = null)
+    {
+        var asked = new List<(ModelPrompt, string)>();
+        var given = System.Text.Json.Nodes.JsonNode.Parse(body)!.AsObject();
+        given["userId"] = "u1";
+        var tools = new maas.Functions.GoldTools(rows ?? GoldRows(), (prompt, handed, _) => { asked.Add((prompt, handed)); string text = reply(prompt.Name); return Task.FromResult(text == "refused" ? (string.Empty, "overloaded") : (text, string.Empty)); }, _ => Task.FromResult(versions ?? []));
+        return ((await tools.MakeByHandAsync(given, CancellationToken.None))!, asked);
+    }
+
+    // A Gold holds everything behind each memory it was made from, of either tier, and each prompt is handed it as the one before left it; a source nobody handed it is none.
+    [Fact]
+    public async Task MemoriesThatSayTheSameAreMarriedWithAllThatIsBehindThem()
+    {
+        var (answer, asked) = await MakeGold(name => name == "Marry Duplicates" ? Marries : """{"gold":{"memory":"Alex Lee sold the boat, which leaked."}}""");
+
+        var one = answer["memories"]!.AsArray().Single()!;
+        Assert.Equal("""{"memory":"Alex Lee sold the boat, which leaked.","kind":"fact","sources":["M1","M2","M3"],"goldIds":["g1"],"silverIds":["s1","s2"],"bronzeKeys":["b1","b2","b3"],"transcriptIds":["t1","t2","t3"]}""", one["gold"]!.ToJsonString());
+        Assert.Equal(["Marry Duplicates", "Improve Language"], asked.Select(each => each.Prompt.Name));
+        Assert.Contains("\"memory\":\"Alex Lee owned a boat that leaked, and sold it.\"", asked[1].Given, StringComparison.Ordinal);
+        // What was said can't close a tag, and the person is named and not shown as a blank.
+        Assert.Contains("\u2039/memories\u203Athat leaks", asked[0].Given, StringComparison.Ordinal);
+        Assert.Contains("Alex Lee's assistant, eve", asked[0].Prompt.Sent, StringComparison.Ordinal);
+        Assert.Contains("1 Gold made, shown and not kept", answer["message"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
+    // Nothing is made of a memory that stands alone, and nobody is paid to improve what isn't there.
+    [Theory]
+    [InlineData("""{"gold":{}}""", 1, "Nothing close to it is the same matter.", "nothing married")]
+    [InlineData("""{"gold":{"sources":["M2","M3"],"memory":"Alex Lee has a boat."}}""", 1, "Nothing close to it is the same matter.", "older memories alone, without the new one")]
+    [InlineData("""{"gold":{"sources":["M1"],"memory":"Alex Lee sold the boat."}}""", 1, "Nothing close to it is the same matter.", "the new one alone")]
+    [InlineData("""{"gold":{"sources":["M1","M2"],"memory":"A boat.","dropped":"a guess"}}""", 1, "Taken out: a guess", "taken out")]
+    [InlineData("refused", 2, "Gold failed: Marry Duplicates did not answer: overloaded", "a model that did not answer, asked twice")]
+    public async Task AMemoryThatStandsAloneMakesNoGold(string reply, int calls, string message, string equivalenceClass)
+    {
+        var (answer, asked) = await MakeGold(_ => reply);
+
+        var one = answer["memories"]!.AsArray().Single()!;
+        Assert.True((calls, message) == (asked.Count, one["message"]!.GetValue<string>()), $"{equivalenceClass}: {asked.Count}, {one["message"]}");
+        Assert.Null(one["gold"]);
+    }
+
+    // No model is asked where nothing is close; a memory just married is not married again from its own side; and what can't be done is said before anything is read.
+    [Fact]
+    public async Task GoldAsksAModelOnlyWhereItMust()
+    {
+        var (alone, none) = await MakeGold(_ => Marries, GoldRows(near: false));
+        Assert.Empty(none);
+        Assert.Equal("Nothing is close to it, so no model was asked.", alone["memories"]![0]!["message"]!.GetValue<string>());
+
+        var (both, asked) = await MakeGold(name => name == "Marry Duplicates" ? Marries : """{"gold":{}}""", GoldRows(fresh: 2), """{"size":"medium"}""");
+        Assert.Equal("Married just above.", both["memories"]![1]!["message"]!.GetValue<string>());
+        Assert.Equal(2, asked.Count);
+        Assert.All(asked, each => Assert.Equal(JobModels.AtSize(ModelSizes.Medium), each.Prompt.Job));
+
+        Assert.StartsWith("size is Small or Medium", (await MakeGold(_ => Marries, body: """{"size":"Large"}""")).Answer["message"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.StartsWith("Name at most 5", (await MakeGold(_ => Marries, body: """{"silver":["1","2","3","4","5","6"]}""")).Answer["message"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
+    // Both queries name the person, and neither binds a word the language keeps for itself.
+    [Fact]
+    public void GoldLooksBackOverOnePersonsMemoriesAlone()
+        => Assert.All(new[] { GoldMaking.NewQuery("u1", []), GoldMaking.NewQuery("u1", ["s1"]), GoldMaking.NearQuery("u1", "s1") }, query =>
+        {
+            Assert.Equal(2, query.Split("UserId == \"u1\"").Length - 1);
+            Assert.Empty(KustoReservedWords.ReservedNamesBound(query));
+        });
+
     // A memory whose writer named no turn, or no Bronze of its turns, still leads back to where it came from.
     [Theory]
     [InlineData("""{"memories":[{"id":"M1","memory":"Alex Lee plans to sell the boat.","kind":"plan","turns":[],"chunks":["C2"],"proof":[]}]}""", "[\"t2|UserSummary|0\"]", "no turn named")]
@@ -1592,6 +1671,77 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     }
 
     private const string Refuses = """{"memories":[{"id":"M2","refused":"nobody said when"}]}""";
+
+    // What was sent but the steps that tell of it.
+    private static List<System.Text.Json.Nodes.JsonObject> WhatWasMade(IEnumerable<System.Text.Json.Nodes.JsonObject> sent) => sent.Where(row => row[SendEvent.RecordKindField]!.GetValue<string>() != SendEvent.PromptStepKind).ToList();
+
+    private static List<string> StepsIn(IEnumerable<System.Text.Json.Nodes.JsonObject> sent) => sent.Where(row => row[SendEvent.RecordKindField]!.GetValue<string>() == SendEvent.PromptStepKind)
+        .Select(row => $"{row["Step"]} {row["Prompt"]} {row["Outcome"]} {row["MemoryId"]} {row["TranscriptIds"]!.ToJsonString()} {row["Before"]}>{row["After"]} {row["Why"]}".Trim()).ToList();
+
+    // What each prompt did goes in the one send with what they made, in the order they ran, and a memory sent back past a check is a step more, not one written over.
+    [Fact]
+    public async Task EachPromptsEffectIsKeptWithWhatItMade()
+    {
+        const string plans = "Alex Lee plans to sell the boat.", said = "Alex Lee said the boat leaks.";
+        string write = Boat.Replace("M2", "M1", StringComparison.Ordinal);
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+
+        await MakeSilver(SilverMaker(new Dictionary<string, string>
+        {
+            ["Find"] = """{"memories":[{"about":"the boat","turns":["T2"]},{"about":"Rex slept","turns":["T2"],"dropped":"momentary"},{"about":"the lake","turns":["T9"]}]}""",
+            ["Write"] = write, ["Who, What, When the boat1"] = """{"memories":[{"id":"M1","refused":"nobody said when"}]}""", ["Rewrite"] = write.Replace("plans to sell the boat", "said the boat leaks", StringComparison.Ordinal),
+        }, sent, versions: [PromptRow("Breaks", 45)]));
+
+        Assert.Equal(["1 Find Added M1 [\"t2\"] >", "2 Find Dropped M2 [\"t2\"] > momentary", "3 Find Unread M3 [\"t1\",\"t2\"] > it named no turn, or no matter", $"4 Write Written M1 [\"t2\"] >{plans}",
+            $"5 Who, What, When Refused M1 [\"t2\"] {plans}>{plans} nobody said when", $"6 Is It Really So Passed M1 [\"t2\"] {plans}>{plans}", $"7 Breaks Passed M1 [\"t2\"] {plans}>{plans}", $"8 Rewrite Rewritten M1 [\"t2\"] {plans}>{said}",
+            $"9 Who, What, When Passed M1 [\"t2\"] {said}>{said}", $"10 Is It Really So Passed M1 [\"t2\"] {said}>{said}", $"11 Breaks Passed M1 [\"t2\"] {said}>{said}"], StepsIn(sent));
+        // Read back, a row is the step that was sent, so nothing of it is lost on the way to the page.
+        var row = sent.First(each => each["Outcome"]?.GetValue<string>() == PromptSteps.Written);
+        var columns = Assert.Single(DataExplorerTables.Tables(), table => table.Name == EveTables.PromptSteps).Columns.Select(column => column.Split(':')[0].Trim());
+        Assert.Equal(columns.Append(SendEvent.RecordKindField), row.Select(field => field.Key));
+        var read = PromptSteps.Read(KustoTable.Read(Rows(row.ToJsonString())).Single());
+        Assert.Equal(("Silver Chunk", 20, plans, "plan", "t2|UserSummary|0"), (read.Tier, read.Place, read.After, read.Kind, Assert.Single(read.BronzeKeys)));
+        Assert.Empty(KustoReservedWords.ReservedNamesBound(PromptSteps.Query("u1", "t2")));
+    }
+
+    // A reply that can't be read is a step that says so, and leaves the memory's words as they were.
+    [Fact]
+    public async Task AReplyThatCouldNotBeReadIsAStep()
+    {
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+
+        await MakeSilver(SilverMaker(new Dictionary<string, string> { ["Who, What, When the boat"] = "no JSON" }, sent));
+
+        Assert.EndsWith("Who, What, When Unread M2 [\"t2\"] Alex Lee plans to sell the boat.>Alex Lee plans to sell the boat. its reply could not be read, so it changed nothing", Assert.Single(StepsIn(sent), step => step.Contains(PromptSteps.Unread, StringComparison.Ordinal)), StringComparison.Ordinal);
+    }
+
+    // A making by hand can read several turns, and each turn's steps hold its own words alone, or erasing one would leave its words under another.
+    [Fact]
+    public async Task EachTurnsWordsAreKeptInItsOwnSteps()
+    {
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+
+        await NodeMaker(NodeRows(), (instruction, _) => SilverOfRexAndTwoDogs(instruction), sent).MakeSilverNodesAsync(NodesAsked(NodeMaking.TurnsField, ["t1", "t2"], write: true), CancellationToken.None);
+
+        var steps = sent.Where(row => row[SendEvent.RecordKindField]!.GetValue<string>() == SendEvent.PromptStepKind).Select(row => PromptSteps.Read(KustoTable.Read(Rows(row.ToJsonString())).Single()));
+        Assert.Equal(["Judge Words 10 Dropped t1: dog Thing, fall No Thing action, rex Thing", "Judge Words 10 Passed t2: dog Thing, rex Thing", "Group Words 20 Passed t1: rex Passed animal, dog Passed animal", "Group Words 20 Passed t2: rex Passed animal, dog Passed animal"],
+            steps.Select(step => $"{step.Prompt} {step.Place} {step.Outcome} {string.Join("+", step.TranscriptIds)}: {string.Join(", ", step.Words.Select(word => $"{word.Text} {word.Outcome} {word.Why}{word.Type}".Trim()))}"));
+    }
+
+    // Steps are worth less than what they tell of: where only they make the send too large, the rest is kept and the line says the steps were not.
+    [Theory]
+    [InlineData(3, true, "", 3, "room for all of it")]
+    [InlineData(1, true, "; 2 steps too large to be kept with it", 1, "room for what was made alone")]
+    [InlineData(0, false, "", 0, "no room for what was made")]
+    public async Task StepsNeverCostAMemory(int room, bool sent, string unkept, int records, string equivalenceClass)
+    {
+        var kept = new List<byte[]>();
+        var step = new PromptSteps.Step("Silver Chunk", "Find", 10, 1, PromptSteps.Added, ["t1"]);
+
+        var answer = await maas.Functions.SilverTools.SendWithStepsAsync((rows, _) => { if (rows.Count <= room) kept.AddRange(rows); return Task.FromResult(rows.Count <= room); }, [[1]], PromptSteps.Rows("u1", [step, step], DateTime.UnixEpoch), CancellationToken.None);
+
+        Assert.Equal((sent, unkept, records, equivalenceClass), (answer.Sent, answer.Unkept, kept.Count, equivalenceClass));
+    }
 
     // What a check refuses is written again with the reason, and its new words go once more past the checks that read the old ones; what is refused twice is dropped, and what passed is not paid for twice.
     [Theory]
@@ -1632,6 +1782,29 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         await MakeSilver(SilverMaker(replies, sent));
 
         Assert.True(MemoriesIn(sent).Count == 1 && MemoriesIn(sent)[0].Contains("the lake", StringComparison.Ordinal), $"{equivalenceClass}: {string.Join(" ", MemoriesIn(sent))}");
+    }
+
+    // A matter turned down before it has words goes to no later prompt: handed it, a writer with nothing to write gave the turn's other matters again, and they were kept twice.
+    [Theory]
+    [InlineData("\"refused\":\"momentary\"", "Dropped", 1, "turned down with no words")]
+    [InlineData("\"dropped\":\"momentary\"", "Dropped", 1, "dropped")]
+    [InlineData("\"memory\":\"Rex slept.\",\"refused\":\"momentary\"", "Refused", 2, "turned down with words, which can be written again")]
+    public async Task AMatterTurnedDownBeforeItHasWordsGoesNoFurther(string turnedDown, string outcome, int written, string equivalenceClass)
+    {
+        var asked = new List<(string Step, string Prompt)>();
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+        var replies = new Dictionary<string, string>
+        {
+            ["Find"] = $$"""{"memories":[{"about":"the boat","turns":["T2"]},{"about":"Rex slept","turns":["T2"],{{turnedDown}}}]}""",
+            ["Write the boat"] = Boat.Replace("M2", "M1", StringComparison.Ordinal),
+            ["Write"] = """{"memories":[{"about":"selling the boat","memory":"Alex Lee said the boat will be sold."}]}""",
+        };
+
+        await MakeSilver(SilverMaker(replies, sent, asked));
+
+        Assert.Equal((written, equivalenceClass), (asked.Count(each => each.Step == "Write"), equivalenceClass));
+        Assert.Contains($"2 Find {outcome} M2 [\"t2\"] >{(written == 2 ? "Rex slept." : "")} momentary", StepsIn(sent));
+        Assert.Equal(written, MemoriesIn(sent).Count);
     }
 
     private static PromptTable.Version PromptRow(string name, int position, string reads = "", bool off = false) => new(name.ToLowerInvariant().Replace(' ', '-'), 1, DateTimeOffset.UnixEpoch, "u1", "", $"{name}.")
@@ -1802,7 +1975,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         var sent = new List<System.Text.Json.Nodes.JsonObject>();
         var landed = System.Text.Json.JsonSerializer.Deserialize<SilverMaking.Landed>(LandedRecord())!;
 
-        var made = await NodeMaker(LandingRows(() => looks, turnAt, wordsAt, chunkAt, words, silver), (instruction, _) => instruction == NodeJudging.Instruction ? """{"wrong":[{"number":2,"why":"action"}]}"""
+        var made = await NodeMaker(LandingRows(() => looks, turnAt, wordsAt, chunkAt, words, silver), (instruction, _) => instruction.Name == NodeJudging.Instruction.Name ? """{"wrong":[{"number":2,"why":"action"}]}"""
             : """{"nodes":[{"words":"boat","type":"object","numbers":[1]}]}""", sent).FollowAsync(landed, (_, _) => { looks++; return Task.CompletedTask; }, CancellationToken.None);
 
         var kept = sent.Where(row => row[SendEvent.RecordKindField]!.GetValue<string>() == SendEvent.SilverNodeKind).ToList();
@@ -1850,7 +2023,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
 
         var answer = await SilverMaker(BoatAlone, sent).MakeByHandAsync(body, CancellationToken.None);
 
-        Assert.Equal(records, sent.Count);
+        Assert.Equal(records, WhatWasMade(sent).Count);
         Assert.Equal(turns == 1, answer!["turns"]?[0]?["silver"]?[0]?["memory"]?.GetValue<string>() == "Alex Lee plans to sell the boat.");
     }
 
@@ -1905,7 +2078,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     [Theory]
     [InlineData("""{"name":"Say Less","tier":"silver chunk","words":"Shorter."}""", "60 Every Memory in use", "nothing said of where")]
     [InlineData("""{"name":"Say Less","tier":"Silver Chunk","words":"Shorter.","position":35,"reads":"Refused Memories","inUse":false}""", "35 Refused Memories off", "its place and its use given")]
-    [InlineData("""{"name":"Say Less","tier":"Gold Chunk","words":"Shorter."}""", "tier is one of", "a tier that doesn't run from the table")]
+    [InlineData("""{"name":"Say Less","tier":"Silver Node","words":"Shorter."}""", "tier is one of", "a tier that doesn't run from the table")]
     [InlineData("""{"name":"Say Less","tier":"Silver Node","words":"Shorter."}""", "tier is one of", "a tier whose steps the code still names")]
     [InlineData("""{"name":"find","tier":"Silver Chunk","words":"Shorter."}""", "a short name of its own", "a name taken")]
     [InlineData("""{"name":"Say Less","tier":"Silver Chunk"}""", "there are no words", "no words")]
@@ -1939,7 +2112,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         var made = await MakeSilver(SilverMaker(reply.Length == 0 ? new Dictionary<string, string>() : new Dictionary<string, string> { [step] = reply }, sent, embeds: embeds));
 
         Assert.True((written < 0) == (made.Failure.Length > 0) && (written < 0) == made.Message.StartsWith(SilverMaking.FailedPrefix, StringComparison.Ordinal), $"{equivalenceClass}: {made}");
-        Assert.Equal(written < 0 ? 0 : 1 + 2 * written, sent.Count);
+        Assert.Equal(written < 0 ? 0 : 1 + 2 * written, WhatWasMade(sent).Count);
         Assert.Equal(written >= 0, MarkIn(sent) is not null);
     }
 

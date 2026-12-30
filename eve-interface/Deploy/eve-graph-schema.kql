@@ -74,6 +74,28 @@
 	Made: datetime
 )
 
+// What each prompt did to a turn's memories and words, a step a row, sent in one piece with what the prompts made; Step is its order in that making.
+// decision-what-each-prompt-did-is-kept-a-step-a-row
+.create-merge table PromptSteps (
+	UserId: string,
+	TranscriptIds: dynamic,
+	Made: datetime,
+	Step: int,
+	Tier: string,
+	Prompt: string,
+	Place: int,
+	Version: int,
+	Outcome: string,
+	MemoryId: string,
+	About: string,
+	Before: string,
+	After: string,
+	Kind: string,
+	Why: string,
+	BronzeKeys: dynamic,
+	Words: dynamic
+)
+
 // Each turn's nouns and places as it said them, a row each, sent by Transcribe as the turn is recorded.
 .create-merge table TranscriptEntities (
 	TranscriptId: string,
@@ -977,6 +999,7 @@ Heuristics
 .alter table NodeVerdicts docstring "Silver's verdicts: whether each word read where it was said was a thing there, and why not."
 .alter table SilverNodes docstring "Silver nodes: one thing said in one turn, the forms of its word together, a version a row, the newest current."
 .alter table GoldNodes docstring "Gold nodes: the thing itself, every name for it joined, made from Silver nodes, a version a row, the newest current."
+.alter table PromptSteps docstring "What each prompt did to a turn's memories and words, a step a row in the order they ran."
 .alter table TranscriptEntities docstring "Each turn's nouns and places as it said them, a row each."
 .alter table Chunks docstring "Bronze: each fact of each speaker's summary, a row each with its own vector."
 .alter table SilverChunks docstring "Silver: each Bronze chunk made to stand alone, a version a row, the newest current."

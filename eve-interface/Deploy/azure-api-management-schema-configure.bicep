@@ -87,7 +87,7 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
               tier: {
                 type: 'string'
-                description: 'Only to add a prompt eve does not have: the tier it works for, Bronze Chunk or Silver Chunk.'
+                description: 'Only to add a prompt eve does not have: the tier it works for, Bronze Chunk, Silver Chunk or Gold Chunk.'
               }
               position: {
                 type: 'integer'

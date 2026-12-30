@@ -28,6 +28,9 @@ public sealed record ModelPrompt(string Name, string Does, ModelJob Job, string 
     // The version these words are, null for the words in the code.
     public int? Version { get; init; }
 
+    // Where it stands among its tier's prompts, lowest first, as the Prompts table has it; 0 for one that has no place there.
+    public int Place { get; init; }
+
     // Which of the memories so far it is handed, every one or those refused alone.
     public string Reads { get; init; } = PromptTable.EveryMemory;
 

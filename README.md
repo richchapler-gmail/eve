@@ -14,7 +14,7 @@ The current architecture and deployment paths are drawn in `eve-documentation/ev
 
 - **Built and running**: User Prompt with its spelling correction, Parse Words, Bronze Chunk, Bronze Node, Silver Chunk, Silver Node and Response. Both Silvers are made of each thing said as soon as its Bronze is kept, while Silver Follows Bronze is on under Settings, Packing.
 - **Running another way**: Match Nodes, Pull Associated, Match Chunks and Pack Prompt are one step today: every chunk is scored by its cosine similarity with each part of the prompt and by nothing else, though not yet through its nodes, and the best three for each part that pass the page's two tests are packed. The page's own road, through nodes and by its rules alone, is built and runs while Recall Through Nodes is on under Settings, Packing, which it is not yet; try_recall shows it beside today's
-- **Built and not turned on**: Gold Node, made only for a few turns or nodes named by hand; and Gold Chunk, paused, by an older prompt than the two the page names
+- **Built and not turned on**: Gold Node, made only for a few turns or nodes named by hand; and Gold Chunk, whose two prompts make_gold_chunks runs for a few memories named by hand, shown and not kept; what kept Gold before, by an older prompt, is paused
 - **Not built**: Gold Chunk looking back at similar Silver and Gold, with its two prompts, and Node Attributes
 
 ## Project layout
@@ -65,7 +65,7 @@ What was said climbs three tiers, one road for memories and for nodes, drawn as 
 - **Silver takes out errors**, right after, by follow_bronze. A memory that is not so is refused. A word that was no thing where it was said makes no node, and why is kept in `NodeVerdicts`; the forms of one word are put together. It looks up nothing older, so a thing said twice may stand twice
 - **Gold joins duplicates**: every name for one thing in one node, and a pair it is unsure of is left apart and listed for a person. Neither Gold runs by itself: make_gold_nodes is asked by hand, and Gold memories are paused and still made by an older prompt
 
-Each Silver and Gold keeps the ids of everything beneath it, which get_node_lineage reads back for a node.
+Each Silver and Gold keeps the ids of everything beneath it, which get_node_lineage reads back for a node. What each of Silver's prompts did on the way, a word or a memory at a time, is kept in `PromptSteps` in the same send, and get_transcript_turn gives it with the turn.
 
 ## Where things actually stand
 

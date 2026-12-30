@@ -32,7 +32,7 @@ public static class PromptTrial
     public const string TranscriptId = "try";
 
     // The prompts a try runs, in the order of their tiers: every one in use in the table, so one added there is tried with nothing more to change here.
-    public static IReadOnlyList<PromptTable.Kept> Prompts(IReadOnlyList<PromptTable.Version> versions) => PromptTable.Standing(versions).Where(kept => kept.InUse).ToList();
+    public static IReadOnlyList<PromptTable.Kept> Prompts(IReadOnlyList<PromptTable.Version> versions) => PromptTable.Standing(versions).Where(kept => kept.InUse && kept.Tier.Tried).ToList();
 
     // One call a try made: which prompt, what it was given, what came back or why nothing did, its cost, null when its model has no price, and its time.
     public sealed record Call(string Key, string Prompt, string Given, string Gave, string Error, decimal? Cost, long Milliseconds);
@@ -124,7 +124,7 @@ public static class PromptTrial
         return new()
         {
             ["words"] = group.Words.Length > 0 ? group.Words : behind[0].Word, ["forms"] = Lines(behind.Select(mention => mention.Word).Distinct(StringComparer.Ordinal)),
-            ["type"] = group.Type.Length > 0 ? group.Type : "other", ["bronze"] = Lines(behind.SelectMany(mention => mention.ChunkIds).Distinct(StringComparer.Ordinal)),
+            ["type"] = group.Type.Length > 0 ? group.Type : NodeMaking.OtherType, ["bronze"] = Lines(behind.SelectMany(mention => mention.ChunkIds).Distinct(StringComparer.Ordinal)),
         };
     }
 

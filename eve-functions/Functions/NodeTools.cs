@@ -37,7 +37,11 @@ public sealed class NodeTools
     }
 
     // What one making of Silver came to: the nodes, the words found to be no thing and what of the replies could not be read, or why there is none of it.
-    private sealed record SilverMade(IReadOnlyList<NodeTiers.SilverNode> Nodes, IReadOnlyList<NodeJudging.NodeVerdict> Verdicts, IReadOnlyDictionary<string, string> Prompts, string Model, long InputTokens, long OutputTokens, IReadOnlyList<string> Problems, string Failure);
+    private sealed record SilverMade(IReadOnlyList<NodeTiers.SilverNode> Nodes, IReadOnlyList<NodeJudging.NodeVerdict> Verdicts, IReadOnlyDictionary<string, string> Prompts, string Model, long InputTokens, long OutputTokens, IReadOnlyList<string> Problems, string Failure)
+    {
+        // What each prompt did, for the rows kept beside the nodes.
+        public IReadOnlyList<PromptSteps.Row> Steps { get; init; } = [];
+    }
 
     private static JsonObject Said(string message) => new() { ["message"] = message };
 
@@ -308,26 +312,30 @@ public sealed class NodeTools
             outputTokens += wroteTokens;
             return (text, error);
         }
-        var reply = await SilverStepsAsync(ask, turns, mentions, prompt => PromptTable.InForce(prompt, versions), cancellationToken).ConfigureAwait(false);
+        var steps = new List<PromptSteps.Step>();
+        var reply = await SilverStepsAsync(ask, turns, mentions, prompt => PromptTable.InForce(prompt, versions), steps, cancellationToken).ConfigureAwait(false);
         DateTime now = _now().UtcDateTime;
         // A word whose verdict could not be read is kept in its node and given no verdict, so judge_nodes still asks about it.
         return new SilverMade(NodeMaking.MakeSilver(userId, reply.Groups, mentions, model, now),
             mentions.Select((mention, at) => (mention, at)).Where(each => !reply.Unread.Contains(each.at))
                 .Select(each => new NodeJudging.NodeVerdict(userId, each.mention.Word, each.mention.TranscriptId, !reply.Wrong.ContainsKey(each.at), reply.Wrong.GetValueOrDefault(each.at, string.Empty), model, now)).ToList(),
-            prompts, model, inputTokens, outputTokens, reply.Problems, string.Empty);
+            prompts, model, inputTokens, outputTokens, reply.Problems, string.Empty) { Steps = PromptSteps.Rows(userId, steps, now) };
     }
 
-    // Judge the words, then group those that name a thing. Nothing is written here, so try_prompts runs these same steps.
-    public static async Task<NodeMaking.SilverReply> SilverStepsAsync(SilverTools.Ask ask, IReadOnlyList<NodeMaking.Turn> turns, IReadOnlyList<NodeMaking.Mention> mentions, Func<ModelPrompt, ModelPrompt> inForce, CancellationToken cancellationToken)
+    // Judge the words, then group those that name a thing, each prompt's step added as it is read. Nothing is written here, so try_prompts runs these same steps.
+    public static async Task<NodeMaking.SilverReply> SilverStepsAsync(SilverTools.Ask ask, IReadOnlyList<NodeMaking.Turn> turns, IReadOnlyList<NodeMaking.Mention> mentions, Func<ModelPrompt, ModelPrompt> inForce, List<PromptSteps.Step> steps, CancellationToken cancellationToken)
     {
-        var judged = await SilverTools.AskAsync(ask, inForce(NodeJudging.Instruction), NodeMaking.SilverPrompt(turns, mentions), text => NodeJudging.Read(text, mentions.Select(mention => mention.Word).ToList()), cancellationToken).ConfigureAwait(false);
+        var (judge, group) = (inForce(NodeJudging.Instruction), inForce(NodeMaking.GroupWords));
+        var judged = await SilverTools.AskAsync(ask, judge, NodeMaking.SilverPrompt(turns, mentions), text => NodeJudging.Read(text, mentions.Select(mention => mention.Word).ToList()), cancellationToken).ConfigureAwait(false);
+        steps.AddRange(PromptSteps.Judged(judge, turns, mentions, judged));
         var places = Enumerable.Range(0, mentions.Count).Where(at => !judged.Wrong.ContainsKey(at)).ToList();
         if (places.Count == 0)
             return new NodeMaking.SilverReply([], judged.Wrong, judged.Unread, judged.Problems);
         var things = places.Select(at => mentions[at]).ToList();
-        var grouped = await SilverTools.AskAsync(ask, inForce(NodeMaking.GroupWords), NodeMaking.SilverPrompt(turns, things), text => NodeMaking.ReadGroups(text, things.Select(thing => thing.Word).ToList()), cancellationToken).ConfigureAwait(false);
+        var grouped = await SilverTools.AskAsync(ask, group, NodeMaking.SilverPrompt(turns, things), text => NodeMaking.ReadGroups(text, things.Select(thing => thing.Word).ToList()), cancellationToken).ConfigureAwait(false);
+        steps.AddRange(PromptSteps.Grouped(group, turns, things, grouped));
         // The second prompt counts only the things, so each of its places is put back among all the words.
-        return new NodeMaking.SilverReply(grouped.Groups.Select(group => group with { Places = group.Places.Select(at => places[at]).ToList() }).ToList(), judged.Wrong, judged.Unread, [.. judged.Problems, .. grouped.Problems]);
+        return new NodeMaking.SilverReply(grouped.Groups.Select(each => each with { Places = each.Places.Select(at => places[at]).ToList() }).ToList(), judged.Wrong, judged.Unread, [.. judged.Problems, .. grouped.Problems]);
     }
 
     private async Task<IReadOnlyDictionary<string, string>> PromptsAsync(string userId, IEnumerable<string> turns, CancellationToken cancellationToken)
@@ -340,13 +348,20 @@ public sealed class NodeTools
     // Silver's nodes and the verdicts behind them.
     private Task<(bool Written, string Kept)> KeepAsync(SilverMade made, CancellationToken cancellationToken)
         => WriteAsync(made.Verdicts.Select(verdict => SendEvent.Encode(verdict, SendEvent.NodeVerdictKind)).Concat(made.Nodes.Select(node => SendEvent.Encode(node, SendEvent.SilverNodeKind))).ToList(),
-            made.Nodes.Select(node => node.Words), cancellationToken);
+            made.Nodes.Select(node => node.Words), cancellationToken, made.Steps);
 
     // The rows in one piece or not at all, since a node without its verdicts would be read again, then a vector for each name that has none.
-    private async Task<(bool Written, string Kept)> WriteAsync(IReadOnlyList<byte[]> rows, IEnumerable<string> names, CancellationToken cancellationToken)
+    private async Task<(bool Written, string Kept)> WriteAsync(IReadOnlyList<byte[]> rows, IEnumerable<string> names, CancellationToken cancellationToken, IReadOnlyList<PromptSteps.Row>? steps = null)
     {
-        if (!await _sendWhole(rows, cancellationToken).ConfigureAwait(false))
+        var (sent, unkept) = await SilverTools.SendWithStepsAsync(_sendWhole, rows, steps ?? [], cancellationToken).ConfigureAwait(false);
+        if (!sent)
             return (false, "too large to be written in one piece, so nothing was written");
+        var (written, said) = await WriteVectorsAsync(names, cancellationToken).ConfigureAwait(false);
+        return (written, said + unkept);
+    }
+
+    private async Task<(bool Written, string Kept)> WriteVectorsAsync(IEnumerable<string> names, CancellationToken cancellationToken)
+    {
         try
         {
             var words = names.Distinct(StringComparer.Ordinal).ToList();

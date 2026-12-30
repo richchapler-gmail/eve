@@ -69,6 +69,7 @@ public static class DataExplorerTables
     public const string NodeVerdictsFunction = "route_node_verdicts";
     public const string SilverNodesFunction = "route_silver_nodes";
     public const string GoldNodesFunction = "route_gold_nodes";
+    public const string PromptStepsFunction = "route_prompt_steps";
 
     // Each table fed from the Event Hub: the function that takes its kind of record from EventHubRecords, typed by the table's own declared columns.
     private static readonly IReadOnlyDictionary<string, (string Function, string Kind, string Docstring)> RoutedTables = new Dictionary<string, (string, string, string)>(StringComparer.Ordinal)
@@ -87,6 +88,7 @@ public static class DataExplorerTables
         [EveTables.NodeVerdicts] = (NodeVerdictsFunction, SendEvent.NodeVerdictKind, "Each verdict judge_nodes sent through the Event Hub, appended, typed by the NodeVerdicts columns."),
         [EveTables.SilverNodes] = (SilverNodesFunction, SendEvent.SilverNodeKind, "Each Silver node sent through the Event Hub, appended, typed by the SilverNodes columns."),
         [EveTables.GoldNodes] = (GoldNodesFunction, SendEvent.GoldNodeKind, "Each Gold node sent through the Event Hub, appended, typed by the GoldNodes columns."),
+        [EveTables.PromptSteps] = (PromptStepsFunction, SendEvent.PromptStepKind, "Each step of a prompt's work on a turn sent through the Event Hub, appended, typed by the PromptSteps columns."),
         [EveTables.Photos] = (PhotosFunction, SendEvent.PhotoKind, "Each photo's words add_photo sent through the Event Hub, appended, typed by the Photos columns."),
         [EveTables.PackedPrompts] = (PackedPromptsFunction, SendEvent.PackedPromptKind, "What enrich_prompt packed for each prompt, sent through the Event Hub, typed by the PackedPrompts columns."),
     };

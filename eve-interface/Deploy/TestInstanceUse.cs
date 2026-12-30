@@ -34,6 +34,9 @@ public static class TestInstanceUse
     private static readonly string[] Animals = ["Otter", "Heron", "Badger", "Falcon", "Tortoise", "Dolphin", "Raven", "Walrus", "Lynx", "Pelican", "Hedgehog", "Salmon", "Beaver", "Sparrow", "Moose", "Lobster", "Camel", "Gazelle", "Panther", "Octopus"];
     private static readonly string[] Ports = ["Lisbon", "Dover", "Bergen", "Naples", "Halifax", "Osaka", "Cardiff", "Marseille", "Tangier", "Riga", "Valencia", "Galway", "Athens", "Hobart", "Savannah", "Mumbai", "Antwerp", "Seattle", "Odessa", "Durban"];
 
+    // One that shares no word with this minute's ship, as the next minute's often does.
+    public static string OtherShip(DateTimeOffset said) => Ship(said.AddMinutes(7));
+
     public const string ShipLamp = "amber";
 
     public sealed record Call(string Function, JsonObject Body, IReadOnlyDictionary<string, string>? Headers = null);
@@ -47,7 +50,9 @@ public static class TestInstanceUse
     // question, none can stand two deviations over the rest. A trial's id, so nothing learns from it and no list shows it. decision-a-try-asks-for-the-fact-it-told
     public static string Newcomer(string ship) => $"{TrialRequests.TrialIdPrefix}try-{ship.Replace(' ', '-').ToLowerInvariant()}";
 
-    public static Call Tell(string ship) => new("send_event", new JsonObject { ["UserId"] = Newcomer(ship), ["prompt"] = Prompt, ["response"] = Fact(ship), ["confidence"] = 100 });
+    public static Call Tell(string ship) => Tell(ship, Newcomer(ship));
+
+    public static Call Tell(string ship, string person) => new("send_event", new JsonObject { ["UserId"] = person, ["prompt"] = Prompt, ["response"] = Fact(ship), ["confidence"] = 100 });
 
     public static string Question(string ship) => $"What colour is the lamp aboard the ship {ship}?";
 
@@ -70,8 +75,10 @@ public static class TestInstanceUse
     }
 
     // Counts the chunks that hold the fact, which stands in Bronze alone until the learning run reads it.
-    public static string LandedQuery(string ship)
-        => $"{EveTables.Chunks} | where UserId == {KustoText.Quote(Newcomer(ship))} and Chunk contains {KustoText.Quote(ship)} | count";
+    public static string LandedQuery(string ship) => LandedQuery(ship, Newcomer(ship));
+
+    public static string LandedQuery(string ship, string person)
+        => $"{EveTables.Chunks} | where UserId == {KustoText.Quote(person)} and Chunk contains {KustoText.Quote(ship)} | count";
 
     // What the copy wrote down in place of the fact, read when it never landed, so a failed try says whether it was reworded, left out or lost.
     public static string WrittenQuery(string ship, DateTimeOffset said)
@@ -123,6 +130,30 @@ public static class TestInstanceUse
         return nearest.Any(each => each.Word is not null && each.Word == each.Best?["node"]?.ToString()) && led.Any(memory => memory?.Contains(ship, StringComparison.OrdinalIgnoreCase) == true)
             ? (Outcome.Answered, told)
             : (Outcome.Failed, $"200, without the {ship} reached through its nodes: {told}; led to {OneLine(string.Join(" | ", led))}");
+    }
+
+    // Two ships asked for in one message, by somebody told of both and nothing else. One question is never split, so the read a split prompt makes ran on no try.
+    public static string ToldOfBoth(string first, string second) => Newcomer($"{first} and {second}");
+
+    public static Call TryRecallInParts(string first, string second)
+        => new(NodeRecall.FunctionName, new JsonObject { ["userId"] = ToldOfBoth(first, second), [NodeRecall.PromptField] = $"{Question(first)} {Question(second)}" });
+
+    // A line for each part says the prompt was split and each part measured alone; both ships led to says the rows came back whole.
+    public static (Outcome Outcome, string Detail) JudgeTryRecallInParts(int status, string body, string first, string second)
+    {
+        foreach (string ship in new[] { first, second })
+        {
+            var verdict = JudgeTryRecall(status, body, ship);
+            if (verdict.Outcome != Outcome.Answered)
+                return verdict;
+        }
+
+        var through = (OutputOf(body) as JsonObject)?["throughNodes"];
+        var lines = through?["lines"] as JsonArray ?? [];
+        string measured = $"{lines.Count} parts measured, lines {string.Join(" and ", lines.Select(line => line?.ToString()))}, the first over {through?["memories"]} memories";
+        return lines.Count == 2
+            ? (Outcome.Answered, $"two questions in one message, the {first} and the {second} each reached, {measured}")
+            : (Outcome.Failed, $"200, with two questions in one message not split in two: {measured}");
     }
 
     // Searched for by its own words, since the spoken call's turns stand beside it.
@@ -377,26 +408,70 @@ public static class TestInstanceUse
     public static string FollowedNodesQuery(DateTimeOffset since)
         => $"{EveTables.SilverNodes} | where UserId == {KustoText.Quote(UserId)} and Made >= {KustoText.Time(since)} | summarize arg_max(Made, *) by SilverNodeId | project Words, Type, BronzeNodeIds, ChunkIds, TranscriptIds";
 
-    // Null while the line or a node is still to land.
-    public static (Outcome Outcome, string Detail)? JudgeFollowed(IReadOnlyList<KustoRow> lines, IReadOnlyList<KustoRow> nodes)
+    // What each prompt did to them, read back in the order a turn's are, since a row whose fields missed its columns lands empty and says nothing.
+    public static string FollowedStepsQuery(DateTimeOffset since)
+        => $"{EveTables.PromptSteps} | where UserId == {KustoText.Quote(UserId)} and Made >= {KustoText.Time(since)}{PromptSteps.InOrder}";
+
+    // Null while the line, a node or either tier's steps are still to land.
+    public static (Outcome Outcome, string Detail)? JudgeFollowed(IReadOnlyList<KustoRow> lines, IReadOnlyList<KustoRow> nodes, IReadOnlyList<KustoRow> stepRows)
     {
         string said = OneLine(string.Join(" / ", lines.Select(row => row.Text("Message"))));
         if (lines.Any(row => row.Text("Level") == LogLevels.Error))
             return (Outcome.Failed, $"a turn was not followed whole: {said}");
-        if (lines.Count == 0 || nodes.Count == 0)
+        var steps = stepRows.Select(PromptSteps.Read).ToList();
+        if (lines.Count == 0 || nodes.Count == 0 || new[] { PromptTable.SilverChunk, PromptTable.SilverNode }.Any(tier => steps.All(step => step.Tier != tier.Name)))
             return null;
+        string did = string.Join(", ", steps.Select(step => $"{step.Prompt} {step.Outcome}{(step.Words.Count > 0 ? $" [{string.Join(", ", step.Words.Select(word => $"{word.Text} {word.Outcome}"))}]" : string.Empty)}"));
+        bool whole = steps.All(step => step.Outcome.Length > 0 && step.Place > 0 && step.TranscriptIds.Count > 0 && (step.Tier != PromptTable.SilverNode.Name || step.Words.All(word => word.Text.Length > 0 && word.Outcome.Length > 0) && step.Words.Count > 0));
         string kept = string.Join(", ", nodes.Select(row => $"{row.Text("Words")} {row.Text("Type")} [{row.Strings("BronzeNodeIds").Count} Bronze, {row.Strings("ChunkIds").Count} chunks]"));
-        return (nodes.All(row => row.Strings("BronzeNodeIds").Count > 0 && row.Strings("TranscriptIds").Count > 0) ? Outcome.Answered : Outcome.Failed, $"{nodes.Count} Silver nodes made by themselves: {kept}; {said}");
+        return (whole && nodes.All(row => row.Strings("BronzeNodeIds").Count > 0 && row.Strings("TranscriptIds").Count > 0) ? Outcome.Answered : Outcome.Failed, $"{nodes.Count} Silver nodes made by themselves: {kept}; {steps.Count} steps: {did}; {said}");
+    }
+
+    // The newest turn as the page draws it, whose averages are the only thing that runs BoxTimes.AverageQuery.
+    public static Call DrawTimes() => new(TranscriptTurnView.FunctionName, new JsonObject { ["userId"] = UserId, [TurnMade.Asked] = true });
+
+    // A read that fails is said in Logs and drawn as not timed, so a try that looked at the turn alone would pass it. A turn is chunked within two minutes, and a call's saying is not one of them.
+    public static (Outcome Outcome, string Detail) JudgeTimes(int status, string body)
+    {
+        var verdict = Judge(status, body);
+        if (verdict.Outcome != Outcome.Answered)
+            return verdict;
+        var averages = (OutputOf(body) as JsonObject)?[BoxTimes.AverageField] as JsonObject;
+        var missing = BoxTimes.Names.Where(name => averages?[name] is null).ToList();
+        string told = $"the average times of a drawn turn, {averages?.ToJsonString() ?? "none"}";
+        return missing.Count > 0 ? (Outcome.Failed, $"{told}, without {string.Join(", ", missing)}")
+            : averages![BoxTimes.BronzeChunk]!.GetValue<long>() > 120_000 ? (Outcome.Failed, $"{told}, with Bronze longer than any turn waits")
+            : (Outcome.Answered, told);
     }
 
     // What follow_bronze runs, by file.
-    private static readonly string[] FollowingFiles = ["SilverFunctions.cs", "SilverTools.cs", "SilverMaking.cs", "NodeTools.cs", "NodeMaking.cs", "NodeJudging.cs", "TurnClaims.cs"];
+    private static readonly string[] FollowingFiles = ["SilverFunctions.cs", "SilverTools.cs", "SilverMaking.cs", "NodeTools.cs", "NodeMaking.cs", "NodeJudging.cs", "TurnClaims.cs", "PromptSteps.cs", "BoxTimes.cs"];
 
     // Whether this try follows a turn: for a change to what follows one, or one whose files are not known, since it adds minutes.
     public static bool Follows(string? changedFiles) => string.IsNullOrWhiteSpace(changedFiles) || Touches(changedFiles, FollowingFiles);
 
     private static bool Touches(string changedFiles, IReadOnlyList<string> files)
         => changedFiles.Split('\n', StringSplitOptions.TrimEntries).Any(file => files.Contains(file[(file.LastIndexOf('/') + 1)..], StringComparer.Ordinal));
+
+    // What make_gold_chunks runs, by file; only a change to it is tried, since each look back is a model's call or two.
+    private static readonly string[] GoldFiles = ["GoldFunctions.cs", "GoldTools.cs", "GoldMaking.cs"];
+
+    public static bool Marries(string? changedFiles) => string.IsNullOrWhiteSpace(changedFiles) || Touches(changedFiles, GoldFiles);
+
+    // The newest Silver of the standing person, who tells of one parrot on every try and so has many memories that say the same.
+    public static Call MakeGold() => new(GoldMaking.ToolName, new JsonObject { ["userId"] = UserId });
+
+    // Whether two memories are one is a model's to say, so it is told and not judged: what fails is a call that could not be made or read, or no memory with another close to it.
+    public static (Outcome Outcome, string Detail) JudgeGold(int status, string body)
+    {
+        var verdict = Judge(status, body);
+        if (verdict.Outcome != Outcome.Answered)
+            return verdict;
+        var output = OutputOf(body);
+        var each = (output?["memories"] as JsonArray ?? []).Select(memory => (Near: (memory?["near"] as JsonArray)?.Count ?? 0, Steps: (memory?["steps"] as JsonArray)?.Count ?? 0, Says: memory?["message"]?.ToString() ?? string.Empty, Gold: memory?["gold"]?["memory"]?.ToString())).ToList();
+        string told = $"{output?["message"]}: {string.Join(" / ", each.Select(memory => $"{memory.Near} close, {memory.Says}{(memory.Gold is null ? string.Empty : $": {OneLine(memory.Gold)}")}"))}";
+        return each.Any(memory => memory.Steps > 0) && each.All(memory => !memory.Says.StartsWith(GoldMaking.FailedPrefix, StringComparison.Ordinal)) ? (Outcome.Answered, told) : (Outcome.Failed, $"200, without a memory looked back from: {told}");
+    }
 
     // How many Silver memories a learning run says it wrote, and 0 when it says none, since what to keep is a model's choice.
     public static int SilverWritten(string learned)

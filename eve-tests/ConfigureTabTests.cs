@@ -845,7 +845,7 @@ public sealed class InstructionsTabTests
         Assert.Equal(5, asked.Count);
         Assert.InRange(asks, 4, 6); // both checks can end within one ask, or the slower be left to the next
         Assert.Equal("""[{"memory":"Rex went to the lake.","kind":"statement","bronze":["Alex says Rex went to the lake"],"words":["I took Rex to the lake"]}]""", answer["silver"]!.ToJsonString());
-        Assert.Equal(PromptTable.All.Select(kept => kept.Prompt.Name), answer["prompts"]!.AsArray().Select(prompt => prompt!["name"]!.GetValue<string>()));
+        Assert.Equal(PromptTable.All.Where(kept => kept.Tier.Tried).Select(kept => kept.Prompt.Name), answer["prompts"]!.AsArray().Select(prompt => prompt!["name"]!.GetValue<string>()));
         // 400 tokens read fresh, 100 written to the cache, 500 read from it and 200 written.
         Assert.All(answer["calls"]!.AsArray(), call => Assert.Equal(0.00165m, call!["cost"]!.GetValue<decimal>()));
         Assert.Contains(TrySaid, answer["calls"]![0]!["given"]!.GetValue<string>(), System.StringComparison.Ordinal);
@@ -878,6 +878,9 @@ public sealed class InstructionsTabTests
         Assert.True(tried == Tried(answer), $"{equivalenceClass}: {Tried(answer)}");
         Assert.Equal(nodes, string.Join("|", answer["graph"]!["nodes"]!.AsArray().Select(node => $"{node!["words"]}:{node["type"]}:{string.Join(",", node["bronze"]!.AsArray())}").Order()));
         Assert.Equal(wrong, string.Join("|", answer["graph"]!["wrong"]!.AsArray().Select(word => $"{word!["word"]}:{word["why"]}")));
+        // What each prompt did is told beside the calls, in the words a kept turn's steps are told in.
+        Assert.Equal((find is null ? "Find Added, Find Dropped, Write Written, Who, What, When Passed, Is It Really So Passed" : "Find Found Nothing") + ", Judge Words Dropped, Group Words Passed",
+            string.Join(", ", answer["steps"]!.AsArray().Select(step => $"{step!["prompt"]} {step["outcome"]}")));
     }
 
     // Words not saved run in place of the saved ones, on the very replies the saved ones were given up to there, so what differs is what the change did.

@@ -99,6 +99,7 @@ public static class CheckHealth
         bool test = Environment.GetEnvironmentVariable("EVE_DEPLOY_INSTANCE")?.Trim().StartsWith("test", StringComparison.OrdinalIgnoreCase) == true;
         var learning = Task.FromResult(0);
         var judging = Task.FromResult(0);
+        var parted = Task.FromResult(0);
         var spoken = Task.FromResult(0);
         var joking = Task.FromResult(0);
         var said = DateTimeOffset.UtcNow;
@@ -142,6 +143,7 @@ public static class CheckHealth
                     }, AskForItAsync)
                     : AskWithoutLearningAsync(context, AskForItAsync);
                 judging = JudgeSayingsAsync(context, token);
+                parted = AskInPartsAsync(credential, context, token, ship, TestInstanceUse.OtherShip(said));
                 failed += await PressAsync(context, token);
                 failed += await DeveloperAsync(context, token);
                 failed += await EraseAsync(context, token);
@@ -175,15 +177,23 @@ public static class CheckHealth
         if (!test)
             failed += await ReadLivePromptsAsync(credential, context);
         failed += await judging;
+        failed += await parted;
         failed += await spoken;
         failed += await joking;
         if (token is not null)
             failed += await AskBackAsync(context, TestInstanceUse.QuestionsAsked(), TestInstanceUse.JudgeQuestionsAsked, token);
         if (TestInstanceUse.SilverWritten(learned) > 0)
             failed += await ReadSilverBackAsync(credential, context, said);
+        // After the learning run, so its newest Silver is among what is looked back from.
+        if (token is not null && TestInstanceUse.Marries(Environment.GetEnvironmentVariable("EVE_DEPLOY_FILES")))
+            failed += await AskBackAsync(context, TestInstanceUse.MakeGold(), TestInstanceUse.JudgeGold, token);
         // Last, since a turn followed is not left for the learning run above.
         if (token is not null && TestInstanceUse.Follows(Environment.GetEnvironmentVariable("EVE_DEPLOY_FILES")))
+        {
             failed += await FollowATurnAsync(credential, context, token);
+            // After it, since its line in Logs is what Silver's times are read from.
+            failed += await AskBackAsync(context, TestInstanceUse.DrawTimes(), TestInstanceUse.JudgeTimes, token);
+        }
         // Words from the code would chunk a turn as well, so only its line says the Prompts table was read.
         if (token is not null)
             failed += await ReadLineBackAsync(credential, context, "embed_turn", said, maas.Data.PromptTable.ChunkedByVersion);
@@ -404,6 +414,40 @@ public static class CheckHealth
         return landed;
     }
 
+    // Somebody told of two ships asks for both in one message. A fact a model wrote down without its ship is said and not failed on, since the one-ship question already judges that.
+    private static async Task<int> AskInPartsAsync(TokenCredential credential, DeployContext context, string token, string first, string second)
+    {
+        string person = TestInstanceUse.ToldOfBoth(first, second);
+        try
+        {
+            if (await DataExplorerDatabase.LocateAsync(credential, context, CancellationToken.None) is not { } database)
+                throw new InvalidOperationException("no Data Explorer database");
+            var client = new DataExplorerClient(database.QueryUri, database.DatabaseName, credential, new SilentLog());
+            async Task<bool> ToldAsync(string ship)
+            {
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                Task TellAsync() => CallAsync(context, TestInstanceUse.Tell(ship, person), token);
+                await TellAsync();
+                return await TestInstanceUse.WaitForFactAsync(
+                    async () => OneNumber(await client.QueryAsync(TestInstanceUse.LandedQuery(ship, person), CancellationToken.None)) is > 0,
+                    TellAsync, () => watch.Elapsed, () => Task.Delay(TimeSpan.FromSeconds(5)));
+            }
+            var told = await Task.WhenAll(ToldAsync(first), ToldAsync(second));
+            if (told.Contains(false))
+            {
+                Console.WriteLine($"::warning title=Use::{context.PermanentPrefix} was not asked two questions in one message, since no chunk holds the {(told[0] ? second : first)}");
+                return 0;
+            }
+            await Task.Delay(SettleWait);
+            return await AskBackAsync(context, TestInstanceUse.TryRecallInParts(first, second), (status, body) => TestInstanceUse.JudgeTryRecallInParts(status, body, first, second), token);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Console.WriteLine($"::error title=Use::{context.PermanentPrefix} could not be asked two questions in one message: {OneLine(ex.Message)}");
+            return 1;
+        }
+    }
+
     // A chat's ask waits and only the page's press starts it, on the real function app and its storage.
     private static async Task<int> PressAsync(DeployContext context, string token)
     {
@@ -576,13 +620,14 @@ public static class CheckHealth
             if (status == 200)
             {
                 (status, body) = await CallAsync(context, TestInstanceUse.Joke(), token);
-                detail = $"no Silver node of a turn told to it landed; the turn answered {status}: {OneLine(body)}";
+                detail = $"no Silver node of a turn told to it, or no step of the prompts that made it, landed; the turn answered {status}: {OneLine(body)}";
             }
             for (var since = watch.Elapsed; status == 200 && watch.Elapsed - since < BronzeWait;)
             {
                 await Task.Delay(TimeSpan.FromSeconds(5));
                 if (TestInstanceUse.JudgeFollowed(maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.FollowedLinesQuery(said), CancellationToken.None)),
-                        maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.FollowedNodesQuery(said), CancellationToken.None))) is not { } verdict)
+                        maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.FollowedNodesQuery(said), CancellationToken.None)),
+                        maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.FollowedStepsQuery(said), CancellationToken.None))) is not { } verdict)
                     continue;
                 (outcome, detail) = verdict;
                 break;

@@ -477,6 +477,49 @@ public class DeploySurfaceTests
         Assert.Equal(expected, TestInstanceUse.JudgeTryRecall(200, maas.Functions.InvokeEnvelope.Succeeded(output).ToJsonString(), "Brave Lisbon Otter").Outcome);
     }
 
+    // A try of Gold passes on what a model says either way, and fails where none could be asked or read.
+    [Theory]
+    [InlineData("""{"near":[{}],"steps":[{}],"message":"Nothing close to it is the same matter."}""", TestInstanceUse.Outcome.Answered)] // asked, and nothing married
+    [InlineData("""{"near":[{}],"steps":[{}],"message":"Married with 1","gold":{"memory":"Biscuit is a parrot."}}""", TestInstanceUse.Outcome.Answered)] // married
+    [InlineData("""{"near":[],"steps":[],"message":"Nothing is close to it, so no model was asked."}""", TestInstanceUse.Outcome.Failed)] // nothing close, though every try says the same
+    [InlineData("""{"message":"Gold failed: Marry Duplicates did not answer: busy"}""", TestInstanceUse.Outcome.Failed)] // a model that did not answer
+    public void ATryOfGoldFailsWhereNoModelCouldBeAsked(string memory, TestInstanceUse.Outcome expected)
+        => Assert.Equal(expected, TestInstanceUse.JudgeGold(200, maas.Functions.InvokeEnvelope.Succeeded(System.Text.Json.Nodes.JsonNode.Parse($"{{\"message\":\"1\",\"memories\":[{memory}]}}")!).ToJsonString()).Outcome);
+
+    // A word both ships held would lead each question to both memories, and the try would pass with the parts not kept apart; every minute that can name a ship.
+    [Fact]
+    public void TheTwoShipsOfATryShareNoWord()
+    {
+        var start = new DateTimeOffset(2026, 12, 30, 0, 0, 0, TimeSpan.Zero);
+        Assert.All(Enumerable.Range(0, 8000).Select(minute => start.AddMinutes(minute)), said => Assert.Empty(TestInstanceUse.Ship(said).Split(' ').Intersect(TestInstanceUse.OtherShip(said).Split(' '))));
+    }
+
+    // Two questions in one message pass only when each ship is reached and each part was measured alone; the message itself has to be one that recall splits.
+    [Theory]
+    [InlineData(2, "Proud Riga Lynx", TestInstanceUse.Outcome.Answered)]
+    [InlineData(1, "Proud Riga Lynx", TestInstanceUse.Outcome.Failed)] // both reached by a message taken whole
+    [InlineData(2, "", TestInstanceUse.Outcome.Failed)]                // the second part led nowhere
+    public void ATryFailsWhenAMessageInTwoPartsIsNotRecalledForByEach(int lines, string second, TestInstanceUse.Outcome expected)
+    {
+        var call = TestInstanceUse.TryRecallInParts("Brave Lisbon Otter", "Proud Riga Lynx");
+        Assert.Equal(2, maas.Data.RecallRules.Parts(call.Body[maas.Data.NodeRecall.PromptField]!.GetValue<string>(), maas.Data.NodeRecall.PageRules).Count);
+
+        var reached = new[] { "Brave Lisbon Otter", second }.Where(ship => ship.Length > 0).Select(ship => (System.Text.Json.Nodes.JsonNode?)new System.Text.Json.Nodes.JsonObject { ["chunk"] = $"The lamp aboard the ship {ship} is amber." });
+        var output = new System.Text.Json.Nodes.JsonObject
+        {
+            ["words"] = new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject { ["word"] = "lisbon", ["nearest"] = new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject { ["node"] = "lisbon" }) }),
+            ["throughNodes"] = new System.Text.Json.Nodes.JsonObject
+            {
+                ["packed"] = new System.Text.Json.Nodes.JsonArray(reached.ToArray()),
+                ["notPacked"] = new System.Text.Json.Nodes.JsonArray(),
+                ["lines"] = new System.Text.Json.Nodes.JsonArray(Enumerable.Repeat(0.5, lines).Select(line => (System.Text.Json.Nodes.JsonNode?)line).ToArray()),
+            },
+            ["today"] = new System.Text.Json.Nodes.JsonObject { ["memories"] = 2 },
+        };
+
+        Assert.Equal(expected, TestInstanceUse.JudgeTryRecallInParts(200, maas.Functions.InvokeEnvelope.Succeeded(output).ToJsonString(), "Brave Lisbon Otter", "Proud Riga Lynx").Outcome);
+    }
+
     // A look up that could not read one place must fail the try, though it answered 200.
     [Theory]
     [InlineData(null, TestInstanceUse.Outcome.Answered)]           // everywhere searched
@@ -552,6 +595,16 @@ public class DeploySurfaceTests
 
         Assert.Equal(expected, TestInstanceUse.JudgeReadBack(200, envelope, said).Outcome);
     }
+
+    // The averages are left out of a drawn turn when their read fails, and Bronze's once counted the minutes a call's saying waited to be sent.
+    [Theory]
+    [InlineData("""{"embed":1,"words":2,"query":3,"pack":0,"bronzeChunk":36000,"silverChunk":5,"silverNode":6}""", TestInstanceUse.Outcome.Answered)] // every time told
+    [InlineData("""{"embed":1,"words":2,"query":3,"pack":0,"bronzeChunk":36000,"silverChunk":5}""", TestInstanceUse.Outcome.Failed)]                     // one source gave no row
+    [InlineData("""{"embed":1,"words":2,"query":3,"pack":0,"bronzeChunk":183000,"silverChunk":5,"silverNode":6}""", TestInstanceUse.Outcome.Failed)]    // a call's sayings counted
+    [InlineData("null", TestInstanceUse.Outcome.Failed)]                                                                                               // the read failed
+    public void ATryFailsWhenTheAverageTimesAreNotRead(string averages, TestInstanceUse.Outcome expected)
+        => Assert.Equal(expected, TestInstanceUse.JudgeTimes(200, maas.Functions.InvokeEnvelope.Succeeded(new System.Text.Json.Nodes.JsonObject
+            { [maas.Data.BoxTimes.AverageField] = System.Text.Json.Nodes.JsonNode.Parse(averages) }).ToJsonString()).Outcome);
 
     // In Flight says whether the test copy is up and what it last tried from this line alone, so a try that failed anywhere never reads as passed.
     [Theory]
@@ -665,20 +718,24 @@ public class DeploySurfaceTests
     public void ATryFollowsATurnOnlyForAChangeToWhatFollows(string changedFiles, bool follows)
         => Assert.Equal(follows, TestInstanceUse.Follows(changedFiles));
 
-    // Followed is a line in Logs and a node with its Bronze behind it; while either is to land the try waits, and an error said of the turn ends it.
+    // Followed is a line in Logs, a node with its Bronze behind it and both tiers' steps; while any is to land the try waits, and an error said of the turn ends it.
     [Theory]
-    [InlineData("INFO", "[\"t1|User|biscuit\"]", TestInstanceUse.Outcome.Answered)] // made, and it leads back
-    [InlineData("INFO", "[]", TestInstanceUse.Outcome.Failed)] // a node with nothing behind it
-    [InlineData("INFO", null, null)] // no node yet
-    [InlineData(null, "[\"t1|User|biscuit\"]", null)] // no line yet
-    [InlineData("ERROR", null, TestInstanceUse.Outcome.Failed)] // given up on
-    public void ATryFailsWhenATurnIsNotFollowed(string? level, string? bronze, TestInstanceUse.Outcome? expected)
+    [InlineData("INFO", "[\"t1|User|biscuit\"]", "Silver Chunk,Silver Node", TestInstanceUse.Outcome.Answered)] // made, and it leads back
+    [InlineData("INFO", "[]", "Silver Chunk,Silver Node", TestInstanceUse.Outcome.Failed)] // a node with nothing behind it
+    [InlineData("INFO", null, "Silver Chunk,Silver Node", null)] // no node yet
+    [InlineData(null, "[\"t1|User|biscuit\"]", "Silver Chunk,Silver Node", null)] // no line yet
+    [InlineData("INFO", "[\"t1|User|biscuit\"]", "Silver Chunk", null)] // the node prompts' steps not there yet
+    [InlineData("INFO", "[\"t1|User|biscuit\"]", "Silver Chunk,Silver Node,", TestInstanceUse.Outcome.Failed)] // a step that landed with an empty tier
+    [InlineData("ERROR", null, "", TestInstanceUse.Outcome.Failed)] // given up on
+    public void ATryFailsWhenATurnIsNotFollowed(string? level, string? bronze, string tiers, TestInstanceUse.Outcome? expected)
     {
         var lines = maas.Data.KustoTable.Read(RoutedKustoScript.Frames(["Level", "Message"], level is null ? Array.Empty<System.Text.Json.Nodes.JsonNode?[]>() : new[] { new System.Text.Json.Nodes.JsonNode?[] { level, "follow_bronze: turn t1, 9 ms: 1 Silver written; nodes: 1 words judged" } }));
         var nodes = maas.Data.KustoTable.Read(RoutedKustoScript.Frames(["Words", "Type", "BronzeNodeIds", "ChunkIds", "TranscriptIds"], bronze is null ? Array.Empty<System.Text.Json.Nodes.JsonNode?[]>() : new[] { new System.Text.Json.Nodes.JsonNode?[] { "biscuit", "animal", bronze, "[]", "[\"t1\"]" } }));
+        var steps = maas.Data.KustoTable.Read(RoutedKustoScript.Frames(["Tier", "Prompt", "Place", "Outcome", "TranscriptIds", "Words"], tiers.Split(',').Select(tier => new System.Text.Json.Nodes.JsonNode?[]
+            { tier, "Judge Words", 10, tier.Length > 0 ? "Passed" : "", "[\"t1\"]", """[{"Text":"biscuit","Outcome":"Thing","Why":"","Type":"","From":[]}]""" }).ToArray()));
 
-        Assert.Equal(expected, TestInstanceUse.JudgeFollowed(lines, nodes)?.Outcome);
-        Assert.All([TestInstanceUse.FollowedLinesQuery(DateTimeOffset.UnixEpoch), TestInstanceUse.FollowedNodesQuery(DateTimeOffset.UnixEpoch)], query => Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(query)));
+        Assert.Equal(expected, TestInstanceUse.JudgeFollowed(lines, nodes, steps)?.Outcome);
+        Assert.All([TestInstanceUse.FollowedLinesQuery(DateTimeOffset.UnixEpoch), TestInstanceUse.FollowedStepsQuery(DateTimeOffset.UnixEpoch), TestInstanceUse.FollowedNodesQuery(DateTimeOffset.UnixEpoch)], query => Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(query)));
     }
 
     // A change that called true memories misread passed its try, since the copy had nothing left to read: a run that read nothing proves nothing.

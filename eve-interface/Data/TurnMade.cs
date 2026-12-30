@@ -26,7 +26,7 @@ public static class TurnMade
     // A Bronze memory's key without its turn, the side that said it and its place there, since every one drawn is of the same turn.
     public static string Key(string author, int place) => $"{author}|{place.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
 
-    public static JsonObject Of(IReadOnlyList<KustoRow> memories, IReadOnlyList<NodeTiers.SilverNode> silver, IReadOnlyList<NodeTiers.GoldNode> gold, string turnId)
+    public static JsonObject Of(IReadOnlyList<KustoRow> memories, IReadOnlyList<NodeTiers.SilverNode> silver, IReadOnlyList<NodeTiers.GoldNode> gold, IReadOnlyList<PromptSteps.Step>? steps, string turnId)
         => new()
         {
             ["memories"] = Each(memories, row => new JsonObject
@@ -37,11 +37,14 @@ public static class TurnMade
             ["nodes"] = Each(
                 silver.Select(node => new JsonObject { ["tier"] = ChunkTiers.Silver, ["id"] = node.SilverNodeId, ["node"] = node.Words, ["from"] = Each(node.Forms, form => JsonValue.Create(form)) })
                     .Concat(gold.Select(node => new JsonObject { ["tier"] = ChunkTiers.Gold, ["id"] = node.GoldNodeId, ["node"] = node.Words, ["from"] = Each(node.SilverNodeIds, id => JsonValue.Create(id)) })),
-                node => node)
+                node => node),
+            ["steps"] = Each(steps ?? [], step => PromptSteps.Json(step, turnId)),
+            ["stepsMessage"] = steps is null ? "What each prompt did could not be read." : steps.Count > 0 ? string.Empty
+                : memories.Count + silver.Count > 0 ? "What each prompt did was not kept when this turn was made." : "No prompt's work on this turn is kept, and nothing was made from it.",
         };
 
     // In place of it when it could not be read, with why, so an empty box never stands for a failed read.
-    public static JsonObject Unread(Exception exception) => new() { ["memories"] = new JsonArray(), ["nodes"] = new JsonArray(), ["unread"] = exception.Message };
+    public static JsonObject Unread(Exception exception) => new() { ["memories"] = new JsonArray(), ["nodes"] = new JsonArray(), ["steps"] = new JsonArray(), ["unread"] = exception.Message };
 
     private static JsonArray Each<T>(IEnumerable<T> items, Func<T, JsonNode?> made) => new(items.Select(made).ToArray());
 }

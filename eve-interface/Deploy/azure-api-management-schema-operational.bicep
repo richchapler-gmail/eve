@@ -124,7 +124,7 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
               made: {
                 type: 'boolean'
-                description: 'True to also give what the turn became: the Silver and Gold memories and nodes made from it, each with what it came from.'
+                description: 'True to also give what the turn became: the Silver and Gold memories and nodes made from it, each with what it came from, and what each prompt did on the way.'
               }
             }
           }
@@ -271,6 +271,22 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               write: {
                 type: 'boolean'
                 description: 'True to keep what is made; left out, it is only returned.'
+              }
+            }
+          }
+          MakeGoldChunksRequest: {
+            type: 'object'
+            properties: {
+              silver: {
+                type: 'array'
+                items: {
+                  type: 'string'
+                }
+                description: 'The Silver memories to look back from, by silver id, at most five; the newest five when left out.'
+              }
+              size: {
+                type: 'string'
+                description: 'Small when left out, or Medium, to compare the two on the same memories.'
               }
             }
           }

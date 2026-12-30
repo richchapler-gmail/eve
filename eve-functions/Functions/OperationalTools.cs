@@ -89,10 +89,13 @@ public sealed class OperationalTools
         string raw = await _text(TranscriptPageQuery.Build(EveTables.Transcripts, page, 1, OperationalAnswer.Search(body), null, [userId]), cancellationToken).ConfigureAwait(false);
         var exchanges = TranscriptStore.ParseExchanges(raw);
         var shown = exchanges.Take(1).ToArray();
+        bool made = body[TurnMade.Asked] is JsonValue asked && asked.TryGetValue(out bool wanted) && wanted;
+        var averages = made ? AverageTimesAsync(userId, cancellationToken) : Task.FromResult<JsonObject?>(null);
         return new JsonObject
         {
             ["turn"] = shown.Length == 0 ? null : TranscriptTurnView.Of(shown[0], _now(), TranscriptExchange.UsualSummarizing(shown), await instructions.ConfigureAwait(false),
-                body[TurnMade.Asked] is JsonValue asked && asked.TryGetValue(out bool wanted) && wanted ? await MadeOfAsync(userId, shown[0].TurnId, cancellationToken).ConfigureAwait(false) : null),
+                made ? await MadeOfAsync(userId, shown[0].TurnId, cancellationToken).ConfigureAwait(false) : null),
+            [BoxTimes.AverageField] = await averages.ConfigureAwait(false),
             ["page"] = page,
             ["more"] = exchanges.Count > 1
         };
@@ -106,13 +109,42 @@ public sealed class OperationalTools
         try
         {
             var memories = _query(TurnMade.MemoriesQuery(userId, turnId), cancellationToken);
+            var steps = StepsOfAsync(userId, turnId, cancellationToken);
             var silver = (await _query(NodeMaking.SilverQuery(userId, [], [turnId], []), cancellationToken).ConfigureAwait(false)).Select(NodeMaking.Silver).ToList();
             var gold = silver.Count == 0 ? [] : (await _query(NodeMaking.GoldQuery(userId, [], silver.Select(node => node.SilverNodeId).ToList(), []), cancellationToken).ConfigureAwait(false)).Select(NodeMaking.Gold).ToList();
-            return TurnMade.Of(await memories.ConfigureAwait(false), silver, gold, turnId);
+            return TurnMade.Of(await memories.ConfigureAwait(false), silver, gold, await steps.ConfigureAwait(false), turnId);
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             return TurnMade.Unread(exception);
+        }
+    }
+
+    // The averages are worth less than the turn, so a read that fails leaves the drawing with the turn's own times.
+    private async Task<JsonObject?> AverageTimesAsync(string userId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return BoxTimes.Averages(await _query(BoxTimes.AverageQuery(userId), cancellationToken).ConfigureAwait(false));
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            AnswerInvoke.FailureLog?.Error($"A turn was drawn without the average times, which could not be read: {ExceptionText.Of(exception)}", LogTypes.Function);
+            return null;
+        }
+    }
+
+    // What each prompt did is worth less than what came of it, so a read that fails leaves the rest standing.
+    private async Task<IReadOnlyList<PromptSteps.Step>?> StepsOfAsync(string userId, string turnId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return (await _query(PromptSteps.Query(userId, turnId), cancellationToken).ConfigureAwait(false)).Select(PromptSteps.Read).ToList();
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            AnswerInvoke.FailureLog?.Error($"A turn was drawn without what each prompt did, which could not be read: {ExceptionText.Of(exception)}", LogTypes.Function);
+            return null;
         }
     }
 
