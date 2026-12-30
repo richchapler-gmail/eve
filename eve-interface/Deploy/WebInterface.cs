@@ -1184,7 +1184,7 @@ __BORROWED__
       <div class="updated" data-updated></div>
     </section>
     <section id="page-memory" class="page" hidden>
-      <div class="tabs" id="memoryTabs"><button class="current" data-tab="everything">Everything</button><button data-tab="recall">Recall</button><button data-tab="chunks">Chunks</button><button data-tab="nodes">Nodes</button><button data-tab="raw">Raw</button><button data-tab="cache">Cache</button></div>
+      <div class="tabs" id="memoryTabs"><button class="current" data-tab="rules">Recall Rule Set</button><button data-tab="recall">Recall</button><button data-tab="chunks">Chunks</button><button data-tab="nodes">Nodes</button><button data-tab="raw">Raw</button><button data-tab="cache">Cache</button></div>
       <div class="tier-pills" id="tierPills"></div>
       <div class="page-part fill" id="opTranscripts" hidden>
         <div class="toolbar">
@@ -1204,8 +1204,8 @@ __BORROWED__
         <div class="table-footer"><span class="status" id="chunksStatus"></span><button id="chunksNewer" class="std small">‹ Newer</button><button id="chunksOlder" class="std small">Older ›</button></div>
       </div>
       <div class="page-part fill" id="opSpike" hidden>
-        <form id="spikeSaying"><input id="spikeSay" class="filter-control" maxlength="20000" autocomplete="off" placeholder="Try something, as you would say it to eve" aria-label="Words to try"><button class="std small accent" id="spikeTry"><span class="mdl">&#xE768;</span>Try</button><button type="button" class="std small" id="spikeBack" hidden>Back to the Transcript</button></form>
         <div class="fill flow-view" id="spikeView"></div>
+        <form id="spikeSaying"><input id="spikeSay" class="filter-control" maxlength="20000" autocomplete="off" placeholder="Try something, as you would say it to eve" aria-label="Words to try"><button class="std small accent" id="spikeTry"><span class="mdl">&#xE768;</span>Try</button><button type="button" class="std small" id="spikeBack" hidden>Back to the Transcript</button></form>
         <div class="table-footer"><span class="status" id="spikeStatus"></span><button id="spikeNewer" class="std small">‹ Newer</button><button id="spikeOlder" class="std small">Older ›</button><span data-refresh="spikeRefresh" data-what="the transcript"></span></div>
       </div>
       <div class="page-part fill" id="opCache" hidden>
@@ -4052,7 +4052,7 @@ async function newQuestionSetVersion() {
 // The side bar has two levels and never a third: only a page of no group has children there, and a page in a group holds tabs of its own.
 const PAGES = [
   { group: "", name: "Dashboard", id: "dashboard", load: loadDashboard },
-  { group: "Memories", name: "Conversations", id: "memory", load: loadOperational, open: child => openOperationalTab(child || "everything") },
+  { group: "Memories", name: "Conversations", id: "memory", load: loadOperational, open: child => openOperationalTab(child || "rules") },
   { group: "Memories", name: "Code", id: "code", load: loadCode },
   { group: "Memories", name: "Documents", id: "documents", load: () => openDocumentsTab(documentsTab), open: child => openDocumentsTab(child || "directories") },
   { group: "Memories", name: "Photos", id: "photos", load: loadPhotos, shown: () => photosHeld },
@@ -4252,13 +4252,13 @@ async function runEvaluation(id) {
 // its own since it joins every kind of memory, draws the desktop's own graph page in a frame, fed by get_graph_drawing, and reads a pressed node or edge through get_graph_selection;
 // Raw holds every tier of memory as a row of pills, the turns under Transcripts and each chunk tier's table under its own; the tier tables
 // and Cache are filtered from their headings and paged from their footers.
-// Everything, Recall, Chunks and Nodes draw one turn, each its own way; Raw is the turn as it is kept. A link from before the tabs had these names still opens its own.
-const FLOW_TABS = { everything: "all", recall: "recall", chunks: "chunk", nodes: "node" }, OLD_TABS = { transcripts: "raw", spike: "everything" };
-let operationalTab = "everything";
+// Recall Rule Set, Recall, Chunks and Nodes draw one turn, each its own way; Raw is the turn as it is kept. A link from before the tabs had these names still opens its own.
+const FLOW_TABS = { rules: "all", recall: "recall", chunks: "chunk", nodes: "node" }, OLD_TABS = { transcripts: "raw", spike: "rules", everything: "rules" };
+let operationalTab = "rules";
 
 function openOperationalTab(tab) {
   tab = OLD_TABS[tab] || tab;
-  operationalTab = tab === "cache" || tab === "raw" || FLOW_TABS[tab] ? tab : "everything";
+  operationalTab = tab === "cache" || tab === "raw" || FLOW_TABS[tab] ? tab : "rules";
   tab = operationalTab;
   showTab("memoryTabs", tab, {});
   const tiers = tab === "raw";
@@ -4269,7 +4269,7 @@ function openOperationalTab(tab) {
   $("opSpike").hidden = !FLOW_TABS[tab];
   // The turn, or the try, in hand is drawn the new way; the newest is read again once what is in hand has had time to be old.
   if (FLOW_TABS[tab] && $("spikeTry").disabled) { spikeFlow = FLOW_TABS[tab]; if (spikeTurn) showFlow(spikeFlow); return; }
-  if (FLOW_TABS[tab] && spikeTurn && (flowOpened || spikePage || spikeTurn.steps || Date.now() - spikeReadAt < AUTO_REFRESH_MILLISECONDS)) return showFlow(FLOW_TABS[tab]);
+  if (FLOW_TABS[tab] && spikeTurn && (flowOpened || (spikePage && !spikeNewest) || spikeTurn.steps || Date.now() - spikeReadAt < AUTO_REFRESH_MILLISECONDS)) return showFlow(FLOW_TABS[tab]);
   loadOperational();
 }
 
@@ -4678,7 +4678,7 @@ function flowFoot(turn, box, step) {
   return `<div class="flow-foot${at > 0 ? " joined" : ""}${at < boxes.length - 1 ? " joins" : ""}">${boxes.length < 2 || at === 1 ? words : ""}</div>`;
 }
 
-let spikeReadAt = 0, spikePage = 0, spikeMore = false, spikeFlow = "all", spikeTurn = null, flowShown = null, flowPressed = null;
+let spikeReadAt = 0, spikePage = 0, spikeNewest = true, spikeMore = false, spikeFlow = "all", spikeTurn = null, flowShown = null, flowPressed = null;
 
 function drawFlow(turn, view, drawing) {
   if (!turn) { view.innerHTML = `<div class="note">No transcripts recorded.</div>`; flowShown = null; return; }
@@ -4850,12 +4850,18 @@ async function trySpike() {
   finally { if (wanted()) $("spikeTry").disabled = false; }
 }
 
+const MOST_UNASKED = 10;
 async function loadSpike() {
   // A transcript asked for ends a try that is still running.
   spikeTried++; $("spikeTry").disabled = false; $("spikeBack").hidden = true;
   await readPage($("spikeStatus"), "the transcript", async () => {
-    const answer = await callNewest("get_transcript_turn", { page: spikePage, made: true });
-    if (answer.message) return answer.message;
+    // It opens on the last thing the person said; what eve said unasked has no prompt to draw, and is stepped past until Newer or Older is pressed.
+    if (spikeNewest) spikePage = 0;
+    let answer;
+    do {
+      answer = await callNewest("get_transcript_turn", { page: spikePage, made: true });
+      if (answer.message) return answer.message;
+    } while (spikeNewest && answer.turn && !answer.turn.prompt.text.trim() && answer.more && spikePage < MOST_UNASKED && ++spikePage);
     spikeMore = !!answer.more;
     spikeTurn = answer.turn && { ...answer.turn, averages: answer.averages }; spikeReadAt = Date.now();
     drawFlow(spikeTurn, $("spikeView"), spikeFlow);
@@ -6655,8 +6661,8 @@ function openFlowBox(event) {
 }
 $("spikeView").addEventListener("click", openFlowBox);
 $("spikeView").addEventListener("keydown", openFlowBox);
-$("spikeNewer").onclick = () => { if (spikePage > 0) { spikePage--; loadSpike(); } };
-$("spikeOlder").onclick = () => { if (spikeMore) { spikePage++; loadSpike(); } };
+$("spikeNewer").onclick = () => { if (spikePage > 0) { spikeNewest = false; spikePage--; loadSpike(); } };
+$("spikeOlder").onclick = () => { if (spikeMore) { spikeNewest = false; spikePage++; loadSpike(); } };
 $("turnNewer").onclick = () => { if (turnPage > 0) { turnPage--; loadTurn(); } };
 $("turnOlder").onclick = () => { if (turnMore) { turnPage++; loadTurn(); } };
 $("turnSearch").onchange = () => { turnPage = 0; loadTurn(); };

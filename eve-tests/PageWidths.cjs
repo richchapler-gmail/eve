@@ -368,6 +368,10 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
         answer.unread = host.querySelector('[data-box=silverNode]').textContent;
         drawFlow({ ...turn, made: null, path: { state: 'Not Used Yet', matched: [], pulled: [] } }, host, 'recall'); await settled();
         answer.withoutNodes = { says: host.querySelector('[data-box=match]').textContent, lines: lines().filter(line => line.startsWith('prompt:whole > score:')).length };
+        // It opens past what eve said unasked, and Newer shows that one too.
+        const kept = callTool, pages = [], silent = { ...turn, prompt: { ...turn.prompt, text: '' } }; turn.timeline = silent.timeline = { rows: [{ title: 'Real-Time: 1.0 s' }] };
+        callTool = async (tool, given) => { pages.push(given.page); return { turn: given.page < 2 ? silent : turn, more: given.page < 3, page: given.page }; };
+        await loadSpike(); answer.opens = $('spikeStatus').textContent; $('spikeNewer').click(); await settled(); answer.opens += ' / ' + $('spikeStatus').textContent + ' / ' + pages; callTool = kept; spikeNewest = true; spikePage = 0;
         drawFlow(null, host, 'recall');
         answer.none = host.textContent; answer.transcriptsLeftAlone = $('turnView').innerHTML === before;
         host.remove();

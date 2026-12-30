@@ -99,6 +99,7 @@ public static class CheckHealth
         bool test = Environment.GetEnvironmentVariable("EVE_DEPLOY_INSTANCE")?.Trim().StartsWith("test", StringComparison.OrdinalIgnoreCase) == true;
         var learning = Task.FromResult(0);
         var judging = Task.FromResult(0);
+        var parted = Task.FromResult(0);
         var spoken = Task.FromResult(0);
         var joking = Task.FromResult(0);
         var said = DateTimeOffset.UtcNow;
@@ -126,8 +127,7 @@ public static class CheckHealth
                     forgot = await AskBackAsync(context, TestInstanceUse.Remember(ship, TestInstanceUse.Newcomer(ship)), (status, body) => TestInstanceUse.JudgeRemembered(status, body, ship, writtenDown), token);
                     if (forgot > 0)
                         Console.WriteLine($"::error title=Use::somebody new, asked for the {ship}: {await ReadPicksAsync(credential, context, ship, TestInstanceUse.Newcomer(ship))}");
-                    notReached = await AskBackAsync(context, TestInstanceUse.TryRecall(ship, TestInstanceUse.Newcomer(ship)), (status, body) => TestInstanceUse.JudgeTryRecall(status, body, ship), token)
-                        + await AskBackAsync(context, TestInstanceUse.TryRecallInParts(ship), TestInstanceUse.JudgeInParts, token);
+                    notReached = await AskBackAsync(context, TestInstanceUse.TryRecall(ship, TestInstanceUse.Newcomer(ship)), (status, body) => TestInstanceUse.JudgeTryRecall(status, body, ship), token);
                     // Told and never failed on: what recall does for somebody who has heard nearly the same thing many times.
                     await CallAsync(context, TestInstanceUse.Remember(ship, TestInstanceUse.UserId), token);
                     Console.WriteLine($"::notice title=Use::somebody told of a lamp on every try, asked for the {ship}: {await ReadPicksAsync(credential, context, ship, TestInstanceUse.UserId)}");
@@ -143,6 +143,7 @@ public static class CheckHealth
                     }, AskForItAsync)
                     : AskWithoutLearningAsync(context, AskForItAsync);
                 judging = JudgeSayingsAsync(context, token);
+                parted = AskInPartsAsync(credential, context, token, ship, TestInstanceUse.OtherShip(said));
                 failed += await PressAsync(context, token);
                 failed += await DeveloperAsync(context, token);
                 failed += await EraseAsync(context, token);
@@ -176,6 +177,7 @@ public static class CheckHealth
         if (!test)
             failed += await ReadLivePromptsAsync(credential, context);
         failed += await judging;
+        failed += await parted;
         failed += await spoken;
         failed += await joking;
         if (token is not null)
@@ -403,6 +405,40 @@ public static class CheckHealth
         Console.WriteLine(line);
         await DeployAll.SendToLogsAsync(credential, context, [DeployAll.Entry(maas.Data.LogLevels.Info, line)]);
         return landed;
+    }
+
+    // Somebody told of two ships asks for both in one message. A fact a model wrote down without its ship is said and not failed on, since the one-ship question already judges that.
+    private static async Task<int> AskInPartsAsync(TokenCredential credential, DeployContext context, string token, string first, string second)
+    {
+        string person = TestInstanceUse.ToldOfBoth(first, second);
+        try
+        {
+            if (await DataExplorerDatabase.LocateAsync(credential, context, CancellationToken.None) is not { } database)
+                throw new InvalidOperationException("no Data Explorer database");
+            var client = new DataExplorerClient(database.QueryUri, database.DatabaseName, credential, new SilentLog());
+            async Task<bool> ToldAsync(string ship)
+            {
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                Task TellAsync() => CallAsync(context, TestInstanceUse.Tell(ship, person), token);
+                await TellAsync();
+                return await TestInstanceUse.WaitForFactAsync(
+                    async () => OneNumber(await client.QueryAsync(TestInstanceUse.LandedQuery(ship, person), CancellationToken.None)) is > 0,
+                    TellAsync, () => watch.Elapsed, () => Task.Delay(TimeSpan.FromSeconds(5)));
+            }
+            var told = await Task.WhenAll(ToldAsync(first), ToldAsync(second));
+            if (told.Contains(false))
+            {
+                Console.WriteLine($"::warning title=Use::{context.PermanentPrefix} was not asked two questions in one message, since no chunk holds the {(told[0] ? second : first)}");
+                return 0;
+            }
+            await Task.Delay(SettleWait);
+            return await AskBackAsync(context, TestInstanceUse.TryRecallInParts(first, second), (status, body) => TestInstanceUse.JudgeTryRecallInParts(status, body, first, second), token);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Console.WriteLine($"::error title=Use::{context.PermanentPrefix} could not be asked two questions in one message: {OneLine(ex.Message)}");
+            return 1;
+        }
     }
 
     // A chat's ask waits and only the page's press starts it, on the real function app and its storage.

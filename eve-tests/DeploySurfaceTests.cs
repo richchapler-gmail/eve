@@ -477,25 +477,38 @@ public class DeploySurfaceTests
         Assert.Equal(expected, TestInstanceUse.JudgeTryRecall(200, maas.Functions.InvokeEnvelope.Succeeded(output).ToJsonString(), "Brave Lisbon Otter").Outcome);
     }
 
-    // One part scored alone, or a part that led to nothing, is the split not run.
-    [Theory]
-    [InlineData("Eve says the harbor lamp is green.", TestInstanceUse.Outcome.Answered, 0.41, 0.52)]
-    [InlineData("Eve says the harbor lamp is green.", TestInstanceUse.Outcome.Failed, 0.41)]
-    [InlineData("Eve says the harbor lamp is green.", TestInstanceUse.Outcome.Failed, 0.41, 0.0)]
-    [InlineData("The lamp aboard the ship Brave Lisbon Otter is amber.", TestInstanceUse.Outcome.Failed, 0.41, 0.52)]
-    [InlineData("", TestInstanceUse.Outcome.Failed)]
-    public void ATryFailsWhenAPromptInTwoPartsIsNotScoredPartByPart(string missed, TestInstanceUse.Outcome expected, params double[] lines)
+    // A word both ships held would lead each question to both memories, and the try would pass with the parts not kept apart; every minute that can name a ship.
+    [Fact]
+    public void TheTwoShipsOfATryShareNoWord()
     {
-        string asked = TestInstanceUse.TryRecallInParts("Brave Lisbon Otter").Body[maas.Data.NodeRecall.PromptField]!.ToString();
-        Assert.Equal(2, maas.Data.RecallRules.Parts(asked, maas.Data.NodeRecall.PageRules).Count);
+        var start = new DateTimeOffset(2026, 12, 30, 0, 0, 0, TimeSpan.Zero);
+        Assert.All(Enumerable.Range(0, 8000).Select(minute => start.AddMinutes(minute)), said => Assert.Empty(TestInstanceUse.Ship(said).Split(' ').Intersect(TestInstanceUse.OtherShip(said).Split(' '))));
+    }
 
-        var through = new System.Text.Json.Nodes.JsonObject
+    // Two questions in one message pass only when each ship is reached and each part was measured alone; the message itself has to be one that recall splits.
+    [Theory]
+    [InlineData(2, "Proud Riga Lynx", TestInstanceUse.Outcome.Answered)]
+    [InlineData(1, "Proud Riga Lynx", TestInstanceUse.Outcome.Failed)] // both reached by a message taken whole
+    [InlineData(2, "", TestInstanceUse.Outcome.Failed)]                // the second part led nowhere
+    public void ATryFailsWhenAMessageInTwoPartsIsNotRecalledForByEach(int lines, string second, TestInstanceUse.Outcome expected)
+    {
+        var call = TestInstanceUse.TryRecallInParts("Brave Lisbon Otter", "Proud Riga Lynx");
+        Assert.Equal(2, maas.Data.RecallRules.Parts(call.Body[maas.Data.NodeRecall.PromptField]!.GetValue<string>(), maas.Data.NodeRecall.PageRules).Count);
+
+        var reached = new[] { "Brave Lisbon Otter", second }.Where(ship => ship.Length > 0).Select(ship => (System.Text.Json.Nodes.JsonNode?)new System.Text.Json.Nodes.JsonObject { ["chunk"] = $"The lamp aboard the ship {ship} is amber." });
+        var output = new System.Text.Json.Nodes.JsonObject
         {
-            ["packed"] = new System.Text.Json.Nodes.JsonArray(), ["notPacked"] = new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject { ["text"] = missed }),
-            ["lines"] = new System.Text.Json.Nodes.JsonArray(lines.Select(line => (System.Text.Json.Nodes.JsonNode?)System.Text.Json.Nodes.JsonValue.Create(line)).ToArray()), ["why"] = "",
+            ["words"] = new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject { ["word"] = "lisbon", ["nearest"] = new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject { ["node"] = "lisbon" }) }),
+            ["throughNodes"] = new System.Text.Json.Nodes.JsonObject
+            {
+                ["packed"] = new System.Text.Json.Nodes.JsonArray(reached.ToArray()),
+                ["notPacked"] = new System.Text.Json.Nodes.JsonArray(),
+                ["lines"] = new System.Text.Json.Nodes.JsonArray(Enumerable.Repeat(0.5, lines).Select(line => (System.Text.Json.Nodes.JsonNode?)line).ToArray()),
+            },
+            ["today"] = new System.Text.Json.Nodes.JsonObject { ["memories"] = 2 },
         };
-        string envelope = maas.Functions.InvokeEnvelope.Succeeded(new System.Text.Json.Nodes.JsonObject { ["throughNodes"] = through }).ToJsonString();
-        Assert.Equal(expected, TestInstanceUse.JudgeInParts(200, envelope).Outcome);
+
+        Assert.Equal(expected, TestInstanceUse.JudgeTryRecallInParts(200, maas.Functions.InvokeEnvelope.Succeeded(output).ToJsonString(), "Brave Lisbon Otter", "Proud Riga Lynx").Outcome);
     }
 
     // A look up that could not read one place must fail the try, though it answered 200.
