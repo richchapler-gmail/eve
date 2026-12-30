@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-29 · Build 1.2026.1229.1901 · Interface: Transcripts Follow The Diagram
+### 2026-12-29 · Build 1.2026.1229.1906 · Interface: Transcripts Follow The Diagram
 
 Queue item q-e861769a53. A conversation on Transcripts reads as the Recall Rule Set does. The prompt is on the left half, Prompt, Corrected, Chunked, Parsed, Matched, Pulled, Packed, and the answer on the right, Response, Chunked, Parsed; where the turn is too narrow for both, the answer goes beneath. Matched shows each parsed word with its nodes and how close each came, and Pulled each node with the chunks it led to, the first three and a count; a word pressed leaves lit only what it led to. Both are drawn from what recall kept with that Packed Prompt, one line RecallPath writes and reads, never from today's memory, and recall writes none yet, so today both say Not Used Yet. Of a node's chunks the 20 closest are kept, with how many there were. In half a page the math of several Prompt Chunks takes the shape it had on a phone. Extract Words is Parse Words on the drawing and in the README, and nothing else on that page moved.
 Substrate: Azure unchanged; Data Explorer unchanged; code about 159 lines more, one new file; tests 11 cases more, 5 methods.

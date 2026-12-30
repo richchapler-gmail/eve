@@ -515,7 +515,7 @@ window.addEventListener("message", event => {
   .turn .packed { flex: 1; min-width: 0; container: packed / inline-size; } .turn .packed > .legend { float: right; margin: 1px 0 var(--gap-small) var(--gap-medium); }
   .turn .packed > .pills { display: block; line-height: 0; margin: 1px 0 0; } .turn .packed > .pills > .pill { vertical-align: top; margin: 0 var(--gap-small) var(--gap-small) 0; }
   .turn .packed > .chunk-math { margin-bottom: var(--gap-small); }
-  @container packed (max-width: 700px) { .turn .packed > .legend { float: none; width: fit-content; margin-left: 0; } }
+  @container packed (max-width: 420px) { .turn .packed > .legend { float: none; width: fit-content; margin-left: 0; } }
   .spin { width: 12px; height: 12px; border: 2px solid #c7d6e6; border-top-color: var(--accent); border-radius: 50%; animation: spin 0.9s linear infinite; flex: none; margin-top: 1px; }
   @keyframes spin { to { transform: rotate(360deg); } }
   .score { display: grid; grid-template-columns: 72px 160px auto minmax(0, 1fr); column-gap: var(--gap-medium); align-items: center; font-size: var(--font-label); line-height: 1.15; }
