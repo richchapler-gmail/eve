@@ -318,7 +318,7 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
     const spike = await evaluate(`(async () => {
         const side = (text, words, chunks) => ({ text, corrected: null, entities: words.map(entity => ({ entity, kind: 'noun' })), chunks: chunks.map(([chunk, key]) => ({ chunk, key, kind: 'statement', tier: 'Bronze' })) });
         const why = share => ({ share, tier: 'Silver' }), shed = 'The shed has a green door', boat = 'The boat is by the dock';
-        const turn = { timestamp: '2026-12-24T12:00:00Z', headline: '', prompt: { ...side('Is teh shed or the boat (old) in Oslo green?', ['shed', 'boat', 'Oslo'], [['Alex asked about the shed', 'U|1']]), corrected: { state: '', fixes: ['teh → the'], parts: [{ text: 'Is ', changed: false }, { text: 'the', changed: true }, { text: ' shed or the boat (old) in Oslo green?', changed: false }] } }, response: side('The shed is.', ['door'], [['Eve says the shed is green', 'E|1']]),
+        const turn = { timestamp: '2026-12-24T12:00:00Z', headline: '', times: { embed: 300, words: 280, query: 3600, pack: 9 }, averages: { embed: 340, words: 310, query: 3400, pack: 12, bronzeChunk: 36200 }, prompt: { ...side('Is teh shed or the boat (old) in Oslo green?', ['shed', 'boat', 'Oslo'], [['Alex asked about the shed', 'U|1']]), corrected: { state: '', fixes: ['teh → the'], parts: [{ text: 'Is ', changed: false }, { text: 'the', changed: true }, { text: ' shed or the boat (old) in Oslo green?', changed: false }] } }, response: side('The shed is.', ['door'], [['Eve says the shed is green', 'E|1']]),
             path: { state: '', matched: [{ word: 'shed', nodes: [{ node: 'shed', tier: 'Silver', score: '1.00' }] }, { word: 'boat', nodes: [{ node: 'boat', tier: 'Bronze', score: '1.00' }] }],
                 pulled: [{ node: 'shed', tier: 'Silver', count: 9, words: [0], chunks: [{ words: shed, tier: 'Silver', score: '0.70' }] }, { node: 'boat', tier: 'Bronze', count: 1, words: [1], chunks: [{ words: boat, tier: 'Bronze', score: '0.40' }] }] },
             packed: { has: true, text: '', why: '', promptChunks: [], instructions: ['Be brief'], instructionsFor: ['all'], memories: [{ chunk: shed, kind: 'statement', why: why(0.7) }], notPacked: [{ text: 'The boat is by…', score: 0.4, why: 'under the 0.5 bar', tier: 'Bronze' }] },
@@ -330,9 +330,10 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
         const lines = () => flowShown.links.map(link => link.from + ' > ' + link.to), settled = () => new Promise(resolve => setTimeout(resolve, 60));
         const names = () => [...host.querySelectorAll('.flow-name')].map(name => name.textContent), drawn = () => host.querySelectorAll('.flow-line:not(.tail)').length, pills = () => [...host.querySelectorAll('.tpill.lit .words')].map(words => words.textContent);
         const wrong = () => [...host.querySelectorAll('.flow-line')].filter(line => /NaN|undefined/.test(line.getAttribute('d'))).length;
+        const feet = () => [...host.querySelectorAll('.flow-box')].map(box => { const foot = box.querySelector('.flow-foot'); return box.dataset.box + ': ' + (!foot ? 'none' : foot.textContent + (foot.classList.contains('joined') ? ' <' : '') + (foot.classList.contains('joins') ? ' >' : '')); });
         // The high level, then the chunks, the nodes and the recall in detail, and a word's line stays in its own drawing.
         drawFlow(turn, host, 'all'); await settled();
-        const all = { boxes: names(), drawn: drawn(), wrong: wrong(), tall: host.scrollHeight > host.clientHeight + 1, sideways: host.scrollWidth > host.clientWidth, counts: ['spell', 'split', 'match', 'pull', 'score', 'cut', 'shuffle', 'pack', 'goldChunk'].map(box => host.querySelector('[data-box=' + box + '] .flow-text').textContent) };
+        const all = { boxes: names(), drawn: drawn(), wrong: wrong(), tall: host.scrollHeight > host.clientHeight + 1, sideways: host.scrollWidth > host.clientWidth, counts: ['spell', 'split', 'match', 'pull', 'score', 'cut', 'shuffle', 'pack', 'goldChunk'].map(box => host.querySelector('[data-box=' + box + '] .flow-text').textContent), feet: feet() };
         drawFlow(turn, host, 'chunk'); await settled();
         const chunk = { boxes: names(), lines: lines(), drawn: drawn(), wrong: wrong(), tall: host.scrollHeight > host.clientHeight + 1 };
         drawFlow(turn, host, 'node'); await settled();
@@ -344,15 +345,13 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
             calls: [asked('Listen', [{ words: said, kind: 'question' }, { words: 'Every shed gets its day', kind: 'figurative' }], ''), asked('Find', [], '{"matters":[{"about":"the shed"}]}'), asked('Write', [{ words: 'Alex wonders if the shed is green', kind: 'fact' }], '')],
             silver: [{ memory: 'Alex wonders if the shed is green', kind: 'fact', bronze: [said], words: [] }], graph: { nodes: [{ words: 'shed', forms: ['shed'], type: 'place', bronze: [] }], wrong: [], unread: [], message: '' } });
         drawFlow(tried, host, 'chunk'); await settled();
-        const trial = { boxes: names(), wrong: wrong(), gave: host.querySelector('[data-box=step1] .flow-list').textContent, figurative: [host.querySelector('[data-box=bronzeChunk] .left-out .words').textContent, host.querySelector('[data-box=bronzeChunk] .flow-list').lastElementChild.textContent] };
+        const trial = { stepFeet: feet(), boxes: names(), wrong: wrong(), gave: host.querySelector('[data-box=step1] .flow-list').textContent, figurative: [host.querySelector('[data-box=bronzeChunk] .left-out .words').textContent, host.querySelector('[data-box=bronzeChunk] .flow-list').lastElementChild.textContent] };
         host.querySelector('[data-box=silverChunk] .tpill').click(); trial.lit = pills();
         drawFlow(tried, host, 'node'); await settled(); trial.nodes = names();
-        drawFlow(tried, host, 'all'); await settled(); trial.all = [host.querySelector('[data-box=response] .flow-text').textContent, host.querySelector('[data-box=silverChunk] .flow-text').textContent];
+        drawFlow(tried, host, 'all'); await settled(); trial.feet = feet(); trial.all = [host.querySelector('[data-box=response] .flow-text').textContent, host.querySelector('[data-box=silverChunk] .flow-text').textContent];
         drawFlow(turn, host, 'recall'); await settled();
         const reads = box => host.querySelector('[data-box=' + box + '] .flow-list').innerText.split('\\n').join(' ').split(' ').filter(word => word).join(' ');
-        const times = document.createElement('div');
-        times.innerHTML = turnTimes({ start: turn.timestamp, rows: [{ title: 'Real-Time: 1.0 s', steps: [{ name: 'pack prompt', startMs: 0, ms: 1000, seconds: '1.0 s', color: '#59A14F' }] }], stretches: [{ fromMs: 0, toMs: 1000, cut: '', ticks: [], start: turn.timestamp }] });
-        const answer = { trial, times: [times.querySelector('.label').textContent, times.querySelectorAll('.step').length, !!$('spikeTimes')].join(), all, chunk, node, lines: lines(), drawn: drawn(), wrong: wrong(), spell: reads('spell'), score: reads('score'), cut: reads('cut'), pull: reads('pull'),
+        const answer = { trial, all, chunk, node, lines: lines(), drawn: drawn(), wrong: wrong(), spell: reads('spell'), score: reads('score'), cut: reads('cut'), pull: reads('pull'),
             boxes: names(), marked: [...host.querySelectorAll('[data-box=prompt] .flow-word')].map(word => word.textContent),
             sideways: host.scrollWidth > host.clientWidth, tall: host.scrollHeight > host.clientHeight + 1 };
         const word = host.querySelector('.flow-word');

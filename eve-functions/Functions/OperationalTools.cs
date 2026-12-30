@@ -89,10 +89,13 @@ public sealed class OperationalTools
         string raw = await _text(TranscriptPageQuery.Build(EveTables.Transcripts, page, 1, OperationalAnswer.Search(body), null, [userId]), cancellationToken).ConfigureAwait(false);
         var exchanges = TranscriptStore.ParseExchanges(raw);
         var shown = exchanges.Take(1).ToArray();
+        bool made = body[TurnMade.Asked] is JsonValue asked && asked.TryGetValue(out bool wanted) && wanted;
+        var averages = made ? AverageTimesAsync(userId, cancellationToken) : Task.FromResult<JsonObject?>(null);
         return new JsonObject
         {
             ["turn"] = shown.Length == 0 ? null : TranscriptTurnView.Of(shown[0], _now(), TranscriptExchange.UsualSummarizing(shown), await instructions.ConfigureAwait(false),
-                body[TurnMade.Asked] is JsonValue asked && asked.TryGetValue(out bool wanted) && wanted ? await MadeOfAsync(userId, shown[0].TurnId, cancellationToken).ConfigureAwait(false) : null),
+                made ? await MadeOfAsync(userId, shown[0].TurnId, cancellationToken).ConfigureAwait(false) : null),
+            [BoxTimes.AverageField] = await averages.ConfigureAwait(false),
             ["page"] = page,
             ["more"] = exchanges.Count > 1
         };
@@ -113,6 +116,20 @@ public sealed class OperationalTools
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             return TurnMade.Unread(exception);
+        }
+    }
+
+    // The averages are worth less than the turn, so a read that fails leaves the drawing with the turn's own times.
+    private async Task<JsonObject?> AverageTimesAsync(string userId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return BoxTimes.Averages(await _query(BoxTimes.AverageQuery(userId), cancellationToken).ConfigureAwait(false));
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            AnswerInvoke.FailureLog?.Error($"A turn was drawn without the average times, which could not be read: {ExceptionText.Of(exception)}", LogTypes.Function);
+            return null;
         }
     }
 

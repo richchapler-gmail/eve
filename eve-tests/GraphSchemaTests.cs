@@ -4052,7 +4052,9 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             each => { Assert.Empty(each.Item2.Except(Texts(each.Item1.GetProperty("lines")))); Assert.Equal(each.Item1.GetProperty("lines").GetArrayLength(), each.Item1.GetProperty("drawn").GetInt32()); });
         Assert.All([spike, all, chunk, node], drawing => Assert.Equal((0, false), (drawing.GetProperty("wrong").GetInt32(), drawing.GetProperty("tall").GetBoolean())));
         Assert.False(all.GetProperty("sideways").GetBoolean());
-        Assert.Equal("Real-Time: 1.0 s,1,true", spike.GetProperty("times").GetString()); // Transcripts' own time analysis, beneath every drawing
+        // Each box's time in its foot, the averages until something is tried; the boxes one time is for share a foot, its words in the middle one.
+        Assert.Equal(["bronzeChunk: avg 36.2 s", "silverChunk: not timed", "goldChunk: not timed", "prompt: avg 340 ms", "spell:  >", "split: avg 310 ms < >", "parse:  <", "match:  >", "pull: avg 3.4 s < >", "score:  <", "cut:  >",
+            "shuffle: avg 12 ms < >", "pack:  <", "response: not timed", "bronzeNode: not timed", "silverNode: not timed", "goldNode: not timed"], Texts(all.GetProperty("feet")));
         Assert.Equal(2, node.GetProperty("tails").GetInt32()); // the way from one node to another, drawn to the word itself at both ends
         Assert.Equal("Changed teh → the Read as Is the shed or the boat (old) in Oslo green?", spike.GetProperty("spell").GetString());
         Assert.Equal("You said “Is teh shed or the boat (old) in Oslo green?” The shed has a green door 0.70 Silver The boat is by the dock 0.40 Bronze", spike.GetProperty("score").GetString());
@@ -4073,6 +4075,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         var trial = spike.GetProperty("trial");
         Assert.Equal(["User Prompt", "Listen", "Bronze Chunk", "Find", "Write", "Silver Chunk"], Texts(trial.GetProperty("boxes")));
         Assert.Equal(["User Prompt", "Bronze Node", "Judge", "Silver Node"], Texts(trial.GetProperty("nodes")));
+        Assert.Equal(["prompt: 300 ms", "step0: 900 ms", "bronzeChunk: none", "step1: 900 ms", "step2: 900 ms", "silverChunk: none"], Texts(trial.GetProperty("stepFeet")));
+        Assert.All(["pull: 3.6 s < >", "bronzeChunk: 900 ms", "silverChunk: 1.8 s", "silverNode: not timed"], foot => Assert.Contains(foot, Texts(trial.GetProperty("feet"))));
         Assert.Contains("the shed", trial.GetProperty("gave").GetString(), StringComparison.Ordinal);
         Assert.Contains("$0.0012, 0.9 seconds", trial.GetProperty("gave").GetString(), StringComparison.Ordinal);
         Assert.Equal(["Alex asked about the shed", "Alex wonders if the shed is green"], Texts(trial.GetProperty("lit")));
@@ -4080,6 +4084,27 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal("1 statement", Texts(trial.GetProperty("all"))[1]);
         Assert.Equal(0, trial.GetProperty("wrong").GetInt32());
         Assert.Equal(["Every shed gets its day", "Dashed: not meant word for word, so it goes no further"], Texts(trial.GetProperty("figurative")));
+    }
+
+    // The page asks for a time by name, so each must be a step enrich_prompt times; a turn with no steps kept has none, and a failed or empty average is left out.
+    [Fact]
+    public void ABoxesTimeIsTheTurnsOwnAndItsAverageIsReadByTheSameName()
+    {
+        Assert.All(BoxTimes.Steps, step => Assert.Contains(step.Step, maas.Functions.EnrichPrompt.Steps));
+
+        var said = new DateTimeOffset(2026, 12, 30, 14, 0, 0, TimeSpan.Zero);
+        var exchange = new TranscriptExchange(said, "c", "x", "t", "Hi", "", "Hello", "", 0, "", "", "")
+        {
+            Timing = new RecordedTurnTiming(null, TurnTimingAnalysis.FromEnrichSteps("Took 3962 ms\n• embed prompt: 331 ms (0–331)\n• query chunks: 3619 ms (340–3959)")), SummarizedAt = said.AddSeconds(36),
+        };
+        Assert.Equal("""{"embed":331,"query":3619,"bronzeChunk":36000}""", BoxTimes.Of(exchange).ToJsonString());
+        Assert.Equal("{}", BoxTimes.Of(exchange with { Timing = new RecordedTurnTiming(null, []), SummarizedAt = null }).ToJsonString());
+
+        var rows = KustoTable.Read(RoutedKustoScript.Frames(["embed", "query", "silverChunk"], [[340.4, null, null], [null, null, 12000.0]]));
+        Assert.Equal("""{"embed":340,"silverChunk":12000}""", BoxTimes.Averages(rows).ToJsonString());
+        string query = BoxTimes.AverageQuery("ash\"");
+        Assert.Contains(KustoText.Quote("ash\""), query, StringComparison.Ordinal);
+        Assert.Contains(BoxTimes.ChunksMadeIn, query, StringComparison.Ordinal);
     }
 
     // What a turn became names only this turn's Bronze, by the same key its own memories carry, so a line can join the two.

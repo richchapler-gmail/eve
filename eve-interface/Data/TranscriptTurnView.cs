@@ -69,6 +69,7 @@ public static class TranscriptTurnView
                 ["notPacked"] = new JsonArray(RecallScoreLines.ReadNotPacked(notSent).Select(line => (JsonNode?)new JsonObject { ["score"] = line.Score, ["text"] = line.Text, ["why"] = line.Why, ["tier"] = line.Tier }).ToArray())
             },
             ["timeline"] = Timeline(timeline),
+            [BoxTimes.Field] = BoxTimes.Of(exchange),
             ["footer"] = new JsonArray(string.IsNullOrWhiteSpace(exchange.Analyze) ? []
                 : [new JsonObject { ["header"] = TurnTimingAnalysis.DisplayName(TurnTimings.Analyze), ["value"] = exchange.Analyze }])
         };
