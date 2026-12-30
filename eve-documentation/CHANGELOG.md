@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-30 · Build 1.2026.1230.902 · Error: One Thing Written Thrice
+### 2026-12-30 · Build 1.2026.1230.904 · Error: One Thing Written Thrice
 
 Queue item q-500b536e2d. One thing said is remembered once again. When the prompt that finds what is worth remembering turned a matter down as refused and not as dropped, the matter had no words yet and still went on to the next prompt, since a refusal means that something is to be written again. Handed a memory with nothing to write, the writer gave the turn's other matters a second time, and past the checks a third: one turn kept nine memories of three things. In another turn two matters turned down as momentary were written and kept. A matter turned down before it has words is now left out there with its reason, as a dropped one is; one turned down with words is still written again. No prompt's words change, a later prompt may still add a memory, and what was kept twice before this stays until Gold joins it.
 Diagram: Silver Chunk's box matches the code.
