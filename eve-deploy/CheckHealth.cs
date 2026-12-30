@@ -181,6 +181,9 @@ public static class CheckHealth
             failed += await AskBackAsync(context, TestInstanceUse.QuestionsAsked(), TestInstanceUse.JudgeQuestionsAsked, token);
         if (TestInstanceUse.SilverWritten(learned) > 0)
             failed += await ReadSilverBackAsync(credential, context, said);
+        // After the learning run, so its newest Silver is among what is looked back from.
+        if (token is not null && TestInstanceUse.Marries(Environment.GetEnvironmentVariable("EVE_DEPLOY_FILES")))
+            failed += await AskBackAsync(context, TestInstanceUse.MakeGold(), TestInstanceUse.JudgeGold, token);
         // Last, since a turn followed is not left for the learning run above.
         if (token is not null && TestInstanceUse.Follows(Environment.GetEnvironmentVariable("EVE_DEPLOY_FILES")))
             failed += await FollowATurnAsync(credential, context, token);

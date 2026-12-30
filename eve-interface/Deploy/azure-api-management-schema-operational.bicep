@@ -274,6 +274,22 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
             }
           }
+          MakeGoldChunksRequest: {
+            type: 'object'
+            properties: {
+              silver: {
+                type: 'array'
+                items: {
+                  type: 'string'
+                }
+                description: 'The Silver memories to look back from, by silver id, at most five; the newest five when left out.'
+              }
+              size: {
+                type: 'string'
+                description: 'Small when left out, or Medium, to compare the two on the same memories.'
+              }
+            }
+          }
           TryRecallRequest: {
             type: 'object'
             required: [

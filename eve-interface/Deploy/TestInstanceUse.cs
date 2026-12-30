@@ -405,6 +405,26 @@ public static class TestInstanceUse
     private static bool Touches(string changedFiles, IReadOnlyList<string> files)
         => changedFiles.Split('\n', StringSplitOptions.TrimEntries).Any(file => files.Contains(file[(file.LastIndexOf('/') + 1)..], StringComparer.Ordinal));
 
+    // What make_gold_chunks runs, by file; only a change to it is tried, since each look back is a model's call or two.
+    private static readonly string[] GoldFiles = ["GoldFunctions.cs", "GoldTools.cs", "GoldMaking.cs"];
+
+    public static bool Marries(string? changedFiles) => string.IsNullOrWhiteSpace(changedFiles) || Touches(changedFiles, GoldFiles);
+
+    // The newest Silver of the standing person, who tells of one parrot on every try and so has many memories that say the same.
+    public static Call MakeGold() => new(GoldMaking.ToolName, new JsonObject { ["userId"] = UserId });
+
+    // Whether two memories are one is a model's to say, so it is told and not judged: what fails is a call that could not be made or read, or no memory with another close to it.
+    public static (Outcome Outcome, string Detail) JudgeGold(int status, string body)
+    {
+        var verdict = Judge(status, body);
+        if (verdict.Outcome != Outcome.Answered)
+            return verdict;
+        var output = OutputOf(body);
+        var each = (output?["memories"] as JsonArray ?? []).Select(memory => (Near: (memory?["near"] as JsonArray)?.Count ?? 0, Steps: (memory?["steps"] as JsonArray)?.Count ?? 0, Says: memory?["message"]?.ToString() ?? string.Empty, Gold: memory?["gold"]?["memory"]?.ToString())).ToList();
+        string told = $"{output?["message"]}: {string.Join(" / ", each.Select(memory => $"{memory.Near} close, {memory.Says}{(memory.Gold is null ? string.Empty : $": {OneLine(memory.Gold)}")}"))}";
+        return each.Any(memory => memory.Steps > 0) && each.All(memory => !memory.Says.StartsWith(GoldMaking.FailedPrefix, StringComparison.Ordinal)) ? (Outcome.Answered, told) : (Outcome.Failed, $"200, without a memory looked back from: {told}");
+    }
+
     // How many Silver memories a learning run says it wrote, and 0 when it says none, since what to keep is a model's choice.
     public static int SilverWritten(string learned)
         => System.Text.RegularExpressions.Regex.Match(learned, @"(\d+) Silver written") is { Success: true } said ? int.Parse(said.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) : 0;
