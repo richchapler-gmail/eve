@@ -46,10 +46,13 @@ public static class ModelPrompts
             ["prompts"] = new JsonArray(asked.Select(each => (JsonNode?)new JsonObject
             {
                 ["group"] = each.Group, ["name"] = each.Prompt.Name, ["does"] = each.Prompt.Does, ["also"] = new JsonArray(each.Prompt.Also.Select(line => (JsonNode?)line).ToArray()),
-                ["size"] = runsOn(each.Prompt.Job).Size, ["length"] = Length(each.Prompt), ["words"] = each.Prompt.Words, ["adds"] = each.Prompt.Adds,
+                ["size"] = runsOn(each.Prompt.Job).Size, ["model"] = runsOn(each.Prompt.Job).Model,
+                // The job whose size is chosen for it, null where its size is its own or held.
+                ["job"] = JobModels.All.Contains(each.Prompt.Job) ? each.Prompt.Job.Id : null, ["paused"] = each.Prompt.Paused,
+                ["length"] = Length(each.Prompt), ["words"] = each.Prompt.Words, ["adds"] = each.Prompt.Adds,
                 ["cost"] = costOf?.Invoke(each.Prompt), ["beforeSaving"] = each.Prompt.BeforeSaving,
                 ["changeable"] = each.Kept is not null, ["tried"] = each.Kept?.InUse == true, ["inUse"] = each.Kept?.InUse,
-                ["tier"] = each.Kept?.Tier.Name, ["position"] = each.Kept?.Position, ["reads"] = each.Kept is null ? null : each.Prompt.Reads, ["ownSize"] = each.Kept?.Size,
+                ["tier"] = each.Kept?.Tier.Name, ["tierDoes"] = each.Kept?.Tier.Does, ["position"] = each.Kept?.Position, ["reads"] = each.Kept is null ? null : each.Prompt.Reads, ["ownSize"] = each.Kept?.Size,
                 // Whether it can be moved, turned off or joined by another, and whether it may name a size of its own, as set_prompt would answer.
                 ["movable"] = each.Kept?.Tier.Iterated == true, ["sized"] = each.Kept?.Tier.Sized == true,
                 ["saved"] = each.Kept is not null && versions.FirstOrDefault(version => version.PromptId == PromptTable.IdOf(each.Prompt)) is { } version ? PromptTable.Json(version) : null,

@@ -672,6 +672,9 @@ window.addEventListener("message", event => {
   .description-view { padding: var(--gap-small) var(--gap-small); font-size: var(--font-body); line-height: 1.45; cursor: text; min-height: 40px; border: var(--outline); border-radius: var(--corner-radius); }
   /* Each document's summary, read before the wall of text below it. */
   .rules .summary { margin: 0 0 var(--gap-large); padding: var(--gap-medium); background: var(--tint); border-left: 3px solid var(--link); color: var(--panel-ink); }
+  .rules .rule.numbered { display: flex; gap: var(--gap-small); padding-left: 0; border-left: 0; } .rules .rule.numbered > span:last-child { min-width: 0; }
+  .rules pre { margin: var(--gap-small) 0; padding: var(--gap-small) var(--gap-medium); overflow-x: auto; background: var(--tint); border: var(--outline); border-radius: var(--corner-radius); font-size: var(--font-code); }
+  .rules .markdown-table { overflow-x: auto; margin: var(--gap-small) 0; } .rules table { border-collapse: collapse; } .rules th, .rules td { border: var(--outline); padding: 2px var(--gap-medium); text-align: left; vertical-align: top; }
   .rules .rule-name { color: var(--link); } .rules code { font-size: var(--font-code); color: var(--code-ink); } .rules .match { background: #fff1a8; }
   .reading { padding: 24px; font-size: var(--font-body); color: var(--panel-quiet); }
   .words-pager { display: flex; align-items: center; padding: var(--gap-small) var(--gap-medium); border-top: 1px solid var(--panel-line); font-size: var(--font-body); color: var(--panel-quiet); }
@@ -882,27 +885,34 @@ window.addEventListener("message", event => {
   .body-line { font-size: var(--font-body); color: var(--panel-ink); }
   .add-box { background: var(--tint); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); display: flex; gap: var(--gap-medium); align-items: flex-start; }
   .add-box input, .instruction-card textarea { flex: 1; font: inherit; font-size: var(--font-control); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-small); }
-  /* The prompts no try runs: a box for each tier or team, and in it a prompt's name, what it does and its size, with its words expanded by a press. */
-  #promptGroups { display: flex; flex-direction: column; gap: var(--gap-medium); } #promptGroups .white-box { display: flex; flex-direction: column; gap: var(--gap-small); }
-  .callout.prompt { flex-wrap: wrap; align-items: baseline; } .callout.prompt .does { flex: 1 1 320px; min-width: 0; font-size: var(--font-body); color: #000; } .callout.prompt .size { flex: none; width: 190px; font-size: var(--font-label); color: #000; }
-  .callout.prompt .also { flex-basis: 100%; font-size: var(--font-label); color: #a33a00; } .callout.prompt .cost { flex-basis: 100%; font-size: var(--font-label); color: #000; }
-  .callout.prompt .words { flex-basis: 100%; min-width: 0; font-size: var(--font-label); color: #000; }
-  @media (max-width: 700px) { .callout.prompt .name, .callout.prompt .size { width: 100%; } }
-  #configurePrompts .words { white-space: pre-wrap; user-select: text; overflow-wrap: anywhere; } #configurePrompts .tpill .words { white-space: normal; }
-  .callout.prompt, .prompt-step .version { position: relative; padding-right: 34px; } #configurePrompts .chevron { position: absolute; top: var(--gap-small); right: var(--gap-small); border: 0; background: transparent; cursor: pointer; font-family: "Segoe MDL2 Assets", "Segoe Fluent Icons"; font-size: var(--font-caption); color: inherit; padding: var(--gap-small); }
+  /* The prompts no try runs: a widget for each tier or team, and in it a pill for each prompt on one grid, so every column lines up from pill to pill. */
+  #promptGroups { display: flex; flex-direction: column; gap: var(--gap-medium); container: prompts / inline-size; } #promptGroups .panel-title { justify-content: flex-start; align-items: center; gap: var(--gap-medium); } #promptGroups .prompt-row + .prompt-row { margin-top: var(--gap-small); }
+  .prompt-pill { display: grid; grid-template-columns: minmax(0, 1fr) 210px 80px 190px 24px; align-items: center; } .prompt-pill .pill-sentence { white-space: normal; } .prompt-pill .length { white-space: nowrap; }
+  .prompt-pill .length, .prompt-cost { text-align: right; font-size: var(--font-label); font-weight: 400; } .prompt-pill label.dropdown > span { display: none; } .prompt-pill select { width: 100%; min-width: 0; }
+  @container prompts (max-width: 800px) { .prompt-pill { grid-template-columns: minmax(0, 1fr) 70px 145px; } .prompt-pill .pill-text { grid-column: 1 / 3; } .prompt-pill .chevron { grid-area: 1 / 3; } .prompt-pill .prompt-cost { grid-column: 3; } }
+  .prompt-cost > span { display: block; }
+  /* What a prompt says, drawn from its Markdown, or as the model is sent it once that is pressed. */
+  .as-sent, .show-sent .as-read { display: none; } .show-sent .as-sent { display: block; white-space: pre-wrap; } .as-read, .as-sent { user-select: text; overflow-wrap: anywhere; }
+  .as-read.rules { padding: 0; font-size: var(--font-label); line-height: inherit; } .as-read.rules > :first-child { margin-top: 0; } .as-read.rules .rule-heading { margin-top: var(--gap-medium); font-weight: 700; } .as-read.rules .rule-heading.level-1 { font-size: var(--font-panel-heading); } .as-read.rules .rule-heading.level-2 { font-size: var(--font-body); } .as-read.rules .rule-heading.level-3 { font-size: var(--font-label); }
+  .words-frame { box-sizing: border-box; margin-top: var(--gap-small); padding: var(--gap-small) var(--gap-medium); max-height: min(420px, 50vh); overflow: auto; overscroll-behavior: contain; border: var(--outline); border-radius: var(--corner-radius); background: var(--field); font-size: var(--font-label); line-height: 1.4; } .words-frame > .step-keys { margin-bottom: var(--gap-small); }
+  .prompt-step .version { position: relative; padding-right: 34px; } .prompt-step .version > .words-frame { width: 100%; } .prompt-step .version > .chevron { position: absolute; top: var(--gap-small); right: var(--gap-small); } #configurePrompts .chevron { border: 0; background: transparent; cursor: pointer; font-family: "Segoe MDL2 Assets", "Segoe Fluent Icons"; font-size: var(--font-caption); color: inherit; padding: var(--gap-small); }
   #configurePrompts textarea, .prompt-step input { box-sizing: border-box; width: 100%; font: inherit; font-size: var(--font-control); color: var(--control-ink); background: var(--field); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small); }
   .prompt-foot { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: var(--gap-small); align-items: center; } .prompt-foot > span:first-child { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
-  #tryStatus { font-size: var(--font-label); color: #000; } #promptTry { margin-bottom: var(--gap-medium); } #promptSteps, #tryResult { display: flex; flex-direction: column; gap: var(--gap-medium); margin-bottom: var(--gap-medium); } #promptSteps:empty, #tryResult:empty { display: none; }
+  #tryStatus { font-size: var(--font-label); color: #000; } #promptTry { margin-bottom: var(--gap-medium); } #promptTry .callout { flex-wrap: wrap; } #promptSteps, #tryResult { display: flex; flex-direction: column; gap: var(--gap-medium); margin-bottom: var(--gap-medium); } #promptSteps:empty, #tryResult:empty { display: none; }
   /* A step of a try: a widget's heading, then the prompt's own words beside what they gave, or above it where the step is too narrow for both. Every box is
      one height and scrolls inside itself, so the page behind stands still. */
   .prompt-step { container: step / inline-size; font-size: var(--font-label); } .prompt-step > .panel-title { justify-content: flex-start; align-items: center; gap: var(--gap-small) var(--gap-medium); }
-  .prompt-step .step-cost { margin-left: auto; font-size: var(--font-label); font-weight: 400; }
+  .prompt-step > .panel-title .prompt-cost { margin-left: auto; } .step-spend { margin-left: auto; }
+  .tier-heading { background: none; border: 0; padding: 0; } .tier-heading > .panel-title { justify-content: flex-start; align-items: center; gap: var(--gap-small) var(--gap-medium); margin-bottom: 0; }
   /* Three rows the two sides share, so their boxes stand level however tall the keys above them are. */
-  .step-sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap-small) var(--gap-medium); } .step-sides > div { display: grid; grid-row: span 3; grid-template-rows: subgrid; min-width: 0; }
+  .step-sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap-small) var(--gap-medium); } .step-sides > div { display: grid; grid-row: span 3; grid-template-rows: subgrid; min-width: 0; } .step-sides > [hidden] { display: none; }
+  /* While it is edited, how the words will read stands beside them, and what they gave beside both, or beneath where there isn't room for three. */
+  .step-sides.editing { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  @container step (max-width: 1100px) { .step-sides.editing { grid-template-columns: repeat(2, minmax(0, 1fr)); } .step-sides.editing > [data-side=answer] { grid-column: 1 / -1; } }
   .step-below { display: flex; flex-direction: column; gap: var(--gap-small); min-width: 0; }
   .step-keys { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-small); min-height: 24px; }
   .prompt-step .step-box { box-sizing: border-box; height: 260px; overflow: auto; overscroll-behavior: contain; resize: none; border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); background: var(--field); font-size: var(--font-label); line-height: 1.4; }
-  @container step (max-width: 700px) { .step-sides { grid-template-columns: minmax(0, 1fr); } }
+  @container step (max-width: 700px) { .step-sides, .step-sides.editing { grid-template-columns: minmax(0, 1fr); } }
   .step-lanes.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap-medium); }
   .step-pills { display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-small); }
   .prompt-step .version { overflow-wrap: anywhere; display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-small); min-height: 24px; } .prompt-step .version + .version { border-top: var(--outline); padding-top: var(--gap-small); margin-top: var(--gap-small); }
@@ -1098,9 +1108,9 @@ __BORROWED__
           <div class="white-box"><div id="modelSizes"></div><div id="jobModels"></div><div id="heldModels"></div><div class="hint-line">Prices are the maker's list prices for a million tokens, about 750,000 words.</div><div class="hint-line" id="modelsHistory"></div><div class="body-line" id="modelsStatus"></div></div></div>
       </div>
       <div class="page-part fill scroll" id="configurePrompts" hidden>
-        <div class="lead">Every prompt eve sends to a model. First the ones that make a memory, in their order: each one's words on the left, to read or change, and what they gave on the right once you try something. A change is in use within a minute. The rest are beneath, each with a caret that shows its words exactly as they are sent.</div>
+        <div class="lead">Every prompt eve sends to a model. First the ones that make a memory, in their order: each one's words on the left, to read or change, and what they gave on the right once you try something. A change is in use within a minute. The rest are beneath, each with a caret that shows its words. A prompt reads as a page; As It Is Sent shows it character for character, as a model gets it.</div>
         <div class="blue-box" id="promptTry"><div class="box-head"><span class="title">Try</span></div><div class="white-box">
-          <div class="callout prompt"><textarea id="tryWords" rows="3" maxlength="20000" placeholder="Type something, as you would say it to eve" aria-label="Words to try"></textarea>
+          <div class="callout"><textarea id="tryWords" rows="3" maxlength="20000" placeholder="Type something, as you would say it to eve" aria-label="Words to try"></textarea>
             <div class="prompt-foot"><span id="tryStatus" role="status">Each prompt below is asked in turn. Words you are editing are tried beside the saved ones. Nothing is kept.</span><button class="std small accent" id="tryRun"><span class="mdl">&#xE768;</span>Try</button></div></div></div></div>
         <div id="promptSteps"></div>
         <div id="tryResult"></div>
@@ -2174,19 +2184,42 @@ const DOCUMENTATION = [
   ["Tables", "tablesRows", "", loadTables],
   ["Functions", "functionsRows", "", loadFunctions]];
 let documentationTab = 0, documentationText = "";
-// The one Markdown drawing, for Documentation and a queue item's description alike: headings, bullets, a name in colour and code; a search,
-// when given, keeps the headings and the lines that hold it, and marks those lines.
+// The one Markdown drawing, for Documentation, a queue item's description and a prompt alike: headings, lists, tables, a name in colour and code. All else
+// shows as the characters it is, a tag, a link and a picture too, so nothing in the text can run or be fetched. A search, when given, keeps the headings and
+// the lines that hold it, and marks those lines.
 function markdownHtml(text, search) {
   search = (search || "").toLowerCase();
   const inline = part => escapeText(part).replace(/\*\*(.+?)\*\*/g, `<span class="rule-name">$1</span>`).replace(/`([^`]+)`/g, `<code>$1</code>`);
   const mark = (line, html) => search && line.toLowerCase().includes(search) ? html.replace(/^<div class="/, `<div class="match `) : html;
-  return (text || "").split("\n").filter(line => !search || line.toLowerCase().includes(search) || /^#{1,3}\s/.test(line)).map(line => {
-    const heading = line.match(/^(#{1,3})\s+(.*)$/);
-    if (heading) return mark(line, `<div class="rule-heading level-${heading[1].length}">${inline(heading[2])}</div>`);
+  const one = line => {
+    const heading = line.match(/^(#{1,6})\s+(.*)$/);
+    if (heading) return mark(line, `<div class="rule-heading level-${Math.min(3, heading[1].length)}">${inline(heading[2])}</div>`);
     const bullet = line.match(/^(\s*)[-*]\s+(.*)$/);
     if (bullet) return mark(line, `<div class="rule${bullet[1].length ? " sub" : ""}">${inline(bullet[2])}</div>`);
+    const numbered = line.match(/^(\s*)(\d+[.)])\s+(.*)$/);
+    if (numbered) return mark(line, `<div class="rule numbered${numbered[1].length ? " sub" : ""}"><span>${numbered[2]}</span><span>${inline(numbered[3])}</span></div>`);
     return line.trim() ? mark(line, `<div class="rule-text">${inline(line)}</div>`) : "";
-  }).join("");
+  };
+  const lines = (text || "").split(/\r?\n/);
+  // A search keeps single lines, so a table or a block of code it cuts through is drawn a line at a time.
+  if (search) return lines.filter(line => line.toLowerCase().includes(search) || /^#{1,6}\s/.test(line)).map(one).join("");
+  const cells = line => line.trim().replace(/^\||\|$/g, "").split(/(?<!\\)\|/).map(cell => inline(cell.trim().replace(/\\\|/g, "|")));
+  let html = "";
+  for (let at = 0; at < lines.length; at++) {
+    const fence = lines[at].match(/^\s*(```+)[^`]*$/);
+    if (fence) {
+      const close = lines.findIndex((line, index) => index > at && line.trim() === fence[1]), end = close < 0 ? lines.length : close;
+      html += `<pre>${escapeText(lines.slice(at + 1, end).join("\n"))}</pre>`;
+      at = end;
+    } else if (lines[at].includes("|") && /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)+\|?\s*$/.test(lines[at + 1] || "")) {
+      const row = (line, tag) => `<tr>${cells(line).map(cell => `<${tag}>${cell}</${tag}>`).join("")}</tr>`, head = row(lines[at], "th");
+      let end = at + 2;
+      while (end < lines.length && lines[end].includes("|")) end++;
+      html += `<div class="markdown-table"><table>${head}${lines.slice(at + 2, end).map(line => row(line, "td")).join("")}</table></div>`;
+      at = end - 1;
+    } else html += one(lines[at]);
+  }
+  return html;
 }
 
 // A queue item's words are the person's down to a line starting "For the developers:", or "For the workers:" as it was first written; what follows is how it is built, for the runs that build it.
@@ -3331,12 +3364,24 @@ async function loadModels() {
   await readPage($("modelsStatus"), "the models", async () => drawModels(await callTool("get_models", {})));
 }
 
-// The caret at the upper right of a prompt's box, or of one of its versions, which shows and hides the words beside it.
-const wordsCaret = (name, words) => `<button class="chevron" aria-expanded="false" title="Press to expand or collapse" aria-label="The words of ${escapeText(name)}">&#xE70D;</button><div class="words" hidden>${escapeText(words)}</div>`;
+// The caret of a prompt's pill, of one of its versions or of one call of it, which shows and hides the frame of words in the same row.
+const caretButton = name => `<button class="chevron" aria-expanded="false" title="Press to expand or collapse" aria-label="The words of ${escapeText(name)}">&#xE70D;</button>`;
+const wordsFrame = inner => `<div class="words-frame" tabindex="0" hidden>${inner}</div>`;
+// A prompt's words both ways, as its Markdown reads and as they are sent; show-sent on what is around them says which is seen.
+const promptWords = words => `<div class="as-read rules">${markdownHtml(words)}</div><div class="as-sent">${escapeText(words)}</div>`;
+const sentKey = sent => buttonPrimitive({ words: "As It Is Sent", title: "Every character as a model gets it", pressed: sent, data: { sent: "" } });
 $("configurePrompts").addEventListener("click", pressed => {
+  const key = pressed.target.closest("[data-sent]");
+  if (key) {
+    const around = key.closest('[data-side="words"], .words-frame'), step = key.closest("[data-prompt]"), sent = around.classList.toggle("show-sent");
+    key.classList.toggle("down", sent);
+    key.setAttribute("aria-pressed", String(sent));
+    if (step && around.dataset.side) stepState(step.dataset.prompt).sent = sent;
+    return;
+  }
   const caret = pressed.target.closest(".chevron");
   if (!caret) return;
-  const words = caret.nextElementSibling;
+  const words = caret.closest(".prompt-row, .version").querySelector(":scope > .words-frame");
   words.hidden = !words.hidden;
   caret.setAttribute("aria-expanded", String(!words.hidden));
   caret.innerHTML = words.hidden ? "&#xE70D;" : "&#xE70E;";
@@ -3345,24 +3390,68 @@ $("configurePrompts").addEventListener("click", pressed => {
 // A prompt as it is sent: its own words, then what the code adds beneath every prompt of its tier.
 const sentPrompt = prompt => prompt.words + (prompt.adds ? `\n\nAdded by eve to every one of these:\n\n${prompt.adds}` : "");
 
+// The sizes of model and what each is now, as get_models gives them; without them a size is shown by its name alone.
+let modelSizes = [], modelsHeld = [];
+const shortModel = name => name.replace("Claude ", "");
+const lengthWords = prompt => `${Number(prompt.length).toLocaleString()} words`;
+// Where a prompt's size is chosen: its own, or its job's, which every prompt of that job runs on. One that is held says what it is and offers nothing.
+function sizeControl(prompt, busy) {
+  const named = size => { const model = modelSizes.find(each => each.size === size); return size + (model ? `, ${shortModel(model.name)}` : ""); };
+  if (!prompt.sized && !prompt.job) {
+    const model = modelSizes.find(each => each.model === prompt.model), held = modelsHeld.find(each => each.model === prompt.model);
+    return `<span class="pill sub-pill">${escapeText(prompt.size + (model ? `, ${shortModel(model.name)}` : held ? `, ${shortModel(held.displayName)}` : ""))}</span>`;
+  }
+  const sharing = prompt.sized ? [] : [...promptSteps, ...promptList].filter(each => each.job === prompt.job && each.name !== prompt.name).map(each => each.name);
+  return `<label class="dropdown"${sharing.length ? ` title="${escapeText(`The same size for ${sharing.join(" and ")}`)}"` : ""}><span>Size</span><select class="filter-control" data-size="${escapeText(prompt.name)}" aria-label="Size of model for ${escapeText(prompt.name)}"${busy ? " disabled" : ""}>`
+    + [...new Set(["Small", "Medium", "Large", prompt.size])].map(size => `<option value="${escapeText(size)}"${size === prompt.size ? " selected" : ""}>${escapeText(named(size))}</option>`).join("") + `</select></label>`;
+}
+// What a call costs above the last day's calls, whole on hover.
+const promptCost = prompt => `<span class="prompt-cost" title="${escapeText(prompt.cost ? prompt.cost.says : "")}">${prompt.cost ? `<span>${escapeText(prompt.cost.call)}</span><span>${escapeText(prompt.cost.day)}</span>` : ""}</span>`;
+
 // The prompts no try runs, each as get_prompts gives it, which is the one eve sends, under the tier or team it works for.
-function drawPromptList(prompts) {
-  const groups = [...new Set(prompts.map(prompt => prompt.group))];
-  $("promptGroups").innerHTML = groups.map(group => `<div class="blue-box"><div class="box-head"><span class="title">${escapeText(group)}</span></div><div class="white-box">`
-    + prompts.filter(prompt => prompt.group === group).map(prompt => `<div class="callout prompt"><span class="name">${escapeText(prompt.name)}</span><span class="does">${escapeText(prompt.does)}</span>`
-      + `<span class="size">${escapeText(prompt.size)}, ${Number(prompt.length).toLocaleString()} words</span>`
-      + (prompt.also.length ? `<span class="also">Does ${prompt.also.length + 1} jobs. Also: ${escapeText(prompt.also.join(" "))}</span>` : "")
-      + `<span class="cost">${escapeText(prompt.cost ? prompt.cost.says : "")}</span>` + wordsCaret(prompt.name, sentPrompt(prompt)) + `</div>`).join("") + `</div></div>`).join("");
+let promptList = [];
+function drawPromptList() {
+  const groups = [...new Set(promptList.map(prompt => prompt.group))];
+  $("promptGroups").innerHTML = groups.map(group => `<div class="panel widget"><div class="panel-title">${groupTitle(group)}</div>`
+    + promptList.filter(prompt => prompt.group === group).map(prompt => `<div class="prompt-row"><div class="pill pill-full queue-pill prompt-pill"><span class="pill-text"><span class="pill-title">${escapeText(prompt.name)}</span><span class="pill-sentence">${escapeText(prompt.does)}</span></span>`
+      + sizeControl(prompt) + `<span class="length">${lengthWords(prompt)}</span>` + promptCost(prompt) + caretButton(prompt.name) + `</div>`
+      + wordsFrame(`<div class="step-keys">${sentKey(false)}</div>${prompt.also.length ? `<div>Also: ${escapeText(prompt.also.join(" "))}</div>` : ""}${promptWords(sentPrompt(prompt))}`) + `</div>`).join("") + `</div>`).join("");
+}
+
+// A tier or team by its name, with its metal's badge; one that is only a metal is its badge.
+const METALS = ["Bronze", "Silver", "Gold"];
+function groupTitle(group) {
+  const metal = METALS.find(each => group.startsWith(each));
+  return (group === metal ? "" : `<span>${escapeText(group)}</span>`) + tierBadge(metal);
 }
 
 function drawPrompts(prompts) {
-  promptSteps = prompts.filter(prompt => prompt.changeable);
+  const shown = prompts.filter(prompt => !prompt.paused);
+  promptSteps = shown.filter(prompt => prompt.changeable);
+  promptList = shown.filter(prompt => !prompt.changeable);
   drawPromptSteps();
-  drawPromptList(prompts.filter(prompt => !prompt.changeable));
+  drawPromptList();
+}
+
+// A size chosen for a job is every one of its prompts', so each is drawn again with what it now runs on and costs; what is typed in one stays.
+async function saveJobSize(prompt, size) {
+  $("configurePrompts").querySelectorAll("[data-size]").forEach(select => select.disabled = true);
+  $("promptsStatus").textContent = "Saving";
+  try {
+    const answer = await callTool("set_model", { job: prompt.job, size: size });
+    const now = (await callTool("get_prompts", {})).prompts || [];
+    [...promptSteps, ...promptList].filter(each => each.job === prompt.job).forEach(each => {
+      const { size, model, cost } = now.find(one => one.name === each.name) || each;
+      Object.assign(each, { size, model, cost });
+    });
+    $("promptsStatus").textContent = answer.message || "";
+  } catch (error) { sayFailed($("promptsStatus"), "The size may not be saved, choose it again", error); }
+  drawPromptSteps();
+  drawPromptList();
 }
 
 const promptSaver = by => by === "deploy" ? "the deploy" : by === tokenClaims().oid ? "you" : by === "eve" ? "eve, with your press" : "somebody else";
-const promptVersion = version => `Version ${version.version}, saved ${savedStamp(version.savedAt)} by ${promptSaver(version.savedBy)}${version.because ? `: ${version.because}` : ""}`;
+const promptVersion = version => `v${version.version}, ${savedStamp(version.savedAt)}, ${promptSaver(version.savedBy)}`;
 
 // The prompts a try runs, in the order they are asked, those turned off among them. What is being done to each is kept here by its name and never read off
 // the page, so a step drawn again loses nothing that was typed.
@@ -3382,25 +3471,24 @@ function stepWords(prompt) {
     : state.mode === "versions" ? key("cancel", "cancel", "Close Versions")
     : key("edit", "edit", "Edit") + key("versions", "versions", "Versions") + key("copy", "copy", "Copy")
       + (prompt.movable ? key("up", "up", "Move Up", { disabled: state.busy || at === 0 }) + key("down", "down", "Move Down", { disabled: state.busy || at === beside.length - 1 })
-        + (prompt.inUse ? key("off", "off", "Turn Off") : key("on", "on", "Turn On")) : "")
-      + (prompt.sized ? `<label class="dropdown"><span>Size</span><select class="filter-control" data-size aria-label="Size of model for ${escapeText(prompt.name)}"${state.busy ? " disabled" : ""}>`
-        + [...new Set(["Small", "Medium", "Large", prompt.size])].map(size => `<option${size === prompt.size ? " selected" : ""}>${escapeText(size)}</option>`).join("") + `</select></label>` : "");
+        + (prompt.inUse ? key("off", "off", "Turn Off") : key("on", "on", "Turn On")) : "") + sizeControl(prompt, state.busy);
+  const sent = state.mode === "edit" ? "" : sentKey(state.sent);
   const words = state.mode === "edit" ? `<textarea class="step-box" data-typed="words" aria-label="${escapeText(prompt.name)} words"${state.busy ? " readonly" : ""}>${escapeText(state.words)}</textarea>`
-    : `<div class="step-box" tabindex="0" role="region" aria-label="${escapeText(prompt.name)} ${state.mode === "versions" ? "versions" : "words"}">` + (state.mode !== "versions" ? `<div class="gave">${escapeText(prompt.words)}</div>`
+    : `<div class="step-box" tabindex="0" role="region" aria-label="${escapeText(prompt.name)} ${state.mode === "versions" ? "versions" : "words"}">` + (state.mode !== "versions" ? promptWords(prompt.words)
       : state.versions.map((version, index) => `<div class="version"><div class="prompt-foot"><span>${escapeText(promptVersion(version))}</span>`
         + (index ? buttonPrimitive({ words: "Put Back", data: { press: "back", version: version.version }, disabled: state.busy }) : "<b>In use</b>") + `</div>`
-        + sentences("out", version.out) + sentences("in", version.in) + (index ? wordsCaret(`${prompt.name}, version ${version.version}`, version.words) : "") + `</div>`).join("")) + `</div>`;
-  const facts = [prompt.saved ? promptVersion(prompt.saved) : "The words in the code", `${Number(prompt.length).toLocaleString()} words${prompt.sized ? "" : `, on ${prompt.size}`}`, prompt.cost && prompt.cost.says,
-    prompt.also.length && `Does ${prompt.also.length + 1} jobs. Also: ${prompt.also.join(" ")}`].filter(Boolean);
+        + (version.because ? `<div>${escapeText(version.because)}</div>` : "") + sentences("out", version.out) + sentences("in", version.in)
+        + (index ? caretButton(`${prompt.name}, version ${version.version}`) + wordsFrame(promptWords(version.words)) : "") + `</div>`).join("")) + `</div>`;
+  const facts = [prompt.saved ? promptVersion(prompt.saved) : "The words in the code", lengthWords(prompt)];
   const why = state.mode !== "edit" ? "" : `<input data-typed="because" placeholder="Why, in a few words" maxlength="300" aria-label="Why" value="${escapeText(state.because || "")}"${state.busy ? " readonly" : ""}>` + (prompt.beforeSaving ? `<div>${escapeText(prompt.beforeSaving)}</div>` : "");
-  return `<div class="step-keys">${keys}</div>${words}<div class="step-below">${why}`
+  return `<div class="step-keys">${keys}${sent}</div>${words}<div class="step-below">${why}`
     + (prompt.adds ? `<details class="developers-part" title="Press to expand or collapse"><summary>Added by eve beneath these words</summary><div class="step-adds">${escapeText(prompt.adds)}</div></details>` : "")
-    + facts.map(fact => `<div>${escapeText(fact)}</div>`).join("") + `<div class="says" role="status">${state.says || ""}</div></div>`;
+    + `<div>${escapeText(facts.join(" | "))}</div><div class="says" role="status">${state.says || ""}</div></div>`;
 }
 
 // A widget as the Dashboard draws one, its tier in its metal beside its name; a tier of nodes wears the metal its name opens with.
 const stepPanel = (tier, name, inner, more = {}) => `<div class="panel widget prompt-step"${more.prompt ? ` data-prompt="${escapeText(more.prompt)}"` : ""}><div class="panel-title"><span>${escapeText(name)}</span>${tierBadge(tier.split(" ")[0])}`
-  + (more.off ? `<span class="state-badge none">Off</span>` : "") + `<span class="step-cost"></span>${more.does ? `<span class="heading-status">${escapeText(more.does)}</span>` : ""}</div>${inner}</div>`;
+  + (more.off ? `<span class="state-badge none">Off</span>` : "") + `${more.cost || ""}${more.does ? `<span class="heading-status">${escapeText(more.does)}</span>` : ""}</div>${inner}</div>`;
 
 function addingStep(tier) {
   const state = addState(tier);
@@ -3412,13 +3500,19 @@ function addingStep(tier) {
       + `<div class="says" role="status">${state.says || ""}</div>`)) + `</div>`;
 }
 
+// The three sides of a step: its words, how they will read while they are edited, and what they gave.
+const stepSides = prompt => `<div class="step-sides"><div data-side="words"></div><div data-side="preview" hidden><div class="step-keys">As it reads</div><div class="step-box" tabindex="0" role="region" aria-label="How ${escapeText(prompt.name)} reads"><div class="as-read rules"></div></div></div>`
+  + `<div data-side="answer"><div class="step-keys">What it gave<span class="step-spend"></span></div><div class="step-box" data-side="gave" tabindex="0" role="region" aria-label="What ${escapeText(prompt.name)} gave"></div></div></div>`;
+// A tier's heading over its steps, which says once what they do between them.
+const tierHeading = (tier, does) => `<div class="widget tier-heading"><div class="panel-title">${groupTitle(tier)}<span class="heading-status">${escapeText(does || "")}</span></div></div>`;
+
 // Every step again, and the button pressed last still the one a keyboard is on.
 function drawPromptSteps() {
   const focused = document.activeElement && document.activeElement.closest && document.activeElement.closest("#promptSteps [data-press]");
   const [on, press] = focused ? [(focused.closest("[data-prompt]") || { dataset: {} }).dataset.prompt, focused.dataset.press] : [];
-  $("promptSteps").innerHTML = [...new Set(promptSteps.map(prompt => prompt.tier))].map(tier => tierSteps(tier).map(prompt =>
-    stepPanel(prompt.tier, prompt.name, `<div class="step-sides"><div data-side="words">${stepWords(prompt)}</div><div><div class="step-keys">What it gave</div><div class="step-box" data-side="gave" tabindex="0" role="region" aria-label="What ${escapeText(prompt.name)} gave"></div></div></div>`,
-      { prompt: prompt.name, does: prompt.does, off: !prompt.inUse })).join("") + (tierSteps(tier).some(prompt => prompt.movable) ? addingStep(tier) : "")).join("");
+  $("promptSteps").innerHTML = [...new Set(promptSteps.map(prompt => prompt.tier))].map(tier => tierHeading(tier, tierSteps(tier)[0].tierDoes) + tierSteps(tier).map(prompt =>
+    stepPanel(prompt.tier, prompt.name, stepSides(prompt), { prompt: prompt.name, does: prompt.does, off: !prompt.inUse, cost: promptCost(prompt) })).join("") + (tierSteps(tier).some(prompt => prompt.movable) ? addingStep(tier) : "")).join("");
+  promptSteps.forEach(prompt => drawStepWords(prompt.name));
   drawTry();
   const again = on && stepElement(on) && stepElement(on).querySelector(`[data-press="${press}"]`);
   if (again) again.focus({ preventScroll: true });
@@ -3426,8 +3520,15 @@ function drawPromptSteps() {
 
 function drawStepWords(name) {
   const step = stepElement(name), prompt = promptSteps.find(each => each.name === name);
-  if (step && prompt) step.querySelector('[data-side="words"]').innerHTML = stepWords(prompt);
+  if (!step || !prompt) return;
+  const state = stepState(name), side = step.querySelector('[data-side="words"]'), editing = state.mode === "edit";
+  side.innerHTML = stepWords(prompt);
+  side.classList.toggle("show-sent", state.sent === true && !editing);
+  step.querySelector(".step-sides").classList.toggle("editing", editing);
+  step.querySelector('[data-side="preview"]').hidden = !editing;
+  if (editing) drawStepPreview(step, state.words);
 }
+const drawStepPreview = (step, words) => { step.querySelector('[data-side="preview"] .as-read').innerHTML = markdownHtml(words); };
 
 // One that is refused or fails leaves what was typed where it is; true when it was saved.
 async function savePrompt(name, change, again) {
@@ -3440,13 +3541,26 @@ async function savePrompt(name, change, again) {
     saved = answer.saved === true;
     state.says = escapeText(answer.message || "Not saved");
     if (saved) {
-      if (change.words !== undefined || change.version !== undefined) stepStates[name] = { says: state.says };
+      if (change.words !== undefined || change.version !== undefined) stepStates[name] = { says: state.says, sent: state.sent };
       takePrompt(answer.prompts[0]);
+      sayOnce(name);
     }
   } catch (error) { state.says = failedWords(`The prompt may not be saved, press ${again} again`, error); }
   stepState(name).busy = false;
   if (saved) drawPromptSteps(); else drawStepWords(name);
   return saved;
+}
+
+// What a save said goes after a while, unless something else has been said there since.
+const SAID_MILLISECONDS = 8000;
+function sayOnce(name) {
+  const said = stepState(name).says;
+  setTimeout(() => {
+    const state = stepState(name), step = stepElement(name);
+    if (state.says !== said || state.busy) return;
+    state.says = "";
+    if (step) step.querySelector('[data-side="words"] .says').textContent = "";
+  }, SAID_MILLISECONDS);
 }
 
 // A prompt as it now stands, in its place among its tier's.
@@ -3474,7 +3588,7 @@ async function movePrompt(prompt, up) {
 
 const STEP_PRESSES = {
   edit: prompt => { Object.assign(stepState(prompt.name), { mode: "edit", words: prompt.words, because: "", says: "" }); drawStepWords(prompt.name); stepElement(prompt.name).querySelector("textarea").focus(); },
-  cancel: prompt => { stepStates[prompt.name] = {}; drawStepWords(prompt.name); },
+  cancel: prompt => { stepStates[prompt.name] = { sent: stepState(prompt.name).sent }; drawStepWords(prompt.name); },
   save: prompt => savePrompt(prompt.name, { words: stepState(prompt.name).words, because: stepState(prompt.name).because }, "Save"),
   try: prompt => runTry(prompt.name),
   back: (prompt, button) => savePrompt(prompt.name, { version: Number(button.dataset.version) }, "Put Back"),
@@ -3530,9 +3644,11 @@ $("promptSteps").addEventListener("click", event => {
 $("promptSteps").addEventListener("input", event => {
   const field = event.target.dataset.typed, step = event.target.closest("[data-prompt]");
   if (field) (step ? stepState(step.dataset.prompt) : addState(event.target.closest("[data-tier]").dataset.tier))[field] = event.target.value;
+  if (step && field === "words") drawStepPreview(step, event.target.value);
 });
-$("promptSteps").addEventListener("change", event => {
-  if (event.target.dataset.size !== undefined) savePrompt(event.target.closest("[data-prompt]").dataset.prompt, { size: event.target.value }, "the size");
+$("configurePrompts").addEventListener("change", event => {
+  const name = event.target.dataset.size, prompt = name && [...promptSteps, ...promptList].find(each => each.name === name);
+  if (prompt) prompt.sized ? savePrompt(name, { size: event.target.value }, "the size") : saveJobSize(prompt, event.target.value);
 });
 
 // A model's reply as a person reads it: its JSON as named lines, and anything else as it came.
@@ -3559,7 +3675,7 @@ const trySpend = calls => !calls.length ? "" : (calls.length > 1 ? `${calls.leng
 const tryCall = one => `<div class="version">` + (one.error ? `<div class="gave">${escapeText(`Did not answer: ${one.error}`)}</div>` : "")
   + (one.chunks.length ? `<div class="step-pills">${one.chunks.map(chunk => kindPill(chunk.words, chunk.kind, { whole: true })).join("")}</div>` : "")
   + (one.rest ? `<div class="gave">${escapeText(plainReply(one.rest))}</div>` : "")
-  + wordsCaret(`what ${one.prompt} was given`, `What it was given:\n${one.given}${one.gave ? `\n\nWhat it replied:\n${one.gave}` : ""}`) + `</div>`;
+  + caretButton(`what ${one.prompt} was given`) + wordsFrame(`<div class="gave">${escapeText(`What it was given:\n${one.given}${one.gave ? `\n\nWhat it replied:\n${one.gave}` : ""}`)}</div>`) + `</div>`;
 
 // A try as far as it has got: beside each prompt what it gave, the saved words' beside the unsaved ones' where the two differ, then the Silver and what of it would be on the graph.
 function drawTry() {
@@ -3574,7 +3690,7 @@ function drawTry() {
     if (!step) return;
     const same = started.length > 1 && started.every(lane => asked(lane).length && keys(lane) === keys(started[0]));
     const alone = same || started.length === 1;
-    step.querySelector(".step-cost").textContent = alone ? trySpend(asked(started[0])) : "";
+    step.querySelector(".step-spend").textContent = alone ? trySpend(asked(started[0])) : "";
     step.querySelector('[data-side="gave"]').innerHTML = !prompt.inUse ? "Off, so a try leaves it out" : !tryLanes.length ? "Nothing tried yet" : !started.length ? "Not asked yet"
       : sides(lane => (alone ? "" : `<div>${escapeText(trySpend(asked(lane)))}</div>`) + (asked(lane).map(tryCall).join("") || `<div>${lane.answer.done ? "Not asked" : "Not asked yet"}</div>`), same);
   });
@@ -3626,7 +3742,12 @@ $("tryRun").onclick = () => runTry();
 async function loadPrompts() {
   // What is being typed or saved is never drawn over.
   if (Object.values(stepStates).some(state => state.mode || state.busy)) return;
-  await readPage($("promptsStatus"), "the prompts", async () => drawPrompts((await callTool("get_prompts", {})).prompts || []));
+  await readPage($("promptsStatus"), "the prompts", async () => {
+    // The models' names are a help and not needed, so the prompts are shown without them when they can't be read.
+    const [answer, models] = await Promise.all([callTool("get_prompts", {}), callTool("get_models", {}).catch(() => ({}))]);
+    modelSizes = models.sizes || []; modelsHeld = models.held || [];
+    drawPrompts(answer.prompts || []);
+  });
 }
 
 // A choice is one press, so nothing else is chosen while it saves; one that fails is drawn again as it stands, never as it was asked.

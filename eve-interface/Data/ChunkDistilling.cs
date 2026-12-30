@@ -24,7 +24,7 @@ public static class ChunkDistilling
         + "each as a short atomic sentence: one fact, naming its subject, never he, she, it or that. Split a statement holding two facts into two. "
         + "Say no more than the statements say and add nothing. Prefer a lasting fact to one that ages (a birth date, not an age). Leave out a fact whose date, name or detail no statement gives rather than write 'a certain date' or 'someone'. Where statements "
         + "disagree over time, write how often each holds rather than choosing one. A statement may support more than one fact. Leave out what only "
-        + "one statement says. Never join statements of different speakers in one fact: what eve advised stays eve's. Reply with JSON alone: {\"facts\":[{\"fact\":\"...\",\"kind\":\"fact|opinion|plan\",\"statements\":[1,2]}]}") { Caller = Caller };
+        + "one statement says. Never join statements of different speakers in one fact: what eve advised stays eve's. Reply with JSON alone: {\"facts\":[{\"fact\":\"...\",\"kind\":\"fact|opinion|plan\",\"statements\":[1,2]}]}") { Caller = Caller, Paused = true };
 
     // A person's subject to distill next, the first of PicksQuery, so a call with no subject given takes it.
     public static string PickQuery(string userId) => PicksQuery(userId, 1);

@@ -61,7 +61,7 @@ public static class ChunkRechunking
         + "{\"points\":[{\"chunk\":3,\"words\":\"...\",\"means\":\"...\"}],\"wrong\":[{\"chunk\":3,\"subject\":\"...\",\"fact\":\"...\",\"kind\":\"fact|opinion|plan\"}],"
         + "\"facts\":[{\"subject\":\"...\",\"fact\":\"...\",\"kind\":\"fact|opinion|plan\",\"lasting\":true,\"chunks\":[1,2],\"known\":4}]}")
     {
-        Caller = Caller,
+        Caller = Caller, Paused = true,
         Also = ["Finds the ones that say something other than what was meant.", "Joins the ones that say the same thing.", "Matches them to what is already known.", "Says whether each will last."],
     };
 

@@ -19,6 +19,9 @@ public sealed record ModelPrompt(string Name, string Does, ModelJob Job, string 
     // What a change to its words also does, said on the page before one is saved; empty when it does nothing more.
     public string BeforeSaving { get; init; } = string.Empty;
 
+    // One nothing runs while its job is paused, so the page leaves it out.
+    public bool Paused { get; init; }
+
     // The Caller its calls are recorded under in Costs; empty when the model it runs on is not eve's to choose.
     public string Caller { get; init; } = string.Empty;
 

@@ -67,6 +67,10 @@ public static class PromptCosts
         {
             ["perCall"] = Math.Round(perCall, 8), ["estimated"] = since.Count == 0, ["promptsCounted"] = sharing, ["callsInDay"] = callsInDay,
             ["dayCost"] = dayCost is { } total ? Math.Round(total, 6) : null, ["says"] = says,
+            // The same in two short lines, for a column of them.
+            ["call"] = (since.Count > 0 ? "" : "About ") + CostMoney.Format(perCall) + " a call" + (sharing > 1 && own.Count > 0 ? " on average" : ""),
+            ["day"] = callsInDay == 0 ? "None in the last day"
+                : string.Create(CultureInfo.InvariantCulture, $"{callsInDay:N0} in the last day, {(dayCost is { } spentInDay ? CostMoney.Format(spentInDay) : "an unknown price")}"),
         };
     }
 }
