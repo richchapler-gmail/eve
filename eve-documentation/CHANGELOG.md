@@ -7,6 +7,16 @@ Every round of work on eve, newest first. Each entry says what the round was and
 Queue item q-9611de3b4e. Since Recall Through Nodes was switched on at 5:26 AM Central on December 30, the middle search went from 1.5 seconds to 3.3. That road worked out how close all 82,000 memories were to the prompt, and then kept the few dozen to two thousand its nodes lead to. Now the nodes are matched and the memories they lead to are found first, and those alone are scored (ChunkRecall.ScoredLets, NodeRecall.PulledLets). The rows and scores it gives are meant to be the same; the road that scores everything, used when the switch is off, is unchanged to the letter.
 Diagram: the Recall Rule Set draws Match Nodes, Pull Associated, then Scoring, and the query now runs in that order; no change.
 Substrate: Azure unchanged; Data Explorer unchanged; code about 28 lines more; tests one case extended.
+### 2026-12-30 · Build 1.2026.1230.1005 · Interface: Graph Search Clears
+
+Queue item q-0663f97d2b. The graph's search box is the page's one search box now, so it wears a cross while it holds words; one press takes the words, what they had narrowed the graph to and the line about them, and the whole graph is back. Words still wait for Go or Enter, since each search draws the graph again. A search cleared while it is still being read is let go, so its answer never lands on the whole graph.
+Diagram: no box touched.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 10 lines more; tests 1 more and the page's walk extended.
+
+### 2026-12-30 · Build 1.2026.1230.1033 · Interface: Buttons On Four Pages
+
+Queue item q-abc7526351, its first part. On Queue, Memory, Logs and Cost every button is drawn by the one Button Primitive, and so on every page are Refresh, the rows of keys and the pagers. Copy wears one icon where it had three; an icon alone that was an empty box on a phone is now drawn there; and an item's Save is the standard main button, no longer green. What a button does has not changed. 47 written by hand are left, on the other pages, and a test lets that number only go down.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 33 lines more; tests 5 cases more, and the scripts' answers print plain letters.
 
 ### 2026-12-30 · Build 1.2026.1230.959 · Security: Unknown Access Named
 

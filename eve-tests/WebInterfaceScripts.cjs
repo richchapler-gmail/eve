@@ -20,5 +20,6 @@ const thrown = process.argv.slice(2).flatMap(file => {
     try { vm.runInContext(fs.readFileSync(file, 'utf8'), page, { filename: file }); return []; }
     catch (error) { return [`${error.name}: ${error.message}`]; }
 });
-console.log(thrown.length || !process.env.EVE_EXPRESSION ? thrown.join('\n') : vm.runInContext(`JSON.stringify(${process.env.EVE_EXPRESSION})`, page));
+console.log(thrown.length || !process.env.EVE_EXPRESSION ? thrown.join('\n') : vm.runInContext(`JSON.stringify(${process.env.EVE_EXPRESSION})`, page)
+    .replace(/[\u0080-\uffff]/g, letter => '\\u' + letter.charCodeAt(0).toString(16).padStart(4, '0')));
 process.exit(0);

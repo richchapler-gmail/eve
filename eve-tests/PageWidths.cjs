@@ -132,6 +132,27 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
     // A key other than Active shows the queue as it was last read, and says when that was.
     await evaluate("queueReadAt = new Date(2026, 0, 5, 7, 8, 9); setQueueState('todo')");
     widgets.toDo = await evaluate("$('headerUpdated').textContent");
+    // The places left for a button, a row of keys and a pager, as they stand once the page has loaded, and three of them pressed.
+    widgets.buttons = await evaluate(`(async () => {
+        const answer = { unfilled: document.querySelectorAll('[data-button], [data-cassette], [data-pager], [data-refresh]').length };
+        const kept = navigator.clipboard, copy = $('turnCopy');
+        Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => {} } });
+        document.querySelector('#logsViews [data-view=errors]').click();
+        answer.keys = ['Logs', document.querySelector('#logsViews .down').dataset.view];
+        document.querySelector('#logsViews [data-view=all]').click();
+        answer.pager = [$('turnNewer').textContent, $('turnOlder').textContent];
+        await copyWith(copy, 'words'); answer.copy = [copy.textContent];
+        await new Promise(resolve => setTimeout(resolve, 1600)); answer.copy.push(copy.textContent);
+        answer.icon = !!copy.querySelector('svg.drawn');
+        // Of the two in the Try's form, only Try sends it.
+        const form = $('spikeSaying'), back = $('spikeBack'), reads = back.onclick, count = () => { answer.sent.push('sent'); };
+        answer.sent = [back.hidden]; form.addEventListener('submit', count); back.onclick = null;
+        back.click(); answer.sent.push('back'); $('spikeTry').click(); answer.sent.push('try');
+        form.removeEventListener('submit', count); back.onclick = reads;
+        await openQueueDetail('q-0'); answer.save = $('queueSave').className; $('queueDetailClose').click();
+        Object.defineProperty(navigator, 'clipboard', { configurable: true, value: kept });
+        return answer;
+    })()`);
     // A long turn on the Transcripts page in a window of 1322 by 793 at 90%: each box three lines and no more, the rest scrolled to, Packed's legend still
     // in view, and a box scrolled partway left there when the same turn is read again.
     await send('Emulation.setDeviceMetricsOverride', { width: 1322, height: 793, deviceScaleFactor: 1, mobile: false });
@@ -386,6 +407,25 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
         host.remove();
         return answer;
     })()`);
+    // The graph's search: words wait for Enter, the cross brings the whole graph back in one press, and a search it overtook never lands on it.
+    await evaluate("location.hash = 'graph'; new Promise(resolve => setTimeout(resolve, 300))");
+    const graph = await evaluate(`(async () => {
+        const kept = callTool, asked = [], waiting = [], box = $('graphSearch'), cross = box.nextElementSibling, settled = () => new Promise(resolve => setTimeout(resolve, SEARCH_PAUSE_MILLISECONDS + 100));
+        const crossShows = () => cross.getClientRects().length > 0, says = search => ({ status: search ? '1 of 9 nodes' : '9 nodes', searchLine: search ? 'Nothing in this graph is named ' + search : '', overlay: { title: 'Drawn', detail: search || 'everything' } });
+        const type = async words => { box.value = words; box.dispatchEvent(new Event('input', { bubbles: true })); await settled(); }, enter = () => box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        callTool = async (tool, given) => { asked.push(given.search); return says(given.search); };
+        await loadGraph(); asked.length = 0;
+        const answer = { fits: box.getBoundingClientRect().right <= $('graphGo').getBoundingClientRect().right, crossEmpty: crossShows() };
+        await type('dog'); answer.crossHeld = crossShows(); cross.click(); await settled(); answer.neverSearched = asked.splice(0);
+        await type('dog'); enter(); await settled(); answer.searched = asked.splice(0); answer.line = $('graphSearchLine').textContent;
+        cross.click(); await settled(); answer.cleared = asked.splice(0); answer.after = [box.value, $('graphSearchLine').hidden, $('graphStatus').textContent, crossShows()].join('|');
+        box.value = 'rex'; await loadGraph(); asked.length = 0; cross.click(); await settled(); answer.pickedCleared = asked.splice(0);
+        callTool = (tool, given) => new Promise(resolve => waiting.push(() => resolve(says(given.search))));
+        await type('dog'); enter(); cross.click(); waiting[1](); await settled(); waiting[0](); await settled();
+        answer.overtaken = [$('graphStatus').textContent, $('graphOverlayDetail').textContent, $('graphGo').disabled].join('|');
+        callTool = kept;
+        return answer;
+    })()`);
     // In letters every console passes on whole, since the one on a Windows runner spoils an arrow or a curled quote.
-    console.log(JSON.stringify({ past, headings, desk, phone, widgets, packed, matched, photos, spike }).replace(/[\u0080-\uffff]/g, letter => '\\u' + letter.charCodeAt(0).toString(16).padStart(4, '0')));
+    console.log(JSON.stringify({ past, headings, desk, phone, widgets, packed, matched, photos, spike, graph }).replace(/[\u0080-\uffff]/g, letter => '\\u' + letter.charCodeAt(0).toString(16).padStart(4, '0')));
 }).then(() => server.close(), error => { console.error(error.stack); process.exitCode = 1; server.close(); }));
