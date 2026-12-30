@@ -4458,7 +4458,7 @@ function turnTimeline(timeline) {
       const ticks = rowIndex === 1 ? `<div class="ticks">${stretch.ticks.map(ms => `<span style="left:min(calc(${ms / length * 100}% - 12px), calc(100% - 24px))">${clock(stretch.start, ms)}</span>`).join("")}</div>` : "";
       return ticks + `<div class="lane">${rules}${steps}</div>`;
     }).join("");
-    const legend = timeline.rows.flatMap(row => row.steps).filter(step => step.startMs >= stretch.fromMs && step.startMs < stretch.toMs)
+    const legend = timeline.rows.flatMap(row => row.steps).filter(step => !step.unlisted && step.startMs >= stretch.fromMs && step.startMs < stretch.toMs)
       .sort((a, b) => a.startMs - b.startMs).map(step => [step.color, step.name + " " + step.seconds]);
     const cut = index > 0 ? `<div class="break"><svg width="52" height="45"><line x1="26" y1="2" x2="18" y2="43" stroke="#9ca3af" stroke-width="1.5"/><line x1="33" y1="2" x2="25" y2="43" stroke="#9ca3af" stroke-width="1.5"/></svg>${escapeText(stretch.cut)}</div>` : "";
     return cut + `<div class="stretch">${lanes}${legendPill(legend)}</div>`;
@@ -4672,8 +4672,12 @@ const flowPlain = (words, kind) => `<span class="pill pill-fit tpill kind"><span
 const FLOW_TIMES = [["embed", "prompt"], ["words", "spell", "split", "parse"], ["query", "match", "pull", "score"], ["pack", "cut", "shuffle", "pack"], ["bronzeChunk", "bronzeChunk"], ["silverChunk", "silverChunk"], ["silverNode", "silverNode"]];
 // The time chart's own steps by the names of the boxes each is for, so its legend reads as the drawing does.
 const FLOW_STEP_TIMES = { "embed prompt": "embed", "parse and embed words": "words", "query chunks": "query", "pack prompt": "pack", "chunk and embed": "bronzeChunk" };
-const flowStepName = name => { const boxes = (FLOW_TIMES.find(([time]) => time === FLOW_STEP_TIMES[name]) || []).slice(1).map(box => FLOW_BOXES[box][0]); return boxes.length > 1 ? `${boxes[0]} to ${boxes.at(-1)}` : boxes[0] || name; };
-const flowTimeline = timeline => turnTimes({ ...timeline, rows: timeline.rows.map(row => ({ ...row, steps: row.steps.map(step => ({ ...step, name: flowStepName(step.name) })) })) });
+const flowStepName = name => { const boxes = (FLOW_TIMES.find(([time]) => time === FLOW_STEP_TIMES[name]) || []).slice(1).map(box => FLOW_BOXES[box][0]); return boxes.length > 1 ? `${boxes[0]} to ${boxes.at(-1)}` : boxes[0]; };
+// A step no box is for is counted with the others like it, in one entry of the legend and one colour.
+const flowTimeline = timeline => turnTimes({ ...timeline, rows: timeline.rows.map(row => {
+  const others = row.steps.filter(step => !flowStepName(step.name)), all = others.reduce((sum, step) => sum + step.ms, 0);
+  return { ...row, steps: row.steps.map(step => ({ ...step, ...(others.includes(step) ? { name: "Everything Else", seconds: `${(all / 1000).toFixed(1)} s`, color: "#9AA4AF", unlisted: step !== others[0] } : { name: flowStepName(step.name) }) })) };
+}) });
 const flowSeconds = ms => ms < 950 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
 // The blue foot of a box, as the Recall Rule Set draws it: the averages until something is tried, then the try's own. Boxes that share a time share one foot, the words in its middle.
 function flowFoot(turn, box, step) {
@@ -4839,7 +4843,7 @@ async function trySpike() {
     if (!recalled.turn) { tell(recalled.message || "Nothing came back, press Try again"); return; }
     const draw = (tried, failed) => { const view = $("spikeView"), left = view.scrollLeft; spikeTurn = triedTurn(recalled.turn, tried, failed); drawFlow(spikeTurn, view, spikeFlow); view.scrollLeft = left; };
     draw(null);
-    $("spikeTimes").innerHTML = flowTimeline(recalled.turn.timeline);
+    $("spikeTimes").innerHTML = flowTimeline({ ...recalled.turn.timeline, rows: recalled.turn.timeline.rows.map((row, at) => at ? { ...row, title: "Async: nothing kept" } : row) });
     $("spikeBack").hidden = false;
     tell("Trying it: asking each prompt");
     let last = null;

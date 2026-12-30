@@ -4071,7 +4071,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("Not Used Yet", spike.GetProperty("withoutNodes").GetProperty("says").GetString(), StringComparison.Ordinal);
         Assert.Equal(2, spike.GetProperty("withoutNodes").GetProperty("lines").GetInt32());
         Assert.Equal("No transcripts recorded.", spike.GetProperty("none").GetString());
-        Assert.Equal("Real-Time: 1.0 s: User Prompt 10 ms, Match Nodes to Scoring 10 ms, Thresholding to Pack Prompt 10 ms, Bronze Chunk 10 ms, read elsewhere 10 ms", spike.GetProperty("times").GetString()); // the turn's own times, one after another, beneath every drawing
+        Assert.Equal("Real-Time: 1.0 s: User Prompt 10 msMatch Nodes to Scoring 10 msThresholding to Pack Prompt 10 msBronze Chunk 10 msEverything Else 0.0 s: 6", spike.GetProperty("times").GetString()); // the turn's own times, one after another, beneath every drawing
         Assert.Matches("^Transcript 3 .* / Transcript 2 .* / 0,1,2,1$", spike.GetProperty("opens").GetString());
 
         var trial = spike.GetProperty("trial");
