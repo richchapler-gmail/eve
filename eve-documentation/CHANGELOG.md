@@ -7,6 +7,15 @@ Every round of work on eve, newest first. Each entry says what the round was and
 Queue item q-7c0147925c, from two findings of the Security Manager on December 24. Any identity or role in eve's part of Azure that nobody set up is named after every update. A try signs in as the live eve's deploy identity, so it could make a second identity in her group, trusted from outside and given the same roles, and the check on who the first one trusts would say all is well. The row Group Access (CheckGroupAccess) lists the managed identities in the live eve's group and in each test copy's, who each trusts, and the roles given in the group, and names every one deploy-manifest.json does not declare. Main's deploy fails that row on what it finds or could not read, and no other row waits on it; a copy's try reads the same and only says it. A role given above the group is left out, and one on a resource since deleted is said and fails nothing. It writes and deletes nothing and needs no new right. It was built on December 24 and waited for two old Foundry accounts to go; they went with 1.2026.1230.645, so the code that deleted them, RetireFoundryAccounts, goes too, with its tests.
 Diagram: Deploy engine names the row and agrees with DeployAll and the manifest.
 Substrate: Azure unchanged; Data Explorer unchanged; code about 120 lines more, one deploy row more; tests 17 cases more and 5 fewer.
+### 2026-12-30 · Build 1.2026.1230.753 · Testing: Two Questions, One Try
+
+Queue item q-b58f558bbb. Every try now tells a made-up person of two ships and asks for both in one message, so the read a split prompt makes runs over real rows before it goes live; a prompt of one question is never split, and no try had run it. It passes when each ship is reached and each part has a line of its own. A fact the copy wrote down without its ship is said as a warning, since the one-ship question already judges that.
+Substrate: Azure and Data Explorer unchanged; code about 65 lines more; tests 2 more.
+
+### 2026-12-30 · Build 1.2026.1230.750 · Memory: Split, Map, Shuffle, Reduce
+
+Queue item q-b58f558bbb. While recall goes through nodes a long message is split into child prompts, up to eight, and each is matched to nodes by its own words, scored against the memories those lead to and no others, and held to its own mean and deviation. A memory two children want stands once, under the closer, and all of it goes into one packed prompt. It is one read, not one a child. Recall shows two boxes more, Split and Shuffle. The Recall Rule Set is drawn again with Split, Scoring, Thresholding, Shuffle, the stacked map and Ignore Figurative, and the closest 5. A try now also asks try_recall a prompt in two parts, and fails unless each part is scored by itself and has memories, since the read had never been run and one question never splits.
+Substrate: Azure unchanged; Data Explorer's recall read has three lines more when a prompt is split; code about 60 lines more; tests 2 methods more and the page's walk extended.
 
 ### 2026-12-30 · Build 1.2026.1230.713 · Memory: Each Prompt's Effect Kept
 
