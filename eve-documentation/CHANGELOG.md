@@ -9,6 +9,17 @@ What it can't stop: a chat steered so far that it sends eve a message he never t
 A try says a yes to a prompt's own words and has the real function find it, which saves nothing and leaves the copy's prompt as it was.
 Diagram: the box By Hand names set_prompt as an admin's way to change a prompt and still agrees; no other box says how one is let through.
 Substrate: Azure unchanged but for one field and the words of one tool; Data Explorer unchanged; code about 185 lines more; tests 3 methods, 15 cases more.
+### 2026-12-30 · Build 1.2026.1230.1215 · Interface: Every Button Is One
+
+Queue item q-abc7526351, its second and last part, after 1.2026.1230.1056. The 47 buttons still written by hand, on Metadata, Settings, Benchmarks, Evaluations, Photos, Documents, Hearth, Dashboard and the popovers, are drawn by the one Button Primitive, and so are Go on the graph, Save on a price and an evaluation's Edit and Run. Every button on 20 views was measured before and after at two widths, and those that differ differ on purpose: Words pages with the pager every other table has; Add Widget, Edit and Run wear drawn icons at the standard size; Go is three pixels taller; Not a Name and a price's Save are the size of any button in a row. What a button does has not changed. A test now lets none be written by hand, and another finds one whose press was wired before it was drawn. Tabs, links, the side bar, pills, the thumbs, a chevron, a search's cross, a widget's ✕ and the graph's collapse are not this button and stay as they are.
+Diagram: no box touched.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 30 lines more; tests 2 cases more.
+
+### 2026-12-30 · Build 1.2026.1230.1114 · Memory: Erased Pairs Go Whole
+
+Queue item q-6e0f82340e. When Gold compares a memory with others, the row that remembers it now names the turns behind every one of them, not only the first. An erase of any of those turns takes the row, so no id of an erased memory is left in it; the pairs that remain can be compared again, which is the price. Found by the Security Manager's reading of #987. Nothing keeps Gold yet.
+Diagram: no box names this column; no change.
+Substrate: Azure unchanged; Data Explorer unchanged; code 1 line more; tests one check more in a method there was.
 
 ### 2026-12-30 · Build 1.2026.1230.1428 · Error: Recall Scores Fewer Memories
 
