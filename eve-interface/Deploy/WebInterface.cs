@@ -278,7 +278,7 @@ window.addEventListener("message", event => {
           /* Every gap between elements is one of three, small the default, each a multiple of Spacing: Tight 0.75, Normal 1, Roomy 1.25. */
           --spacing: 1; --gap-small: calc(4px * var(--spacing)); --gap-medium: calc(8px * var(--spacing)); --gap-large: calc(16px * var(--spacing)); }
   /* The frame, the header, the side bar, the foot and the words before signing in, is dark blue in Dark and Light alike; it holds these inks itself, so Light changes the pages alone. */
-  :root, body > header, #nav, footer.page-foot, #signedOut, .photo { --ink-strong: #fff; --nav-line: rgba(255, 255, 255, .22); --nav-line-open: rgba(255, 255, 255, .45); --grip: #a9bdd3; --nav-line-edit: rgba(255, 255, 255, .35); --ink: #e8eef6; --ink-quiet: #9fb3cc; --ink-soft: #b8c8dc; --raised: #162741; --line: #23344d; }
+  :root, body > header, #nav, footer.page-foot, #signedOut { --ink-strong: #fff; --nav-line: rgba(255, 255, 255, .22); --nav-line-open: rgba(255, 255, 255, .45); --grip: #a9bdd3; --nav-line-edit: rgba(255, 255, 255, .35); --ink: #e8eef6; --ink-quiet: #9fb3cc; --ink-soft: #b8c8dc; --raised: #162741; --line: #23344d; }
   body > header, #nav, footer.page-foot, #signedOut { color: var(--ink); color-scheme: dark; }
   :root[data-colours="light"] { --ink-strong: #000; --ink: #1b2738; --ink-quiet: #5b6b80; --ink-soft: #3a5878; --raised: #dde5ef; --line: #c8d3e0;
           --nav-line: rgba(0, 0, 0, .2); --nav-line-open: rgba(0, 0, 0, .4); --grip: #5b6b80; --nav-line-edit: rgba(0, 0, 0, .35);
@@ -424,19 +424,20 @@ window.addEventListener("message", event => {
   .test-box { background: var(--tint); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); display: flex; flex-direction: column; gap: var(--gap-small); font-size: var(--font-body); }
   .test-title { font-weight: 400; color: var(--panel-ink); }
   #page-photos .test-row { flex-wrap: wrap; } #page-photos .test-row input { flex: 1 1 130px; } #page-photos input { box-sizing: border-box; min-width: 0; max-width: 100%; }
-  /* The Photo Primitive, drawn by photoPrimitive: a Polaroid, every one the same size, its frame the page's dark blue in Dark and Light alike, even at the
-     sides and top and deeper beneath, where the words stand small. Pressed, it opens to the whole picture and all its words. */
-  .photo-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); grid-auto-rows: max-content; gap: var(--gap-large); align-content: start; }
-  .photo { --line: calc(var(--font-caption) * 1.4); margin: 0; min-width: 0; box-sizing: border-box; padding: var(--gap-medium); background: var(--background); color: var(--ink); border: var(--outline); border-radius: var(--corner-radius); }
-  .photo-frame { position: relative; aspect-ratio: 1; display: flex; align-items: center; justify-content: center; overflow: hidden; background: rgba(255, 255, 255, .06); }
+  /* The Photo Primitive, drawn by photoPrimitive: a Polaroid, white with dark words in Dark and Light alike, every one the same size, lying on the page's dark
+     blue. The white is even at the sides and top and deeper beneath, its words centered there. Opened, it is as large as the window lets its picture be. */
+  .photo-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); grid-auto-rows: max-content; gap: var(--gap-large); align-content: start; box-sizing: border-box; padding: var(--gap-large); background: var(--background); border-radius: var(--corner-radius); }
+  .photo { --ink: #1b2738; --ink-quiet: #5b6b80; --panel-ink: var(--ink); --panel-quiet: var(--ink-quiet); --words-line: calc(var(--font-caption) * 1.4); --name-line: calc(var(--font-label) * 1.4); margin: 0; min-width: 0; box-sizing: border-box; padding: var(--gap-large) var(--gap-large) 0; background: #fff; color: var(--ink); box-shadow: 0 2px 10px rgba(0, 0, 0, .45); font-size: var(--font-caption); }
+  .photo-frame { position: relative; aspect-ratio: 1; display: flex; align-items: center; justify-content: center; overflow: hidden; background: #e6eaef; }
   .photo-frame img { width: 100%; height: 100%; object-fit: cover; } .photo-frame img[role="button"] { cursor: pointer; }
-  .photo-why { padding: var(--gap-medium); text-align: center; font-size: var(--font-caption); color: var(--ink-quiet); } .photo-frame img:not([hidden]) ~ .photo-why { display: none; }
-  .photo figcaption { height: calc(4 * var(--line)); margin: var(--gap-medium) 0; overflow: hidden; font-size: var(--font-caption); line-height: var(--line); overflow-wrap: anywhere; }
-  .photo figcaption > div { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; } .photo figcaption > .photo-words { -webkit-line-clamp: 2; }
+  .photo-why { padding: var(--gap-medium); text-align: center; color: var(--ink-quiet); } .photo-frame img:not([hidden]) ~ .photo-why { display: none; }
+  .photo figcaption { box-sizing: border-box; height: calc(var(--name-line) + 3 * var(--words-line) + 2 * var(--gap-medium)); padding: var(--gap-medium) 0; overflow: hidden; display: flex; flex-direction: column; justify-content: center; text-align: center; line-height: var(--words-line); overflow-wrap: anywhere; }
+  .photo figcaption > div { flex: none; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; } .photo figcaption > .photo-words { -webkit-line-clamp: 2; }
+  .photo figcaption > .photo-name { font-size: var(--font-label); line-height: var(--name-line); }
   .photo .dim { color: var(--ink-quiet); }
-  .photo.expanded { grid-column: 1 / -1; } .photo.expanded .photo-frame { aspect-ratio: auto; } .photo.expanded img { height: auto; max-height: 58vh; object-fit: contain; }
-  .photo.expanded figcaption { height: auto; } .photo.expanded figcaption > div { display: block; }
-  .photo:not(.expanded) .portrait-row { display: none; }
+  .photo.opened { --shape: 1; width: min(calc(94vw - 2 * var(--gap-large)), calc((94vh - 170px * var(--magnification, 1)) * var(--shape) + 2 * var(--gap-large))); min-width: min(260px, 100%); margin: 0 auto; } .photo.opened .photo-frame { aspect-ratio: var(--shape); } .photo.opened img { object-fit: contain; }
+  .photo.opened figcaption { display: block; height: auto; max-height: calc(var(--name-line) + 5 * var(--words-line) + 2 * var(--gap-medium)); overflow: auto; } .photo.opened figcaption > div { display: block; }
+  .photo .portrait-row { justify-content: center; margin: 0; padding-bottom: var(--gap-medium); }
   .portrait-circle { position: absolute; box-sizing: border-box; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 2px rgba(0, 0, 0, .6); pointer-events: none; }
   .portrait-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-small); margin-top: var(--gap-small); }
   .test-row { display: flex; gap: var(--gap-medium); }
@@ -958,15 +959,10 @@ window.addEventListener("message", event => {
   .queue-row .pill { max-width: 100%; white-space: normal; }
   .queue-row .pill.parent { font-weight: 400; background: var(--chosen); }
   .pill.pending { opacity: .55; background: var(--tint); }
-  /* A dialog over the page, its text boxes and buttons in the page's own light look so every word reads. */
-  .dialog-back { position: fixed; inset: 0; background: rgba(10,20,35,.45); z-index: 20; display: flex; align-items: center; justify-content: center; }
-  .dialog-back[hidden] { display: none; }
-  .dialog { background: var(--field); color: var(--control-ink); border-radius: var(--corner-radius); padding: var(--gap-large) var(--gap-large); width: min(560px, 92vw); display: flex; flex-direction: column; gap: var(--gap-medium); box-shadow: 0 10px 40px rgba(0,0,0,.4); }
-  .dialog .panel-title { font-size: var(--font-body); font-weight: 400; border-bottom: 1px solid var(--panel-line); padding-bottom: var(--gap-small); }
-  .dialog label { display: flex; flex-direction: column; gap: var(--gap-small); font-size: var(--font-body); color: var(--panel-quiet); }
-  .dialog input, .dialog textarea, .dialog select { font: inherit; font-size: var(--font-control); color: var(--control-ink); background: var(--field); border: 1px solid #d5dce5; border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); }
-  .dialog textarea { min-height: 90px; resize: vertical; }
-  .dialog .buttons { display: flex; justify-content: flex-end; gap: var(--gap-medium); }
+  /* The Popup, opened by openPopup: over the page, which stands still behind it, its x at the top right of what it shows. */
+  .popup { box-sizing: border-box; max-width: 96vw; max-height: 98vh; margin: auto; padding: 0 var(--gap-small) var(--gap-medium); border: 0; background: transparent; color: var(--panel-ink); overflow: auto; }
+  .popup::backdrop { background: rgba(10, 20, 35, .75); }
+  .popup-bar { display: flex; justify-content: flex-end; padding: var(--gap-small) 0; }
 
   /* Locations expand to what they hold and collapse again, one indent a level. */
   .locations details { margin-left: 14px; }
@@ -1245,7 +1241,7 @@ __BORROWED__
       <div class="fill scroll photo-cards" id="photoCards"></div>
       <div class="table-footer"><span class="status" id="photosStatus"></span><span data-button="photosMore"></span></div>
       <div class="test-box"><div class="test-title">Test: add_photo</div>
-        <div class="test-row"><input id="photoFile" type="file" accept="image/jpeg"><input id="photoDescription" placeholder="What is going on in it"></div>
+        <div class="test-row"><input id="photoFile" type="file" accept="image/jpeg" hidden><span data-button="photoChoose"></span><span id="photoChosen" class="status"></span><input id="photoDescription" placeholder="What is going on in it"></div>
         <div class="test-row"><input id="photoPeople" placeholder="People, a comma between"><input id="photoPets" placeholder="Pets, a comma between"><input id="photoPlace" placeholder="Where"><input id="photoTaken" placeholder="When, such as 2026-12-20, if the camera did not say"><span data-button="photoAdd"></span></div>
         <div id="photoAddResult" class="test-result"></div></div>
       <div class="updated" data-updated></div>
@@ -1354,6 +1350,7 @@ __BORROWED__
   </div>
 </main>
 <div id="correctedMenu" class="popover menu" hidden></div>
+<dialog id="popup" class="popup"><div class="popup-bar"><span data-button="popupClose"></span></div><div id="popupInside"></div></dialog>
 <footer class="page-foot"><span data-cassette="colourSteps"></span><span data-slider="magnification"></span></footer>
 <script data-file="contents">
 // What the page holds beside its own code: the Graph tab's and the Diagrams page's frames, each a whole page, and What's New, the releases of the
@@ -2541,12 +2538,21 @@ async function photoPicture(photo) {
   return photoPictures[key] = URL.createObjectURL(new Blob(pieces, { type: "image/jpeg" }));
 }
 
-// The Photo Primitive: a name, a quiet line of who, where and when, what is going on, and why there is no picture when there is none. The file's own name says
-// nothing to a person, so it is on hover alone.
-function photoPrimitive(spec) {
-  return `<figure class="photo"><div class="photo-frame"><img alt="${escapeText(spec.name)}" hidden><span class="photo-why">${escapeText(spec.why || "")}</span></div>`
-    + `<figcaption${spec.file ? ` title="${escapeText(spec.file)}"` : ""}><div>${escapeText(spec.name)}</div>${spec.facts ? `<div class="dim">${escapeText(spec.facts)}</div>` : ""}${spec.words ? `<div class="photo-words">${escapeText(spec.words)}</div>` : ""}</figcaption>`
-    + `<div class="portrait-row"></div></figure>`;
+// The one popup: what it is given is shown over the page until its x, Escape, a press outside it or a page change closes it, and what it held goes with it.
+function openPopup(name, html) {
+  const popup = $("popup"), inside = $("popupInside");
+  inside.innerHTML = html;
+  popup.setAttribute("aria-label", name);
+  if (!popup.open) popup.showModal();
+  return inside;
+}
+
+// The Photo Primitive: the name it was given if it has one, a quiet line of who, where and when, what is going on, and why there is no picture when there is
+// none. The file's own name says nothing to a person, so it is on hover alone. Opened, it has room beneath for what can be done with it.
+function photoPrimitive(spec, opened) {
+  return `<figure class="photo${opened ? " opened" : ""}"><div class="photo-frame"><img alt="${escapeText(spec.name || spec.facts)}" hidden><span class="photo-why">${escapeText(spec.why || "")}</span></div>`
+    + `<figcaption${spec.file ? ` title="${escapeText(spec.file)}"` : ""}>${spec.name ? `<div class="photo-name">${escapeText(spec.name)}</div>` : ""}${spec.facts ? `<div class="dim">${escapeText(spec.facts)}</div>` : ""}${spec.words ? `<div class="photo-words">${escapeText(spec.words)}</div>` : ""}</figcaption>`
+    + (opened ? `<div class="portrait-row"></div>` : "") + `</figure>`;
 }
 const sayNoPhoto = (image, why) => { image.closest(".photo").querySelector(".photo-why").textContent = why; };
 
@@ -2558,25 +2564,26 @@ function photoWhen(taken) {
   return clock && clock !== "00:00" ? whenShort(`${year}-${month}-${day}T${clock}:00`) : shortDate(`${year}-${month}-${day}`);
 }
 
-// Puts a picture in its frame. Pressed, it expands to the whole of it, drawn larger where larger gives one; pressed again, it collapses.
-function showPhoto(image, small, larger) {
-  const photo = image.closest(".photo");
-  let large = larger ? "" : small;
-  image.src = small; image.hidden = false; image.tabIndex = 0; image.setAttribute("role", "button"); image.title = "See it whole";
-  const press = async () => {
-    // While a face is being chosen on it, a press says where the face is.
-    if (photo.querySelector(".portrait-circle")) return;
-    const expanded = photo.classList.toggle("expanded");
-    image.title = expanded ? "Make it small again" : "See it whole";
-    image.src = expanded && large ? large : small;
-    if (!expanded || large) return;
-    try {
-      large = await larger();
-      if (photo.classList.contains("expanded")) image.src = large;
-    } catch (error) { image.title = "The larger picture could not be read: " + error.message; }
-  };
-  image.onclick = press;
-  image.onkeydown = event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); press(); } };
+// Puts a picture in its frame. Pressed, the photo opens in the popup, drawn larger where spec's larger gives one, and the card stays as it is.
+function showPhoto(image, spec, small) {
+  image.src = small; image.hidden = false; image.tabIndex = 0; image.setAttribute("role", "button"); image.title = "See it large";
+  image.onclick = () => openPhoto(spec, small);
+  image.onkeydown = event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openPhoto(spec, small); } };
+}
+async function openPhoto(spec, small) {
+  const photo = openPopup(spec.name || spec.facts || "Photo", photoPrimitive(spec, true)).firstElementChild, image = photo.querySelector("img");
+  image.onload = () => photo.style.setProperty("--shape", image.naturalWidth / image.naturalHeight);
+  image.src = small; image.hidden = false;
+  if (spec.onGraph) {
+    const row = photo.querySelector(".portrait-row");
+    row.innerHTML = buttonPrimitive(ON_THE_GRAPH);
+    row.firstChild.onclick = () => choosePortrait(image, spec.onGraph);
+  }
+  if (!spec.larger) return;
+  try {
+    const large = await spec.larger();
+    if (image.isConnected) image.src = large;
+  } catch (error) { image.title = "The larger picture could not be read: " + error.message; }
 }
 
 const JPEG_WORDS = "data:image/jpeg;base64,";
@@ -2590,27 +2597,25 @@ const ON_THE_GRAPH = { words: "Put on the graph", data: { portrait: "" } };
 let photosLoads = 0;
 async function loadPhotos() {
   const search = $("photosSearch").value.trim(), load = ++photosLoads;
-  let photos = [];
+  let photos = [], specs = [];
   $("photosMore").hidden = true;
   await readPage($("photosStatus"), "your photos", async () => {
     photos = (await callNewest("find_photos", { search: search, count: 20 })).photos || [];
     if (photos.length && !photosHeld) keepPhotosHeld();
-    $("photoCards").innerHTML = photos.map(photo => photoPrimitive({ name: photo.name, words: photo.description, file: photo.keptAt,
-      facts: [photo.people.concat(photo.pets).join(", "), photo.place, photo.taken && (photo.takenSureness === "About" ? "about " : "") + photoWhen(photo.taken)].filter(Boolean).join(" · ") })).join("");
+    specs = photos.map(photo => ({ name: photo.name, words: photo.description, file: photo.keptAt,
+      facts: [photo.people.concat(photo.pets).join(", "), photo.place, photo.taken && "Taken " + (photo.takenSureness === "About" ? "about " : "") + photoWhen(photo.taken)].filter(Boolean).join(" · ") }));
+    $("photoCards").innerHTML = specs.map(spec => photoPrimitive(spec)).join("");
     return photos.length ? `Photos: ${photos.length}` : search ? "No photo found" : "No photos yet";
   });
   const images = [...$("photoCards").querySelectorAll("img")], file = photo => photo.storedIn === "Hearth" ? photo.keptAt.split("/").pop() : "";
   // A search is over the words eve holds, and most pictures on Hearth have none yet.
-  const listed = search ? null : loadHearthPhotos(1, load, photos.map((photo, index) => ({ file: file(photo), image: images[index] })));
+  const listed = search ? null : loadHearthPhotos(1, load, photos.map((photo, index) => ({ file: file(photo), image: images[index], spec: specs[index] })));
   for (let index = 0; index < photos.length; index++) {
     const image = images[index];
     if (!image.isConnected) return;
     if (file(photos[index])) { sayNoPhoto(image, "Reading from Hearth"); continue; }
     try {
-      showPhoto(image, await photoPicture(photos[index]));
-      const row = image.closest(".photo").querySelector(".portrait-row");
-      row.innerHTML = buttonPrimitive(ON_THE_GRAPH);
-      row.firstChild.onclick = () => choosePortrait(image, photos[index]);
+      showPhoto(image, { ...specs[index], onGraph: photos[index] }, await photoPicture(photos[index]));
     }
     catch (error) { sayFailed($("photosStatus"), notRead($("photosStatus"), photos[index].name), error); }
   }
@@ -2624,7 +2629,7 @@ async function loadPhotos() {
     try {
       if (silent) throw new Error(silent);
       const picture = await largeHearthPhoto(name);
-      if (image.hidden) showPhoto(image, picture);
+      if (image.hidden) showPhoto(image, specs[index], picture);
     }
     catch (error) {
       if (error.silent) silent = error.message;
@@ -2646,13 +2651,14 @@ async function loadHearthPhotos(page, load, cards) {
     const answer = said.answer || {}, why = answer.failed || answer.refused || said.reason;
     if (!answer.photos) { say(`Hearth's pictures not read: ${why || "Hearth did not answer"}`); more.disabled = false; return; }
     for (const photo of answer.photos) {
-      let image = (cards.find(card => card.file && card.file === photo.name) || {}).image;
+      let { image, spec } = cards.find(card => card.file && card.file === photo.name) || {}, large = "";
       if (!image) {
         // When it was taken is the camera's own word; without one the file's time is said to be that.
-        $("photoCards").insertAdjacentHTML("beforeend", photoPrimitive({ name: photo.taken ? photoWhen(photo.taken) : `File from ${shortDate(photo.changed)}`, why: photo.why, file: photo.name }));
+        spec = { facts: photo.taken ? `Taken ${photoWhen(photo.taken)}` : `File from ${shortDate(photo.changed)}`, why: photo.why, file: photo.name };
+        $("photoCards").insertAdjacentHTML("beforeend", photoPrimitive(spec));
         image = $("photoCards").lastElementChild.querySelector("img");
       }
-      if (photo.picture && image.hidden) showPhoto(image, JPEG_WORDS + photo.picture, () => largeHearthPhoto(photo.name));
+      if (photo.picture && image.hidden) showPhoto(image, { ...spec, larger: async () => large = large || await largeHearthPhoto(photo.name) }, JPEG_WORDS + photo.picture);
     }
     say(`On Hearth: ${answer.through} of ${answer.held}`);
     more.hidden = page >= answer.pages; more.disabled = false;
@@ -2721,6 +2727,7 @@ function choosePortrait(image, photo) {
   draw();
 }
 
+const sayPhotoChosen = () => { const file = $("photoFile").files[0]; $("photoChosen").textContent = file ? file.name : "No file chosen"; };
 // The picture sent in pieces with its fingerprint; a gateway that refuses a piece is tried with smaller ones, so no limit is written down here.
 async function addPhoto() {
   const file = $("photoFile").files[0], names = id => $(id).value.split(",").map(name => name.trim()).filter(Boolean);
@@ -2748,6 +2755,7 @@ async function addPhoto() {
     $("photoAddResult").textContent = answer.message;
     if (answer.added) {
       ["photoFile", "photoDescription", "photoPeople", "photoPets", "photoPlace", "photoTaken"].forEach(id => $(id).value = "");
+      sayPhotoChosen();
       // The row lands through the Event Hub, a batch every ten seconds, so the photos are read again once it has.
       const readAgain = () => { if (navPlace().id === "photos") loadPhotos(); };
       setTimeout(readAgain, AUTO_REFRESH_MILLISECONDS);
@@ -5856,10 +5864,10 @@ function openInterfaceTab(tab) {
   }
   if (tab === "photo") {
     const drawing = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#7fb2d9"/><circle cx="310" cy="70" r="28" fill="#f7da7c"/><path d="M0 210 L120 110 L210 200 L290 140 L400 220 V300 H0 Z" fill="#4f7f5f"/></svg>`);
-    const samples = [["With words", { name: "An Example", facts: "Who, Where, Dec 9", words: "What is going on in it, two lines of it here and all of it once the picture is pressed" }],
-      ["With a date alone", { name: "Dec 9" }], ["Not drawn", { name: "Dec 9", why: "Why there is no picture" }]];
-    $("interfaceView").innerHTML = `<div class="panel"><div class="panel-title">Photo: every one the same size, pressed to see it whole and pressed again to make it small</div><div class="photo-cards">${samples.map(([, sample]) => photoPrimitive(sample)).join("")}</div></div>`;
-    $("interfaceView").querySelectorAll(".photo").forEach((photo, index) => { if (!samples[index][1].why) showPhoto(photo.querySelector("img"), drawing); });
+    const samples = [["With words", { name: "An Example", facts: "Who · Where · Taken Dec 9", words: "What is going on in it, two lines of it here and all of it once the picture is pressed, however much there is to say" }],
+      ["With a date alone", { facts: "Taken Dec 9" }], ["Not drawn", { facts: "File from Dec 9", why: "Why there is no picture" }]];
+    $("interfaceView").innerHTML = `<div class="panel"><div class="panel-title">Photo: every one the same size, pressed to see it large over the page</div><div class="photo-cards">${samples.map(([, sample]) => photoPrimitive(sample)).join("")}</div></div>`;
+    $("interfaceView").querySelectorAll(".photo").forEach((photo, index) => { if (!samples[index][1].why) showPhoto(photo.querySelector("img"), samples[index][1], drawing); });
     return;
   }
   if (tab === "gap") {
@@ -6666,7 +6674,9 @@ const BUTTONS = {
   evaluationsNew: { words: "＋ New", title: "Write a new evaluation, starting from the one chosen or from a Smoke Test" },
   graphGo: { words: "Go", tall: true },
   photosMore: { words: "More", hidden: true, title: "Show the next pictures from Hearth" },
+  photoChoose: { words: "Choose File", title: "Choose the photo to add" },
   photoAdd: { words: "＋ Add", main: true },
+  popupClose: { words: "✕", title: "Close" },
   storageAddPhoto: { words: "＋ Photo", title: "Add a photo to memory" },
   hearthSwitch: { main: true, tall: true, disabled: true },
   queueAdd: { words: "Add", icon: "E710" },
@@ -6771,7 +6781,12 @@ const POPOVERS = [["personMenu", "person"], ["correctedMenu", null], ["chunkSour
 const closePopovers = keep => POPOVERS.forEach(([id, opener]) => { if (!keep || !keep(id, opener)) $(id).hidden = true; });
 document.addEventListener("pointerdown", event => closePopovers((id, opener) => $(id).contains(event.target) || (opener && $(opener).contains(event.target))));
 document.addEventListener("keydown", event => { if (event.key === "Escape") closePopovers(); });
-window.addEventListener("hashchange", () => closePopovers());
+window.addEventListener("hashchange", () => { closePopovers(); $("popup").close(); });
+$("popupClose").onclick = () => $("popup").close();
+// A press on the dim page around what is shown is outside it; a drag that began inside, such as the circle's slider, is not.
+$("popup").addEventListener("pointerdown", event => { if (event.target === $("popup")) $("popup").close(); });
+// It says it closed a moment after it did, so one opened again by then keeps what it was given.
+$("popup").addEventListener("close", () => { if (!$("popup").open) $("popupInside").innerHTML = ""; });
 $("logsCopy").onclick = () => copyLogs(false);
 $("diagramRefresh").onclick = () => loadDiagram();
 $("rulesRefresh").onclick = () => loadRules();
@@ -6781,6 +6796,9 @@ $("hearthSwitch").onclick = switchHearth;
 $("photosRefresh").onclick = () => loadPhotos();
 $("photosSearch").onchange = () => loadPhotos();
 $("photoAdd").onclick = addPhoto;
+$("photoChoose").onclick = () => $("photoFile").click();
+$("photoFile").onchange = sayPhotoChosen;
+sayPhotoChosen();
 $("storageAddPhoto").onclick = () => { location.hash = "#photos"; };
 $("decisionsRefresh").onclick = () => loadDecisions();
 $("journalRefresh").onclick = () => loadJournal();

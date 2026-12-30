@@ -4012,7 +4012,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.EndsWith("Last Updated: 7:08:09 AM", widgets.GetProperty("toDo").GetString(), StringComparison.Ordinal);
     }
 
-    // Every photo is one Polaroid of one size. Hearth's come a page at a time after those eve has words for, one with both on one card, and one pressed is whole until pressed again.
+    // Every photo is one Polaroid of one size. Hearth's come a page at a time after those eve has words for, one with both on one card, and one pressed opens over the page.
     [Fact]
     public async Task ThePhotosPageShowsThePicturesOnHearth()
     {
@@ -4021,12 +4021,16 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         // Each picture hidden or not, and why: brought by the first page, asked for by name, gone, and one Hearth can't draw.
         Assert.Equal("""[[false,"Reading from Hearth"],[false,"Reading from Hearth"],[true,"Not read from Hearth: Hearth has no picture of that name"],[true,"Not drawn"]]""", photos.GetProperty("first").GetRawText());
-        Assert.Equal(["Lake Day / Rex / Rex swims", "Old Barn / Alex \u00b7 Oslo \u00b7 about Jul 4, 2025 / A long day at the barn. A long day at th", "Lost / Jul 2025 / Gone", "File from Dec 1"],
+        Assert.Equal(["Lake Day / Rex / Rex swims", "Old Barn / Alex \u00b7 Oslo \u00b7 Taken about Jul 4, 2025 / A long day at the barn. A long day at th", "Lost / Taken Jul 2025 / Gone", "File from Dec 1"],
             photos.GetProperty("words").EnumerateArray().Select(each => each.GetString()));
         Assert.Equal(1, photos.GetProperty("sizes").GetInt32()); // every one the same size, however long its words
         Assert.Equal(("Photos: 3 | On Hearth: 3 of 3", false), (photos.GetProperty("status").GetString(), photos.GetProperty("more").GetBoolean()));
-        Assert.Equal("Nov 2 8:30 AM", photos.GetProperty("last").GetString());
-        Assert.Equal((1, true), (photos.GetProperty("expanded").GetInt32(), photos.GetProperty("collapsed").GetBoolean()));
+        Assert.Equal("Taken Nov 2 8:30 AM", photos.GetProperty("last").GetString());
+        Assert.Equal("""{"white":"rgb(255, 255, 255)","name":true,"others":true,"centered":true}""", photos.GetProperty("looks").GetRawText());
+        // Opened, the whole picture is larger, in the window, and the cards behind neither move nor grow.
+        Assert.Equal("""{"words":"Taken Nov 2 8:30 AM","still":true,"small":true,"whole":true,"fits":true,"larger":true}""", photos.GetProperty("opened").GetRawText());
+        Assert.Equal("[true,true,true]", photos.GetProperty("closed").GetRawText()); // by its x, by Escape and by a press outside it
+        Assert.Equal(["No file chosen", "lake.jpg", "1"], photos.GetProperty("chosen").EnumerateArray().Select(each => each.GetString())); // the page's own button opens the same choosing
         Assert.Equal(0, photos.GetProperty("spilling").GetInt32()); // no card runs over the one beneath it
         Assert.Equal(["list_hearth_photos 1", "get_hearth_photo barn.jpg", "get_hearth_photo gone.jpg", "list_hearth_photos 2", "get_hearth_photo dock.jpg"], photos.GetProperty("asked").EnumerateArray().Select(each => each.GetString()));
     }

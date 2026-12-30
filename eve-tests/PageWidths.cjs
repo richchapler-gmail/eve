@@ -290,7 +290,7 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
         })()`);
     }
 
-    // Photos: Hearth's pictures arrive a page at a time, one eve has words for on its own card, and one pressed is drawn larger and then small again.
+    // Photos: Hearth's pictures arrive a page at a time, one eve has words for on its own card, and one pressed opens over the page, which stays as it is.
     await evaluate(`(() => {
         const tall = Object.assign(document.createElement('canvas'), { width: 270, height: 360 }), dot = tall.toDataURL('image/jpeg').split(',')[1], at = '2026-12-01T00:00:00Z';
         window.asked = [];
@@ -316,11 +316,32 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
     photos.status = await evaluate(status);
     photos.more = await shows('#photosMore');
     photos.last = await evaluate("document.querySelector('#photoCards .photo:last-child figcaption').textContent");
-    await press('#photoCards .photo:last-child img');
-    await until("document.querySelector('#photoCards .photo:last-child img').src.endsWith('AAAA')");
-    photos.expanded = await evaluate("document.querySelectorAll('#photoCards .photo.expanded').length");
-    await press('#photoCards .photo:last-child img');
-    photos.collapsed = await evaluate("!document.querySelector('#photoCards .photo.expanded') && !document.querySelector('#photoCards .photo:last-child img').src.endsWith('AAAA')");
+    // What each word is drawn at beside the page's own two small sizes, and how far the words' middle is from the middle of the white they stand in.
+    photos.looks = await evaluate(`(() => {
+        const card = document.querySelector('#photoCards .photo'), sized = words => getComputedStyle(words).fontSize, probe = document.body.appendChild(document.createElement('i'));
+        const role = name => { probe.style.fontSize = 'var(--font-' + name + ')'; return sized(probe); }, small = role('small'), extraSmall = role('extra-small'); probe.remove();
+        const others = [...document.querySelectorAll('#photoCards figcaption > div:not(.photo-name), #photoCards .photo-why')];
+        const middles = [...document.querySelectorAll('#photoCards .photo')].map(each => { const lines = [...each.querySelectorAll('figcaption > div')].map(line => line.getBoundingClientRect()), foot = each.querySelector('.photo-frame').getBoundingClientRect().bottom; return Math.abs((lines[0].top + lines.at(-1).bottom) / 2 - (foot + each.getBoundingClientRect().bottom) / 2); });
+        return { white: getComputedStyle(card).backgroundColor, name: sized(card.querySelector('.photo-name')) === small, others: others.every(each => sized(each) === extraSmall), centered: getComputedStyle(card.querySelector('figcaption')).textAlign === 'center' && middles.every(off => off <= 1) };
+    })()`);
+    const cards = "JSON.stringify([...document.querySelectorAll('#photoCards .photo')].map(card => { const at = card.getBoundingClientRect(); return [at.left, at.top, at.width, at.height]; }))", lay = await evaluate(cards);
+    const last = '#photoCards .photo:last-child img', open = async () => { await press(last); await until("$('popup').open && $('popup').querySelector('img').src.endsWith('AAAA')"); };
+    await open();
+    photos.opened = await evaluate(`(() => { const at = $('popup').getBoundingClientRect(), photo = $('popup').querySelector('.photo'), wide = photo.querySelector('.photo-frame').getBoundingClientRect();
+        return { words: photo.querySelector('figcaption').textContent, still: ${cards} === ${JSON.stringify(lay)}, small: !document.querySelector(${JSON.stringify(last)}).src.endsWith('AAAA'), whole: Math.abs(wide.width / wide.height - 270 / 360) < .02,
+            fits: at.left >= 0 && at.top >= 0 && at.right <= innerWidth && at.bottom <= innerHeight && $('popup').scrollHeight <= $('popup').clientHeight + 1, larger: wide.height > document.querySelector('#photoCards .photo-frame').offsetHeight }; })()`);
+    await press('#popupClose');
+    await until("!$('popup').open && !$('popupInside').innerHTML");
+    const closed = [true];
+    await open();
+    for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await until("!$('popup').open"); closed.push(true);
+    await open();
+    closed.push(await evaluate("(() => { const down = at => at.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); down($('popup').querySelector('figcaption')); const held = $('popup').open; down($('popup')); return held && !$('popup').open; })()"));
+    photos.closed = closed;
+    photos.chosen = await evaluate(`(() => { let asked = 0; const file = $('photoFile'), said = [$('photoChosen').textContent], choose = event => { asked++; event.preventDefault(); };
+        file.addEventListener('click', choose); $('photoChoose').click(); file.removeEventListener('click', choose);
+        const held = new DataTransfer(); held.items.add(new File(['x'], 'lake.jpg')); file.files = held.files; file.dispatchEvent(new Event('change')); said.push($('photoChosen').textContent, String(asked)); file.value = ''; sayPhotoChosen(); return said; })()`);
     photos.spilling = await evaluate("[...document.querySelectorAll('#photoCards .photo')].filter(card => card.scrollHeight > card.clientHeight + 1).length");
     photos.asked = await evaluate("asked.filter(each => each.includes('hearth'))");
     // What matched a memory: right of its Sum at a desk, beneath its scores on a phone, and never past the edge of Packed.
