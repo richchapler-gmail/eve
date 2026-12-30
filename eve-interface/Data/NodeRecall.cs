@@ -21,6 +21,10 @@ public static class NodeRecall
     // The table the pile scores in place of every memory.
     public const string Pulled = "Pulled";
 
+    // The memories the nodes lead to, before they are scored and after.
+    public const string Chosen = "Chosen";
+    public const string Scored = "Scored";
+
     public const string PathRows = "PathKept";
     public const string PathColumn = "Path";
 
@@ -79,9 +83,9 @@ public static class NodeRecall
             $"| summarize {string.Join(", ", Numbers(asked).Select(at => $"W{at} = max(W{at})"))} by Entity);",
         ];
 
-    // What the pile adds between its memories and their scores: the matched nodes, their chunks' keys and the memories standing on one. A Bronze node's chunks are
+    // What the pile adds between its memories and their scores: the matched nodes, their chunks' keys and the memories standing on one, scored by scoredLets. A Bronze node's chunks are
     // those of its own turn and side that say its word, as Silver Node keeps them.
-    public static string[] PulledLets(Asked asked, string userId)
+    public static string[] PulledLets(Asked asked, string userId, IReadOnlyList<string> scoredLets)
         =>
         [
             .. NodeLets(asked, userId),
@@ -94,7 +98,9 @@ public static class NodeRecall
             // By what it was made from too, since both sides of a turn can say the same words at the same moment and only one be led to.
             "let Named = materialize(Memories | extend MemoryId = hash(strcat(Tier, \"|\", Chunk, \"|\", Created, \"|\", tostring(Evidence))));",
             "let Owned = materialize(Named | project MemoryId, Evidence | mv-expand Key = Evidence to typeof(string) | join kind=inner Leads on Key | distinct Words, NodeTier, MemoryId);",
-            .. asked.Children.Count == 0 ? (string[])[$"let {Pulled} = materialize(Named | where MemoryId in ((Owned | distinct MemoryId)) | project-away MemoryId);"] : ChildLets(asked),
+            $"let {Chosen} = materialize(Named | where MemoryId in ((Owned | distinct MemoryId)));",
+            .. scoredLets,
+            .. asked.Children.Count == 0 ? (string[])[$"let {Pulled} = {Scored} | project-away MemoryId;"] : ChildLets(asked),
         ];
 
     // The map: a child is scored against the memories its own words led to and no others, so its mean and deviation are of those alone, and every other score of its is empty.
@@ -106,7 +112,7 @@ public static class NodeRecall
         [
             $"let WordsOf = materialize(Near | where Entity in (Matched) | project Entity, {Each(child => $"C{child} = {(asked.Children[child - 1].Count == 0 ? "0" : $"toint({string.Join(" or ", asked.Children[child - 1].Select(word => $"W{word + 1} >= {bar}"))})")}")});",
             $"let Led = Owned | join kind=inner WordsOf on $left.Words == $right.Entity | summarize {Each(child => $"C{child} = max(C{child})")} by MemoryId;",
-            $"let {Pulled} = materialize(Named | join kind=inner Led on MemoryId | extend {Each(child => $"P{child} = iff(C{child} == 1, P{child}, real(null))")} | project-away MemoryId, MemoryId1, {Each(child => $"C{child}")});",
+            $"let {Pulled} = materialize({Scored} | join kind=inner Led on MemoryId | extend {Each(child => $"P{child} = iff(C{child} == 1, P{child}, real(null))")} | project-away MemoryId, MemoryId1, {Each(child => $"C{child}")});",
         ];
     }
 
@@ -116,7 +122,7 @@ public static class NodeRecall
         =>
         [
             "let MatchedNodes = union (BronzeNodes | where Words in (Matched) | distinct Words | extend NodeTier = 2), (BetterNodes | where Words in (Matched) | distinct Words, NodeTier = Tier);",
-            $"let Pulls = Owned | join kind=inner (Named | project MemoryId, Tier, Chunk, Closest = {(asked.Children.Count == 0 ? "P1" : $"max_of({string.Join(", ", Enumerable.Range(1, asked.Children.Count).Select(child => $"P{child}"))})")}, Key = iff(Tier == 2, tostring(Evidence[0]), strcat(Tier, \"|\", MemoryId))) on MemoryId",
+            $"let Pulls = Owned | join kind=inner ({Scored} | project MemoryId, Tier, Chunk, Closest = {(asked.Children.Count == 0 ? "P1" : $"max_of({string.Join(", ", Enumerable.Range(1, asked.Children.Count).Select(child => $"P{child}"))})")}, Key = iff(Tier == 2, tostring(Evidence[0]), strcat(Tier, \"|\", MemoryId))) on MemoryId",
             "| order by Words asc, NodeTier asc, Closest desc | extend Place = row_number(1, Words != prev(Words) or NodeTier != prev(NodeTier))",
             $"| summarize Count = count(), Kept = make_list_if(bag_pack(\"key\", Key, \"tier\", Tier, \"words\", substring(Chunk, 0, {(RecallPath.MostCharactersKept + 1).ToString(CultureInfo.InvariantCulture)}), \"score\", Closest), Place <= {RecallPath.MostChunksKept.ToString(CultureInfo.InvariantCulture)}) by Words, NodeTier;",
             $"let {PathRows} = union (MatchedNodes | join kind=inner Near on $left.Words == $right.Entity | project {PathColumn} = pack_array(\"node\", Words, NodeTier, {string.Join(", ", Numbers(asked).Select(at => $"W{at}"))})),",
