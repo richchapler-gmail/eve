@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-30 · Build 1.2026.1230.1209 · Interface: Every Button Is One
+### 2026-12-30 · Build 1.2026.1230.1215 · Interface: Every Button Is One
 
 Queue item q-abc7526351, its second and last part, after 1.2026.1230.1056. The 47 buttons still written by hand, on Metadata, Settings, Benchmarks, Evaluations, Photos, Documents, Hearth, Dashboard and the popovers, are drawn by the one Button Primitive, and so are Go on the graph, Save on a price and an evaluation's Edit and Run. Every button on 20 views was measured before and after at two widths, and those that differ differ on purpose: Words pages with the pager every other table has; Add Widget, Edit and Run wear drawn icons at the standard size; Go is three pixels taller; Not a Name and a price's Save are the size of any button in a row. What a button does has not changed. A test now lets none be written by hand, and another finds one whose press was wired before it was drawn. Tabs, links, the side bar, pills, the thumbs, a chevron, a search's cross, a widget's ✕ and the graph's collapse are not this button and stay as they are.
 Diagram: no box touched.
