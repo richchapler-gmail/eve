@@ -80,7 +80,8 @@ public sealed class EnrichEntryPoints
         if (body[maas.Data.NodeRecall.TurnField] is JsonValue drawn && drawn.TryGetValue(out bool turn) && turn)
             return await TryTurnAsync(prompt, userId, JsonKinds.StringOrNull(body["timeZone"]) ?? string.Empty, QueryRowsAsync, _embed, new DateTimeOffset(_utcNow(), TimeSpan.Zero), cancellationToken).ConfigureAwait(false);
         double? nodeScore = JsonKinds.TryReadPythonFloat(body[maas.Data.NodeRecall.NodeScoreField], out double given) ? given : null;
-        return await EnrichPrompt.TryRecallAsync(prompt, userId, nodeScore, QueryRowsAsync, _embed, cancellationToken).ConfigureAwait(false);
+        return await EnrichPrompt.TryRecallAsync(prompt, userId, nodeScore, QueryRowsAsync, _embed, cancellationToken,
+            timed: body[maas.Data.NodeRecall.TimedField] is JsonValue asked && asked.TryGetValue(out bool timed) && timed).ConfigureAwait(false);
     }
 
     // try_recall's turn: the words packed by enrich_prompt's own steps with nothing sent to be kept, then read back as a Transcript's row is, so the Spike draws a
