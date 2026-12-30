@@ -2,6 +2,15 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-30 · Build 1.2026.1230.1700 · Error: Recall Reads Led Turns
+
+Queue item q-9611de3b4e. Build 1.2026.1230.1439 gave the same rows and was no quicker live: 4.6, 5.8 and 6.3 seconds for three prompts in try_recall, against 4.8, 5.3 and 6.2 before. Nothing here could say where the wait was, so try_recall, asked with timed true, now runs the search through nodes cut off after each part it keeps, one at a time, and gives the times.
+The first try with it, on a copy holding one memory, took 7.5 seconds whole, and up to each part about a millisecond for every operator the query unfolds to: Data Explorer works a name out again wherever it is used, kept by materialize or not. Unfolded, the search was 1,158 operators before 1.2026.1230.1439 and 3,315 after it, which spent what the scoring had saved.
+So the search matches the nodes first, reads only the chunks of the turns they lead to, where it read all 82,000, scores them as they are read, and carries on each memory the nodes that led to it. It is 1,424 operators now, and a test holds it under 1,500. With Recall Through Nodes off the query is unchanged to the letter. The rows are meant to be the same; that, and the time, are to be read live with the three prompts on the item.
+README said recall does not go through nodes yet; it has since December 30, 2026, and now says so.
+Diagram: the Recall Rule Set draws Match Nodes, Pull Associated, then Scoring, and the query runs in that order; no change.
+Substrate: Azure unchanged but one field on try_recall; Data Explorer unchanged; code about 13 lines more; tests 2 more (3 cases) and two extended.
+
 ### 2026-12-30 · Build 1.2026.1230.1520 · Memory: Gold On The Drawing
 
 Queue item q-6e0f82340e. What a Gold memory is, as the owner settled it on December 30, is on the Recall Rule Set before any of it is built: one fact only his life holds, known by its subject and its topic, joined only with what shares both and was said by the same one. Its six prompts take the place of two, and subject and topic are columns. What runs is still the first form, by hand and shown only.
