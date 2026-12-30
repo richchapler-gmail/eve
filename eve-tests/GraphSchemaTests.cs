@@ -4730,6 +4730,16 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal("""{"besideTheFirstRow":false,"atTheRight":false,"covered":0,"past":0,"wordsSeen":true,"scoresApart":true,"scoresUnderTheirHeadings":true,"smallerSubItem":true}""", seen.RootElement.GetProperty("packed").GetProperty("phone").GetRawText());
     }
 
+    // A whole turn is seen without scrolling the page: every box, of words or of pills, grows to three lines and scrolls inside itself, Packed's legend
+    // stays while its list moves, and a page that reads itself again does not lose the reader's place.
+    [Fact]
+    public async Task ATurnFitsItsWindowEachBoxThreeLinesHigh()
+    {
+        using var seen = System.Text.Json.JsonDocument.Parse(await PagesWalked.Value);
+
+        Assert.Equal("""{"lines":"3,3,3,3,whole,whole,3,3,3,3","pastTheFold":0,"legendStays":true,"keepsItsPlace":true}""", seen.RootElement.GetProperty("widgets").GetProperty("turnFits").GetRawText());
+    }
+
     // Packed Prompt's parts each wear a pastel by what they are, instruction, chunk, conversation or the prompt, with a legend naming each.
     [Fact]
     public void ThePackedPromptColoursEachPartByWhatItIsWithALegend()

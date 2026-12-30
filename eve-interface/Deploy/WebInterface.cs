@@ -457,13 +457,13 @@ window.addEventListener("message", event => {
   .pill[draggable="true"] { cursor: grab; user-select: none; }
   /* A pill that can be pressed brightens under the pointer over whatever colour it has, and its outline stays, so nothing moves or fades. */
   .pill:is([data-open], [data-toggle], [data-who], [data-why], [draggable="true"]):hover, .tier-pills > .pill:hover { background-image: linear-gradient(var(--lift), var(--lift)); }
-  .tier-pills { display: flex; flex-wrap: wrap; gap: var(--gap-medium); flex: 0 0 auto; margin-bottom: var(--gap-medium); }
+  .tier-pills { display: flex; flex-wrap: wrap; gap: var(--gap-medium); flex: 0 0 auto; }
   /* :where keeps a page's pill below .pill .pill, so the pill inside a pill is the same small size on every page. */
   .tier-pills > .pill { cursor: pointer; } .tier-pills .pill.chosen { outline: 2px solid var(--foreground); outline-offset: 1px; }
   .chunk-table { display: flex; flex-direction: column; } .chunk-table[hidden] { display: none; }
   .tier-Transcripts { background: var(--transcripts); } .tier-Bronze, .pill .pill.tier-Bronze { background: var(--bronze); color: var(--bronze-ink); } .tier-Silver, .pill .pill.tier-Silver { background: var(--silver); } .tier-Gold, .pill .pill.tier-Gold { background: var(--gold); }
-  .turn { position: relative; margin: 2px 3px var(--gap-large); padding: var(--gap-small) var(--gap-medium) var(--gap-large); background: #1f4466; border-radius: var(--corner-radius); }
-  .turn .headline { text-align: right; font-size: var(--font-panel-heading); line-height: 1.375; font-weight: 400; color: #fff; }
+  .turn { position: relative; margin: 2px 3px var(--gap-medium); padding: var(--gap-small) var(--gap-medium) calc(var(--gap-small) * 3); background: #1f4466; border-radius: var(--corner-radius); }
+  .turn .headline { text-align: right; font-size: var(--font-panel-heading); line-height: 1.1; font-weight: 400; color: #fff; }
   /* The prompt's half beside the answer's, or above it where a turn is too narrow for both; measured on the turn, since the side bar takes its share. */
   .turn { container: turn / inline-size; }
   .turn .halves { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: var(--gap-large); row-gap: var(--gap-small); align-items: start; margin-bottom: var(--gap-small); }
@@ -488,7 +488,9 @@ window.addEventListener("message", event => {
   .tpill[data-why] { cursor: pointer; }
   .turn .value { background: var(--field); border-radius: var(--corner-radius); padding: 2px var(--gap-large) 2px var(--gap-small); display: flex; gap: var(--gap-medium); align-items: flex-start; min-width: 0; cursor: pointer; }
   .turn .value .text { flex: 1; min-width: 0; font-size: var(--font-caption); line-height: 1.15; color: var(--panel-ink); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
-  .turn .value .text.one { max-height: 38px; overflow-y: auto; }
+  /* Every box of a turn grows to three lines, of words or of pills, then scrolls, so a whole turn fits a screen; what stands beside the lines stays in view. */
+  .turn .lines { --line: calc(var(--font-caption) * 1.15); display: flex; gap: var(--gap-medium); align-items: flex-start; flex: 1; min-width: 0; max-height: calc(3 * var(--line)); overflow: auto; scrollbar-width: thin; }
+  .turn .lines:has(.tpill) { --line: calc(var(--font-pill) * 1.3 + 2 * var(--pill-inset) + 2px + var(--gap-small)); }
   .turn .value .text.response { color: var(--response-ink); }
   .turn .value .text.packed { color: var(--panel-quiet); }
   .turn .value .text.missing { color: var(--panel-quiet); }
@@ -513,11 +515,11 @@ window.addEventListener("message", event => {
   /* A legend is one outlined pill of dots and their names, wherever one shows. */
   .legend { display: flex; flex-wrap: wrap; column-gap: var(--gap-medium); box-sizing: border-box; border: var(--outline); border-radius: var(--corner-radius); padding: 1px var(--gap-small) 2px; font-size: var(--font-caption); line-height: 1.3; color: var(--panel-ink); white-space: nowrap; max-width: 100%; }
   .legend i { display: inline-block; box-sizing: border-box; width: 9px; height: 9px; border: var(--outline); border-radius: var(--corner-radius); margin-right: 3px; vertical-align: middle; }
-  /* Packed's legend sits in its upper right corner. Its pills are laid as words are, so only the rows beside the legend stop short of it. */
-  .turn .packed { flex: 1; min-width: 0; container: packed / inline-size; } .turn .packed > .legend { float: right; margin: 1px 0 var(--gap-small) var(--gap-medium); }
-  .turn .packed > .pills { display: block; line-height: 0; margin: 1px 0 0; } .turn .packed > .pills > .pill { vertical-align: top; margin: 0 var(--gap-small) var(--gap-small) 0; }
-  .turn .packed > .chunk-math { margin-bottom: var(--gap-small); }
-  @container packed (max-width: 420px) { .turn .packed > .legend { float: none; width: fit-content; margin-left: 0; } }
+  /* Packed's legend stands at its right, a name to a line, or above it on a phone. */
+  .turn .value > .legend { flex: none; flex-direction: column; margin: 1px 0; }
+  .turn .packed { flex: 1; min-width: 0; container: packed / inline-size; display: flex; flex-direction: column; gap: var(--gap-small); }
+  .turn .packed > .pills { flex: none; margin: 1px 0 0; } .turn .packed > .pills:empty { display: none; }
+  @container turn (max-width: 500px) { .turn .value:has(> .legend) { flex-wrap: wrap; row-gap: var(--gap-small); } .turn .value > .legend { order: -1; flex-direction: row; } .turn .lines:has(~ .legend) { flex-basis: 100%; } }
   .spin { width: 12px; height: 12px; border: 2px solid #c7d6e6; border-top-color: var(--accent); border-radius: 50%; animation: spin 0.9s linear infinite; flex: none; margin-top: 1px; }
   @keyframes spin { to { transform: rotate(360deg); } }
   .score { display: grid; grid-template-columns: 72px 160px auto minmax(0, 1fr); column-gap: var(--gap-medium); align-items: center; font-size: var(--font-label); line-height: 1.15; }
@@ -533,7 +535,7 @@ window.addEventListener("message", event => {
   .chunk-math .tpill { max-width: 560px; justify-self: start; }
   .chunk-math > .tpill { grid-column: 1; } .chunk-math .heading { align-self: end; } .chunk-math .heading.each { width: min-content; justify-self: end; }
   /* What matched a memory, in the column past its Sum; on a phone, beneath its scores and named there, since no heading stands over it. */
-  /* As wide as its columns at least, so one too wide to sit beside the legend goes beneath it rather than under it. */
+  /* As wide as its columns at least, so one too wide for its box is scrolled to rather than squeezed. */
   .chunk-math { grid-auto-columns: minmax(180px, auto); min-width: min-content; }
   .chunk-math .reason { grid-column: calc(var(--prompt-chunks) + 3); justify-self: start; color: var(--panel-ink); overflow-wrap: anywhere; }
   .chunk-math .reason.named { align-self: end; color: var(--panel-quiet); }
@@ -4077,16 +4079,16 @@ document.addEventListener("click", async event => {
   try { await navigator.clipboard.writeText(pill.dataset.copy); pill.classList.add("copied"); setTimeout(() => pill.classList.remove("copied"), 900); } catch (error) { }
 });
 
-// One labelled section: its label at the left on the blue, its white box at the right, the whole of it shown when the box is pressed.
-function turnSection(label, sub, inner) {
-  return `<div class="label${sub ? " sub" : ""}">${escapeText(label)}</div><div class="value">${inner}</div>`;
+// One labelled section: its label at the left on the blue, its box at the right, three lines of it in view and the rest scrolled to, with what stays beside them.
+function turnSection(label, sub, inner, beside = "") {
+  return `<div class="label${sub ? " sub" : ""}">${escapeText(label)}</div><div class="value"><div class="lines">${inner}</div>${beside}</div>`;
 }
 
 // The prompt the parse read, each word the spelling pass changed in bold and pressed for its small menu, where what was typed joins the person's own
 // dictionary; otherwise why there is none.
 function turnCorrected(corrected) {
-  if (corrected.state) return `<div class="text one missing">${escapeText(corrected.state)}</div>`;
-  return `<div class="text one" title="${escapeText(corrected.fixes.join("\n"))}">${corrected.parts.map(part => part.changed ? `<button class="corrected-word" data-typed="${escapeText(typedAs(corrected.fixes, part.text))}">${escapeText(part.text)}</button>` : escapeText(part.text)).join("")}</div>`;
+  if (corrected.state) return `<div class="text missing">${escapeText(corrected.state)}</div>`;
+  return `<div class="text" title="${escapeText(corrected.fixes.join("\n"))}">${corrected.parts.map(part => part.changed ? `<button class="corrected-word" data-typed="${escapeText(typedAs(corrected.fixes, part.text))}">${escapeText(part.text)}</button>` : escapeText(part.text)).join("")}</div>`;
 }
 
 // What a corrected word was typed as, from the changes as they are kept, "taht → that".
@@ -4145,22 +4147,25 @@ document.addEventListener("click", event => {
   if (!pill) return;
   wordFollowed = pill.dataset.word === wordFollowed ? null : pill.dataset.word;
   followWord(pill.closest(".turn"));
+  // What the word led to may be past Pulled's three lines, so its box goes to it.
+  const led = wordFollowed !== null && pill.closest(".turn").querySelector(".path.pulled .path-line:not(.unlit)");
+  if (led) led.scrollIntoView({ block: "nearest" });
 });
 
 // A side reads top to bottom as the Recall Rule Set does: its text, Corrected on the Prompt, Chunked, its Bronze then the Silver and Gold made from them, and Parsed; the Prompt goes on to Matched, Pulled and Packed.
-function turnSide(side, label, response, path, packed) {
+function turnSide(side, label, response, path, packed, legend) {
   const entities = side.entities.length
     ? `<div class="pills">${side.entities.map(entity => kindPill(entity.entity, entity.kind, { tip: entity.tip, bold: true })).join("")}</div>`
     : `<div class="text missing">No nouns or locations found</div>`;
   const chunks = (side.chunksSpinning ? `<div class="spin"></div>` : "") + (side.chunks.length
     ? `<div class="pills">${side.chunks.map(chunk => kindPill(chunk.chunk, chunk.kind, { tip: chunk.tip, half: true, tier: chunk.tier })).join("")}</div>`
-    : `<div class="text one missing">${escapeText(side.chunksText)}</div>`);
-  return turnSection(label, false, `<div class="text one${response ? " response" : ""}">${escapeText(side.text)}</div>${side.vector ? `<div class="vector" title="Its vector's first numbers, or pending until it is made">${escapeText(side.vector)}</div>` : ""}`)
+    : `<div class="text missing">${escapeText(side.chunksText)}</div>`);
+  return turnSection(label, false, `<div class="text${response ? " response" : ""}">${escapeText(side.text)}</div>`, side.vector ? `<div class="vector" title="Its vector's first numbers, or pending until it is made">${escapeText(side.vector)}</div>` : "")
     + (side.corrected ? turnSection("└ Corrected", true, turnCorrected(side.corrected)) : "")
     + turnSection(side.chunksLabel, true, chunks)
     + turnSection("└ Parsed", true, entities)
     + (path ? turnSection("└ Matched", true, turnMatched(path)) + turnSection("└ Pulled", true, turnPulled(path)) : "")
-    + (packed ? turnSection("└ Packed", true, packed) : "");
+    + (packed ? turnSection("└ Packed", true, packed, legend) : "");
 }
 
 function turnScores(scores) {
@@ -4228,6 +4233,8 @@ let turnPage = 0, turnMore = false, turnShown = null, turnTimer = null;
 function drawTurn(turn, host) {
   const into = host || $("turnView");
   if (!host) {
+    // The same turn read again is left as it stands, so a box scrolled partway keeps its place.
+    if (turn && $("turnView").firstChild && JSON.stringify(turn) === JSON.stringify(turnShown)) return;
     if (!turn || !turnShown || turn.exchangeId !== turnShown.exchangeId) wordFollowed = null;
     turnShown = turn;
   }
@@ -4237,7 +4244,8 @@ function drawTurn(turn, host) {
   const roles = [packed.instructions.length && "instruction", ...new Set(packed.memories.map(memoryRole)), packed.has && packed.text.trim() && "prompt"].filter(Boolean);
   // A memory shown under its Prompt Chunk is not shown again above it.
   const under = new Set((packed.promptChunks || []).flatMap(chunk => chunk.memories.map(memory => packedIndex(memory, packed.memories))));
-  const packedInner = `<div class="packed" title="${escapeText(packed.why)}">${roles.length ? legendPill(roles.map(role => [`var(--packed-${role})`, PACKED_ROLE_NAMES[role]])) : ""}`
+  const legend = roles.length ? legendPill(roles.map(role => [`var(--packed-${role})`, PACKED_ROLE_NAMES[role]])) : "";
+  const packedInner = `<div class="packed" title="${escapeText(packed.why)}">`
     + `${packed.instructions.length ? `<div class="pills">${packed.instructions.map((text, index) => instructionPill(text, (packed.instructionsFor || [])[index])).join("")}</div>` : ""}`
     + `${packed.memories.length ? `<div class="pills">${packed.memories.map((memory, index) => under.has(index) ? "" : packedPill(memory, index, memoryRole(memory))).join("")}</div>` : `<div class="text missing">${escapeText(packed.why)}</div>`}`
     + `${packed.promptChunks && packed.promptChunks.length ? promptChunkMath(packed.promptChunks, packed.memories, memoryRole) : ""}`
@@ -4245,7 +4253,7 @@ function drawTurn(turn, host) {
     + `${packed.text.trim() ? (packed.has ? `<div class="pills">${textPill(packed.text.trim(), false, "prompt")}</div>` : `<div class="text missing">${boldMarkdown(packed.text)}</div>`) : ""}</div>`;
   const lanes = `<div class="lanes" style="padding-top:6px">${turn.timeline.rows.map((row, index) => `<div class="label"${index === 1 ? ' style="margin-top:13px"' : ""}>${escapeText(row.title)}</div>`).join("")}</div>`;
   into.innerHTML = `<div class="turn">${turn.headline ? `<div class="headline" title="From the prompt being complete to the answer reaching the person">${escapeText(turn.headline)}</div>` : ""}`
-    + `<div class="halves"><div class="sections">${turnSide(turn.prompt, "Prompt", false, turn.path, packedInner)}</div><div class="sections">${turnSide(turn.response, "Response", true)}</div></div>`
+    + `<div class="halves"><div class="sections">${turnSide(turn.prompt, "Prompt", false, turn.path, packedInner, legend)}</div><div class="sections">${turnSide(turn.response, "Response", true)}</div></div>`
     + `<div class="sections">${lanes}${turnTimeline(turn.timeline)}</div>`
     + (turn.footer.length ? `<div class="footer">${turn.footer.map(part => `<span class="pill pill-fit tpill"><b>${escapeText(part.header)}</b>: ${escapeText(part.value)}</span>`).join("")}</div>` : "")
     + `<div class="when" title="When this was said"><span>◷ ${escapeText(turnWhen(turn.timestamp))}</span></div></div>`;
