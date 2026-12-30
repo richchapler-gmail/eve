@@ -9,7 +9,7 @@ The first try with it, on a copy holding one memory, took 7.5 seconds whole, and
 So the search matches the nodes first, reads only the chunks of the turns they lead to, where it read all 82,000, scores them as they are read, and carries on each memory the nodes that led to it. It is 1,424 operators now, and a test holds it under 1,500. With Recall Through Nodes off the query is unchanged to the letter. The rows are meant to be the same; that, and the time, are to be read live with the three prompts on the item.
 README said recall does not go through nodes yet; it has since December 30, 2026, and now says so.
 Diagram: the Recall Rule Set draws Match Nodes, Pull Associated, then Scoring, and the query runs in that order; no change.
-Substrate: Azure unchanged but one field on try_recall; Data Explorer unchanged; code about 161 lines more; tests 2 more (3 cases) and two extended.
+Substrate: Azure unchanged but one field on try_recall; Data Explorer unchanged; code about 13 lines more; tests 2 more (3 cases) and two extended.
 ### 2026-12-30 · Build 1.2026.1230.1307 · Memory: Find Jokes Goes
 
 Queue item q-a16ea0fab5. The prompt Find Jokes and its tool suspect_jokes are gone, from the Prompts page, the function app and the gateway, where the next update takes the tool away. It read old memories for jokes once, on December 27; a joke is told apart as it is first remembered now. mark_jokes stays: it asks no model, and it is the only way to put back a plain fact filed as figurative, which nothing recalls until then. It takes a memory as get_transcript_turn names it, since suspect_jokes no longer names any. What was filed as a joke stays filed. What Find Jokes cost on that day is shown under its stored name, suspect-jokes.
