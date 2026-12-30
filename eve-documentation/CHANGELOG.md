@@ -2,6 +2,12 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-30 · Build 1.2026.1230.944 · Interface: What Each Prompt Did
+
+Queue item q-209fe07521, its drawing. On Chunks and Nodes a turn said since the steps are kept shows each Silver prompt in a box between what it was given and what came of it: what it added, wrote, wrote again, turned down or took out, with the words before and after and why, and how many it let pass. Judge Words tells each word that was no thing and why; Group Words, which went in and which came out. A prompt that ran more than once has one box, a memory's steps together. A try shows its prompts the same way, from the steps it hands back. A turn from before is drawn as it was.
+Diagram: the Recall Rule Set draws the prompts within their boxes; no change.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 35 lines more; the page's walk extended.
+
 ### 2026-12-30 · Build 1.2026.1230.933 · Interface: Times In The Boxes
 
 Queue item q-98707c80ed. On Recall Rule Set (Everything until now), Recall, Chunks and Nodes each box has a blue foot with its time, as the Recall Rule Set draws it: the week's averages until something is tried, then the try's own. Boxes one read or one step does together share a foot: Correct Spelling, Split and Parse Words; Match Nodes, Pull Associated and Scoring; Thresholding, Shuffle and Pack Prompt. Bronze Node, both Golds and Response are not timed and say so. get_transcript_turn gives the averages when made is asked for, from the newest 200 turns of the week, and follow_bronze's line in Logs now says the chunks' own time apart from the nodes'. The time chart stays beneath, the one turn's own times beside the averages, its legend in the boxes' names. What stands under a box's name is smaller and in lower case. The first tab is named Recall Rule Set, as the drawing is, and an old link to Everything still opens it; Try stands at the bottom of each of the four; and they open on the last thing the person said, stepping past what eve said unasked.

@@ -548,6 +548,7 @@ window.addEventListener("message", event => {
   .flow-list { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .4) transparent; padding: var(--gap-small) var(--gap-medium) var(--gap-medium); display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-small); }
   .flow-foot { flex: none; position: relative; min-height: 1.4em; padding: 1px var(--gap-small); background: #534ab7; color: #fff; font-size: var(--font-pill-inside-pill); line-height: 1.4; text-align: center; white-space: nowrap; border-radius: 0 0 var(--corner-radius) var(--corner-radius); }
   .flow-foot.joined { border-bottom-left-radius: 0; } .flow-foot.joins { border-bottom-right-radius: 0; } .flow-foot.joins::after { content: ""; position: absolute; top: 0; bottom: 0; left: 100%; width: calc(var(--flow-gap) + 2px); background: inherit; }
+  .flow-effect { flex: none; box-sizing: border-box; width: 100%; padding: 0 0 0 var(--gap-medium); border-left: 2px solid rgba(255, 255, 255, .45); } .flow-effect:is([data-outcome=Dropped], [data-outcome=Refused], [data-outcome="No Thing"]) { border-left-color: #ff9d8f; } .flow-effect:is([data-outcome=Added], [data-outcome=Written], [data-outcome=Rewritten], [data-outcome=Joined]) { border-left-color: #9be3a5; } .flow-effect .was { color: #b9c8d8; text-decoration: line-through; }
   .flow-says { color: #b9c8d8; font-size: var(--font-caption); text-transform: lowercase; } .flow-side { color: #b9c8d8; font-size: var(--font-caption); margin-top: 2px; }
   .flow-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; user-select: text; cursor: text; } .flow-text.typed { color: #b9c8d8; font-size: var(--font-caption); }
   .flow-word { border-bottom: 1px solid #ffe08a; color: #ffe9b0; }
@@ -4538,10 +4539,20 @@ const FLOWS = Object.fromEntries(Object.entries({
   node: [["prompt", "bronzeNode", "silverNode", "goldNode"], ["response"]]
 }).map(([drawing, lanes]) => [drawing, lanes.flatMap((lane, row) => lane.map((box, column) => ({ box, lane: row + 1, column: column + 1 })).filter(({ box }) => box))
   .map(each => ({ ...each, name: FLOW_BOXES[each.box][0], tier: FLOW_BOXES[each.box][1] }))]));
-// A turn that holds what each prompt gave stands them in the way through, each between what it was given and what came of it.
+// A turn that holds what each prompt did stands them in the way through, each between what it was given and what came of it: a try's as each answers, a kept turn's from the steps kept with it.
 const FLOW_STEPS = { chunk: ["prompt", "Bronze Chunk", "bronzeChunk", "Silver Chunk", "silverChunk"], node: ["prompt", "bronzeNode", "Silver Node", "silverNode"] };
-const flowBoxes = (turn, drawing) => !turn.steps || !FLOW_STEPS[drawing] ? FLOWS[drawing] : FLOW_STEPS[drawing].flatMap(box => FLOW_BOXES[box] ? [FLOWS[drawing].find(each => each.box === box)]
-  : turn.steps.filter(step => step.tier === box).map(step => ({ box: step.box, name: step.name, step }))).map((each, at) => ({ ...each, lane: 1, column: at + 1 }));
+const FLOW_KEPT = { chunk: ["prompt", "bronzeChunk", "Silver Chunk", "silverChunk", "goldChunk", "response"], node: ["prompt", "bronzeNode", "Silver Node", "silverNode", "goldNode", "response"] };
+// A prompt can run more than once, so its box holds every step of it, a memory's together, in the order they ran.
+function flowPrompts(turn) {
+  const kept = !turn.steps && turn.made && turn.made.steps || [], boxes = [];
+  kept.forEach(step => { let box = boxes.find(each => each.tier === step.tier && each.name === step.prompt); if (!box) boxes.push(box = { box: `step${boxes.length}`, tier: step.tier, name: step.prompt, place: step.place, calls: [], effects: [] }); box.effects.push(step); });
+  return turn.steps || boxes.sort((a, b) => a.place - b.place);
+}
+function flowBoxes(turn, drawing) {
+  const prompts = flowPrompts(turn), way = (turn.steps ? FLOW_STEPS : FLOW_KEPT)[drawing];
+  if (!way || !way.some(tier => prompts.some(step => step.tier === tier))) return FLOWS[drawing];
+  return way.flatMap(box => FLOW_BOXES[box] ? [FLOWS[drawing].find(each => each.box === box)] : prompts.filter(step => step.tier === box).map(step => ({ box: step.box, name: step.name, step }))).map((each, at) => ({ ...each, lane: 1, column: at + 1 }));
+}
 // How the boxes of the high level lead to one another, as the Recall Rule Set draws them.
 const FLOW_WAYS = [["prompt", "spell"], ["spell", "split"], ["split", "parse"], ["parse", "match"], ["match", "pull"], ["pull", "score"], ["score", "cut"], ["cut", "shuffle"], ["shuffle", "pack"], ["pack", "response"], ["prompt", "bronzeChunk"], ["bronzeChunk", "silverChunk"], ["silverChunk", "goldChunk"], ["parse", "bronzeNode"], ["bronzeNode", "silverNode"], ["silverNode", "goldNode"]];
 // How many memories of a tier are listed beside those that went on to be matched.
@@ -4663,9 +4674,21 @@ function flowCount(turn, flow, box) {
   return many(things.length, box === "parse" ? "word" : box.endsWith("Chunk") ? "statement" : "node");
 }
 
-// What one prompt gave: its memories as pills, anything else as named lines, and what it cost.
-const flowStep = step => (step.calls.map(one => (one.error ? `<div class="flow-says">${escapeText(`Did not answer: ${one.error}`)}</div>` : "") + one.chunks.map(chunk => flowPlain(chunk.words, chunk.kind)).join("")
+// What one prompt gave: what it did to each memory or word where that is known, else its memories as pills and anything else as named lines, and what it cost.
+const flowStep = step => ((step.effects || []).length ? flowEffects(step.effects) : step.calls.map(one => (one.error ? `<div class="flow-says">${escapeText(`Did not answer: ${one.error}`)}</div>` : "") + one.chunks.map(chunk => flowPlain(chunk.words, chunk.kind)).join("")
   + (one.rest ? `<div class="flow-text">${escapeText(plainReply(one.rest))}</div>` : "")).join("") || `<div class="flow-says">${escapeText(step.waits)}</div>`) + (step.calls.length ? `<div class="flow-says">${escapeText(trySpend(step.calls))}</div>` : "");
+// What it changed, turned down or took out, each with its words before and after and why; what it let pass is only counted, since nothing came of it.
+function flowEffects(effects) {
+  const memories = effects.filter(effect => !effect.words), words = effects.flatMap(effect => effect.words || []), passed = memories.filter(effect => effect.outcome === "Passed").length, whole = words.filter(word => word.outcome === "Passed");
+  const effect = (outcome, says, was, why) => `<div class="flow-effect" data-outcome="${escapeText(outcome)}"><div class="flow-side">${escapeText(outcome)}</div>${was ? `<div class="flow-text was">${escapeText(was)}</div>` : ""}${says ? `<div class="flow-text">${escapeText(says)}</div>` : ""}${why ? `<div class="flow-says">${escapeText(why)}</div>` : ""}</div>`;
+  const order = [...new Set(memories.map(each => each.memoryId))];
+  return order.flatMap(id => memories.filter(each => each.memoryId === id && each.outcome !== "Passed")).map(each => effect(each.outcome, each.after || (each.before ? "" : each.about), each.before !== each.after ? each.before : "", each.why)).join("")
+    + (passed ? `<div class="flow-says">${passed.toLocaleString()} let pass</div>` : "")
+    + words.filter(word => word.outcome === "No Thing" || word.outcome === "Unread").map(word => effect(word.outcome, word.word, "", word.why)).join("")
+    + words.filter(word => word.outcome === "Joined").map(word => effect("Joined", `${word.from.join(", ")} → ${word.word}`, "", word.type)).join("")
+    + (words.some(word => word.outcome === "Thing") ? `<div class="flow-side">Thing</div><div class="flow-text">${escapeText(words.filter(word => word.outcome === "Thing").map(word => word.word).join(", "))}</div>` : "")
+    + (whole.length ? `<div class="flow-side">Kept as it was</div><div class="flow-text">${escapeText(whole.map(word => word.type ? `${word.word} (${word.type})` : word.word).join(", "))}</div>` : "");
+}
 const flowPlain = (words, kind) => `<span class="pill pill-fit tpill kind"><span class="words">${escapeText(words)}</span>${kindBadge(kind)}</span>`;
 
 // The boxes one time is for, first to last, and the name it goes by. One read finds, pulls and scores, so those three share its time and none is guessed.
@@ -4681,6 +4704,7 @@ const flowTimeline = timeline => turnTimes({ ...timeline, rows: timeline.rows.ma
 const flowSeconds = ms => ms < 950 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
 // The blue foot of a box, as the Recall Rule Set draws it: the averages until something is tried, then the try's own. Boxes that share a time share one foot, the words in its middle.
 function flowFoot(turn, box, step) {
+  if (step && !turn.steps) return "";
   if (step) return step.calls.length ? `<div class="flow-foot">${flowSeconds(step.calls.reduce((sum, one) => sum + one.milliseconds, 0))}</div>` : `<div class="flow-foot">${turn.tried ? "not timed" : "not yet"}</div>`;
   const [name, ...boxes] = FLOW_TIMES.find(([, ...boxes]) => boxes.includes(box)) || [""], at = boxes.indexOf(box);
   const times = turn.steps ? turn.times : turn.averages || turn.times || {}, ms = times[name], words = typeof ms === "number" ? `${!turn.steps && turn.averages ? "avg " : ""}${flowSeconds(ms)}` : name && turn.steps && !turn.tried ? "not yet" : "not timed";
@@ -4716,7 +4740,7 @@ function drawFlow(turn, view, drawing) {
       + (box === "bronzeChunk" && things.some(thing => thing.out) ? `<div class="flow-says">Dashed: not meant word for word, so it goes no further</div>` : "");
   };
   view.innerHTML = `<div class="flow${turn.redrawn ? "" : " opening"}${stepped ? " stepped" : ""}" data-flow="${drawing}"${stepped ? ` style="grid-template-columns:repeat(${placed.length}, fit-content(420px))"` : ""}><svg aria-hidden="true"></svg>` + placed.map(({ box, name, lane, column, tier, step }) =>
-    `<section class="flow-box${tier ? " tier-line-" + tier : ""}${!high && FLOW_WORDS.has(box) ? " of-words" : ""}" data-box="${box}" aria-label="${name}"${high ? ` tabindex="0" title="Press to see it in detail"` : ""} style="grid-row:${lane};grid-column:${column};--column:${column - 1}"><div class="flow-name">${name}</div><div class="flow-list">${high ? `<div class="flow-text">${escapeText(flowCount(turn, flow, box))}</div>` : (box === "score" && flow.boxes.score.length ? `<div class="flow-side">You said</div><div class="flow-text">“${escapeText(flowCut(turn.prompt.text, 140))}”</div>` : "") + (step ? flowStep(step) : texts[box] || listed(box))}</div>${stepped && !step && box !== "prompt" ? "" : flowFoot(turn, box, step)}</section>`).join("") + `<svg class="over" aria-hidden="true"></svg></div>`;
+    `<section class="flow-box${tier ? " tier-line-" + tier : ""}${!high && FLOW_WORDS.has(box) ? " of-words" : ""}" data-box="${box}" aria-label="${name}"${high ? ` tabindex="0" title="Press to see it in detail"` : ""} style="grid-row:${lane};grid-column:${column};--column:${column - 1}"><div class="flow-name">${name}</div><div class="flow-list">${high ? `<div class="flow-text">${escapeText(flowCount(turn, flow, box))}</div>` : (box === "score" && flow.boxes.score.length ? `<div class="flow-side">You said</div><div class="flow-text">“${escapeText(flowCut(turn.prompt.text, 140))}”</div>` : "") + (step ? flowStep(step) : texts[box] || listed(box))}</div>${stepped && turn.steps && !step && box !== "prompt" ? "" : flowFoot(turn, box, step)}</section>`).join("") + `<svg class="over" aria-hidden="true"></svg></div>`;
   const drawn = view.firstElementChild;
   flowShown = flow; flowPressed = null;
   let waiting = false;
@@ -4822,7 +4846,7 @@ const letDrag = view => { view.addEventListener("pointerdown", dragAlong); view.
 const SPIKE_TRIED = { response: "A try stops here, at what the answer would be made from", goldChunk: "A try stops at Silver", goldNode: "A try stops at Silver" };
 function triedTurn(turn, tried, failed) {
   const waits = failed || (!tried ? "Not asked yet" : tried.done ? tried.message || "None" : "Not made yet"), calls = tried ? tried.calls : [], prompts = tried ? tried.prompts : [];
-  const steps = prompts.map((prompt, at) => { const own = calls.filter(one => one.prompt === prompt.name); return { box: `step${at}`, tier: prompt.tierName, name: prompt.name, calls: own, waits: failed || (tried.done ? "Not asked" : "Not asked yet") }; });
+  const steps = prompts.map((prompt, at) => { const own = calls.filter(one => one.prompt === prompt.name); return { box: `step${at}`, tier: prompt.tierName, name: prompt.name, calls: own, effects: (tried.steps || []).filter(effect => effect.tier === prompt.tierName && effect.prompt === prompt.name), waits: failed || (tried.done ? "Not asked" : "Not asked yet") }; });
   const cutting = steps.filter(step => step.tier === "Bronze Chunk" && step.calls.some(one => one.chunks.length)).at(-1), bronze = cutting ? cutting.calls.flatMap(one => one.chunks).map((chunk, at) => ({ chunk: chunk.words, kind: chunk.kind, tier: "Bronze", key: `try|${at}` })) : [];
   const from = words => bronze.filter(chunk => words.includes(chunk.chunk)).map(chunk => chunk.key), graph = tried ? tried.graph : { nodes: [], message: "" };
   // What each tier's prompts took, one after another; nothing answered yet has no time.

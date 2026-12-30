@@ -4086,6 +4086,17 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal("1 statement", Texts(trial.GetProperty("all"))[1]);
         Assert.Equal(0, trial.GetProperty("wrong").GetInt32());
         Assert.Equal(["Every shed gets its day", "Dashed: not meant word for word, so it goes no further"], Texts(trial.GetProperty("figurative")));
+
+        var kept = trial.GetProperty("kept");
+        Assert.Equal(["User Prompt", "Bronze Chunk", "Find", "Check", "Silver Chunk", "Gold Chunk", "Response"], Texts(kept.GetProperty("boxes")));
+        Assert.Equal(["User Prompt", "Bronze Node", "Judge", "Group", "Silver Node", "Gold Node", "Response"], Texts(kept.GetProperty("nodes")));
+        Assert.Equal(["Addedthe M1", "Droppedthe M2momentary"], Texts(kept.GetProperty("find")));
+        Assert.Equal(["RefusedIt is <b>green</b>.which shed", "RewrittenIt is green.The shed is green.", "1 let pass"], Texts(kept.GetProperty("check")));
+        Assert.Equal(["No Thingmya pointer", "Thing", "shed"], Texts(kept.GetProperty("judge")));
+        Assert.Equal(["Joinedshed, sheds → shedplace", "Kept as it was", "oslo (place)"], Texts(kept.GetProperty("group")));
+        Assert.Equal(["Addedthe M1", "Droppedthe M2momentary", "$0.0012, 0.9 seconds"], Texts(kept.GetProperty("tried"))); // a try tells it the same way
+        Assert.Contains("step0: none", Texts(kept.GetProperty("feet")));
+        Assert.Equal(0, kept.GetProperty("wrong").GetInt32());
     }
 
     // The page asks for a time by name, so each must be a step enrich_prompt times; a turn with no steps kept has none, and a failed or empty average is left out.
