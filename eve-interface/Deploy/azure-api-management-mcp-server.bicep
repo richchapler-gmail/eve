@@ -1024,19 +1024,6 @@ module toolJudgeNodes 'azure-api-management-tool-judge-nodes.bicep' = {
   ]
 }
 
-module toolSuspectJokes 'azure-api-management-tool-suspect-jokes.bicep' = {
-  name: '${namePrefix}-mcp-tool-suspect-jokes'
-  params: {
-    serviceName: serviceName
-    namePrefix: namePrefix
-    toolNamePrefix: toolNamePrefix
-  }
-  dependsOn: [
-    schemaOperational
-    toolJudgeNodes
-  ]
-}
-
 module toolMarkJokes 'azure-api-management-tool-mark-jokes.bicep' = {
   name: '${namePrefix}-mcp-tool-mark-jokes'
   params: {
@@ -1046,7 +1033,7 @@ module toolMarkJokes 'azure-api-management-tool-mark-jokes.bicep' = {
   }
   dependsOn: [
     schemaOperational
-    toolSuspectJokes
+    toolJudgeNodes
   ]
 }
 
@@ -1632,7 +1619,6 @@ module policyMcpServer 'azure-api-management-policy-mcp-server.bicep' = {
     toolRechunkChunks
     toolCompareChunkingModels
     toolJudgeNodes
-    toolSuspectJokes
     toolMarkJokes
     toolMakeSilverChunks
     toolMakeGoldChunks

@@ -2,6 +2,12 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-30 · Build 1.2026.1230.1300 · Memory: Find Jokes Goes
+
+Queue item q-a16ea0fab5. The prompt Find Jokes and its tool suspect_jokes are gone, from the Prompts page, the function app and the gateway, where the next update takes the tool away. It read old memories for jokes once, on December 27; a joke is told apart as it is first remembered now. mark_jokes stays: it asks no model, and it is the only way to put back a plain fact filed as figurative, which nothing recalls until then. It takes a memory as get_transcript_turn names it, since suspect_jokes no longer names any. What was filed as a joke stays filed. What Find Jokes cost on that day is shown under its stored name, suspect-jokes.
+Diagram: no box touched.
+Substrate: Azure one tool fewer; Data Explorer unchanged; code about 235 lines fewer; tests 1 method and 5 cases fewer.
+
 ### 2026-12-30 · Build 1.2026.1230.1008 · Memory: Gold Kept In Versions
 
 Queue item q-6e0f82340e, piece 2, and q-f0ba00c650, whose change (#926) is in here. make_gold_chunks still only shows the Gold it would make, and with keep true it writes it. A Gold married from memories that say the same has an id every version of it shares; made again with more in it, it is the next version, and any other Gold it took in is ended by a row that says so. It holds the id of every Silver, Gold, Bronze and turn behind it. GoldComparisons keeps what each memory was compared with, so a pair is not paid for twice until either is written again or the Gold it gave is erased. A Gold just made is in hand before the next memory of the same call is looked at, so five memories of one matter make one Gold and not several. Silver inside a Gold is no longer looked back over beside it. Recall, the Chunks page and an erase read the new Gold and the old distilled one alike. From #926: a Gold row on the Chunks page opens the Silver it names, and one made before it named any is read through its Bronze as before.
