@@ -2,6 +2,12 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-30 · Build 1.2026.1230.1520 · Memory: Gold On The Drawing
+
+Queue item q-6e0f82340e. What a Gold memory is, as the owner settled it on December 30, is on the Recall Rule Set before any of it is built: one fact only his life holds, known by its subject and its topic, joined only with what shares both and was said by the same one. Its six prompts take the place of two, and subject and topic are columns. What runs is still the first form, by hand and shown only.
+Diagram: Gold Chunk on the recall rule set; the three chunk boxes are taller for it and what stands beneath them is lower, with nothing else changed.
+Substrate: Azure unchanged; Data Explorer unchanged; no code; no tests changed.
+
 ### 2026-12-30 · Build 1.2026.1230.1307 · Memory: Find Jokes Goes
 
 Queue item q-a16ea0fab5. The prompt Find Jokes and its tool suspect_jokes are gone, from the Prompts page, the function app and the gateway, where the next update takes the tool away. It read old memories for jokes once, on December 27; a joke is told apart as it is first remembered now. mark_jokes stays: it asks no model, and it is the only way to put back a plain fact filed as figurative, which nothing recalls until then. It takes a memory as get_transcript_turn names it, since suspect_jokes no longer names any. What was filed as a joke stays filed. What Find Jokes cost on that day is shown under its stored name, suspect-jokes.
