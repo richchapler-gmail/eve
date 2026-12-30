@@ -8,6 +8,11 @@ Queue item q-209fe07521, its drawing. On Chunks and Nodes a turn said since the 
 Diagram: the Recall Rule Set draws the prompts within their boxes; no change.
 Substrate: Azure unchanged; Data Explorer unchanged; code about 35 lines more; the page's walk extended.
 
+### 2026-12-30 · Build 1.2026.1230.941 · Memory: Gold Shown Before Kept
+
+Queue item q-6e0f82340e. make_gold_chunks takes up to five Silver memories, looks back for the Silver and Gold closest to each, and shows the one Gold memory the Gold Chunk prompts in use would make of those that say the same, with everything behind it. It writes nothing and nothing runs it. Its two prompts, Marry Duplicates and Improve Language, are in the Prompts table and on the page from the first day.
+Substrate: Azure one tool more; Data Explorer unchanged; code about 350 lines more; tests 6 methods more.
+
 ### 2026-12-30 · Build 1.2026.1230.933 · Interface: Times In The Boxes
 
 Queue item q-98707c80ed. On Recall Rule Set (Everything until now), Recall, Chunks and Nodes each box has a blue foot with its time, as the Recall Rule Set draws it: the week's averages until something is tried, then the try's own. Boxes one read or one step does together share a foot: Correct Spelling, Split and Parse Words; Match Nodes, Pull Associated and Scoring; Thresholding, Shuffle and Pack Prompt. Bronze Node, both Golds and Response are not timed and say so. get_transcript_turn gives the averages when made is asked for, from the newest 200 turns of the week, and follow_bronze's line in Logs now says the chunks' own time apart from the nodes'. The time chart stays beneath, the one turn's own times beside the averages, its legend in the boxes' names. What stands under a box's name is smaller and in lower case. The first tab is named Recall Rule Set, as the drawing is, and an old link to Everything still opens it; Try stands at the bottom of each of the four; and they open on the last thing the person said, stepping past what eve said unasked.
