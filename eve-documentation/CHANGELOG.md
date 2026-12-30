@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-30 · Build 1.2026.1230.824 · Memory: Gold Shown Before Kept
+
+Queue item q-6e0f82340e. make_gold_chunks takes up to five Silver memories, looks back for the Silver and Gold closest to each, and shows the one Gold memory the Gold Chunk prompts in use would make of those that say the same, with everything behind it. It writes nothing and nothing runs it. Its two prompts, Marry Duplicates and Improve Language, are in the Prompts table and on the page from the first day.
+Substrate: Azure one tool more; Data Explorer unchanged; code about 350 lines more; tests 6 methods more.
+
 ### 2026-12-30 · Build 1.2026.1230.713 · Memory: Each Prompt's Effect Kept
 
 Queue item q-209fe07521. What each of Silver's prompts did to what the owner said is kept, a step a row in the new table PromptSteps, sent in one piece with the memories and nodes it tells of: the prompt with its place and version, the memory's words before and after, what it refused or dropped and why, and for a node prompt each word and what became of it. A memory sent back past an earlier prompt is a step more. get_transcript_turn gives the steps under made, or says in words why there are none, and try_prompts gives the same steps from the same code. Where only the steps make a send too large, the memories are kept without them and the turn's line in Logs says so. Erasing a turn erases its steps. Bronze keeps nothing more, since what was said and the chunks made of it are on the turn already. By the last fifteen hours' counts a day adds about 2,000 rows. A try now waits for both tiers' steps of the turn it follows and reads them back.
