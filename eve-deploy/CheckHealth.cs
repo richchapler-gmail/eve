@@ -181,6 +181,9 @@ public static class CheckHealth
             failed += await AskBackAsync(context, TestInstanceUse.QuestionsAsked(), TestInstanceUse.JudgeQuestionsAsked, token);
         if (TestInstanceUse.SilverWritten(learned) > 0)
             failed += await ReadSilverBackAsync(credential, context, said);
+        // Last, since a turn followed is not left for the learning run above.
+        if (token is not null && TestInstanceUse.Follows(Environment.GetEnvironmentVariable("EVE_DEPLOY_FILES")))
+            failed += await FollowATurnAsync(credential, context, token);
         // Words from the code would chunk a turn as well, so only its line says the Prompts table was read.
         if (token is not null)
             failed += await ReadLineBackAsync(credential, context, "embed_turn", said, maas.Data.PromptTable.ChunkedByVersion);
@@ -551,6 +554,48 @@ public static class CheckHealth
         }
         Console.WriteLine($"::error title=Health::the Silver {context.PermanentPrefix} wrote did not read back in {watch.Elapsed.TotalSeconds:0}s: {found}");
         return 1;
+    }
+
+    // The app reads the switch once a minute.
+    private static readonly TimeSpan SwitchWait = TimeSpan.FromSeconds(70);
+
+    // A turn told to the copy with Silver Follows Bronze on, and the nodes made of it by themselves read back. decision-silver-follows-bronze
+    private static async Task<int> FollowATurnAsync(TokenCredential credential, DeployContext context, string token)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var (outcome, detail) = (TestInstanceUse.Outcome.Failed, string.Empty);
+        try
+        {
+            var client = await DataExplorerDatabase.LocateAsync(credential, context, CancellationToken.None) is { } database
+                ? new DataExplorerClient(database.QueryUri, database.DatabaseName, credential, new SilentLog())
+                : throw new InvalidOperationException("no database was found");
+            var (status, body) = await CallAsync(context, TestInstanceUse.FollowBronze(on: true), token);
+            detail = $"the switch answered {status}: {OneLine(body)}";
+            await Task.Delay(SwitchWait);
+            var said = DateTimeOffset.UtcNow.AddSeconds(-5);
+            if (status == 200)
+            {
+                (status, body) = await CallAsync(context, TestInstanceUse.Joke(), token);
+                detail = $"no Silver node of a turn told to it landed; the turn answered {status}: {OneLine(body)}";
+            }
+            for (var since = watch.Elapsed; status == 200 && watch.Elapsed - since < BronzeWait;)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(5));
+                if (TestInstanceUse.JudgeFollowed(maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.FollowedLinesQuery(said), CancellationToken.None)),
+                        maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.FollowedNodesQuery(said), CancellationToken.None))) is not { } verdict)
+                    continue;
+                (outcome, detail) = verdict;
+                break;
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            detail = OneLine(ex.Message);
+        }
+        await CallAsync(context, TestInstanceUse.FollowBronze(on: false), token);
+        bool answered = outcome == TestInstanceUse.Outcome.Answered;
+        Console.WriteLine($"{(answered ? "Healthy: " : "::error title=Follow Bronze::")}{context.PermanentPrefix}, told a turn: {detail}, {watch.Elapsed.TotalSeconds:0}s");
+        return answered ? 0 : 1;
     }
 
     // A plain fact and a joke told to the copy, and the kinds it filed them under; chunks that never land are said and not failed, since the fact told

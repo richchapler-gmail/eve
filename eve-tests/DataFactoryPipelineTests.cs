@@ -1469,7 +1469,8 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     private const string Boat = """{"memories":[{"id":"M2","memory":"Alex Lee plans to sell the boat.","kind":"plan","turns":["T2"],"chunks":["C2"],"proof":[{"says":"sell","words":"going to sell the boat"}]}]}""";
 
     // Each prompt's reply by its name and the matter it is asked about, "Write the boat", or by its name alone; one not named here changes nothing.
-    private static maas.Functions.SilverTools SilverMaker(IReadOnlyDictionary<string, string> replies, List<System.Text.Json.Nodes.JsonObject> sent, List<(string Step, string Prompt)>? asked = null, bool embeds = true, List<string>? queries = null, bool waiting = true, IReadOnlyList<PromptTable.Version>? versions = null, Func<DateTimeOffset>? now = null)
+    private static maas.Functions.SilverTools SilverMaker(IReadOnlyDictionary<string, string> replies, List<System.Text.Json.Nodes.JsonObject> sent, List<(string Step, string Prompt)>? asked = null, bool embeds = true, List<string>? queries = null, bool waiting = true, IReadOnlyList<PromptTable.Version>? versions = null, Func<DateTimeOffset>? now = null,
+        maas.Functions.SilverTools.FollowNodes? nodes = null, maas.Functions.TurnClaims? claims = null)
     {
         var times = new Dictionary<string, int>();
         return new(SilverRows(queries, waiting), (instruction, prompt, _) =>
@@ -1491,7 +1492,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
             }, "a-model",
             (texts, _) => Task.FromResult<IReadOnlyList<maas.Functions.TextEmbedding>>(texts.Select(text => new maas.Functions.TextEmbedding(embeds ? [1, 0] : null, embeds ? string.Empty : "busy")).ToList()),
             (records, _) => { sent.AddRange(records.Select(record => (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(record)!)); return Task.FromResult(true); },
-            _ => Task.FromResult(versions ?? []), now ?? (() => new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero)));
+            _ => Task.FromResult(versions ?? []), now ?? (() => new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero)), nodes, claims);
     }
 
     private static Task<maas.Functions.SilverTools.Made> MakeSilver(maas.Functions.SilverTools maker) => maker.MakeSilverAsync("u1", TimeSpan.FromSeconds(100), CancellationToken.None);
@@ -1645,6 +1646,149 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
 
         Assert.True(waits == waited.Count && sent.Count == 0, $"{equivalenceClass}: {waited.Count} waits, {sent.Count} sent");
         Assert.Equal(off ? PromptTable.NoneInUse(PromptTable.SilverChunk) : "make_silver_chunks makes it by hand", (off ? lines : errors).Single()[^(off ? PromptTable.NoneInUse(PromptTable.SilverChunk).Length : "make_silver_chunks makes it by hand".Length)..]);
+    }
+
+    private static readonly Func<TimeSpan, CancellationToken, Task> NoWait = (_, _) => Task.CompletedTask;
+
+    // A turn's nodes are made beside its memories and said on the same line; when one fails the other is still kept, and the line names what makes the failed one by hand.
+    [Theory]
+    [InlineData("the boat", false, "1 Silver written", "", "both made")]
+    [InlineData("the boat", true, "1 Silver written", "make_silver_nodes makes it by hand", "the nodes failed")]
+    [InlineData("refused", false, "nodes: 3 made", "make_silver_chunks makes it by hand", "the memories failed")]
+    [InlineData("refused", true, "Silver failed", "make_silver_chunks and make_silver_nodes make them by hand", "both failed")]
+    public async Task ATurnsNodesAndMemoriesFailApart(string find, bool nodesFail, string kept, string byHand, string equivalenceClass)
+    {
+        var (lines, errors) = (new List<string>(), new List<string>());
+        var replies = find == "refused" ? new Dictionary<string, string> { ["Find"] = find } : BoatAlone;
+
+        await SilverMaker(replies, [], nodes: (_, _, _) => Task.FromResult(new maas.Functions.SilverTools.NodesMade(nodesFail ? "failed: busy" : "3 made", nodesFail))).FollowAsync([LandedRecord()], lines.Add, errors.Add, CancellationToken.None, NoWait);
+
+        string line = Assert.Single(lines.Concat(errors));
+        Assert.True(line.Contains(kept, StringComparison.Ordinal) && line.EndsWith(byHand, StringComparison.Ordinal) && (errors.Count == 1) == (byHand.Length > 0), $"{equivalenceClass}: {line}");
+    }
+
+    // The hub hands a batch over again before the first making has landed, so what storage says decides: made once, waited for while another has it, and made after all when that one stopped halfway or died.
+    [Theory]
+    [InlineData("finished", 0, 0, "just made")]
+    [InlineData("given back", 1, 1, "stopped halfway, so it is given back")]
+    [InlineData("died", 60, 1, "said nothing for ten minutes")]
+    [InlineData("", 0, 1, "nobody has had it")]
+    public async Task ATurnHandedOverTwiceIsMadeOnce(string other, int looks, int made, string equivalenceClass)
+    {
+        var time = new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero);
+        var claims = new maas.Functions.TurnClaims(new ManagerJobTests.Shelf(), () => time);
+        if (other.Length > 0)
+            await claims.TakeAsync("t2", null, CancellationToken.None);
+        if (other == "finished")
+            await claims.EndAsync("t2", true, CancellationToken.None);
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+        var lines = new List<string>();
+        int waited = 0;
+
+        // The waits here are the claim's own, since no model fails.
+        await SilverMaker(BoatAlone, sent, claims: claims).FollowAsync([LandedRecord()], lines.Add, _ => { }, CancellationToken.None, async (pause, token) =>
+        {
+            waited++;
+            time += pause;
+            if (other == "given back")
+                await claims.EndAsync("t2", false, token);
+        });
+
+        Assert.True(MemoriesIn(sent).Count() == made && (other == "died" ? waited > looks - 1 : waited == looks), $"{equivalenceClass}: {MemoriesIn(sent).Count()} made, {waited} waits, {string.Join(" ", lines)}");
+        Assert.Equal(maas.Functions.TurnClaims.Standing.Finished, await claims.TakeAsync("t2", null, CancellationToken.None));
+    }
+
+    // Two holders at one moment, as when two copies of the app are handed the same batch: storage lets one through and the other finds it finished.
+    [Fact]
+    public async Task TwoCopiesOfTheAppMakeATurnOnce()
+    {
+        var shelf = new ManagerJobTests.Shelf();
+        var (one, other) = (new List<System.Text.Json.Nodes.JsonObject>(), new List<System.Text.Json.Nodes.JsonObject>());
+        Task Follow(List<System.Text.Json.Nodes.JsonObject> sent) => SilverMaker(BoatAlone, sent, claims: new maas.Functions.TurnClaims(shelf)).FollowAsync([LandedRecord()], _ => { }, _ => { }, CancellationToken.None, (_, token) => Task.Delay(10, token));
+
+        await Task.WhenAll(Task.Run(() => Follow(one)), Task.Run(() => Follow(other)));
+
+        Assert.Single(MemoriesIn([.. one, .. other]));
+    }
+
+    // Storage that can't be reached is said and loses no turn.
+    [Fact]
+    public async Task ATurnIsMadeWithStorageDown()
+    {
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+        var errors = new List<string>();
+
+        await SilverMaker(BoatAlone, sent, claims: new maas.Functions.TurnClaims(new NoStorage())).FollowAsync([LandedRecord()], _ => { }, errors.Add, CancellationToken.None, NoWait);
+
+        Assert.Single(MemoriesIn(sent));
+        Assert.Contains("storage could not say", Assert.Single(errors), StringComparison.Ordinal);
+    }
+
+    private sealed class NoStorage : maas.Functions.IReadingStore
+    {
+        public Task<(string Text, string Version)?> ReadAsync(string id, CancellationToken cancellationToken) => throw new InvalidOperationException("away");
+        public Task<string?> WriteAsync(string id, string text, string? version, CancellationToken cancellationToken) => throw new InvalidOperationException("away");
+    }
+
+    // One turn as it lands: its row at one look, its words at another and its chunk at a third, a look being one wait; 99 is never.
+    private static Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> LandingRows(Func<int> looks, int turnAt, int wordsAt, int chunkAt, string words, string silver)
+        => (csl, _) => Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(
+            csl.Contains("Row = 'own'", StringComparison.Ordinal) && looks() >= turnAt ? Rows("{\"Row\":\"own\",\"TranscriptId\":\"t2\",\"Timestamp\":\"2026-12-02T18:00:00Z\",\"Prompt\":\"I'm going to sell the boat, it leaks.\",\"Response\":\"\"}")
+                : csl.StartsWith("Nodes", StringComparison.Ordinal) && looks() >= wordsAt && words.Length > 0 ? Rows(words.Split(',').Select(word => $"{{\"NodeId\":\"{word.Split(':')[0]}\",\"TranscriptId\":\"t2\",\"Wrong\":\"{(word.Contains(':') ? word.Split(':')[1] : string.Empty)}\"}}").ToArray())
+                : csl.StartsWith("Chunks", StringComparison.Ordinal) && looks() >= chunkAt ? Rows("{\"TranscriptId\":\"t2\",\"Position\":0,\"Chunk\":\"Alex will sell the boat\"}")
+                : csl.StartsWith("SilverNodes", StringComparison.Ordinal) && silver.Length > 0 ? Rows(silver)
+                : Rows()));
+
+    private const string KnownBoat = """{"UserId":"u1","SilverNodeId":"s1","Words":"boat","Forms":["boat"],"Type":"object","BronzeNodeIds":["t2|User|boat"],"ChunkIds":[],"TranscriptIds":["t2"],"Model":"a-model","Made":"2026-12-03T00:00:00Z"}""";
+
+    // A turn's words come from Data Explorer a little after its chunks are made, so they are looked for again; a turn with none, or one made already, asks no model and is no failure.
+    [Theory]
+    [InlineData(0, 0, 0, "boat,sell", "", 0, 1, "2 words judged, 1 Silver nodes, 1 words no thing", "all there at once")]
+    [InlineData(3, 4, 6, "boat,sell", "", 6, 1, "2 words judged, 1 Silver nodes, 1 words no thing", "turn, words and chunk each later")]
+    [InlineData(2, 99, 2, "", "", 3, 0, "no word of it is on the graph", "a turn that holds no word")]
+    [InlineData(0, 0, 0, "boat,sell:action", KnownBoat, 0, 0, "made already", "handed over again after it landed")]
+    [InlineData(0, 0, 99, "boat,sell", "", 24, 1, "2 words judged, 1 Silver nodes, 1 words no thing", "its chunk never lands")]
+    [InlineData(99, 99, 99, "", "", 24, 0, "the turn was not in Transcripts", "the turn never lands")]
+    public async Task ATurnsNodesAreMadeOnceItsWordsLand(int turnAt, int wordsAt, int chunkAt, string words, string silver, int waits, int nodes, string says, string equivalenceClass)
+    {
+        int looks = 0;
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+        var landed = System.Text.Json.JsonSerializer.Deserialize<SilverMaking.Landed>(LandedRecord())!;
+
+        var made = await NodeMaker(LandingRows(() => looks, turnAt, wordsAt, chunkAt, words, silver), (instruction, _) => instruction == NodeJudging.Instruction ? """{"wrong":[{"number":2,"why":"action"}]}"""
+            : """{"nodes":[{"words":"boat","type":"object","numbers":[1]}]}""", sent).FollowAsync(landed, (_, _) => { looks++; return Task.CompletedTask; }, CancellationToken.None);
+
+        var kept = sent.Where(row => row[SendEvent.RecordKindField]!.GetValue<string>() == SendEvent.SilverNodeKind).ToList();
+        Assert.True(waits == looks && nodes == kept.Count && made.Message.StartsWith(says, StringComparison.Ordinal) && made.Failed == (turnAt == 99), $"{equivalenceClass}: {looks} waits, {kept.Count} kept, {made}");
+        Assert.All(kept, node => Assert.Equal(chunkAt == 99 ? "[]" : "[\"t2|UserSummary|0\"]", node["ChunkIds"]!.ToJsonString()));
+    }
+
+    // A busy model is asked again with waits between, and what is given up on says why, holding none of the person's words.
+    [Fact]
+    public async Task NodesAModelNeverAnswersForAreSaidToHaveFailed()
+    {
+        var waited = new List<TimeSpan>();
+
+        var made = await NodeMaker(LandingRows(() => 0, 0, 0, 0, "boat", ""), (_, _) => "no JSON", []).FollowAsync(System.Text.Json.JsonSerializer.Deserialize<SilverMaking.Landed>(LandedRecord())!, (time, _) => { waited.Add(time); return Task.CompletedTask; }, CancellationToken.None);
+
+        Assert.Equal([maas.Functions.SilverTools.BetweenTries, maas.Functions.SilverTools.BetweenTries], waited);
+        Assert.Equal((true, "failed: Judge Words gave an answer that could not be read"), (made.Failed, made.Message));
+    }
+
+    // A word put in two nodes stands alone and keeps its type where they agree on it, or where it stood alone in one; where they differ no guess is made.
+    [Theory]
+    [InlineData("""{"nodes":[{"type":"person","numbers":[1]},{"type":"person","numbers":[1]}]}""", "person", "alone twice, one type")]
+    [InlineData("""{"nodes":[{"type":"person","numbers":[1,2]},{"type":"person","numbers":[1,3]}]}""", "person", "with others, one type")]
+    [InlineData("""{"nodes":[{"type":"person","numbers":[1]},{"type":"event","numbers":[1,2]}]}""", "person", "alone in one of them")]
+    [InlineData("""{"nodes":[{"type":"person","numbers":[1]},{"type":"animal","numbers":[1]}]}""", "other", "alone twice, two types")]
+    [InlineData("""{"nodes":[{"type":"place","numbers":[2,3]}]}""", "other", "left out")]
+    public void AWordInTwoNodesKeepsTheTypeTheyAgreeOn(string reply, string type, string equivalenceClass)
+    {
+        var mentions = new[] { "bella", "trip", "fun" }.Select(word => new NodeMaking.Mention("t1", word, "", [])).ToList();
+
+        var made = NodeMaking.MakeSilver("u1", NodeMaking.ReadGroups(reply, mentions.Select(mention => mention.Word).ToList())!.Groups, mentions, "a-model", DateTime.UnixEpoch);
+
+        Assert.True(type == Assert.Single(made, node => node.Forms.Contains("bella")).Type, $"{equivalenceClass}: {string.Join(", ", made.Select(node => $"{node.Words} {node.Type}"))}");
     }
 
     // By hand the same memories come back and nothing is written until it is asked for; too many turns are refused before any is read.

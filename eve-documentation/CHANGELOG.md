@@ -6,6 +6,10 @@ Every round of work on eve, newest first. Each entry says what the round was and
 
 Queue item q-775b7049b8. make_silver_chunks, the tool that makes the Silver of a few named turns by hand, answered Not Found after main's deploy of 1.2026.1229.1712. Its name was retired at 1.2026.1229.710 and offered again at 1.2026.1229.1514 without coming off the retired list, so each deploy that wrote the gateway deleted it, and wrote it back only when its own module had changed. The name is off the list, its module is changed by a word so this deploy writes it again, and a test holds that no name eve offers is a retired one. Silver made as its Bronze lands never went by the tool and was not touched.
 Substrate: Azure, Data Explorer and code unchanged; tests one more.
+### 2026-12-29 · Build 1.2026.1229.1725 · Graph: Silver Nodes Follow Bronze
+
+Queue item q-24078ff572. The things a person talks about turn Silver on the graph by themselves: follow_bronze makes a turn's Silver nodes beside its Silver memories, by the code make_silver_nodes runs, once the turn, its words and its chunks have landed, which it looks for every five seconds for up to two minutes. Neither half waits on the other's failure, one line in Logs says what became of both, and the one switch, Silver Follows Bronze, is for both. Found on the way: a turn's Silver was made twice when the hub handed a batch over again before the first making had landed, seen on three turns of the first afternoon. Which turns are in hand is now a small list in storage, so the second waits for the first and makes nothing, and a turn left halfway is given back. A word Group Words puts in two nodes keeps its type where they agree on it, so a person's name is no longer kept as other. A try that touches any of this tells the test copy a turn and reads its nodes back. Not done here: which words Judge Words lets through is its wording, a row the owner changes.
+Substrate: Azure one storage container more, made on first use; Data Explorer unchanged; code about 300 lines more, one new file; tests 30 cases more, 9 methods.
 
 ### 2026-12-29 · Build 1.2026.1229.1712 · Memory: Recall Through Nodes, Tried
 
