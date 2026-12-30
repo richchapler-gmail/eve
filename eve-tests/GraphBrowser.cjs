@@ -51,8 +51,8 @@ async function run() {
                 await send('Runtime.evaluate', { expression: "window.__receive({data: {kind: 'filter', hiddenAuthors: ['Eve']}})" });
                 await new Promise(resolve => setTimeout(resolve, 500));
             }
-            if (job.mode === 'hide-names') {
-                await send('Runtime.evaluate', { expression: "window.__receive({data: {kind: 'kinds', hidden: ['Name']}})" });
+            if (job.mode.startsWith('off-')) {
+                await send('Runtime.evaluate', { expression: `window.__receive({data: {kind: 'switches', off: ['${job.mode.slice(4)}']}})` });
                 await new Promise(resolve => setTimeout(resolve, 500));
             }
             if (job.mode === 'error') {
@@ -71,7 +71,7 @@ async function run() {
                 if (graph) graph.scene().traverse(function(object) {
                     if (object.userData && object.userData.linkId) labels++;
                     if (object.userData && object.userData.isEveIcon && object.material.visible) icons++;
-                    if (object.userData && object.userData.isEveLabel) badges += (object.userData.badges || []).length;
+                    if (object.userData && object.userData.isEveLabel) badges += object.userData.badge ? 1 : 0;
                 });
                 return {
                     nodes: data.nodes.length,
@@ -81,6 +81,7 @@ async function run() {
                     icons: icons,
                     badges: badges,
                     colors: data.nodes.map(node => node.id + '=' + graph.nodeColor()(node)).sort(),
+                    looks: graph ? data.links.map(link => link.author + ' ' + graph.linkWidth() + ' ' + graph.linkColor()(link)) : [],
                     arrowLength: graph ? graph.linkDirectionalArrowLength()(data.links[0]) : 0,
                     drawnAuthors: data.nodes.map(node => node.id + '=' + node.author).sort(),
                     messages: window.__messages

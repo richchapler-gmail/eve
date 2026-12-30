@@ -5,7 +5,7 @@
 
     var host = window.chrome && window.chrome.webview ? window.chrome.webview : null;
 
-    var surface = { background: "#0B1622", outline: "#0B1622", nodeLabel: "#FFFFFF", edgeLabel: "#E8F3FF" };
+    var surface = { background: "#0B1622", outline: "#0B1622", nodeLabel: "#FFFFFF", edgeLabel: "#E8F3FF", line: "#FFFFFF" };
 
     document.body.style.background = surface.background;
 
@@ -18,14 +18,14 @@
     var kinds = Object.create(null);
     var portraits = Object.create(null);
 
-    // Each tier's metal, by its name: the colours a node, its rim and its badge are drawn in.
+    // Each tier's metal, by its name: the colours a node and its rim are drawn in.
     var metals = Object.create(null);
 
     // The authors unchecked in the side bar's legend; the host sends them with every filter.
     var hiddenAuthors = Object.create(null);
 
-    // The kinds switched off beside the graph.
-    var hiddenKinds = Object.create(null);
+    // The kinds and tiers switched off beside the graph. A node with a tier goes by its tier, any other by its kind.
+    var switchedOff = Object.create(null);
 
     // Where the last layout left each node, and whether it has all but come to rest, so a kind switched off and on moves nothing.
     var places = Object.create(null);
@@ -57,6 +57,8 @@
     // DOT SIZE A dot's radius is this at one turn, and grows with its turns to a few times that and no further.
     var NODE_UNIT = 3;
     var MOST_TIMES_SMALLEST = 3;
+    var lineStrength = 1;           // how solid the white of every line is, set by how many are drawn
+    var LINE_PRESS_ROOM = 2;        // how near a line a press still takes it, since a hairline has no width of its own to press
     var DOT_MAX_PX = 72;            // apparent width a dot stops growing at, so zooming in close never fills the frame with one
 
     // WebGL can be unavailable even when the WebView2 runtime is present: some virtual machines and remote desktop sessions have no usable GPU context, and three.js throws rather than degrading.
@@ -69,12 +71,12 @@
             .nodeColor(function (node) { return colorForNode(node); })
             .nodeOpacity(1)
             .nodeResolution(16)
-            .linkColor(function (link) { return withStrength(colorForAuthor(link.author), strengthFor(link)); })
+
+            // Every line one white hairline, a width of 0, so the metal is what stands out; how often it was walked is the number on it.
+            .linkColor(function (link) { return withStrength(surface.line, lineStrength * speakerStrength(link)); })
             .linkOpacity(1)
-            .linkWidth(function (link) {
-                if (trailMode) return 0.8 + Math.log2(Math.max(link.weight || 1, 1)) * 0.7;
-                return 0.4 + Math.min(link.occurrenceCount || 1, 8) * 0.15;
-            })
+            .linkWidth(0)
+            .linkHoverPrecision(LINE_PRESS_ROOM)
 
             // A SELF-LOOP HAS TO BE DRAWN AS A LOOP OR IT IS NOT DRAWN AT ALL.
             .linkCurvature(function (link) { return isSelfLoop(link) ? SELF_LOOP_CURVATURE : 0; })
@@ -193,7 +195,7 @@
     var BADGE_SHARE = 0.72;         // of its label's height
     var BADGE_MIN_PX = 14;          // apparent height below which its word is not readable, so it is not drawn
 
-    function badgeMaterial(word, fill, ink) {
+    function badgeMaterial(word) {
         var canvas = document.createElement("canvas");
         var ctx = canvas.getContext("2d");
         var font = "400 64px 'Segoe UI', system-ui, sans-serif";
@@ -203,7 +205,7 @@
         ctx = canvas.getContext("2d");
         ctx.beginPath();
         ctx.roundRect(3, 3, canvas.width - 6, canvas.height - 6, 24);
-        ctx.fillStyle = fill || "#F6F8FA";
+        ctx.fillStyle = "#F6F8FA";
         ctx.fill();
         ctx.lineWidth = 3;
         ctx.strokeStyle = "#000000";
@@ -211,7 +213,7 @@
         ctx.font = font;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillStyle = ink || "#000000";
+        ctx.fillStyle = "#000000";
         ctx.fillText(word, canvas.width / 2, canvas.height / 2 + 2);
         var texture = new THREE.CanvasTexture(canvas);
         texture.colorSpace = THREE.SRGBColorSpace;
@@ -279,7 +281,7 @@
 
     function readMetals(list) {
         var read = Object.create(null);
-        (list || []).forEach(function (metal) { read[metal.tier] = { color: metal.color, light: metal.light, dark: metal.dark, badge: badgeMaterial(metal.tier, metal.color, metal.ink) }; });
+        (list || []).forEach(function (metal) { read[metal.tier] = { color: metal.color, light: metal.light, dark: metal.dark }; });
         return read;
     }
 
@@ -345,13 +347,13 @@
         var portrait = portraits[node.id];
         if (!kind && !portrait) return label;
 
-        // What it is, then the tier it stands in.
-        label.userData.badges = [kind && kind.badge, metals[node.tier] && metals[node.tier].badge].filter(Boolean).map(function (material) {
-            var badge = new THREE.Sprite(material);
+        // What it is; the tier it stands in is said by its metal, which the side bar names.
+        var badge = kind && kind.badge ? new THREE.Sprite(kind.badge) : null;
+        if (badge) {
             badge.renderOrder = label.renderOrder;
             badge.visible = false;
-            return badge;
-        });
+            label.userData.badge = badge;
+        }
 
         var metal = portrait ? null : faceOf(node, kind);
         var icon = new THREE.Sprite(portrait || metal || kind.material);
@@ -367,10 +369,10 @@
         face.renderOrder = 11;
         face.add(icon);
         face.add(label);
-        label.userData.badges.forEach(function (badge) {
+        if (badge) {
             badge.position.copy(label.position);
             face.add(badge);
-        });
+        }
         return face;
     }
 
@@ -490,7 +492,7 @@
 
             var node = object.userData.node;
             var hovered = !!node && node.id === hoveredNodeId;
-            (object.userData.badges || []).forEach(function (badge) { badge.visible = false; });
+            if (object.userData.badge) object.userData.badge.visible = false;
 
             if (distance > object.userData.maxDistance && !hovered) {
                 object.visible = false;
@@ -574,7 +576,7 @@
                 continue;
             }
             kept.push(rect);
-            placeBadges(candidate, rect, kept);
+            if (candidate.sprite.userData.badge) placeBadge(candidate.sprite.userData.badge, candidate, rect, kept);
         }
     }
 
@@ -584,33 +586,22 @@
         });
     }
 
-    // Beside its label, one after the other, where its word can be read and has room, and always on the node under the pointer.
-    function placeBadges(candidate, rect, kept) {
-        var from = rect.right;
-        (candidate.sprite.userData.badges || []).every(function (badge) {
-            var to = placeBadge(badge, candidate, rect, from, kept);
-            from = to;
-            return to !== null;
-        });
-    }
-
-    // Where the badge ends, or null when it was not drawn.
-    function placeBadge(badge, candidate, rect, from, kept) {
+    // Beside its label, where its word can be read and has room, and always on the node under the pointer.
+    function placeBadge(badge, candidate, rect, kept) {
         var px = candidate.px * BADGE_SHARE;
-        if (px < BADGE_MIN_PX && !candidate.hovered) return null;
+        if (px < BADGE_MIN_PX && !candidate.hovered) return;
         px = Math.max(px, BADGE_MIN_PX);
 
         var width = px * badge.material.userData.aspect;
         var middle = (rect.top + rect.bottom) / 2;
-        var beside = { left: from, right: from + width, top: middle - px / 2, bottom: middle + px / 2 };
-        if (!candidate.hovered && isBlocked({ left: beside.left + 1, right: beside.right, top: beside.top, bottom: beside.bottom }, kept)) return null;
+        var beside = { left: rect.right, right: rect.right + width, top: middle - px / 2, bottom: middle + px / 2 };
+        if (!candidate.hovered && isBlocked({ left: beside.left + 1, right: beside.right, top: beside.top, bottom: beside.bottom }, kept)) return;
 
         kept.push(beside);
         badge.scale.set(width * candidate.worldPerPx, px * candidate.worldPerPx, 1);
         // Held to the label's own point and moved along the screen from it, so it stays beside the label from every angle.
-        badge.center.set(-(from - (rect.right + rect.left) / 2) / width, 0.5);
+        badge.center.set(-(rect.right - rect.left) / 2 / width, 0.5);
         badge.visible = true;
-        return beside.right + 2;
     }
 
     // Driven from the render loop rather than the physics loop: onEngineTick stops firing once the
@@ -862,7 +853,7 @@
             // Membership first.
             if (selectedNodeIds !== null && selectedNodeIds[node.id] !== true) return false;
             if (authorHidden(node.author)) return false;
-            if (hiddenKinds[node.kind] === true) return false;
+            if (switchedOff[node.tier || node.kind] === true) return false;
 
             return nodeOnlyMode || selectedNodeTypes === null || selectedNodeTypes.indexOf(lower(node.type)) !== -1;
         });
@@ -882,6 +873,9 @@
         // Rebuilt here rather than anywhere else, because here is the only place that knows what was drawn.
         drawnLinkIds = Object.create(null);
         links.forEach(function (link) { drawnLinkIds[link.id] = true; });
+
+        // Fainter the more there are, or thousands of white lines cover the metal.
+        lineStrength = Math.min(0.7, Math.max(0.15, 12 / Math.sqrt(links.length || 1)));
 
         if (!stay) {
             laidOutFew = selectedNodeIds !== null && nodes.length <= FEW_NODES;
@@ -908,11 +902,11 @@
         graph.cameraPosition({ x: 0, y: 0, z: Math.max(200, camera.position.length()) }, { x: 0, y: 0, z: 0 }, 0);
     }
 
-    function hideKinds(names) {
-        var before = Object.keys(hiddenKinds).sort().join();
-        hiddenKinds = Object.create(null);
-        (Array.isArray(names) ? names : []).forEach(function (name) { hiddenKinds[name] = true; });
-        return Object.keys(hiddenKinds).sort().join() !== before;
+    function switchOff(names) {
+        var before = Object.keys(switchedOff).sort().join();
+        switchedOff = Object.create(null);
+        (Array.isArray(names) ? names : []).forEach(function (name) { switchedOff[name] = true; });
+        return Object.keys(switchedOff).sort().join() !== before;
     }
 
     // Hover is smaller than the click rail and writes model-authored strings as textContent.
@@ -1065,7 +1059,7 @@
                     selectedMatchIds = null;
                 }
 
-                hideKinds(message.hiddenKinds);
+                switchOff(message.switchedOff);
 
                 hiddenAuthors = Object.create(null);
                 if (Array.isArray(message.hiddenAuthors))
@@ -1080,8 +1074,8 @@
                 return;
             }
 
-            // A kind switched on or off changes what is drawn and nothing about where.
-            if (message.kind === "kinds" && hideKinds(message.hidden)) apply(true);
+            // A kind or tier switched on or off changes what is drawn and nothing about where.
+            if (message.kind === "switches" && switchOff(message.off)) apply(true);
         });
 
         post({ kind: "ready" });
@@ -1116,9 +1110,12 @@
 
     // A word's own strength times its speaker's, so the side bar's Eve slider fades her words without touching the user's.
     function strengthFor(item) {
-        var own = typeof item.strength === "number" ? item.strength : 1;
+        return (typeof item.strength === "number" ? item.strength : 1) * speakerStrength(item);
+    }
+
+    function speakerStrength(item) {
         var speaker = authorStrength[lower(item.author)];
-        return typeof speaker === "number" ? own * speaker : own;
+        return typeof speaker === "number" ? speaker : 1;
     }
 
     // 3d-force-graph multiplies its opacity by the colour's alpha, so the host's strength rides in the colour; a match stays solid.
