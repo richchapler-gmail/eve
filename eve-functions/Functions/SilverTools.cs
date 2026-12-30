@@ -207,12 +207,14 @@ public sealed class SilverTools
         try
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            var chunks = FollowAsync(turn, wait, cancellationToken);
+            long chunksTook = 0;
+            async Task<Made> ChunksAsync() { var each = await FollowAsync(turn, wait, cancellationToken).ConfigureAwait(false); chunksTook = clock.ElapsedMilliseconds; return each; }
+            var chunks = ChunksAsync();
             var nodes = _nodes is null ? Task.FromResult(new NodesMade(string.Empty)) : _nodes(turn, wait, cancellationToken);
             await Task.WhenAll(chunks, nodes).ConfigureAwait(false);
             var (made, things) = (await chunks.ConfigureAwait(false), await nodes.ConfigureAwait(false));
             var byHand = new[] { made.Failure.Length > 0 ? SilverMaking.ToolName : string.Empty, things.Failed ? NodeMaking.SilverFunctionName : string.Empty }.Where(tool => tool.Length > 0).ToList();
-            string line = $"{opening}, {clock.ElapsedMilliseconds} ms: {made.Message}{(things.Message.Length > 0 ? $"; nodes: {things.Message}" : string.Empty)}";
+            string line = $"{opening}, {clock.ElapsedMilliseconds} ms, {BoxTimes.ChunksMadeIn} {chunksTook} ms: {made.Message}{(things.Message.Length > 0 ? $"; nodes: {things.Message}" : string.Empty)}";
             if (byHand.Count == 0)
                 info(line);
             else
