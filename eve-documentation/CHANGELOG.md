@@ -2,6 +2,16 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-31 · Build 1.2026.1231.1609 · Interface: Off On Switch
+
+Queue item q-b33b74bac1, all four points. After turning on Gold's two settings that morning the owner said a slider is not the control for what is only on or off.
+There is a Switch Primitive now, on the Interface page beside the others: Off at the left, On at the right, a track between them in the Button Primitive's accent while it is on. It is one button, worked by the keyboard, read aloud as a switch, and 44 pixels tall to a finger without making its line taller.
+On Settings, Packing it is the control for Silver Follows Bronze, Recall Through Nodes, Gold On A Schedule and Gold Nodes On A Schedule. get_enrich_settings says which control each setting takes, so the page doesn't guess it from a least of 0 and a most of 1; Bronze Padding and the rest keep their sliders. A switch saves alone at its press and says so beside it. One that is refused or fails goes back and says why. A slider moved and not yet saved stays where it was put, and while one switch saves none of them takes a press.
+A prompt's switch stands on its line, where the word On or Off was, so it is turned without opening the prompt, and Turn On and Turn Off are gone from its keys. The last prompt in use of a tier still takes a second press. A prompt that can't be turned off still says On in words. Auto Refresh, on Transcripts and on Logs, is the same switch. What stays a checkbox picks rows or what a drawing shows.
+Found: on a phone the sliders on Packing ran past the edge of their boxes; the name now stands above the track there. The page's last script came within a kilobyte of half the gateway's limit and went over it with this, so it is served as two files, the second holding the Primitives and what is wired as the page opens.
+Diagram check: no box draws the page's controls or get_enrich_settings' answer, so none was touched.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 58 lines more, and one more file served by the gateway; tests 5 cases more.
+
 ### 2026-12-31 · Build 1.2026.1231.1506 · Interface: Benchmark Badges Hang Whole
 
 Queue item q-d2b488d5a4. On Benchmarks the badge that says STAGED or NOT IMPORTED lost its lower half beneath the next set's box.

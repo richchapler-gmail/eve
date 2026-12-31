@@ -62,7 +62,11 @@ public static class ConfigureAnswer
     // The settings Enrich packs by and the chunkers pad by, each its live value or its default when none was ever saved, with its bounds, its step, whether it reads
     // as a percent, what it does, and when and by whom it was last saved, as the desktop's Packing page drew them.
     public sealed record Setting(string Key, string Name, double Value, double Least, double Most, double Step, string Meaning, bool Percent = false,
-        string HistoryName = "", DateTimeOffset? SavedAt = null, string Source = "");
+        string HistoryName = "", DateTimeOffset? SavedAt = null, string Source = "", string Control = Slider);
+
+    // What the page sets each by, told here and never guessed from its numbers: a switch for what is only on or off, a slider for the rest.
+    public const string Slider = "slider";
+    public const string Switch = "switch";
 
     public static IReadOnlyList<string> SettingQueries { get; } =
     [
@@ -92,15 +96,15 @@ public static class ConfigureAnswer
             Padding("silverPaddingAfter", "Silver Padding After", RecallRankSetting.SilverPaddingAfter, silverAfter,
                 "Transcripts after each one, read only by Re-Chunk when it is asked for by name."),
             Padding("silverFollowsBronze", "Silver Follows Bronze", RecallRankSetting.SilverFollowsBronze, RecallRankSetting.SilverFollowsBronze.Read(live[5]),
-                "On, each thing said is made into Silver, its memories and its nodes on the graph, as soon as its Bronze is kept, a few small calls each time. Off, no Silver is made."),
+                "On, each thing said is made into Silver, its memories and its nodes on the graph, as soon as its Bronze is kept, a few small calls each time. Off, no Silver is made.") with { Control = Switch },
             Padding(ThroughNodesKey, "Recall Through Nodes", RecallRankSetting.ThroughNodes, RecallRankSetting.ThroughNodes.Read(live[6]),
-                "On, the nouns and places you say are matched to nodes and only the memories tied to those are read, as the Recall Rule Set draws it. Off, every memory is."),
+                "On, the nouns and places you say are matched to nodes and only the memories tied to those are read, as the Recall Rule Set draws it. Off, every memory is.") with { Control = Switch },
             Padding("nodeScore", "Node Score", RecallRankSetting.NodeScore, RecallRankSetting.NodeScore.Read(live[7]),
                 "How close a node must be to a word you say. High keeps strangers out. Low lets in misspellings. Used while Recall Through Nodes is on.") with { Step = 0.01, Percent = true },
             Padding(GoldKey, "Gold On A Schedule", RecallRankSetting.GoldOnSchedule, RecallRankSetting.GoldOnSchedule.Read(live[8]),
-                "On, each new Silver memory is looked back from within minutes, and what the Gold Chunk prompts in use make of it is kept, a few small calls each. It begins with what is new from then on. Off, Gold is made only by hand."),
+                "On, each new Silver memory is looked back from within minutes, and what the Gold Chunk prompts in use make of it is kept, a few small calls each. It begins with what is new from then on. Off, Gold is made only by hand.") with { Control = Switch },
             Padding(GoldNodesKey, "Gold Nodes On A Schedule", RecallRankSetting.GoldNodesOnSchedule, RecallRankSetting.GoldNodesOnSchedule.Read(live[9]),
-                "On, each new Silver node is put with every other name for its thing within minutes, and the graph draws that one node in place of them. It begins with what is new from then on. Off, Gold nodes are made only by hand."),
+                "On, each new Silver node is put with every other name for its thing within minutes, and the graph draws that one node in place of them. It begins with what is new from then on. Off, Gold nodes are made only by hand.") with { Control = Switch },
         ];
     }
 
@@ -123,7 +127,7 @@ public static class ConfigureAnswer
             ["settings"] = new JsonArray(settings.Select(setting => (JsonNode?)new JsonObject
             {
                 ["key"] = setting.Key, ["name"] = setting.Name, ["value"] = setting.Value, ["least"] = setting.Least,
-                ["most"] = setting.Most, ["step"] = setting.Step, ["meaning"] = setting.Meaning, ["percent"] = setting.Percent,
+                ["most"] = setting.Most, ["step"] = setting.Step, ["meaning"] = setting.Meaning, ["percent"] = setting.Percent, ["control"] = setting.Control,
                 ["historyName"] = setting.HistoryName, ["source"] = setting.Source,
                 ["savedAt"] = setting.SavedAt?.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture),
             }).ToArray()),
