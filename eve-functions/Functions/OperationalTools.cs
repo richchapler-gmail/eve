@@ -98,6 +98,11 @@ public sealed class OperationalTools
         };
     }
 
+    // MCP tool: get_turn_averages, what an average turn of the person asking goes through, step by step, and how each number has moved.
+    public async Task<JsonNode?> GetTurnAveragesAsync(JsonObject body, CancellationToken cancellationToken)
+        => Person(body) is { } userId ? TurnAverages.Of(await _query(TurnAverages.Query(userId, _now(), JsonKinds.StringOrNull(body["timeZone"])), cancellationToken).ConfigureAwait(false))
+            : new JsonObject { ["message"] = "No person was named, so no turns are read." };
+
     // What the turn became; a read that fails leaves the turn drawn without it, and says so.
     private async Task<JsonObject?> MadeOfAsync(string userId, string turnId, CancellationToken cancellationToken)
     {

@@ -1,0 +1,118 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text.Json.Nodes;
+
+namespace maas.Data;
+
+// What each step of the Recall Rule Set comes to on an average turn, and how that number has moved, for the page's Overview. Read from rows every turn already keeps.
+// decision-overview-is-read-from-what-turns-keep
+public static class TurnAverages
+{
+    public const string FunctionName = "get_turn_averages";
+
+    // Drawn by month once this many hold a number, and by day until then.
+    public const int MonthsToDrawByMonth = 3;
+    private const int MostMonths = 12;
+
+    // The names the answer uses, each a number a turn, a memory or a day has one of.
+    public const string Prompts = "prompts";
+    public const string KeptOfFound = "silverKept";
+    public static readonly IReadOnlyList<string> OfPacking = ["corrected", "split", "parse", "match", "matchGold", "matchSilver", "matchBronze", "pull", "closest", "scored", "passed", "kept", "missed", "memories", "instructions"];
+    public static readonly IReadOnlyList<string> OfMaking = ["bronzeChunks", "silverChunks", KeptOfFound, "goldChunks", "bronzeNodes", "silverNodes", "goldNodes"];
+    public static readonly IReadOnlyList<string> OfTime = BoxTimes.Names.Select(TimeOf).ToList();
+
+    public static string TimeOf(string box) => box + "Ms";
+
+    // Whole days alone, through the last midnight where the person is, so the words stay the same till the next one and Data Explorer keeps the answer until then.
+    public static string Query(string userId, DateTimeOffset now, string? timeZone)
+    {
+        string zone = DisplayTimeZoneSettings.Normalize(timeZone), user = KustoText.Quote(userId);
+        var local = DisplayTimeZoneSettings.ResolveZone(zone)!;
+        var today = TimeZoneInfo.ConvertTime(now, local).Date;
+        DateTimeOffset At(DateTime day) => new(TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(day, DateTimeKind.Unspecified), local), TimeSpan.Zero);
+        string Within(string column) => $"{column} >= {KustoText.Time(At(new DateTime(today.Year, today.Month, 1).AddMonths(1 - MostMonths)))} and {column} < {KustoText.Time(At(today))}";
+        string Numbers(string lines) => $"todynamic(strcat('[', strcat_array(extract_all(@'{lines}', PackedPrompt), ','), ']'))";
+        IReadOnlyList<string> numbers =
+        [
+            // A pass that could not run says nothing of the words.
+            "'corrected', iff(isempty(Spelling) or Spelling startswith 'not checked', real(null), iff(Spelling startswith 'no changes', 0.0, 100.0))",
+            "'split', todouble(max_of(1, array_length(set_union(todynamic(strcat('[', strcat_array(extract_all(@'(?m)^\\s*Prompt Chunk (\\d+): ', PackedPrompt), ','), ']')), dynamic([])))))",
+            "'parse', todouble(array_length(set_difference(set_union(split(Nouns, ' | '), split(Locations, ' | ')), dynamic(['']))))",
+            "'match', iff(isempty(Pulled), real(null), todouble(countof(Pulled, '\"count\":')))",
+            .. new[] { ChunkTiers.Gold, ChunkTiers.Silver, ChunkTiers.Bronze }.Select(tier => $"'match{tier}', iff(isempty(Pulled), real(null), todouble(countof(Pulled, '\"tier\":\"{tier}\"')))"),
+            "'pull', iff(isempty(Pulled), real(null), todouble(array_sum(todynamic(strcat('[', strcat_array(extract_all(@'\"count\":(\\d+)', Pulled), ','), ']')))))",
+            "'closest', todouble(series_stats_dynamic(Scored).max)", "'scored', todouble(series_stats_dynamic(Scored).avg)", "'passed', todouble(series_stats_dynamic(Passed).avg)",
+            "'kept', todouble(array_length(Passed))", "'missed', todouble(array_length(Missed))", "'memories', todouble(array_length(Passed) + Conversations)",
+            "'instructions', iff(isempty(Instructions), 0.0, todouble(array_length(split(Instructions, ' | '))))",
+            .. BoxTimes.Steps.Select(step => $"'{TimeOf(step.Name)}', todouble({BoxTimes.StepMilliseconds(step.Step)})"),
+        ];
+        // A turn's rows in one of the tables of what was made, however many turns a row names.
+        string Made(string table, string made, string id, string name, string which)
+            => $"  ({table} | where {Within(made)} and UserId == {user} and {which} | mv-expand Turn = TranscriptIds to typeof(string) | summarize At = min({made}), Value = todouble(count_distinctif({id}, {id} !startswith '{ChunkRechunking.ReadThroughPrefix}')) by Turn | project At, Name = '{name}', Value)";
+        return string.Join("\n",
+        [
+            "set query_results_cache_max_age = time(1d);",
+            $"let Turns = materialize({EveTables.Transcripts} | where {Within("Timestamp")} and {TranscriptUser.Is(user)} | summarize At = min(Timestamp), Kept = min(ingestion_time()), Prompted = max(iff(isnotempty(Prompt), 1, 0)), Confidence = max(todouble(Payload.Confidence)) by TranscriptId);",
+            $"let Packed = {EveTables.PackedPrompts} | where {Within("Created")} and UserId == {user} and PackedPrompt has 'query chunks'",
+            $"  | extend Spelling = extract(@'• {PromptCorrection.CorrectedLabel}: ?(.*)', 1, PackedPrompt), Nouns = trim(' ', extract(@'• nouns: ?(.*)', 1, PackedPrompt)), Locations = trim(' ', extract(@'• locations: ?(.*)', 1, PackedPrompt)),",
+            $"      Pulled = tostring(todynamic(extract(@'• {RecallPath.Label}: ?(.*)', 1, PackedPrompt)).pulled), Instructions = extract(@'(?m)^\\s*{PackedInstructions.Label}(.*)', 1, PackedPrompt),",
+            $"      Passed = {Numbers(@"(?m)^\s*Memory \d+, a saved (?:statement|fact): score ([0-9.]+), from")}, Missed = {Numbers(@"(?m)^\s*([0-9.]+), a saved (?:statement|fact)[^\n]*; (?:words|meaning) ")},",
+            "      Conversations = countof(PackedPrompt, @'(?m)^\\s*Memory \\d+, a past conversation[^:\\n]*: score ', 'regex')",
+            "  | extend Scored = array_concat(Passed, Missed)",
+            $"  | project At = Created, Each = bag_pack({string.Join(", ", numbers)})",
+            "  | mv-expand Each | extend Name = tostring(bag_keys(Each)[0]) | project At, Name, Value = todouble(Each[Name]);",
+            "union",
+            "  Packed,",
+            $"  (Turns | where Prompted == 1 | summarize Value = todouble(count()) by At = startofday(datetime_utc_to_local(At, {KustoText.Quote(zone)})) | project At = datetime_local_to_utc(At, {KustoText.Quote(zone)}), Name = '{Prompts}', Value),",
+            "  (Turns | project At, Name = 'confidence', Value = Confidence),",
+            $"  ({EveTables.Chunks} | where {Within("Created")} and UserId == {user} | summarize At = min(Created), Value = todouble(count()) by TranscriptId | project At, Name = 'bronzeChunks', Value),",
+            // Written over a minute after it was said, a turn was one of a spoken call, and its wait was the call's.
+            $"  (Turns | where Kept < At + 1m | join kind=inner ({EveTables.Chunks} | where {Within("Created")} and UserId == {user} | extend Written = ingestion_time() | summarize Landed = min(Written) by TranscriptId) on TranscriptId | where Landed between (At .. 10m) | project At, Name = '{TimeOf(BoxTimes.BronzeChunk)}', Value = todouble((Landed - At) / 1ms)),",
+            // A turn's own mark is a row with no words, so a turn that left nothing worth remembering counts as none.
+            Made(EveTables.SilverChunks, "Rechunked", "SilverId", "silverChunks", $"isnotempty(SilverId) and isempty(Subject) and (isnotempty(Chunk) or SilverId startswith '{SilverMaking.MarkIdOf(string.Empty)}')") + ",",
+            Made(EveTables.GoldChunks, "Distilled", "GoldId", "goldChunks", "isnotempty(GoldId)") + ",",
+            Made(EveTables.SilverNodes, "Made", "SilverNodeId", "silverNodes", "isnotempty(SilverNodeId)") + ",",
+            Made(EveTables.GoldNodes, "Made", "GoldNodeId", "goldNodes", "isnotempty(GoldNodeId)") + ",",
+            $"  ({EveTables.TranscriptEntities} | where {Within("Created")} | join kind=inner (Turns | project TranscriptId, At) on TranscriptId | summarize At = min(At), Value = todouble(count_distinct(tolower(Entity))) by TranscriptId | project At, Name = 'bronzeNodes', Value),",
+            // Each memory a turn's prompts found, by where the last of them left it.
+            $"  ({EveTables.PromptSteps} | where {Within("Made")} and UserId == {user} and Tier == '{PromptTable.SilverChunk.Name}' and isnotempty(MemoryId) | summarize arg_max(Step, After, Outcome) by Made, MemoryId",
+            $"    | project At = Made, Name = '{KeptOfFound}', Value = iff(isnotempty(After) and Outcome != '{PromptSteps.Refused}', 100.0, 0.0)),",
+            $"  ({EveTables.Logs} | where {Within("Timestamp")} and Message startswith \"{SilverMaking.FollowFunctionName}: turn\" and Message has \"Silver written\"",
+            $"    | project At = Timestamp, Each = bag_pack('{TimeOf(BoxTimes.SilverChunk)}', {BoxTimes.SilverChunkMilliseconds}, '{TimeOf(BoxTimes.SilverNode)}', {BoxTimes.SilverNodeMilliseconds}) | mv-expand Each | extend Name = tostring(bag_keys(Each)[0]) | project At, Name, Value = todouble(Each[Name]))",
+            "| where isfinite(Value)",
+            $"| summarize Total = sum(Value), Count = count() by Name, Day = startofday(datetime_utc_to_local(At, {KustoText.Quote(zone)}))",
+        ]);
+    }
+
+    // Each name's average over all of it, and the same for each day or month between the first and the last with a number, null where that one has none.
+    public static JsonObject Of(IReadOnlyList<KustoRow> rows)
+    {
+        var read = rows.Select(row => (Name: row.Text("Name") ?? string.Empty, Day: row.Time("Day")?.UtcDateTime.Date, Total: row.Number("Total"), Count: row.Number("Count")))
+            .Where(row => row is { Day: not null, Total: not null, Count: > 0 }).Select(row => (row.Name, Day: row.Day!.Value, Total: row.Total!.Value, Count: row.Count!.Value)).ToList();
+        if (read.Count == 0)
+            return new JsonObject { ["by"] = "day", ["days"] = new JsonArray(), ["averages"] = new JsonObject() };
+        static DateTime MonthOf(DateTime day) => new(day.Year, day.Month, 1);
+        bool byMonth = read.Select(row => MonthOf(row.Day)).Distinct().Count() >= MonthsToDrawByMonth;
+        DateTime When(DateTime day) => byMonth ? MonthOf(day) : day;
+        var days = new List<DateTime>();
+        for (var at = When(read.Min(row => row.Day)); at <= read.Max(row => row.Day); at = byMonth ? at.AddMonths(1) : at.AddDays(1))
+            days.Add(at);
+        static double Average(IEnumerable<(string Name, DateTime Day, double Total, double Count)> some) => Math.Round(some.Sum(row => row.Total) / some.Sum(row => row.Count), 3);
+        return new JsonObject
+        {
+            ["by"] = byMonth ? "month" : "day",
+            ["days"] = new JsonArray(days.Select(day => (JsonNode?)day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)).ToArray()),
+            ["averages"] = new JsonObject(read.GroupBy(row => row.Name, StringComparer.Ordinal).OrderBy(name => name.Key, StringComparer.Ordinal).Select(name =>
+            {
+                var each = name.ToLookup(row => When(row.Day));
+                return new KeyValuePair<string, JsonNode?>(name.Key, new JsonObject
+                {
+                    ["average"] = Average(name),
+                    ["line"] = new JsonArray(days.Select(day => each.Contains(day) ? (JsonNode?)Average(each[day]) : null).ToArray()),
+                });
+            })),
+        };
+    }
+}

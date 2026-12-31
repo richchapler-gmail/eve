@@ -920,6 +920,19 @@ module toolGetTranscriptTurn 'azure-api-management-tool-get-transcript-turn.bice
   ]
 }
 
+module toolGetTurnAverages 'azure-api-management-tool-get-turn-averages.bicep' = {
+  name: '${namePrefix}-mcp-tool-get-turn-averages'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    schemaOperational
+    toolGetTranscriptTurn
+  ]
+}
+
 module toolGetGraphDrawing 'azure-api-management-tool-get-graph-drawing.bicep' = {
   name: '${namePrefix}-mcp-tool-get-graph-drawing'
   params: {
@@ -929,7 +942,7 @@ module toolGetGraphDrawing 'azure-api-management-tool-get-graph-drawing.bicep' =
   }
   dependsOn: [
     schemaOperational
-    toolGetTranscriptTurn
+    toolGetTurnAverages
   ]
 }
 
@@ -1611,6 +1624,7 @@ module policyMcpServer 'azure-api-management-policy-mcp-server.bicep' = {
     toolGetCache
     toolGetGraph
     toolGetTranscriptTurn
+    toolGetTurnAverages
     toolGetGraphDrawing
     toolGetGraphSelection
     toolGetLogs
