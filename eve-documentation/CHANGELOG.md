@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-31 · Build 1.2026.1231.1600 · Interface: Off On Switch
+### 2026-12-31 · Build 1.2026.1231.1609 · Interface: Off On Switch
 
 Queue item q-b33b74bac1, all four points. After turning on Gold's two settings that morning the owner said a slider is not the control for what is only on or off.
 There is a Switch Primitive now, on the Interface page beside the others: Off at the left, On at the right, a track between them in the Button Primitive's accent while it is on. It is one button, worked by the keyboard, read aloud as a switch, and 44 pixels tall to a finger without making its line taller.
