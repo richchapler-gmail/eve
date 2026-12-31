@@ -174,7 +174,7 @@ public sealed class DeployDataFactoryTrialPipeline : IDeployStep
 
         if (status is null)
         {
-            DeployDataFactoryPipelines.WarnStillGoing(log, pipelineName, runId);
+            await DeployDataFactoryPipelines.WarnStillGoingAsync(http, factoryId, log, pipelineName, runId, cancellationToken);
             return;
         }
 

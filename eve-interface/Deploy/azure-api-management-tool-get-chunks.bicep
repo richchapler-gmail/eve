@@ -39,7 +39,7 @@ resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = 
   name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${getChunksName}'
   properties: {
     displayName: 'get_chunks'
-    description: 'A page of fifty of the chunks recall reads, newest first, each with its tier, whose words, kind and text, its sources counted and named, and how many of each tier there are; searched and narrowed by tier. Given a row\'s sourceKeys and sourceTurnIds, it reads the Bronze chunks and turns behind that row instead. Only an admin may call it. Call it when the person asks what chunks memory holds or what a chunk came from.'
+    description: 'A page of fifty of the chunks recall reads, newest first, each with its tier, whose words, kind and text, its sources counted and named, and how many of each tier there are; searched and narrowed by tier. Given a row\'s sourceKeys, sourceSilverIds and sourceTurnIds, it reads the Bronze chunks, the Silver and the turns behind that row instead. Only an admin may call it. Call it when the person asks what chunks memory holds or what a chunk came from.'
     operationId: resourceId('Microsoft.ApiManagement/service/apis/operations', serviceName, restApiName, getChunksName)
   }
   dependsOn: [

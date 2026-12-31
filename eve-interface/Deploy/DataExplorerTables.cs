@@ -50,7 +50,6 @@ public static class DataExplorerTables
     public const string BatchingTimeSpan = "00:00:10";
 
     public const string TranscriptsFunction = "fnTranscriptsFromEventHub";
-    public const string RetiredTranscriptQueryFunction = "query_transcript";
     public const string LogsFunction = "fnLogsFromEventHub";
     public const string CostsFunction = "fnRouteCosts";
     public const string TurnConfigurationsFunction = "fnRouteTurnConfigurations";
@@ -64,9 +63,14 @@ public static class DataExplorerTables
     public const string ChunksFunction = "route_chunks";
     public const string SummaryCacheFunction = "route_summary_cache";
     public const string GoldChunksFunction = "route_gold_chunks";
+    public const string GoldComparisonsFunction = "route_gold_comparisons";
     public const string SilverChunksFunction = "route_silver_chunks";
     public const string SilverQuarantineFunction = "route_silver_quarantine";
     public const string PhotosFunction = "route_photos";
+    public const string NodeVerdictsFunction = "route_node_verdicts";
+    public const string SilverNodesFunction = "route_silver_nodes";
+    public const string GoldNodesFunction = "route_gold_nodes";
+    public const string PromptStepsFunction = "route_prompt_steps";
 
     // Each table fed from the Event Hub: the function that takes its kind of record from EventHubRecords, typed by the table's own declared columns.
     private static readonly IReadOnlyDictionary<string, (string Function, string Kind, string Docstring)> RoutedTables = new Dictionary<string, (string, string, string)>(StringComparer.Ordinal)
@@ -81,7 +85,12 @@ public static class DataExplorerTables
         [EveTables.SummaryCache] = (SummaryCacheFunction, SendEvent.SummaryKind, "A benchmark history turn's summary embed_turn sent through the Event Hub, kept by its checksum, typed by the SummaryCache columns."),
         [EveTables.SilverChunks] = (SilverChunksFunction, SendEvent.SilverChunkKind, "Each Silver chunk and read-through mark rechunk_chunks sent through the Event Hub, appended, typed by the SilverChunks columns."),
         [EveTables.SilverQuarantine] = (SilverQuarantineFunction, SendEvent.SilverQuarantineKind, "Each fact rechunk_chunks kept out of Silver, with the gate it failed, sent through the Event Hub, typed by the SilverQuarantine columns."),
-        [EveTables.GoldChunks] = (GoldChunksFunction, SendEvent.GoldChunkKind, "Each Distilled Chunk distill_chunks sent through the Event Hub, appended, typed by the GoldChunks columns."),
+        [EveTables.GoldChunks] = (GoldChunksFunction, SendEvent.GoldChunkKind, "Each Gold memory made or ended, sent through the Event Hub, appended, typed by the GoldChunks columns."),
+        [EveTables.GoldComparisons] = (GoldComparisonsFunction, SendEvent.GoldComparisonKind, "Each look back Gold was made from sent through the Event Hub, appended, typed by the GoldComparisons columns."),
+        [EveTables.NodeVerdicts] = (NodeVerdictsFunction, SendEvent.NodeVerdictKind, "Each verdict judge_nodes sent through the Event Hub, appended, typed by the NodeVerdicts columns."),
+        [EveTables.SilverNodes] = (SilverNodesFunction, SendEvent.SilverNodeKind, "Each Silver node sent through the Event Hub, appended, typed by the SilverNodes columns."),
+        [EveTables.GoldNodes] = (GoldNodesFunction, SendEvent.GoldNodeKind, "Each Gold node sent through the Event Hub, appended, typed by the GoldNodes columns."),
+        [EveTables.PromptSteps] = (PromptStepsFunction, SendEvent.PromptStepKind, "Each step of a prompt's work on a turn sent through the Event Hub, appended, typed by the PromptSteps columns."),
         [EveTables.Photos] = (PhotosFunction, SendEvent.PhotoKind, "Each photo's words add_photo sent through the Event Hub, appended, typed by the Photos columns."),
         [EveTables.PackedPrompts] = (PackedPromptsFunction, SendEvent.PackedPromptKind, "What enrich_prompt packed for each prompt, sent through the Event Hub, typed by the PackedPrompts columns."),
     };
@@ -132,9 +141,7 @@ public static class DataExplorerTables
                 .. TranscriptsVectorEncoding.Commands().Select(command => ($"storing {command.Split(' ')[2]} as {TranscriptsVectorEncoding.EncodingType}", command)),
                 PolicyFunction(TranscriptsFunction, "Transcript records from the Event Hub, typed by the Transcripts columns.", TranscriptsFunctionBody()),
                 UpdatePolicyCommand(EveTables.Transcripts, RecordsTable, TranscriptsFunction),
-                ($"describing {EveTables.Transcripts}", $".alter table {EveTables.Transcripts} docstring \"What was said, a row per turn, with its vectors.\""),
-                // The transcript search recall stopped asking for, retired on the owner's word; the drop finds nothing once it has run.
-                ($"dropping the retired {RetiredTranscriptQueryFunction}", $".drop function {RetiredTranscriptQueryFunction} ifexists")
+                ($"describing {EveTables.Transcripts}", $".alter table {EveTables.Transcripts} docstring \"What was said, a row per turn, with its vectors.\"")
             ], (RecordsTable, TranscriptsFunction))
         };
 
@@ -161,6 +168,11 @@ public static class DataExplorerTables
                 commands.Add(PolicyFunction(TranscriptEntitiesFunction, "Each new turn's nouns and places as it said them, a row each, found once a turn.", TranscriptEntitiesFromTranscriptsBody()));
                 commands.Add(UpdatePolicyCommand(EveTables.TranscriptEntities, EveTables.Transcripts, TranscriptEntitiesFunction));
                 policy = (EveTables.Transcripts, TranscriptEntitiesFunction);
+            }
+            else if (name == EveTables.Prompts)
+            {
+                commands.Add(("giving each prompt it does not have its first version", PromptTable.SeedCommand));
+                commands.Add(("giving Silver's prompts their words without how to reply, where nobody has changed them", PromptTable.MoveCommand));
             }
             else if (name == EveTables.Nodes)
             {
@@ -198,7 +210,7 @@ public static class DataExplorerTables
             Function(ParserFunction, [("declaring fnParse", parser)]),
             Function(InstructionTable.InForceFunction, [($"declaring {InstructionTable.InForceFunction}", $".create-or-alter function with (folder = \"instructions\", docstring = \"The latest version of every instruction in force, in the order they are packed, with its Id, Version, SavedAt, SavedBy and Text.\", skipvalidation = true) {InstructionTable.InForceFunction}() {{\n{InstructionTable.InForceBody}\n}}")]),
             Function(TextCache.CheckFunction, [($"declaring {TextCache.CheckFunction}", $".create-or-alter function with (folder = \"cache\", docstring = \"Each text's cached vector, the newest if more than one; a text the cache does not hold has no row.\", skipvalidation = true) {TextCache.CheckFunction}(texts:dynamic) {{\n{TextCache.CheckBody}\n}}")]),
-            Function(NameParserFunction, [($"declaring {NameParserFunction}", $".create-or-alter function with (folder = \"parse\", docstring = \"Private, run by an MCP tool: each name each text says, a row per time it is said: a capitalized word no lexicon knows and the stop list does not hold, a kind of noun.\", skipvalidation = true) {NameParserFunction}(Texts:(TranscriptId:string, Author:string, Text:string)) {NameParserBody()}")]),
+            Function(NameParserFunction, [($"declaring {NameParserFunction}", $".create-or-alter function with (folder = \"parse\", docstring = \"Private, run by an MCP tool: each name each text says, a row per time it is said: a capitalized word no lexicon knows as anything but a name and the stop list does not hold, a kind of noun.\", skipvalidation = true) {NameParserFunction}(Texts:(TranscriptId:string, Author:string, Text:string)) {NameParserBody()}")]),
             Function(NounParserFunction, [($"declaring {NounParserFunction}", $".create-or-alter function with (folder = \"parse\", docstring = \"Each noun each text says, a row per time it is said, with its Position within its TranscriptId and Author: a word some lexicon calls a noun and none calls a word of grammar, not on the stop list.\", skipvalidation = true) {NounParserFunction}(Texts:(TranscriptId:string, Author:string, Text:string)) {NounParserBody()}")]),
             Function(GeoNamesLocations.ParserFunction, [($"declaring {GeoNamesLocations.ParserFunction}", $".create-or-alter function with (folder = \"parse\", docstring = \"Each place each text names, once per TranscriptId and Author: the name as said, the place GeoNames calls it, its level, its country and its continent.\", skipvalidation = true) {GeoNamesLocations.ParserFunction}(Texts:(TranscriptId:string, Author:string, Text:string)) {GeoNamesLocations.ParserBody()}")]),
             Function(GeoNamesLocations.LookupFunction, [($"declaring {GeoNamesLocations.LookupFunction}", $".create-or-alter function with (folder = \"parse\", docstring = \"Each name given, as the name a place goes by or the place itself, lower-cased as Key, with the place GeoNames calls it, its level, its country and its continent.\", skipvalidation = true) {GeoNamesLocations.LookupFunction}(Names:(Name:string)) {GeoNamesLocations.LookupBody()}")]),
@@ -380,7 +392,7 @@ public static class DataExplorerTables
         """;
 
     // parse_nouns' body, every time each text says a noun, over many texts at once so a prompt and the update policies read nouns alike: fnParseRows' own tokens, so the two
-    // cannot split a text differently, then only the lexicon rows the noun rule asks about, written new rather than wrapping fnParse.
+    // cannot split a text differently, then only the lexicon rows the noun and name rules ask about, written new rather than wrapping fnParse.
     public static string NounParserBody()
     {
         string parser = RowParserBody();
@@ -390,7 +402,7 @@ public static class DataExplorerTables
         if (start < 0 || end < start)
             throw new InvalidOperationException("fnParse's body no longer holds the tokens parse_nouns reads.");
         string tokens = parser[start..(end + said.Length)];
-        string parts = string.Join(", ", QuestionWords.NounParts.Concat(QuestionWords.GrammarParts).Select(part => "\"" + part + "\""));
+        string parts = string.Join(", ", QuestionWords.KnownParts.Select(part => "\"" + part + "\""));
         return string.Join("\n",
             "{",
             tokens,
@@ -403,7 +415,7 @@ public static class DataExplorerTables
             "| join kind=leftouter Tagged on Lowered",
             "| join kind=leftanti Excluded on Lowered",
             "| lookup kind=leftouter Leaning on Lowered",
-            "| extend TaggedBy = iff(isnull(Tags), \"none\", \"lexicon\"), Tags = coalesce(Tags, dynamic([])), Leans = coalesce(Leans, \"\")",
+            $"| extend TaggedBy = {QuestionWords.TaggedByKql}, Tags = coalesce(Tags, dynamic([])), Leans = coalesce(Leans, \"\")",
             $"| where ({QuestionWords.IsNounKql}) or ({QuestionWords.IsNameKql})",
             "| project TranscriptId, Author, Noun = Lowered, Position",
             "}");
@@ -478,8 +490,7 @@ public static class DataExplorerTables
     // The one extraction rule over a set of Texts: parse_nouns' nouns and parse_locations' places, each kept whatever the other finds.
     // decision-recall-is-a-scored-pile
     public static string NounsAndPlacesNamed()
-        => $"let PlacesNamed = {GeoNamesLocations.ParserFunction}(Texts);" + "\n"
-            + $"let NounsNamed = {NounParserFunction}(Texts);\n";
+        => maas.Data.RecallQueries.NounsAndPlacesNamed;
 
     // The lets that find a set of Texts' nouns and places, ending in Found, by the rule Nodes is written by; a word both find is kept as both.
     public static string EntitiesFound()

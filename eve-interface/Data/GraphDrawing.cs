@@ -25,7 +25,7 @@ public static class GraphDrawing
         return new JsonObject
         {
             ["snapshot"] = JsonNode.Parse(GraphSnapshotJson.Serialize(snapshot)),
-            ["status"] = GraphTrailStatus.Format(snapshot.Nodes.Count, snapshot.Relationships, snapshot.SelfWalks, snapshot.ReadAt),
+            ["status"] = Status(snapshot),
             ["overlay"] = Overlay(snapshot),
             ["nodeTypes"] = new JsonArray(snapshot.NodeTypes.Select(type => (JsonNode?)type).ToArray()),
             ["edgeTypes"] = new JsonArray(snapshot.EdgeTypes.Select(type => (JsonNode?)type).ToArray()),
@@ -39,6 +39,15 @@ public static class GraphDrawing
             },
             ["searchLine"] = SearchLine(reach, search, hops)
         };
+    }
+
+    // Photos left off are said, so a graph that draws the newest is never read as all there are.
+    private static string Status(GraphSnapshot snapshot)
+    {
+        string status = GraphTrailStatus.Format(snapshot.Nodes.Count, snapshot.Relationships, snapshot.SelfWalks, snapshot.ReadAt);
+        return snapshot.PhotosHeld > snapshot.PhotosDrawn
+            ? string.Create(CultureInfo.InvariantCulture, $"{status} | Photos: newest {snapshot.PhotosDrawn:N0} of {snapshot.PhotosHeld:N0}")
+            : status;
     }
 
     // Over the graph only when there is nothing to draw, said as an answer when the graph is empty and as a fault when the read failed.

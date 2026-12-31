@@ -14,7 +14,7 @@ using maas.Data;
 namespace maas.Functions;
 
 // Azure Data Explorer's REST routes as the function app's managed identity, sending each request exactly once.
-// KustoStore retries, and a retried .set-or-append can write a Costs or HeuristicScores row twice: decision-fngenerate-is-the-one-model-door-and-never-retries.
+// KustoStore retries, and a retried .set-or-append can write a Costs row twice: decision-fngenerate-is-the-one-model-door-and-never-retries.
 public sealed class NonRetryingKustoClient
 {
     public const string QueryV2Path = "/v2/rest/query";
@@ -34,9 +34,15 @@ public sealed class NonRetryingKustoClient
         _database = database;
     }
 
-    // Told each time the cluster's host does not resolve, which is how a stopped cluster fails. Here, since Enrich and others answer over a failed
-    // read rather than fail, so no later place sees every call that met the stop.
-    public Action? FoundStopped { get; init; }
+    // Asked for the cluster's state, and to start it if it is Stopped, when its host does not resolve or a call goes unanswered. Here, since Enrich and
+    // others answer over a failed read rather than fail, so no later place sees every call that met the stop.
+    public Func<Task<string?>>? AskClusterState { get; init; }
+
+    // Longer than a healthy call takes, so Azure is asked only about a slow one, and again this often while it waits.
+    public static readonly TimeSpan UnansweredFor = TimeSpan.FromSeconds(10);
+
+    // How long a call waits before it asks; a test's is shorter.
+    public TimeSpan AskAfter { get; init; } = UnansweredFor;
 
     public string? QueryUri => _queryUri;
 
@@ -59,14 +65,18 @@ public sealed class NonRetryingKustoClient
     public Task<KustoReply> CommandAsync(string csl, TimeSpan timeout, CancellationToken cancellationToken)
         => PostAsync(CommandPath, csl, timeout, cancellationToken);
 
-    // A non-2xx is returned rather than thrown, because every caller reports it in its own words.
-    public async Task<KustoReply> PostAsync(string path, string csl, TimeSpan timeout, CancellationToken cancellationToken)
+    // A non-2xx is returned rather than thrown, because every caller reports it in its own words. serverLimit is when the cluster itself gives the request up,
+    // since one the caller only stops waiting for goes on running there.
+    public async Task<KustoReply> PostAsync(string path, string csl, TimeSpan timeout, CancellationToken cancellationToken, TimeSpan? serverLimit = null)
     {
         string queryUri = FunctionSettings.Required(_queryUri, FunctionSettings.KustoQueryUriSetting);
         string database = FunctionSettings.Required(_database, FunctionSettings.KustoDatabaseSetting);
         string token = await GetTokenAsync(cancellationToken).ConfigureAwait(false);
 
         var body = new JsonObject { ["db"] = database, ["csl"] = csl };
+        // https://learn.microsoft.com/kusto/api/rest/request, a command's own request properties.
+        if (serverLimit is { } limit)
+            body["properties"] = new JsonObject { ["Options"] = new JsonObject { ["servertimeout"] = $"{limit.TotalSeconds:0}s" } };
 
         using var request = new HttpRequestMessage(HttpMethod.Post, queryUri + path)
         {
@@ -77,6 +87,13 @@ public sealed class NonRetryingKustoClient
 
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(timeout);
+        using var answered = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
+        string? stop = null;
+        var watch = WatchForStopAsync(state =>
+        {
+            stop = state;
+            deadline.Cancel();
+        }, answered.Token);
 
         try
         {
@@ -91,12 +108,40 @@ public sealed class NonRetryingKustoClient
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
+            if (stop is not null)
+                throw new maas.Diagnostics.DataExplorerStoppedException(new Uri(queryUri).Host.Split('.')[0], stop);
             throw new TimeoutException($"Azure Data Explorer did not answer within {timeout.TotalSeconds:0} s.");
         }
         catch (HttpRequestException failure) when (maas.Diagnostics.DataExplorerStoppedFailure.Matches(failure))
         {
-            FoundStopped?.Invoke();
+            _ = AskClusterState?.Invoke();
             throw;
+        }
+        finally
+        {
+            answered.Cancel();
+            await watch.ConfigureAwait(false);
+        }
+    }
+
+    // A cluster going down or coming up takes a call and never answers it, so while one waits Azure is asked, and a stop ends the wait.
+    private async Task WatchForStopAsync(Action<string> stopped, CancellationToken cancellationToken)
+    {
+        if (AskClusterState is null)
+            return;
+        try
+        {
+            while (true)
+            {
+                await Task.Delay(AskAfter, cancellationToken).ConfigureAwait(false);
+                if (await AskClusterState().WaitAsync(cancellationToken).ConfigureAwait(false) is not { } state || !maas.Diagnostics.DataExplorerStoppedFailure.IsStopState(state))
+                    continue;
+                stopped(state);
+                return;
+            }
+        }
+        catch (OperationCanceledException)
+        {
         }
     }
 

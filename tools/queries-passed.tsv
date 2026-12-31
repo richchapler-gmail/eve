@@ -285,7 +285,6 @@ WordListPublication.PublishWordNetFromStagingCommand	7e57b5a7746d	not read	live 
 WordListPublication.PublishWordsFromStagingCommand	682c0688c8ee	not read	live before the check
 eve-graph-schema.ContestedQuestions	bb5468fd2ec3	not read	live before the check
 eve-graph-schema.HeuristicEntries	1244046988e8	not read	live before the check
-eve-graph-schema.HeuristicScores	f8f5f1bf3b3f	not read	live before the check
 eve-graph-schema.Heuristics	41c50d5b52d3	not read	live before the check
 eve-graph-schema.Instructions	1d93ff692e57	not read	live before the check
 eve-graph-schema.fnParse	8ec942141382	not read	live before the check

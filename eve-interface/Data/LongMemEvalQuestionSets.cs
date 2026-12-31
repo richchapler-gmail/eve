@@ -108,9 +108,11 @@ public static class LongMemEvalQuestionSets
 // decision-question-sets-v1-are-ten-stratified-frozen-sets
 public static class QuestionSetVersionTable
 {
+    public const string Schema = "Version: string, CreatedAt: datetime, CreatedBy: string";
+
     // Made on the first regenerate, as the LongMemEval tables are made on the first import, so reading before then finds only v1.
     public static string CreateCommand { get; } =
-        $".create-merge table {EveTables.QuestionSetVersions} (Version: string, CreatedAt: datetime, CreatedBy: string)";
+        $".create-merge table {EveTables.QuestionSetVersions} ({Schema})";
 
     // Fuzzy, so before the first New version, when the table does not exist yet, the read answers v1 alone instead of failing.
     public static string Query { get; } = $"union isfuzzy=true {EveTables.QuestionSetVersions}, (print Version = \"{LongMemEvalQuestionSets.Version}\") | distinct Version";

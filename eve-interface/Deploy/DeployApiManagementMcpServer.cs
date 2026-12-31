@@ -26,6 +26,8 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     // The tools Eve MCP offers, each one operation of Eve Functions under the same name.
     public const string EnrichPromptToolName = maas.Providers.EnrichClient.FunctionName;
     public const string ReadLogsToolName = maas.Data.LogQuery.ReadLogsFunctionName;
+    // What a run says of itself as it works, an admin's alone as reading Logs is.
+    public const string SendLogToolName = maas.Data.LogQuery.SendLogFunctionName;
     public const string GetCitationToolName = maas.Data.Citations.FunctionName;
     public const string DownloadLexiconToolName = maas.Data.LexiconDefinitions.DownloadFunctionName;
     public const string StageLexiconToolName = maas.Data.LexiconDefinitions.StageFunctionName;
@@ -46,12 +48,13 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     // The prices every call is charged at, read and changed, an admin's alone as cost is.
     public static IReadOnlyList<string> PriceToolNames { get; } = [maas.Data.PriceAnswer.GetFunctionName, maas.Data.PriceAnswer.SetFunctionName];
 
-    // The model each of eve's own jobs runs on, read and chosen, an admin's alone as every setting is.
-    public static IReadOnlyList<string> ModelToolNames { get; } = [maas.Data.JobModels.GetFunctionName, maas.Data.JobModels.SetFunctionName];
+    // The model each of eve's own jobs runs on, read and chosen, and the prompts they send, read, changed and tried, an admin's alone as every setting is.
+    public static IReadOnlyList<string> ModelToolNames { get; } = [maas.Data.JobModels.GetFunctionName, maas.Data.JobModels.SetFunctionName, maas.Data.PromptTable.GetFunctionName, maas.Data.PromptTable.SetFunctionName, maas.Data.PromptTrial.FunctionName];
 
     // How much eve stores, table by table, an admin's alone as cost is.
     public const string GetDataSizeToolName = maas.Data.DataSize.FunctionName;
     public const string GetFunctionsToolName = maas.Data.FunctionList.FunctionName;
+    public const string FindCodeToolName = maas.Data.CodeTable.FunctionName;
 
     // Whether a query keeps the rules for a fast one, an admin's alone.
     public const string ValidateQueryToolName = maas.Data.QueryRules.FunctionName;
@@ -80,12 +83,15 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
         maas.Data.BenchmarkAnswer.GetQuestionSetsFunctionName, maas.Data.BenchmarkAnswer.SetContestFunctionName, maas.Data.BenchmarkAnswer.AddQuestionSetVersionFunctionName];
 
     // What memory holds, read by an admin as the web interface's Operational page does: turns, chunks, the cache and the graph, drawn as the
-    // desktop drew them, the scheduled runs, Silver and Gold made on asking, and the chunking models compared.
+    // desktop drew them, the scheduled runs, Silver and Gold made on asking, the graph's words judged, a chunk filed again as what it was,
+    // the chunking models compared, a few memories married into Gold, Silver and Gold nodes made from a named handful and traced back.
     public static IReadOnlyList<string> OperationalToolNames { get; } = [maas.Data.OperationalAnswer.GetTranscriptsFunctionName, maas.Data.OperationalAnswer.GetChunksFunctionName,
         maas.Data.OperationalAnswer.GetCacheFunctionName, maas.Data.OperationalAnswer.GetGraphFunctionName, maas.Data.TranscriptTurnView.FunctionName,
         maas.Data.GraphDrawing.GetDrawingFunctionName, maas.Data.GraphDrawing.GetSelectionFunctionName,
         maas.Data.LogsPage.FunctionName, maas.Data.NightlyRuns.FunctionName, maas.Data.ChunkDistilling.FunctionName,
-        maas.Data.ChunkRechunking.FunctionName, maas.Data.ChunkingComparison.FunctionName];
+        maas.Data.ChunkRechunking.FunctionName, maas.Data.ChunkingComparison.FunctionName, maas.Data.NodeJudging.FunctionName,
+        maas.Data.KeptJokes.MarkFunctionName,
+        maas.Data.SilverMaking.ToolName, maas.Data.GoldMaking.ToolName, maas.Data.NodeRecall.FunctionName, maas.Data.NodeMaking.SilverFunctionName, maas.Data.NodeMaking.GoldFunctionName, maas.Data.NodeMaking.LineageFunctionName];
 
     // The name each person's assistant goes by, read and chosen by that person alone, so no admin list guards it.
     public static IReadOnlyList<string> AssistantNameToolNames { get; } = [maas.Data.AssistantNames.GetFunctionName, maas.Data.AssistantNames.SetFunctionName];
@@ -93,8 +99,10 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     // Each person's own dictionary, read and changed by that person alone, so no admin list guards it.
     public static IReadOnlyList<string> DictionaryToolNames { get; } = [maas.Data.DictionaryWordsTable.GetFunctionName, maas.Data.DictionaryWordsTable.SetFunctionName];
 
-    // Eve Remote, Hearth asked how it is, stopped and started, an admin's alone as the queue is.
-    public static IReadOnlyList<string> HearthToolNames { get; } = [maas.Data.HearthWork.GetStatusFunctionName, maas.Data.HearthWork.StopFunctionName, maas.Data.HearthWork.StartFunctionName];
+    // Eve Remote, Hearth asked how it is, stopped and started, the memory files it keeps and the jobs it does by name, an admin's alone as the queue is.
+    public static IReadOnlyList<string> HearthToolNames { get; } = [maas.Data.HearthWork.GetStatusFunctionName, maas.Data.HearthWork.StopFunctionName, maas.Data.HearthWork.StartFunctionName,
+        maas.Data.HearthWork.ListMemoryFilesFunctionName, maas.Data.HearthWork.ReadMemoryFileFunctionName, maas.Data.HearthWork.WriteMemoryFileFunctionName, maas.Data.HearthWork.RunJobFunctionName,
+        maas.Data.HearthPhotos.ListFunctionName, maas.Data.HearthPhotos.GetFunctionName];
 
     // What a chat asked for that only a press on the web page starts, listed for an admin and answered from the page alone.
     public static IReadOnlyList<string> OwnerPressToolNames { get; } = [maas.Data.OwnerPress.ListFunctionName, maas.Data.OwnerPress.AnswerFunctionName];
@@ -109,7 +117,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     // Emptying recorded data, an admin's alone, as the web interface's Purge tab does.
     public const string PurgeToolName = maas.Purge.PurgeRecordedData.ToolName;
 
-    public static IReadOnlyList<string> ToolNames { get; } = [EnrichPromptToolName, SendToolName, ReadLogsToolName, GetCitationToolName, .. LexiconToolNames, .. EvaluationToolNames, .. BenchmarkToolNames, GetCostToolName, .. PriceToolNames, .. QueueToolNames, .. UserToolNames, .. JournalToolNames, .. DecisionToolNames, .. MetadataToolNames, .. ConfigureToolNames, .. ModelToolNames, .. BenchmarkReadToolNames, .. OperationalToolNames, .. AssistantNameToolNames, .. DictionaryToolNames, PurgeToolName, .. HearthToolNames, .. OwnerPressToolNames, .. PhotoToolNames, GetDataSizeToolName, GetFunctionsToolName, FindAnswerToolName, ValidateQueryToolName, GetQuestionsAskedToolName];
+    public static IReadOnlyList<string> ToolNames { get; } = [EnrichPromptToolName, SendToolName, ReadLogsToolName, SendLogToolName, GetCitationToolName, .. LexiconToolNames, .. EvaluationToolNames, .. BenchmarkToolNames, GetCostToolName, .. PriceToolNames, .. QueueToolNames, .. UserToolNames, .. JournalToolNames, .. DecisionToolNames, .. MetadataToolNames, .. ConfigureToolNames, .. ModelToolNames, .. BenchmarkReadToolNames, .. OperationalToolNames, .. AssistantNameToolNames, .. DictionaryToolNames, PurgeToolName, .. HearthToolNames, .. OwnerPressToolNames, .. PhotoToolNames, GetDataSizeToolName, GetFunctionsToolName, FindCodeToolName, FindAnswerToolName, ValidateQueryToolName, GetQuestionsAskedToolName];
 
     public const string IdentityPolicy = "authentication-managed-identity";
 
@@ -515,8 +523,9 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
         });
 
     // A tool renamed leaves its old tool and operation behind, and the template then fails validation, since the old operation still names a
-    // request type the schema no longer holds; each is deleted first, and one already gone is no error.
-    public static IReadOnlyList<string> RetiredToolNames { get; } = ["get_places", "start_chunk_fold"];
+    // request type the schema no longer holds; each is deleted first, and one already gone is no error. A name offered again
+    // comes off this list, or the next deploy that leaves its module alone takes the new tool away.
+    public static IReadOnlyList<string> RetiredToolNames { get; } = ["get_places", "start_chunk_fold", "suspect_jokes"];
 
     private static async Task RetireToolsAsync(HttpClient http, DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)
     {
@@ -687,7 +696,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
                 ["Calls"] = $"https://{host}/api/functions as the gateway's identity",
                 ["Device"] = $"{HearthDevice.RouteUrl(context)} admits only a token signed by {maas.Data.HearthWork.DeviceName}'s key, named in {HearthDevice.KeyNamedValueName(context)}",
                 ["Sign-in"] = $"{EveOAuth.Issuer(context)}, through Entra as {clientId}; blocked people are listed in the {EveOAuth.BlockedName(context)} named value",
-                ["Admins"] = $"listed in the {EveOAuth.AdminsName(context)} named value; only they reach {string.Join(", ", LexiconToolNames.Concat(BenchmarkToolNames).Append(GetCostToolName).Concat(PriceToolNames).Concat(QueueToolNames).Concat(UserToolNames).Concat(JournalToolNames).Concat(DecisionToolNames).Concat(MetadataToolNames).Concat(ConfigureToolNames).Concat(ModelToolNames).Concat(BenchmarkReadToolNames).Concat(OperationalToolNames).Concat(HearthToolNames).Concat(OwnerPressToolNames).Concat(PhotoToolNames).Append(GetDataSizeToolName).Append(GetFunctionsToolName).Append(ValidateQueryToolName))}"
+                ["Admins"] = $"listed in the {EveOAuth.AdminsName(context)} named value; only they reach {string.Join(", ", LexiconToolNames.Concat(BenchmarkToolNames).Append(GetCostToolName).Concat(PriceToolNames).Concat(QueueToolNames).Concat(UserToolNames).Concat(JournalToolNames).Concat(DecisionToolNames).Concat(MetadataToolNames).Concat(ConfigureToolNames).Concat(ModelToolNames).Concat(BenchmarkReadToolNames).Concat(OperationalToolNames).Concat(HearthToolNames).Concat(OwnerPressToolNames).Concat(PhotoToolNames).Append(GetDataSizeToolName).Append(GetFunctionsToolName).Append(FindCodeToolName).Append(ValidateQueryToolName))}"
             });
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

@@ -16,7 +16,14 @@ public sealed record GraphNodeSummary(
     long Occurrences,
     DateTimeOffset First,
     DateTimeOffset Last,
-    string Author);
+    string Author)
+{
+    // The best tier the word stands in, Bronze until a Silver node takes it in; empty where everyone's graph is read.
+    public string Tier { get; init; } = string.Empty;
+
+    // The words it was said by, its own first where it was said so.
+    public IReadOnlyList<string> Words { get; init; } = [];
+}
 
 public sealed record GraphNodeTurn(string TurnId, string Prompt);
 
@@ -35,8 +42,16 @@ public sealed record GraphNodesSnapshot(
     // What failed, kept for the log and never shown; the Reason is the one line a person reads.
     public Exception? Failure { get; init; }
 
-    // The plurals counted under their singular, each with it.
-    public IReadOnlyDictionary<string, string>? Joined { get; init; }
+    // Each word drawn only under another, a plural or a form a Silver node took in, with the node it is drawn as.
+    public IReadOnlyDictionary<string, string> DrawnUnder()
+    {
+        var drawn = Nodes.Select(node => node.Name).ToHashSet(StringComparer.Ordinal);
+        return Nodes.SelectMany(node => node.Words.Select(word => (Word: word, Node: node.Name))).Where(said => !drawn.Contains(said.Word))
+            .GroupBy(said => said.Word, StringComparer.Ordinal).Where(said => said.Count() == 1).ToDictionary(said => said.Key, said => said.First().Node, StringComparer.Ordinal);
+    }
+
+    // The words a node was said by, for reading the turns behind it.
+    public IReadOnlyList<string> WordsOf(string node) => Nodes.FirstOrDefault(each => each.Name == node) is { Words.Count: > 0 } found ? found.Words : [node];
 
     public GraphSnapshot ToGraphSnapshot(GraphEdgesSnapshot? edgeSnapshot = null)
     {
@@ -60,7 +75,9 @@ public sealed record GraphNodesSnapshot(
             new GraphRowAuthorship(node.Author),
             Turns: node.Turns,
             Occurrences: node.Occurrences)
-        { SaidAs = PluralForms.SaidAs(node.Name, Joined) is { Count: > 1 } words ? words : [] }).ToArray();
+        { SaidAs = node.Words.Count > 1 || node.Words.Any(word => word != node.Name) ? node.Words : [], Tier = node.Tier }).ToArray();
+        // A word an edge alone holds was made from Bronze as every other was.
+        string untaken = nodes.Any(node => node.Tier.Length > 0) ? ChunkTiers.Bronze : string.Empty;
 
         var edges = edgeSnapshot?.Trails.Select(trail => new GraphSnapshotEdge(
             trail.Id,
@@ -86,7 +103,7 @@ public sealed record GraphNodesSnapshot(
                 ? GraphNodeAuthors.Both : authors[0];
             return new GraphSnapshotNode(id, id, "name", id, string.Empty, 0, 0,
                 incidentEdges.Min(edge => edge.LastSeen), incidentEdges.Max(edge => edge.LastSeen),
-                new Dictionary<string, string>(), new GraphRowAuthorship(author));
+                new Dictionary<string, string>(), new GraphRowAuthorship(author)) { Tier = untaken };
         });
 
         return GraphSnapshot.FromRead(nodes.Concat(endpointNodes).ToArray(), edges, truncated: false,
@@ -111,12 +128,15 @@ public static class GraphNodeDetails
         GraphNodeSummary node,
         IReadOnlyList<GraphNodeTurn> turns,
         Func<DateTimeOffset, string> formatTime,
-        IReadOnlyList<GraphSnapshotEdge>? trails = null,
-        IReadOnlyList<string>? saidAs = null)
+        IReadOnlyList<GraphSnapshotEdge>? trails = null)
     {
         var rows = new List<GraphNodeDetailRow>();
-        if (saidAs is { Count: > 1 })
-            rows.Add(new("Said As", string.Join(", ", saidAs)));
+        if (node.Tier.Length > 0)
+            rows.Add(new("Tier", node.Tier));
+        if (node.Tier.Length > 0 && node.Tier != ChunkTiers.Bronze)
+            rows.Add(new("Made From Bronze", string.Join(", ", node.Words)));
+        else if (node.Words.Count > 1)
+            rows.Add(new("Said As", string.Join(", ", node.Words)));
         rows.AddRange(
         [
             new("Speaker", node.Author),
@@ -161,7 +181,7 @@ public static class GraphNodeSizing
     public static double ValueForTurns(long turns) => Math.Max(1, turns);
 }
 
-// How solid a node or trail is drawn, from how often it was walked against the most walked on the page.
+// How solid a node is drawn, from how often it was walked against the most walked on the page.
 // Log scale, because walk counts run from one to hundreds and a straight line would leave nearly everything faint.
 public static class GraphStrength
 {
@@ -204,16 +224,17 @@ public sealed class GraphNodesReader
     }
 
     // One person's nodes are read from Nodes itself, since the view's first and last seen are everyone's.
-    public string BuildNodesQuery() => _userIds is null ? BuildEveryonesNodesQuery() : $@"{GraphUserScope.TurnsLet(_userIds, _transcriptsTable)}{_nodesTable}
+    public string BuildNodesQuery() => _userIds is null ? BuildEveryonesNodesQuery() : $@"{GraphUserScope.TurnsLet(_userIds, _transcriptsTable)}{GraphTiers.TakenLet(_userIds)}{_nodesTable}
 {GraphUserScope.SpokenByUser}
-{GraphUserScope.Where(_userIds)}{GraphUserScope.Join(_joined, "NodeId")}
-| summarize Turns = tolong(dcount(TranscriptId)), Occurrences = tolong(count()), HasUser = max(toint(isempty(Author) or tolower(Author) == ""user"")), HasEve = max(toint(tolower(Author) == ""eve"")), First = min(Created), Last = max(Created) by Id = NodeId
+{GraphUserScope.Where(_userIds)}{ExcludedWordsTable.LeaveOut("NodeId")}{NodeJudging.LeaveOut("NodeId")}
+| extend Word = NodeId{GraphTiers.DrawAs("NodeId", "Rank")}{GraphUserScope.Join(_joined, "NodeId")}
+| summarize Rank = max(Rank), Words = make_set(Word), Turns = tolong(dcount(TranscriptId)), Occurrences = tolong(count()), HasUser = max(toint(isempty(Author) or tolower(Author) == ""user"")), HasEve = max(toint(tolower(Author) == ""eve"")), First = min(Created), Last = max(Created) by Id = NodeId
 | extend Author = case(HasUser == 1 and HasEve == 1, ""Both"", HasEve == 1, ""Eve"", HasUser == 1, ""User"", ""Unknown"")
-| project name = Id, Turns, Occurrences, First, Last, Author
+| project name = Id, Turns, Occurrences, First, Last, Author, Rank, Words
 | order by name asc";
 
     private string BuildEveryonesNodesQuery() => $@"let authors = {_nodesTable}
-{GraphUserScope.SpokenByUser}
+{GraphUserScope.SpokenByUser}{ExcludedWordsTable.LeaveOut("NodeId")}
 | summarize Turns = dcount(TranscriptId), Occurrences = count(), HasUser = max(toint(isempty(Author) or tolower(Author) == ""user"")), HasEve = max(toint(tolower(Author) == ""eve"")) by Id = NodeId;
 {_nodesView}
 | join kind=inner authors on Id
@@ -222,10 +243,12 @@ public sealed class GraphNodesReader
 | project name = Id, Turns, Occurrences, First = FirstSeen, Last = LastSeen, Author
 | order by name asc";
 
-    public string BuildNodeTurnsQuery(string name) => $@"{GraphUserScope.TurnsLet(_userIds, _transcriptsTable)}let turnIds = {_nodesTable}
-| where NodeId in ({GraphUserScope.Words(name, _joined)})
+    // words are what the node was said by, its own when left out: they find the rows, and only those drawn as the node are kept.
+    public string BuildNodeTurnsQuery(string name, IReadOnlyList<string>? words = null) => $@"{GraphUserScope.TurnsLet(_userIds, _transcriptsTable)}{GraphTiers.TakenLet(_userIds)}let turnIds = {_nodesTable}
+| where NodeId in ({GraphUserScope.Words(words ?? [name])})
 {GraphUserScope.SpokenByUser}
-{GraphUserScope.Where(_userIds)}
+{GraphUserScope.Where(_userIds)}{(_userIds is null ? string.Empty : NodeJudging.LeaveOut("NodeId") + GraphTiers.DrawAs("NodeId"))}{GraphUserScope.Join(_joined, "NodeId")}
+| where NodeId == {KustoText.Quote(name)}
 | distinct TurnId = TranscriptId;
 turnIds
 | join kind=leftouter ({_transcriptsTable}
@@ -244,7 +267,7 @@ turnIds
                 nodes.Count == 0 ? GraphSnapshotState.Empty : GraphSnapshotState.Ready,
                 nodes,
                 null,
-                DateTimeOffset.UtcNow) { Joined = _joined };
+                DateTimeOffset.UtcNow);
         }
         catch (OperationCanceledException)
         {
@@ -259,9 +282,10 @@ turnIds
 
     public async Task<IReadOnlyList<GraphNodeTurn>> ReadNodeTurnsAsync(
         string name,
+        IReadOnlyList<string>? words = null,
         CancellationToken cancellationToken = default)
     {
-        string response = await _executeQuery(BuildNodeTurnsQuery(name), cancellationToken).ConfigureAwait(false);
+        string response = await _executeQuery(BuildNodeTurnsQuery(name, words), cancellationToken).ConfigureAwait(false);
         return KustoTable.Read(response).Select(row => new GraphNodeTurn(
             RequiredText(row, "TurnId"),
             row.Text("Prompt") ?? string.Empty)).ToArray();
@@ -274,7 +298,11 @@ turnIds
             RequiredLong(row, "Occurrences"),
             RequiredTime(row, "First"),
             RequiredTime(row, "Last"),
-            GraphNodeAuthors.Normalize(row.Text("Author") ?? string.Empty))).ToArray();
+            GraphNodeAuthors.Normalize(row.Text("Author") ?? string.Empty))
+        {
+            Tier = GraphTiers.Named(row.Text("Rank")),
+            Words = row.Strings("Words").OrderByDescending(word => word == row.Text("name")).ThenBy(word => word, StringComparer.Ordinal).ToArray()
+        }).ToArray();
 
     private static string RequiredText(KustoRow row, string column)
     {
@@ -301,6 +329,31 @@ turnIds
     }
 }
 
+// Which node a word is drawn as: the Silver node that took in that saying of it, or the Gold one made from it, and itself where none has. A saying is one word
+// in one turn, so a word that means two things is drawn as each where it meant it. Only the drawing reads this. decision-a-word-is-drawn-in-its-best-tier
+public static class GraphTiers
+{
+    // Everyone's graph is drawn without tiers, since each person's nodes are their own.
+    public static string TakenLet(IReadOnlyCollection<string>? userIds)
+        => userIds is null ? string.Empty : "let Taken = materialize(union\n"
+            + $"    ({Standing(EveTables.SilverNodes, "SilverNodeId", userIds)} | project Rank = 1, Head = Words, BronzeNodeIds),\n"
+            + $"    ({Standing(EveTables.GoldNodes, "GoldNodeId", userIds)} | project Rank = 2, Head = Words, BronzeNodeIds)\n"
+            + $"| where isnotempty(Head){ExcludedWordsTable.LeaveOut("Head")}\n"
+            + "| mv-expand BronzeNodeId = BronzeNodeIds to typeof(string)\n"
+            + "| summarize arg_max(Rank, Head) by BronzeNodeId);\n";
+
+    private static string Standing(string table, string id, IReadOnlyCollection<string> userIds)
+        => $"{table} | where UserId in ({string.Join(", ", userIds.Select(KustoText.Quote))}) | summarize arg_max(Made, IsCurrent, Words, BronzeNodeIds) by {id} | where IsCurrent";
+
+    // The column's word replaced by the node it is drawn as, with that node's rank where a column is named for it.
+    public static string DrawAs(string column, string? rank = null)
+        => $"\n| extend BronzeNodeId = strcat(TranscriptId, '|{TranscriptLanes.UserAuthor}|', {column})\n| lookup kind=leftouter (Taken | project BronzeNodeId, Head, TakenRank = Rank) on BronzeNodeId"
+            + $"\n| extend {column} = coalesce(Head, {column}){(rank is null ? string.Empty : $", {rank} = coalesce(TakenRank, 0)")}\n| project-away BronzeNodeId, Head, TakenRank";
+
+    public static string Named(string? rank)
+        => int.TryParse(rank, NumberStyles.Integer, CultureInfo.InvariantCulture, out int at) && at >= 0 && at < TierMetals.All.Count ? TierMetals.All[at].Tier : string.Empty;
+}
+
 // Whose graph the page reads: one person's turns, by the user id every recorded turn carries, or everyone's when none is named.
 public static class GraphUserScope
 {
@@ -319,8 +372,8 @@ public static class GraphUserScope
     private static string Json(IReadOnlyDictionary<string, string> joined)
         => $"dynamic({JsonSerializer.Serialize(joined.OrderBy(pair => pair.Key, StringComparer.Ordinal).ToDictionary(pair => pair.Key, pair => pair.Value))})";
 
-    // Every word a node was said by, quoted for an in().
-    public static string Words(string node, IReadOnlyDictionary<string, string>? joined) => string.Join(", ", PluralForms.SaidAs(node, joined).Select(KustoText.Quote));
+    // Words quoted for an in().
+    public static string Words(IReadOnlyList<string> words) => string.Join(", ", words.Select(KustoText.Quote));
 
     // Only the words the person said: the model's words echo the person back to themselves.
     public const string SpokenByUser = "| where isempty(Author) or tolower(Author) == \"user\"";

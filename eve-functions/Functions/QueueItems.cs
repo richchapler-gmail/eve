@@ -18,18 +18,23 @@ public sealed class QueueItems
     private readonly Func<DateTimeOffset> _now;
     private readonly Func<string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>> _ask;
     private readonly Func<CancellationToken, Task<string>> _askModel;
+    private readonly Action<string> _warn;
+    private readonly Action<string> _fail;
 
     public QueueItems(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, Func<string, CancellationToken, Task> command, Func<DateTimeOffset>? now = null,
-        Func<string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>>? ask = null, Func<CancellationToken, Task<string>>? askModel = null)
+        Func<string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>>? ask = null, Func<CancellationToken, Task<string>>? askModel = null,
+        Action<string>? warn = null, Action<string>? fail = null)
     {
-        _askModel = askModel ?? (_ => Task.FromResult(QueueAsks.Model));
+        _fail = fail ?? (_ => { });
+        _warn = warn ?? (_ => { });
+        _askModel = askModel ?? (_ => Task.FromResult(EvaluationTools.EmbeddedCatalog().RestateModel));
         _query = query ?? throw new ArgumentNullException(nameof(query));
         _command = command ?? throw new ArgumentNullException(nameof(command));
         _now = now ?? (() => DateTimeOffset.UtcNow);
         _ask = ask ?? ((_, _, _, _) => Task.FromResult((string.Empty, "no model is known to the function app", 0L, 0L)));
     }
 
-    // MCP tool: the person asking's newest turn, or the newest holding search, read by Haiku beside the open items' titles; each ask in it, in their
+    // MCP tool: the person asking's newest turn, or the newest holding search, read by a small model beside the open items' titles; each ask in it, in their
     // own words, is appended to the item it belongs to or added as a new item, and the answer says what was entered and what the call used.
     public async Task<JsonNode?> EnterAsksAsync(JsonObject body, CancellationToken cancellationToken)
     {
@@ -101,7 +106,22 @@ public sealed class QueueItems
             return new JsonObject { ["saved"] = false, ["message"] = refusal };
         string answer = item.Approved ? "answered Yes" : "answered No, so what it asked is not to be done";
         await SaveEndedAsync(item, person, answer, cancellationToken).ConfigureAwait(false);
+        if (ApprovedChanges.Lost(item) is { } lost)
+            _fail(lost);
         return new JsonObject { ["saved"] = true };
+    }
+
+    // Private, run by the clock's reading alone: the question's row with the yes taken from what he said, kept only while the question stands as it was read.
+    // Answers why it was not saved, or nothing. decision-what-he-asked-for-goes-live-without-a-press
+    public async Task<string> PutLiveAsync(QueueItem asked, IReadOnlyList<SaidByTheOwner> said, string commit, string why, CancellationToken cancellationToken)
+    {
+        var latest = QueueTable.Latest(QueueTable.Read(await _query(QueueTable.HistoryQuery(asked.ItemId), cancellationToken).ConfigureAwait(false)));
+        if (latest is null || QueueTable.Approvals([latest], asked.Owner).Count == 0)
+            return QueueTable.AlreadyAnswered;
+        if (latest.SavedAt != asked.SavedAt)
+            return QueueTable.Reworded;
+        await SaveEndedAsync(ApprovedFromWords.Row(latest, said, commit, why, _now()), "eve", "answered Yes, by what the owner had asked for", cancellationToken).ConfigureAwait(false);
+        return "";
     }
 
     // An item that ends and what waited on it alone, read only then and written in the one append, so it is never Done with what waited left behind.
@@ -127,7 +147,12 @@ public sealed class QueueItems
             var all = QueueTable.Read(await _query(QueueTable.LatestQuery(null, null, null), cancellationToken).ConfigureAwait(false));
             var everyones = all.Select(item => item with { Owner = QueueTable.OwnerFor(item.Owner, asking) }).ToList();
             string whose = QueueTable.OwnerFor(Text(body, "owner")?.Trim() ?? QueueTable.Eve, asking);
-            return new JsonObject { ["you"] = asking, ["items"] = new JsonArray(QueueTable.Next(everyones, next, whose).Select(item => (JsonNode?)QueueTable.Json(item)).ToArray()) };
+            return new JsonObject { ["you"] = asking, ["items"] = new JsonArray(QueueTable.Next(everyones, next, _now(), whose).Select(each =>
+            {
+                var json = QueueTable.Json(each.Item);
+                json["because"] = each.Because;
+                return (JsonNode?)json;
+            }).ToArray()) };
         }
 
         if (body["inFlight"] is JsonValue flag && flag.TryGetValue(out bool inFlight) && inFlight)
@@ -173,17 +198,28 @@ public sealed class QueueItems
         return answer;
     }
 
+    // The tool as it is called from outside; the clock's own saves go straight to SetAsync, since only they may write as one of eve's own.
+    public async Task<JsonNode?> SetAskedAsync(JsonObject body, CancellationToken cancellationToken)
+        => ManagerAsks.OutsideRefusal(body, (ListIn(body["items"]) ?? []).OfType<JsonObject>()) is { } refusal ? new JsonObject { ["saved"] = false, ["message"] = refusal }
+            : await SetAsync(body, cancellationToken).ConfigureAwait(false);
+
     public async Task<JsonNode?> SetAsync(JsonObject body, CancellationToken cancellationToken)
     {
         string savedBy = NameAskingUser.SavedBy(body);
         bool agent = AgentAccess.Asking(body) is not null;
         string person = agent ? await PersonAsync(body, cancellationToken).ConfigureAwait(false) : savedBy;
-        if (body["items"] is JsonArray many)
+        var many = ListIn(body["items"]);
+        if (many is null && body["items"] is not null)
+            return new JsonObject { ["saved"] = false, ["message"] = "Not saved: items is a JSON list of objects." };
+        if (many is not null)
         {
             if (agent && many.OfType<JsonObject>().Any(one => QueueTable.AgentApprovalRefusal(one, null) is not null))
-                return new JsonObject { ["saved"] = false, ["message"] = QueueTable.AgentsDoNotApprove };
+                return RefusedYes(savedBy, null, QueueTable.AgentsDoNotApprove);
+            if (many.Count > 0 && many.All(one => one is JsonObject change && Text(change, "itemId") is not null))
+                return await ChangeManyAsync(many, savedBy, person, agent, cancellationToken).ConfigureAwait(false);
             var (added, manyRefusal) = QueueTable.AddMany(many, savedBy, _now(), () => "q-" + Guid.NewGuid().ToString("N")[..10], person);
-            if (added is null)
+            manyRefusal ??= added!.Select(each => QueueTable.TitleRefusal(each, null)).FirstOrDefault(why => why is not null);
+            if (added is null || manyRefusal is not null)
                 return new JsonObject { ["saved"] = false, ["message"] = manyRefusal };
             await _command(QueueTable.AppendCommand(added), cancellationToken).ConfigureAwait(false);
             return new JsonObject { ["saved"] = true, ["added"] = added.Count, ["itemIds"] = new JsonArray(added.Select(item => (JsonNode?)item.ItemId).ToArray()) };
@@ -201,9 +237,9 @@ public sealed class QueueItems
         }
 
         if (agent && QueueTable.AgentApprovalRefusal(body, latest) is { } notTheirs)
-            return new JsonObject { ["saved"] = false, ["message"] = notTheirs };
+            return RefusedYes(savedBy, latest, notTheirs);
         var (item, refusal) = QueueTable.Change(body, latest, savedBy, _now(), () => "q-" + Guid.NewGuid().ToString("N")[..10], person);
-        if (item is null)
+        if (item is null || (refusal = QueueTable.TitleRefusal(item, latest)) is not null)
             return new JsonObject { ["saved"] = false, ["message"] = refusal };
         IReadOnlyList<QueueItem> freed = [];
         if (QueueTable.IsSettled(item.Status) && latest is not null && !QueueTable.IsSettled(latest.Status))
@@ -211,11 +247,59 @@ public sealed class QueueItems
         else
             await _command(QueueTable.AppendCommand([item]), cancellationToken).ConfigureAwait(false);
         var answer = new JsonObject { ["saved"] = true, ["item"] = QueueTable.Json(item) };
+        if (QueueTable.CameRound(body, item) is { } round)
+            answer["message"] = round;
         if (item.Comment != latest?.Comment && ApprovalProof.Reminder(item.Comment) is { } reminder)
             answer["message"] = reminder;
         if (freed.Count > 0)
             answer["freed"] = new JsonArray(freed.Select(each => (JsonNode)new JsonObject { ["itemId"] = each.ItemId, ["title"] = each.Title, ["owner"] = QueueTable.OwnerFor(each.Owner, person) }).ToArray());
         return answer;
+    }
+
+    // items as a list, or as the text of one, since a chat offers no field that is a list of objects.
+    private static JsonArray? ListIn(JsonNode? items)
+    {
+        if (items is JsonArray list)
+            return list;
+        try
+        {
+            return items is JsonValue value && value.TryGetValue(out string? text) ? JsonNode.Parse(text) as JsonArray : null;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
+    }
+
+    // Several items changed at once: the list is read once and written once, and nothing is saved unless every change can be.
+    private async Task<JsonNode> ChangeManyAsync(JsonArray many, string savedBy, string person, bool agent, CancellationToken cancellationToken)
+    {
+        var read = QueueTable.Read(await _query(QueueTable.LatestQuery(null, null, null), cancellationToken).ConfigureAwait(false));
+        if (agent && many.OfType<JsonObject>().Select(one => (One: one, Before: read.FirstOrDefault(item => item.ItemId == Text(one, "itemId")))).FirstOrDefault(one => QueueTable.AgentApprovalRefusal(one.One, one.Before) is not null) is { One: not null } theirs)
+            return RefusedYes(savedBy, theirs.Before, QueueTable.AgentsDoNotApprove);
+        var (changed, refusal) = QueueTable.ChangeMany(many, read, savedBy, _now(), person);
+        if (changed is null)
+            return new JsonObject { ["saved"] = false, ["message"] = refusal };
+        await _command(QueueTable.AppendCommand(changed), cancellationToken).ConfigureAwait(false);
+        return new JsonObject { ["saved"] = true, ["changed"] = many.Count, ["freed"] = new JsonArray(changed.Skip(many.Count).Select(item => (JsonNode?)item.ItemId).ToArray()) };
+    }
+
+    // The items whose notes have outgrown their use, written again with the newest alone and all of them left in the item's history; how many, some each time,
+    // since every row travels in one command. decision-an-item-carries-its-newest-note-and-its-history-the-rest
+    public async Task<int> ShortenNotesAsync(CancellationToken cancellationToken)
+    {
+        var rows = await _query(QueueNotes.Query(ManagerAsks.AskOpening), cancellationToken).ConfigureAwait(false);
+        var shortened = QueueNotes.Shortened(QueueTable.Read(rows)).Take(QueueNotes.MostAtOnce).ToList();
+        if (shortened.Count > 0)
+            await _command(QueueTable.AppendCommand(shortened), cancellationToken).ConfigureAwait(false);
+        return shortened.Count;
+    }
+
+    // A yes somebody who may not give one tried to write: said in Logs by who and where, never in the words it sent, which would put them in front of a reader.
+    private JsonObject RefusedYes(string agent, QueueItem? latest, string refusal)
+    {
+        _warn($"{QueueTable.SetFunctionName} refused an approval written by {agent} on {latest?.ItemId ?? "a new item"}");
+        return new JsonObject { ["saved"] = false, ["message"] = refusal };
     }
 
     // Whose queue is being read: the person asking, or for a developer, a tester or a manager the person it works for, since "you" and Owner are never the developer.

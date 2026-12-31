@@ -35,6 +35,12 @@ public sealed class EnrichFunctions
             context.CancellationToken,
             adminOnly: false);
 
+    [Function(maas.Data.NodeRecall.FunctionName)]
+    public Task<IActionResult> TryRecallAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = RoutePrefix + maas.Data.NodeRecall.FunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, maas.Data.NodeRecall.FunctionName, _entryPoints.TryRecallAsync, context.CancellationToken, adminOnly: true);
+
     // enrich_prompt as a stream: a status line each second, which steps have run, which are running and for how long, then its whole record, so
     // the prompt bubble shows what Enrich is doing while it does it.
     [Function(EnrichClient.StreamFunctionName)]

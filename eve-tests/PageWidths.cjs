@@ -1,5 +1,6 @@
 // Opens every page of the web interface at a phone's width and a desk's, in a real browser with stand-in answers, and prints what a person could not
-// reach: a control past the right edge that nothing scrolls to; then walks a phone's Menu and Queue. The folder holds the files as the gateway serves them.
+// reach: a control past the right edge that nothing scrolls to; then walks a phone's Menu and Queue, and
+// the Queue's lists as they read themselves again. The folder holds the files as the gateway serves them.
 const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
@@ -7,7 +8,7 @@ const { withBrowser } = require('./HeadlessBrowser.cjs');
 
 const folder = process.argv[2];
 const items = ['First thing', 'Second thing'].map((title, index) => ({
-    itemId: 'q-' + index, savedAt: '2026-12-24T12:00:00Z', owner: 'me', subject: 'web-interface', title, description: 'What it means', priority: index, status: 'Open', waitsOn: [] }));
+    itemId: 'q-' + index, savedAt: '2026-12-24T12:00:00Z', owner: 'me', subject: 'web-interface', title, description: 'What it means', priority: index, status: 'Open', waitsOn: [], recurrence: index ? 'nightly after 2 AM Central' : '' }));
 
 function answer(message) {
     if (message.method !== 'tools/call') return {};
@@ -93,5 +94,370 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
     await evaluate("location.hash = 'queue'; new Promise(resolve => setTimeout(resolve, 300))"); phone.push(await seen());
     await evaluate("openQueueDetail('q-0')"); phone.push(await seen());
     await press('#queueDetailClose'); phone.push(await seen());
-    console.log(JSON.stringify({ past, headings, desk, phone }));
+
+    // The Queue Widgets: each step sets what the headings say to a word no reading writes, so what moved is seen.
+    await size(1600);
+    // Read once more to its end first, since each reading of the queue draws Active's lists anew.
+    await evaluate("loadQueue()");
+    const badge = "document.querySelector('#activeNext').previousElementSibling.querySelector('.widget-updated')";
+    await until(`!!${badge} && ${badge}.offsetParent !== null`);
+    await evaluate("$('buildLink').onclick()");
+    await until("!!document.querySelector('#whatsNewPopover .widget-updated')");
+    const said = `({ next: ${badge}.textContent, whatsNew: document.querySelector('#whatsNewPopover .widget-updated').textContent, page: $('headerUpdated').textContent })`;
+    const forget = `${badge}.textContent = 'old'; document.querySelector('#page-queue [data-updated]').textContent = 'old'; showUpdated();`;
+    const widgets = { first: await evaluate(said) };
+    widgets.wheels = await evaluate("[...document.querySelectorAll('#activeNext .queue-pill')].map(pill => pill.querySelector('.refresh-wheel')?.title || '')");
+    // One tick of the interval, with the rows the same: the time moves and the rows are not drawn again.
+    await evaluate(`${forget} window.keptRow = document.querySelector('#activeNext .queue-pill'); refreshQueueWidgets()`);
+    await until(`${badge}.textContent !== 'old'`);
+    widgets.tick = await evaluate(said);
+    widgets.sameRow = await evaluate("keptRow === document.querySelector('#activeNext .queue-pill')");
+    // Back to the tab.
+    await evaluate(`${forget} document.dispatchEvent(new Event('visibilitychange'))`);
+    await until(`${badge}.textContent !== 'old'`);
+    // A reading that fails leaves the time and the rows.
+    await evaluate(`${forget} window.answers = callTool; callTool = async () => { throw new Error('No answer'); }; drawQueueWidget($('activeNext'), $('activeNext').queueWidget, true)`);
+    widgets.failed = await evaluate(said);
+    widgets.rowsAfterFailing = await evaluate("document.querySelectorAll('#activeNext .queue-pill').length");
+    // A slow answer that comes after a newer one is let go.
+    widgets.overtaken = await evaluate(`(async () => {
+        const waiting = [];
+        callTool = () => new Promise(resolve => waiting.push(resolve));
+        const older = drawQueueWidget($('activeNext'), $('activeNext').queueWidget, true), newer = drawQueueWidget($('activeNext'), $('activeNext').queueWidget, true);
+        const one = title => ({ you: 'me', items: [{ itemId: 'q-9', title, status: 'Open', owner: 'me' }] });
+        waiting[1](one('Newer')); await newer; waiting[0](one('Older')); await older;
+        callTool = answers;
+        return $('activeNext').textContent.trim();
+    })()`);
+    // A key other than Active shows the queue as it was last read, and says when that was.
+    await evaluate("queueReadAt = new Date(2026, 0, 5, 7, 8, 9); setQueueState('todo')");
+    widgets.toDo = await evaluate("$('headerUpdated').textContent");
+    // The places left for a button, a row of keys and a pager, as they stand once the page has loaded, and three of them pressed.
+    widgets.buttons = await evaluate(`(async () => {
+        const answer = { unfilled: document.querySelectorAll('[data-button], [data-cassette], [data-pager], [data-refresh]').length };
+        // A press wired before its button is drawn reaches nothing, so each that can be pressed now has one, but Try, which sends its form.
+        answer.pressless = Object.keys(BUTTONS).filter(id => !$(id).onclick && !$(id).disabled && !$(id).hidden);
+        const kept = navigator.clipboard, copy = $('turnCopy');
+        Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => {} } });
+        document.querySelector('#logsViews [data-view=errors]').click();
+        answer.keys = ['Logs', document.querySelector('#logsViews .down').dataset.view];
+        document.querySelector('#logsViews [data-view=all]').click();
+        answer.pager = [$('turnNewer').textContent, $('turnOlder').textContent];
+        await copyWith(copy, 'words'); answer.copy = [copy.textContent];
+        await new Promise(resolve => setTimeout(resolve, 1600)); answer.copy.push(copy.textContent);
+        answer.icon = !!copy.querySelector('svg.drawn');
+        // Of the two in the Try's form, only Try sends it.
+        const form = $('spikeSaying'), back = $('spikeBack'), reads = back.onclick, count = () => { answer.sent.push('sent'); };
+        answer.sent = [back.hidden]; form.addEventListener('submit', count); back.onclick = null;
+        back.click(); answer.sent.push('back'); $('spikeTry').click(); answer.sent.push('try');
+        form.removeEventListener('submit', count); back.onclick = reads;
+        await openQueueDetail('q-0'); answer.save = $('queueSave').className; $('queueDetailClose').click();
+        Object.defineProperty(navigator, 'clipboard', { configurable: true, value: kept });
+        return answer;
+    })()`);
+    // A long turn on the Transcripts page in a window of 1322 by 793 at 90%: each box three lines and no more, the rest scrolled to, Packed's legend still
+    // in view, and a box scrolled partway left there when the same turn is read again.
+    await send('Emulation.setDeviceMetricsOverride', { width: 1322, height: 793, deviceScaleFactor: 1, mobile: false });
+    widgets.turnFits = await evaluate(`(async () => {
+        location.hash = 'memory/raw'; await new Promise(resolve => setTimeout(resolve, 150));
+        clearTimeout(turnTimer);
+        document.documentElement.style.setProperty('--magnification', 0.9);
+        const long = 'A shed by the back fence with a green door and a roof that leaks. ', fixed = { state: '', fixes: [], parts: [{ text: long.repeat(20) }] };
+        const side = { text: long.repeat(20), vector: '0.1, 0.2', entities: Array(40).fill({ entity: 'shed', kind: 'noun' }), chunks: Array(9).fill({ chunk: long, kind: 'plan', tier: 'Bronze' }), chunksText: '', chunksLabel: '└ Chunked' };
+        const step = { name: 'Recall', seconds: '1 s', startMs: 0, ms: 900, color: 'red' };
+        const turn = () => ({ exchangeId: 'one', headline: '4 seconds', timestamp: '2026-12-24T12:00:00Z', footer: [{ header: 'Model', value: 'a-model' }], prompt: { ...side, corrected: fixed }, response: side, path: { state: 'Not Used Yet' },
+            timeline: { rows: [{ title: 'Real-Time', steps: [step] }, { title: 'Async', steps: [] }], stretches: [{ start: '2026-12-24T12:00:00Z', fromMs: 0, toMs: 1000, ticks: [0], cut: '' }] },
+            packed: { why: '', has: true, text: 'A prompt', instructions: Array(12).fill(long), instructionsFor: Array(12).fill('all'), memories: Array(9).fill({ chunk: long, kind: 'plan' }), promptChunks: [] } });
+        drawTurn(turn());
+        const view = document.getElementById('turnView'), boxes = [...view.querySelectorAll('.lines')], at = element => element.getBoundingClientRect(), list = view.querySelector('.packed').parentElement, legend = view.querySelector('.value > .legend');
+        const rows = box => new Set([...box.querySelectorAll('.pills > .pill')].map(pill => at(pill)).filter(pill => pill.bottom <= at(box).bottom + 1).map(pill => Math.round(pill.top))).size;
+        const words = box => Math.round(at(box).height / (parseFloat(getComputedStyle(box.querySelector('.text')).fontSize) * 1.15));
+        const answer = { lines: boxes.map(box => box.scrollHeight <= box.clientHeight + 1 ? 'whole' : box.querySelector('.pill') ? rows(box) : words(box)).join(), pastTheFold: Math.max(0, view.scrollHeight - view.clientHeight) };
+        list.scrollTop = list.scrollHeight;
+        answer.legendStays = at(legend).top >= at(legend.parentElement).top && at(legend).bottom <= at(legend.parentElement).bottom;
+        const reached = list.scrollTop;
+        drawTurn(turn());
+        answer.keepsItsPlace = reached > 0 && view.querySelector('.packed').parentElement.scrollTop === reached;
+        document.documentElement.style.removeProperty('--magnification');
+        return answer;
+    })()`);
+    // Pending Approval pressed: the first press on what cannot be undone only asks for a second, and Approve All leaves it alone.
+    widgets.waitingAsks = await evaluate(`(async () => {
+        const host = document.createElement('div');
+        const own = [...document.querySelectorAll('#waitingAsks, #waitingAsksStatus')].map(element => [element, element.id]);
+        own.forEach(([element]) => element.id = '');
+        host.innerHTML = '<span id="waitingAsksStatus"></span><div id="waitingAsks"></div>';
+        document.body.appendChild(host);
+        const waiting = [{ id: 'one', undone: true }, { id: 'two', undone: true }, { id: 'erase', undone: false }].map(ask => ({ ...ask, says: 'Do ' + ask.id, action: 'purge_data', input: {}, askedAt: '2026-12-24T12:00:00Z' }));
+        const pressed = [], kept = callTool, button = selector => host.querySelector(selector), settled = () => new Promise(resolve => setTimeout(resolve, 50));
+        callTool = async (name, given) => { if (name === 'get_waiting_asks') return { asks: waiting }; pressed.push(given.id + ' ' + given.yes); return { done: true }; };
+        waitingAsks = waiting; drawWaitingAsks('');
+        const answer = { all: button('#waitingAsksStatus button').textContent };
+        button('[data-ask=erase] [data-yes]').click(); await settled();
+        answer.first = [button('[data-ask=erase] [data-yes]').textContent, pressed.length];
+        button('[data-ask=erase] [data-yes]').click(); answer.held = [...host.querySelectorAll('button')].every(each => each.disabled); await settled();
+        button('[data-ask=one] [data-no]').click(); await settled();
+        button('#waitingAsksStatus button').click(); await settled();
+        callTool = kept; host.remove(); own.forEach(([element, id]) => element.id = id);
+        return { ...answer, pressed };
+    })()`);
+    // The prompts a try runs, pressed: what is typed in one outlives another being moved, is tried beside the saved words, and each step's two boxes are one size.
+    widgets.prompts = {};
+    for (const [name, width] of [['desk', 1600], ['phone', 390]]) {
+        await size(width);
+        widgets.prompts[name] = await evaluate(`(async () => {
+            const host = document.createElement('div'), page = document.getElementById('configurePrompts'), home = page.parentNode, kept = callTool, sent = [];
+            host.style.cssText = 'position: fixed; inset: 0; overflow: auto'; document.body.appendChild(host); host.appendChild(page); page.hidden = false;
+            const prompt = (name, tier, position, more) => ({ name, group: tier.split(' ')[0], tier, position, does: 'Does a thing.', also: [], size: 'Small', length: 2, words: name + ' words', adds: '', cost: null, changeable: true, inUse: true, job: tier === 'Bronze Chunk' ? 'chunk' : null, tierDoes: 'Does ' + tier + '.',
+                movable: true, sized: tier === 'Silver Chunk', saved: { version: 1, savedAt: '2026-12-29T06:00:00Z', savedBy: 'deploy', because: '' }, ...more });
+            const rows = [prompt('Listen', 'Bronze Chunk', 10), prompt('Find', 'Silver Chunk', 10), prompt('Write', 'Silver Chunk', 20), prompt('Check', 'Silver Chunk', 30, { inUse: false }), prompt('Judge', 'Team', 0, { changeable: false }), prompt('Listen Again', 'Team', 0, { changeable: false, job: 'chunk' }), prompt('Gone', 'Team', 0, { changeable: false, paused: true })];
+            const one = name => rows.find(each => each.name === name);
+            callTool = async (tool, given) => {
+                sent.push([tool, given]);
+                if (tool === 'set_prompt') { Object.assign(one(given.name), given); return { saved: true, message: 'Saved', prompts: [{ ...one(given.name) }] }; }
+                if (tool === 'set_model') { rows.filter(each => each.job === given.job).forEach(each => each.size = given.size); return { message: 'Saved' }; }
+                if (tool === 'get_prompts') return { prompts: rows };
+                const unsaved = JSON.parse(given.unsaved).Write;
+                return { done: true, message: 'One', silver: [], graph: { nodes: [], wrong: [], unread: [], message: '' }, prompts: [], calls: ['Listen', 'Write'].map(name => ({ key: name + (name === 'Write' && unsaved || ''), prompt: name, given: 'given', gave: 'gave', error: '', cost: 0.001, milliseconds: 1000,
+                    chunks: name === 'Write' ? [{ kind: 'plan', words: unsaved || 'A <b>shed</b>' }] : [], rest: name === 'Write' ? '' : 'missing key fact' })) };
+            };
+            const step = name => stepElement(name), press = async (name, key) => { step(name).querySelector('[data-press=' + key + ']').click(); await new Promise(resolve => setTimeout(resolve, 20)); };
+            const gave = name => step(name).querySelector('[data-side=gave]'), box = element => element.getBoundingClientRect();
+            Object.keys(stepStates).forEach(name => delete stepStates[name]); tryLanes = [];
+            drawPrompts(rows.map(each => ({ ...each })));
+            const answer = { before: gave('Write').textContent, off: gave('Check').textContent, listed: document.getElementById('promptGroups').textContent.includes('Judge') && !document.getElementById('promptGroups').textContent.includes('Find') };
+            await press('Write', 'edit');
+            const field = step('Write').querySelector('textarea');
+            field.value = 'New words'; field.dispatchEvent(new Event('input', { bubbles: true }));
+            await press('Check', 'up'); await press('Check', 'up');
+            answer.order = [...document.querySelectorAll('#promptSteps [data-prompt]')].map(each => each.dataset.prompt).join();
+            answer.typed = step('Write').querySelector('textarea').value;
+            await press('Listen', 'off'); await press('Listen', 'copy'); await press('Listen', 'off'); answer.sure = one('Listen').inUse;
+            document.getElementById('tryWords').value = 'A shed'; await press('Write', 'try');
+            answer.tried = sent.filter(([tool]) => tool === 'try_prompts').map(([, given]) => given.unsaved);
+            answer.pills = [...gave('Write').querySelectorAll('.tpill > .words')].map(each => each.textContent);
+            answer.plain = gave('Listen').textContent.includes('missing key fact') && gave('Listen').textContent.includes('The same for both') && !gave('Listen').querySelector('.tpill');
+            await press('Write', 'save');
+            answer.saved = [sent.at(-1)[1].words, sent.at(-1)[1].readVersion, step('Write').querySelector('textarea') === null];
+            // Words with every mark that could be tidied, drawn, run or fetched: what is saved is what was typed, and what is shown holds each character.
+            const typed = '# Rules  \\n\\n1. <turn> \u2014 "a"\\n   - [the person\\'s name]\\n<img src=x onerror="window.ran = 1"><scr' + 'ipt>window.ran = 1</scr' + 'ipt>[a](https://example.com) ![b](https://example.com/b.png)\\n\\n| a | b |\\n| --- | --- |\\n| <examples> | 2 |\\n';
+            await press('Write', 'edit');
+            const again = step('Write').querySelector('textarea');
+            again.value = typed; again.dispatchEvent(new Event('input', { bubbles: true }));
+            const side = name => step('Write').querySelector('[data-side=' + name + ']'), shown = side('preview').querySelector('.as-read');
+            answer.preview = [!side('preview').hidden, box(side('preview')).left > box(side('words')).left, box(side('preview')).top > box(side('words')).top];
+            await press('Write', 'save');
+            const read = side('words').querySelector('.as-read'), whole = side('words').querySelector('.as-sent'), seen = element => element.offsetHeight > 0;
+            answer.exact = [sent.at(-1)[1].words === typed, whole.textContent === typed, shown.innerHTML === read.innerHTML];
+            answer.safe = [['<turn>', "[the person's name]", '<img src=x', '<script>', '[a](https://example.com)', '![b]', '<examples>'].every(each => read.textContent.includes(each)), read.querySelectorAll('img, script, a').length, window.ran === undefined, read.querySelectorAll('td').length];
+            answer.shown = [seen(read), seen(whole)];
+            step('Write').querySelector('[data-sent]').click(); answer.shown.push(seen(read), seen(whole));
+            // A size of a job's is its every prompt's, wherever each is shown.
+            const choose = step('Listen').querySelector('[data-size]'); choose.value = 'Large'; choose.dispatchEvent(new Event('change', { bubbles: true })); await new Promise(resolve => setTimeout(resolve, 20));
+            answer.sized = [sent.filter(([tool]) => tool === 'set_model').map(([, given]) => given.job + ' ' + given.size).join(), [...page.querySelectorAll('[data-size]')].filter(each => each.value === 'Large').map(each => each.dataset.size).join()];
+            const list = document.getElementById('promptGroups'), pills = [...list.querySelectorAll('.prompt-pill')];
+            list.querySelector('.chevron').click();
+            answer.list = [pills.length, list.textContent.includes('Gone'), new Set(pills.map(pill => Math.round(box(pill.querySelector('.length')).right))).size, seen(list.querySelector('.words-frame'))];
+            const pairs = [...document.querySelectorAll('#promptSteps .step-sides')].map(sides => [...sides.querySelectorAll('.step-box')].filter(seen).map(box));
+            answer.sizes = new Set(pairs.flat().map(each => Math.round(each.height))).size; answer.beside = pairs.every(([left, right]) => left.top === right.top); answer.beneath = pairs.every(([left, right]) => right.top > left.bottom);
+            answer.past = [...page.querySelectorAll('button, select, input, textarea')].filter(each => box(each).right > innerWidth + 1).length;
+            callTool = kept; page.hidden = true; home.appendChild(page); host.remove();
+            return answer;
+        })()`);
+    }
+    // A turn's Packed Prompt, its legend against its pills, and whether a pill or a score runs past its box, at a desk and on a phone.
+    const packed = {};
+    for (const [name, width] of [['desk', 1600], ['phone', 390]]) {
+        await size(width);
+        packed[name] = await evaluate(`(() => {
+            const long = 'A shed by the back fence with a green door and a roof that leaks', side = { text: 'Words', entities: [], chunks: [{ chunk: long, kind: 'preference', tier: 'Bronze' }], chunksText: '', chunksLabel: '└ Chunked' }, host = document.createElement('div');
+            host.style.cssText = 'position: fixed; inset: 0; overflow: auto';
+            document.body.appendChild(host);
+            drawTurn({ headline: '', timestamp: '2026-12-24T12:00:00Z', footer: [], prompt: side, response: side, timeline: { rows: [], stretches: [] },
+                packed: { why: '', has: true, text: 'A prompt', instructions: Array(12).fill('An instruction of several words, as long as most are'), instructionsFor: [], memories: [{ chunk: 'A shed', kind: 'plan' }, { chunk: long, kind: 'preference', why: { tier: 'Bronze', name: 'Memory 2', numbers: '' } }],
+                    promptChunks: Array.from({ length: 8 }, (_, index) => ({ number: index + 1, text: 'What of the shed?', memories: index ? [] : [{ chunk: long, kind: 'preference', scores: Array(8).fill('0.6234'), sum: '4.9872' }] })) } }, host);
+            const at = element => element.getBoundingClientRect(), size = selector => parseFloat(getComputedStyle(host.querySelector(selector)).fontSize);
+            const frame = host.querySelector('.value:has(.packed)'), legend = at(frame.querySelector('.legend')), pills = [...host.querySelectorAll('.packed > .pills > .pill')].map(at);
+            const answer = { besideTheFirstRow: pills[0].top < legend.bottom, atTheRight: Math.abs(legend.right - (at(frame).right - parseFloat(getComputedStyle(frame).paddingRight))) < 1,
+                covered: pills.filter(pill => pill.right > legend.left && pill.left < legend.right && pill.bottom > legend.top && pill.top < legend.bottom).length,
+                past: [...host.querySelectorAll('.value .pill, .chunk-math > span')].filter(element => element.offsetParent && at(element).right > at(element.parentElement.closest('.pill, .pills, .packed')).right + 1).length,
+                wordsSeen: [...host.querySelectorAll('.pill > .words')].every(words => at(words).width >= Math.min(40, words.scrollWidth) - 1),
+                scoresApart: [...host.querySelectorAll('.chunk-math > .number')].every(number => { const words = document.createRange(); words.selectNodeContents(number); return at(words).width < at(number).width + 1; }),
+                scoresUnderTheirHeadings: [...host.querySelectorAll('.chunk-math > .heading')].every((heading, index) => Math.abs(at(heading).right - at(host.querySelectorAll('.chunk-math > .number:not(.heading)')[index]).right) < 1),
+                smallerSubItem: size('.label.sub') < size('.label:not(.sub)') };
+            host.remove();
+            return answer;
+        })()`);
+    }
+
+    // Photos: Hearth's pictures arrive a page at a time, one eve has words for on its own card, and one pressed opens over the page, which stays as it is.
+    await evaluate(`(() => {
+        const tall = Object.assign(document.createElement('canvas'), { width: 270, height: 360 }), dot = tall.toDataURL('image/jpeg').split(',')[1], at = '2026-12-01T00:00:00Z';
+        window.asked = [];
+        callTool = async (name, args) => {
+            window.asked.push(name + ' ' + (args.page || args.name || ''));
+            if (name === 'find_photos') return { photos: [{ photoId: 'p', name: 'Lake Day', people: [], pets: ['Rex'], place: '', taken: '', description: 'Rex swims', savedAt: at, storedIn: 'Hearth', keptAt: 'Photos/lake.jpg' },
+                { photoId: 'q', name: 'Old Barn', people: ['Alex'], pets: [], place: 'Oslo', taken: '2025-07-04T00:00:00Z', takenSureness: 'About', description: 'A long day at the barn. '.repeat(20), savedAt: at, storedIn: 'Hearth', keptAt: 'barn.jpg' },
+                { photoId: 'r', name: 'Lost', people: [], pets: [], place: '', taken: '2025-07', description: 'Gone', savedAt: at, storedIn: 'Hearth', keptAt: 'gone.jpg' }] };
+            if (args.name === 'gone.jpg') return { answered: true, answer: { refused: 'Hearth has no picture of that name' } };
+            if (name === 'get_hearth_photo') return { answered: true, answer: { name: args.name, picture: dot + 'AAAA' } };
+            return { answered: true, answer: args.page === 1 ? { photos: [{ name: 'lake.jpg', changed: at, taken: '', picture: dot }, { name: '<b>.heic', changed: at, why: 'Not drawn' }], pages: 2, through: 2, held: 3 }
+                : { photos: [{ name: 'dock.jpg', changed: at, taken: '2026-11-02T08:30:00', picture: dot }], pages: 2, through: 3, held: 3 } };
+        };
+        location.hash = 'photos';
+    })()`);
+    const status = "$('photosStatus').textContent";
+    await until(`${status}.endsWith('2 of 3') && $('photoCards').textContent.includes('no picture of that name')`);
+    const photos = { first: await evaluate("[...document.querySelectorAll('#photoCards .photo')].map(card => [card.querySelector('img').hidden, card.querySelector('.photo-why').textContent])") };
+    photos.words = await evaluate("[...document.querySelectorAll('#photoCards figcaption')].map(words => [...words.children].map(line => line.textContent.slice(0, 40)).join(' / '))");
+    photos.sizes = await evaluate("new Set([...document.querySelectorAll('#photoCards .photo')].map(card => [card.offsetWidth, card.offsetHeight].join())).size");
+    await press('#photosMore');
+    await until(`${status}.endsWith('3 of 3')`);
+    photos.status = await evaluate(status);
+    photos.more = await shows('#photosMore');
+    photos.last = await evaluate("document.querySelector('#photoCards .photo:last-child figcaption').textContent");
+    // What each word is drawn at beside the page's own two small sizes, and how far the words' middle is from the middle of the white they stand in.
+    photos.looks = await evaluate(`(() => {
+        const card = document.querySelector('#photoCards .photo'), sized = words => getComputedStyle(words).fontSize, probe = document.body.appendChild(document.createElement('i'));
+        const role = name => { probe.style.fontSize = 'var(--font-' + name + ')'; return sized(probe); }, small = role('small'), extraSmall = role('extra-small'); probe.remove();
+        const others = [...document.querySelectorAll('#photoCards figcaption > div:not(.photo-name), #photoCards .photo-why')];
+        const middles = [...document.querySelectorAll('#photoCards .photo')].map(each => { const lines = [...each.querySelectorAll('figcaption > div')].map(line => line.getBoundingClientRect()), foot = each.querySelector('.photo-frame').getBoundingClientRect().bottom; return Math.abs((lines[0].top + lines.at(-1).bottom) / 2 - (foot + each.getBoundingClientRect().bottom) / 2); });
+        return { white: getComputedStyle(card).backgroundColor, name: sized(card.querySelector('.photo-name')) === small, others: others.every(each => sized(each) === extraSmall), centered: getComputedStyle(card.querySelector('figcaption')).textAlign === 'center' && middles.every(off => off <= 1) };
+    })()`);
+    const cards = "JSON.stringify([...document.querySelectorAll('#photoCards .photo')].map(card => { const at = card.getBoundingClientRect(); return [at.left, at.top, at.width, at.height]; }))", lay = await evaluate(cards);
+    const last = '#photoCards .photo:last-child img', open = async () => { await press(last); await until("$('popup').open && $('popup').querySelector('img').src.endsWith('AAAA')"); };
+    await open();
+    photos.opened = await evaluate(`(() => { const at = $('popup').getBoundingClientRect(), photo = $('popup').querySelector('.photo'), wide = photo.querySelector('.photo-frame').getBoundingClientRect();
+        return { words: photo.querySelector('figcaption').textContent, still: ${cards} === ${JSON.stringify(lay)}, small: !document.querySelector(${JSON.stringify(last)}).src.endsWith('AAAA'), whole: Math.abs(wide.width / wide.height - 270 / 360) < .02,
+            fits: at.left >= 0 && at.top >= 0 && at.right <= innerWidth && at.bottom <= innerHeight && $('popup').scrollHeight <= $('popup').clientHeight + 1, larger: wide.height > document.querySelector('#photoCards .photo-frame').offsetHeight }; })()`);
+    await press('#popupClose');
+    await until("!$('popup').open && !$('popupInside').innerHTML");
+    const closed = [true];
+    await open();
+    for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await until("!$('popup').open"); closed.push(true);
+    await open();
+    closed.push(await evaluate("(() => { const down = at => at.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); down($('popup').querySelector('figcaption')); const held = $('popup').open; down($('popup')); return held && !$('popup').open; })()"));
+    photos.closed = closed;
+    photos.chosen = await evaluate(`(() => { let asked = 0; const file = $('photoFile'), said = [$('photoChosen').textContent], choose = event => { asked++; event.preventDefault(); };
+        file.addEventListener('click', choose); $('photoChoose').click(); file.removeEventListener('click', choose);
+        const held = new DataTransfer(); held.items.add(new File(['x'], 'lake.jpg')); file.files = held.files; file.dispatchEvent(new Event('change')); said.push($('photoChosen').textContent, String(asked)); file.value = ''; sayPhotoChosen(); return said; })()`);
+    photos.spilling = await evaluate("[...document.querySelectorAll('#photoCards .photo')].filter(card => card.scrollHeight > card.clientHeight + 1).length");
+    photos.asked = await evaluate("asked.filter(each => each.includes('hearth'))");
+    // What matched a memory: right of its Sum at a desk, beneath its scores on a phone, and never past the edge of Packed.
+    const matched = {};
+    for (const [name, width] of [['desk', 1600], ['phone', 390]]) {
+        await size(width);
+        matched[name] = await evaluate(`(() => {
+            const memory = { chunk: 'A shed by the back fence', kind: 'plan', scores: ['0.71', '0.2'], sum: '0.91', summed: true, matchReason: 'Subject Name: shed | Best For Prompt Chunk 1' };
+            const side = { text: 'Words', entities: [], chunks: [], chunksText: '', chunksLabel: '└ Chunked' }, host = document.createElement('div');
+            host.style.cssText = 'position: fixed; inset: 0; overflow: auto';
+            document.body.appendChild(host);
+            drawTurn({ headline: '', timestamp: '2026-12-24T12:00:00Z', footer: [], prompt: side, response: side, timeline: { rows: [], stretches: [] },
+                packed: { why: '', has: true, text: 'A prompt', instructions: [], instructionsFor: [], memories: [memory], promptChunks: [{ number: 1, text: 'What of the shed?', memories: [memory] }, { number: 2, text: 'And the fence?', memories: [] }] } }, host);
+            const at = element => element.getBoundingClientRect(), sum = at(host.querySelector('.number.sum:not(.heading)')), reason = host.querySelector('.reason:not(.named)'), box = at(reason);
+            const answer = { says: reason.textContent, right: box.left >= sum.right, beneath: box.top >= sum.bottom, inside: box.right <= at(host.querySelector('.packed')).right + 1,
+                headings: [...host.querySelectorAll('.chunk-math > .heading, .chunk-math > .named')].filter(heading => heading.offsetParent).map(heading => heading.textContent.replace('\u00a0', ' ')) };
+            host.remove();
+            return answer;
+        })()`);
+    }
+    // The Spike: a turn with a whole way through, the one word pressed, and one with no nodes, its lines and what is lit read off the page.
+    await size(1322);
+    const spike = await evaluate(`(async () => {
+        const side = (text, words, chunks) => ({ text, corrected: null, entities: words.map(entity => ({ entity, kind: 'noun' })), chunks: chunks.map(([chunk, key]) => ({ chunk, key, kind: 'statement', tier: 'Bronze' })) });
+        const why = share => ({ share, tier: 'Silver' }), shed = 'The shed has a green door', boat = 'The boat is by the dock';
+        const turn = { timestamp: '2026-12-24T12:00:00Z', headline: '', times: { embed: 300, words: 280, query: 3600, pack: 9 }, averages: { embed: 340, words: 310, query: 3400, pack: 12, bronzeChunk: 36200 }, prompt: { ...side('Is teh shed or the boat (old) in Oslo green?', ['shed', 'boat', 'Oslo'], [['Alex asked about the shed', 'U|1']]), corrected: { state: '', fixes: ['teh → the'], parts: [{ text: 'Is ', changed: false }, { text: 'the', changed: true }, { text: ' shed or the boat (old) in Oslo green?', changed: false }] } }, response: side('The shed is.', ['door'], [['Eve says the shed is green', 'E|1']]),
+            path: { state: '', matched: [{ word: 'shed', nodes: [{ node: 'shed', tier: 'Silver', score: '1.00' }] }, { word: 'boat', nodes: [{ node: 'boat', tier: 'Bronze', score: '1.00' }] }],
+                pulled: [{ node: 'shed', tier: 'Silver', count: 9, words: [0], chunks: [{ words: shed, tier: 'Silver', score: '0.70' }] }, { node: 'boat', tier: 'Bronze', count: 1, words: [1], chunks: [{ words: boat, tier: 'Bronze', score: '0.40' }] }] },
+            packed: { has: true, text: '', why: '', promptChunks: [], instructions: ['Be brief'], instructionsFor: ['all'], memories: [{ chunk: shed, kind: 'statement', why: why(0.7) }], notPacked: [{ text: 'The boat is by…', score: 0.4, why: 'under the 0.5 bar', tier: 'Bronze' }] },
+            made: { memories: [{ tier: 'Silver', chunk: 'The shed is green', kind: 'statement', from: ['U|1', 'E|1'] }, { tier: 'Gold', chunk: 'The shed stays green', kind: 'statement', from: ['E|1'] }],
+                nodes: [{ tier: 'Silver', id: 's1', node: 'shed', from: ['shed', 'sheds'] }, { tier: 'Silver', id: 's2', node: 'oslo', from: ['oslo'] }, { tier: 'Gold', id: 'g1', node: 'the shed', from: ['s1'] }] } };
+        const before = $('turnView').innerHTML, host = document.createElement('div');
+        host.className = 'flow-view'; host.style.cssText = 'position: fixed; inset: 0; height: 600px';
+        document.body.appendChild(host);
+        const lines = () => flowShown.links.map(link => link.from + ' > ' + link.to), settled = () => new Promise(resolve => setTimeout(resolve, 60));
+        const names = () => [...host.querySelectorAll('.flow-name')].map(name => name.textContent), drawn = () => host.querySelectorAll('.flow-line:not(.tail)').length, pills = () => [...host.querySelectorAll('.tpill.lit .words')].map(words => words.textContent);
+        const wrong = () => [...host.querySelectorAll('.flow-line')].filter(line => /NaN|undefined/.test(line.getAttribute('d'))).length;
+        const feet = () => [...host.querySelectorAll('.flow-box')].map(box => { const foot = box.querySelector('.flow-foot'); return box.dataset.box + ': ' + (!foot ? 'none' : foot.textContent + (foot.classList.contains('joined') ? ' <' : '') + (foot.classList.contains('joins') ? ' >' : '')); });
+        // The high level, then the chunks, the nodes and the recall in detail, and a word's line stays in its own drawing.
+        drawFlow(turn, host, 'all'); await settled();
+        const all = { boxes: names(), drawn: drawn(), wrong: wrong(), tall: host.scrollHeight > host.clientHeight + 1, sideways: host.scrollWidth > host.clientWidth, counts: ['split', 'match', 'pull', 'score', 'cut', 'shuffle', 'pack', 'goldChunk'].map(box => host.querySelector('[data-box=' + box + '] .flow-text').textContent), feet: feet(), spelled: host.querySelector('[data-box=prompt] .flow-half + .flow-half').textContent };
+        drawFlow(turn, host, 'chunk'); await settled();
+        const chunk = { boxes: names(), lines: lines(), drawn: drawn(), wrong: wrong(), tall: host.scrollHeight > host.clientHeight + 1 };
+        drawFlow(turn, host, 'node'); await settled();
+        const node = { boxes: names(), lines: lines(), drawn: drawn(), wrong: wrong(), tall: host.scrollHeight > host.clientHeight + 1, tails: [...host.querySelectorAll('.flow-line.tail')].filter(tail => tail.dataset.line === String(flowShown.links.findIndex(link => link.to === 'silverNode:s2'))).length };
+        host.querySelector('.flow-word').click(); node.lit = pills();
+        // A try: each prompt between what it was given and what came of it, and a memory pressed is lit back to the words it came from.
+        const asked = (prompt, chunks, rest) => ({ key: prompt, prompt, given: '', gave: '', error: '', cost: 0.0012, milliseconds: 900, chunks, rest });
+        const said = 'Alex asked about the shed', tried = triedTurn(turn, { done: true, message: '1 Silver memory, shown and not kept.', prompts: [['Bronze Chunk', 'Listen'], ['Silver Chunk', 'Find'], ['Silver Chunk', 'Write'], ['Silver Node', 'Judge']].map(([tierName, name]) => ({ tierName, name })),
+            calls: [asked('Listen', [{ words: said, kind: 'question' }, { words: 'Every shed gets its day', kind: 'figurative' }], ''), asked('Find', [], '{"matters":[{"about":"the shed"}]}'), asked('Write', [{ words: 'Alex wonders if the shed is green', kind: 'fact' }], '')],
+            silver: [{ memory: 'Alex wonders if the shed is green', kind: 'fact', bronze: [said], words: [] }], graph: { nodes: [{ words: 'shed', forms: ['shed'], type: 'place', bronze: [] }], wrong: [], unread: [], message: '' } });
+        drawFlow(tried, host, 'chunk'); await settled();
+        const inside = (box, at) => host.querySelectorAll('[data-box=' + box + '] .flow-prompt')[at], prompts = box => [...host.querySelectorAll('[data-box=' + box + '] .flow-prompt > .flow-half-name')].map(each => each.textContent);
+        const trial = { stepFeet: feet(), boxes: names(), inBronze: prompts('bronzeChunk'), inSilver: prompts('silverChunk'), wrong: wrong(), gave: inside('silverChunk', 0).textContent, figurative: [host.querySelector('[data-box=bronzeChunk] .left-out .words').textContent, [...host.querySelectorAll('[data-box=bronzeChunk] .flow-list > .flow-says')].at(-1).textContent] };
+        host.querySelector('[data-box=silverChunk] .tpill').click(); trial.lit = pills();
+        drawFlow(tried, host, 'node'); await settled(); trial.nodes = names(); trial.inNodes = prompts('silverNode');
+        drawFlow(tried, host, 'all'); await settled(); trial.feet = feet(); trial.all = [host.querySelector('[data-box=response] .flow-text').textContent, host.querySelector('[data-box=silverChunk] .flow-text').textContent];
+        // A kept turn's prompts, each with what it did: what it changed or turned down told with why, and what it let pass only counted; one that ran twice has one box.
+        const did = (prompt, outcome, memoryId, before, after, why) => ({ tier: 'Silver Chunk', prompt, place: prompt === 'Find' ? 10 : 20, version: 1, outcome, why: why || '', memoryId, about: 'the ' + memoryId, before, after, kind: 'fact', from: ['U|1'] });
+        const judged = (word, outcome, why, from) => ({ word, outcome, why, type: 'place', from });
+        const steps = [did('Find', 'Added', 'M1', '', ''), did('Find', 'Dropped', 'M2', '', '', 'momentary'), did('Check', 'Refused', 'M1', 'It is <b>green</b>.', 'It is <b>green</b>.', 'which shed'), did('Check', 'Passed', 'M3', 'A', 'A'), did('Check', 'Rewritten', 'M1', 'It is green.', 'The shed is green.'),
+            { tier: 'Silver Node', prompt: 'Judge', place: 10, version: 1, outcome: 'Dropped', why: 'one word had no verdict', words: [judged('my', 'No Thing', 'a pointer', []), judged('shed', 'Thing', '', [])] }, { tier: 'Silver Node', prompt: 'Group', place: 20, version: 1, outcome: 'Joined', why: '', words: [judged('shed', 'Joined', '', ['shed', 'sheds']), judged('oslo', 'Passed', '', ['oslo'])] }];
+        const told = (box, at) => [...inside(box, at).children].slice(1).map(each => [...(each.children.length ? each.children : [each])].map(part => part.textContent).join(': '));
+        flowPromptWords = { 'Silver Chunk|Find': { words: 'Find <b>what</b> matters.', version: 2 }, 'Silver Chunk|Check': { words: 'Check it.', version: 1 } };
+        drawFlow({ ...turn, made: { ...turn.made, steps } }, host, 'chunk'); await settled(); trial.kept = { boxes: names(), feet: feet(), wrong: wrong(), find: told('silverChunk', 0), check: told('silverChunk', 1), inside: prompts('silverChunk') };
+        const read = host.querySelector('.flow-prompt-words'), enter = () => read.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); read.click(); trial.kept.whole = [read.classList.contains('whole'), !host.querySelector('.following')]; enter(); trial.kept.whole.push(!read.classList.contains('whole'));
+        const stated = turn.prompt.chunks.find(chunk => chunk.tier === 'Bronze'); trial.kept.twice = flowOf({ ...turn, prompt: { ...turn.prompt, chunks: [stated, { ...stated, chunk: 'It was late', key: 'late' }, stated] } }).links.filter(each => each.to.endsWith('It was late')).map(each => !each.quiet); const quiet = host.querySelector('.flow-word'); quiet.click(); trial.kept.word = pills(); quiet.click(); const nowhere = host.querySelectorAll('.flow-word')[1]; nowhere.click(); trial.kept.nowhere = !host.querySelector('.following'); nowhere.click();
+        drawFlow({ ...turn, made: { ...turn.made, steps } }, host, 'node'); await settled(); trial.kept.nodes = names(); trial.kept.judge = told('silverNode', 0); trial.kept.group = told('silverNode', 1);
+        drawFlow(triedTurn(turn, { done: true, message: '', prompts: [{ tierName: 'Silver Chunk', name: 'Find' }], calls: [asked('Find', [], '{"matters":[]}')], silver: [], graph: { nodes: [], wrong: [], unread: [], message: '' }, steps }), host, 'chunk'); await settled(); trial.kept.tried = told('silverChunk', 0); flowPromptWords = null;
+        drawFlow(turn, host, 'recall'); await settled();
+        const reads = box => host.querySelector('[data-box=' + box + '] .flow-list').innerText.split('\\n').join(' ').split(' ').filter(word => word).join(' ');
+        const answer = { trial, all, chunk, node, lines: lines(), drawn: drawn(), wrong: wrong(), spell: reads('prompt'), split: [...host.querySelectorAll('[data-box=split] .tpill')].map(pill => pill.textContent), score: reads('score'), cut: reads('cut'), pull: reads('pull'),
+            boxes: names(), marked: [...host.querySelectorAll('[data-box=prompt] .flow-word')].map(word => word.textContent),
+            sideways: host.scrollWidth > host.clientWidth, tall: host.scrollHeight > host.clientHeight + 1 };
+        const word = host.querySelector('.flow-word');
+        word.click();
+        answer.lit = pills();
+        word.click();
+        answer.letGo = !host.querySelector('.following, .lit');
+        // A drag moves the lanes and presses nothing, though it ends on a word; a text is left to be selected, and a still press is a press.
+        letDrag(host);
+        const mouse = (kind, target, x) => target.dispatchEvent(new PointerEvent(kind, { bubbles: true, cancelable: true, pointerType: 'mouse', button: 0, clientX: x, clientY: 300 }));
+        const pill = host.querySelector('.flow .tpill[data-thing]'), dragged = (target, by) => { host.scrollLeft = 200; mouse('pointerdown', target, 500); mouse('pointermove', target, 500 - by); const held = host.classList.contains('dragging'); mouse('pointerup', target, 500 - by); target.click(); const pressed = !!host.querySelector('.following'); if (pressed) target.click(); return [Math.round(host.scrollLeft), held, pressed]; };
+        answer.drag = { far: dragged(pill, 150), still: dragged(pill, 1), text: dragged(host.querySelector('.flow-text'), 150) };
+        drawFlow({ ...turn, made: { memories: [], nodes: [], unread: 'busy' } }, host, 'node');
+        answer.unread = host.querySelector('[data-box=silverNode]').textContent;
+        drawFlow({ ...turn, made: null, path: { state: 'Not Used Yet', matched: [], pulled: [] } }, host, 'recall'); await settled();
+        answer.withoutNodes = { says: host.querySelector('[data-box=match]').textContent, lines: lines().filter(line => line.startsWith('prompt:whole > score:')).length };
+        // It opens past what eve said unasked, and Newer shows that one too.
+        const kept = callTool, pages = [], silent = { ...turn, prompt: { ...turn.prompt, text: '' } }; turn.timeline = silent.timeline = { start: turn.timestamp, rows: [{ title: 'Real-Time: 1.0 s', steps: ['embed prompt', 'query chunks', 'pack prompt', 'chunk and embed', 'read elsewhere', 'where we are'].map((name, at) => ({ name, startMs: at * 10, ms: 10, seconds: '10 ms', color: '#59A14F' })) }], stretches: [{ fromMs: 0, toMs: 1000, cut: '', ticks: [], start: turn.timestamp }] };
+        callTool = async (tool, given) => { if (tool === 'get_prompts') return { prompts: [] }; pages.push(given.page); return { turn: given.page < 2 ? silent : turn, more: given.page < 3, page: given.page }; };
+        await loadSpike(); answer.times = $('spikeTimes').querySelector('.label').textContent + ': ' + $('spikeTimes').querySelector('.stretch > :last-child').textContent.replace(/\\s+/g, ' ').trim() + ': ' + $('spikeTimes').querySelectorAll('.step').length; answer.opens = $('spikeStatus').textContent; $('spikeNewer').click(); await settled(); answer.opens += ' / ' + $('spikeStatus').textContent + ' / ' + pages; callTool = kept; spikeNewest = true; spikePage = 0;
+        drawFlow(null, host, 'recall');
+        answer.none = host.textContent; answer.transcriptsLeftAlone = $('turnView').innerHTML === before;
+        host.remove();
+        return answer;
+    })()`);
+    // The graph's search: words wait for Enter, the cross brings the whole graph back in one press, and a search it overtook never lands on it.
+    await evaluate("location.hash = 'graph'; new Promise(resolve => setTimeout(resolve, 300))");
+    const graph = await evaluate(`(async () => {
+        const kept = callTool, asked = [], waiting = [], box = $('graphSearch'), cross = box.nextElementSibling, settled = () => new Promise(resolve => setTimeout(resolve, SEARCH_PAUSE_MILLISECONDS + 100));
+        const crossShows = () => cross.getClientRects().length > 0, says = search => ({ status: search ? '1 of 9 nodes' : '9 nodes', searchLine: search ? 'Nothing in this graph is named ' + search : '', overlay: { title: 'Drawn', detail: search || 'everything' } });
+        const type = async words => { box.value = words; box.dispatchEvent(new Event('input', { bubbles: true })); await settled(); }, enter = () => box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        callTool = async (tool, given) => { asked.push(given.search); return says(given.search); };
+        await loadGraph(); asked.length = 0;
+        const answer = { fits: box.getBoundingClientRect().right <= $('graphGo').getBoundingClientRect().right, crossEmpty: crossShows() };
+        await type('dog'); answer.crossHeld = crossShows(); cross.click(); await settled(); answer.neverSearched = asked.splice(0);
+        await type('dog'); enter(); await settled(); answer.searched = asked.splice(0); answer.line = $('graphSearchLine').textContent;
+        cross.click(); await settled(); answer.cleared = asked.splice(0); answer.after = [box.value, $('graphSearchLine').hidden, $('graphStatus').textContent, crossShows()].join('|');
+        box.value = 'rex'; await loadGraph(); asked.length = 0; cross.click(); await settled(); answer.pickedCleared = asked.splice(0);
+        callTool = (tool, given) => new Promise(resolve => waiting.push(() => resolve(says(given.search))));
+        await type('dog'); enter(); cross.click(); waiting[1](); await settled(); waiting[0](); await settled();
+        answer.overtaken = [$('graphStatus').textContent, $('graphOverlayDetail').textContent, $('graphGo').disabled].join('|');
+        callTool = kept;
+        return answer;
+    })()`);
+    // In letters every console passes on whole, since the one on a Windows runner spoils an arrow or a curled quote.
+    console.log(JSON.stringify({ past, headings, desk, phone, widgets, packed, matched, photos, spike, graph }).replace(/[\u0080-\uffff]/g, letter => '\\u' + letter.charCodeAt(0).toString(16).padStart(4, '0')));
 }).then(() => server.close(), error => { console.error(error.stack); process.exitCode = 1; server.close(); }));

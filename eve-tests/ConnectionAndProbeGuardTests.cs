@@ -560,6 +560,32 @@ public class ConnectionAndProbeGuardTests
     }
 
     // Throws each exception in turn, one per token asked for, so a row's first call can fail differently from its second.
+    // Azure's 409 on a grant is the nightly stop only when the cluster says so. Told in any other words it becomes an item of its own each night, and a real
+    // refusal told as the stop would be tried again and never looked at.
+    [Theory]
+    [InlineData(HttpStatusCode.Conflict, "Starting", true, 1, "refused while it starts again")]
+    [InlineData(HttpStatusCode.Conflict, "Stopped", true, 1, "refused while it is stopped")]
+    [InlineData(HttpStatusCode.Conflict, "Running", false, 1, "refused while it runs, as when it is resized")]
+    [InlineData(HttpStatusCode.Conflict, null, false, 1, "its state refused too")]
+    [InlineData(HttpStatusCode.Conflict, "", false, 1, "an answer that cannot be read")]
+    [InlineData(HttpStatusCode.Forbidden, "Starting", false, 0, "another refusal, which the state does not explain")]
+    public async Task ARefusedGrantIsTheNightlyStopOnlyWhenTheClusterSaysSo(HttpStatusCode refused, string? state, bool stop, int asked, string equivalenceClass)
+    {
+        var urls = new List<string>();
+        using var http = new HttpClient(new ScriptedHandler(request =>
+        {
+            urls.Add(request.RequestUri!.AbsolutePath);
+            return state is null ? new HttpResponseMessage(HttpStatusCode.Forbidden) { Content = new StringContent("") }
+                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(state.Length == 0 ? "a gateway's page" : "{\"properties\":{\"state\":\"" + state + "\"}}") };
+        }));
+        using var refusal = new HttpResponseMessage(refused) { Content = new StringContent("not permitted in the cluster's current state") };
+
+        string why = await RoleAssignmentPlanes.WhyRefusedAsync(http, "/subscriptions/s/resourceGroups/g/providers/Microsoft.Kusto/clusters/evedec/databases/evetestdedb", refusal, default);
+
+        Assert.True(stop == DataExplorerStoppedFailure.NamesStop(why) && stop != why.Contains("not permitted", StringComparison.Ordinal), $"{equivalenceClass}: {why}");
+        Assert.True(urls.Count == asked && urls.All(url => url.EndsWith("/clusters/evedec", StringComparison.Ordinal)), equivalenceClass);
+    }
+
     private sealed class FailingCredential(params Exception[] failures) : TokenCredential
     {
         public int Calls { get; private set; }

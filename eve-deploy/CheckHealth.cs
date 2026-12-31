@@ -94,34 +94,61 @@ public static class CheckHealth
         failed += triageFailed;
         var line = triageFailed == 0 ? ReadLineBackAsync(credential, context, maas.Data.ErrorTriage.FunctionName, asked) : Task.FromResult(0);
 
-        // The test copy also learns, once it has been told something, beside its other questions since a run takes up to a minute or two; prod's own trigger
-        // does it there. decision-a-test-deploy-makes-the-test-copy-learn
+        // The test copy also learns, once it has been told something, beside its other questions since a run takes up to a minute or two; prod's own clock
+        // does it there; while that is paused, only a change to what learns does. decision-a-test-deploy-makes-the-test-copy-learn
         bool test = Environment.GetEnvironmentVariable("EVE_DEPLOY_INSTANCE")?.Trim().StartsWith("test", StringComparison.OrdinalIgnoreCase) == true;
         var learning = Task.FromResult(0);
         var judging = Task.FromResult(0);
+        var parted = Task.FromResult(0);
         var spoken = Task.FromResult(0);
+        var joking = Task.FromResult(0);
         var said = DateTimeOffset.UtcNow;
         string? token = null;
         string ship = TestInstanceUse.Ship(said);
         int sayFailed = 0;
         int? forgot = null;
+        int notReached = 0;
+        string learned = string.Empty;
         if (test)
         {
             (sayFailed, token) = await SayAsync(credential, context, ship);
             failed += sayFailed;
             if (token is not null)
             {
-                learning = RunThroughFactoryAsync(credential, context, DeployDataFactoryMedallionPipeline.PipelineName(context), "was made to learn", TestInstanceUse.JudgeLearning,
-                    async attempt =>
+                async Task AskForItAsync(int attempt)
+                {
+                    bool writtenDown = await WaitForBronzeAsync(credential, context, token, ship, sayAgain: attempt > 1);
+                    // The turn with something worth keeping in it lands first, and settles, so the learning run reads it.
+                    await joking;
+                    await Task.Delay(SettleWait);
+                    // Asked before it learns, while the fact stands in Bronze alone. decision-a-try-asks-for-the-fact-it-told
+                    if (forgot is not null)
+                        return;
+                    forgot = await AskBackAsync(context, TestInstanceUse.Remember(ship, TestInstanceUse.Newcomer(ship)), (status, body) => TestInstanceUse.JudgeRemembered(status, body, ship, writtenDown), token);
+                    if (forgot > 0)
+                        Console.WriteLine($"::error title=Use::somebody new, asked for the {ship}: {await ReadPicksAsync(credential, context, ship, TestInstanceUse.Newcomer(ship))}");
+                    notReached = await AskBackAsync(context, TestInstanceUse.TryRecall(ship, TestInstanceUse.Newcomer(ship)), (status, body) => TestInstanceUse.JudgeTryRecall(status, body, ship), token);
+                    // Told and never failed on: what recall does for somebody who has heard nearly the same thing many times.
+                    await CallAsync(context, TestInstanceUse.Remember(ship, TestInstanceUse.UserId), token);
+                    Console.WriteLine($"::notice title=Use::somebody told of a lamp on every try, asked for the {ship}: {await ReadPicksAsync(credential, context, ship, TestInstanceUse.UserId)}");
+                }
+
+                joking = ReadJokeBackAsync(credential, context, token);
+                learning = TestInstanceUse.Learns(Environment.GetEnvironmentVariable("EVE_DEPLOY_FILES"), maas.Data.NightlyRuns.MedallionPaused is not null)
+                    ? RunThroughFactoryAsync(credential, context, DeployDataFactoryMedallionPipeline.PipelineName(context), "was made to learn", (status, message, activities) =>
                     {
-                        bool writtenDown = await WaitForBronzeAsync(credential, context, token, ship, sayAgain: attempt > 1);
-                        // Asked before it learns, while the fact stands in Bronze alone. decision-a-try-asks-for-the-fact-it-told
-                        forgot ??= await AskBackAsync(context, TestInstanceUse.Remember(ship), (status, body) => TestInstanceUse.JudgeRemembered(status, body, ship, writtenDown), token);
-                    });
+                        var verdict = TestInstanceUse.JudgeLearning(status, message, activities);
+                        learned = verdict.Detail;
+                        return verdict;
+                    }, AskForItAsync)
+                    : AskWithoutLearningAsync(context, AskForItAsync);
                 judging = JudgeSayingsAsync(context, token);
+                parted = AskInPartsAsync(credential, context, token, ship, TestInstanceUse.OtherShip(said));
                 failed += await PressAsync(context, token);
                 failed += await DeveloperAsync(context, token);
                 failed += await EraseAsync(context, token);
+                failed += await TryPromptsAsync(context, token);
+                failed += await DrawTiersAsync(credential, context);
                 spoken = ReadCallBackAsync(credential, context, token);
                 if (context.DefaultDomain is not null && !context.AddUserTried)
                 {
@@ -143,16 +170,33 @@ public static class CheckHealth
             int unasked = forgot ?? 1;
             if (forgot is null)
                 Console.WriteLine($"::error title=Use::{context.PermanentPrefix} could not be asked for what it was told");
-            failed += unasked + unread;
+            failed += unasked + unread + notReached;
             Console.WriteLine($"Use: test answered {3 - sayFailed - unasked - unread} of 3");
         }
         // A copy has nobody's real prompts to read.
         if (!test)
             failed += await ReadLivePromptsAsync(credential, context);
         failed += await judging;
+        failed += await parted;
         failed += await spoken;
+        failed += await joking;
         if (token is not null)
             failed += await AskBackAsync(context, TestInstanceUse.QuestionsAsked(), TestInstanceUse.JudgeQuestionsAsked, token);
+        if (TestInstanceUse.SilverWritten(learned) > 0)
+            failed += await ReadSilverBackAsync(credential, context, said);
+        // After the learning run, so its newest Silver is among what is looked back from.
+        if (token is not null && TestInstanceUse.Marries(Environment.GetEnvironmentVariable("EVE_DEPLOY_FILES")))
+            failed += await MarryAsync(credential, context, token);
+        // Last, since a turn followed is not left for the learning run above.
+        if (token is not null && TestInstanceUse.Follows(Environment.GetEnvironmentVariable("EVE_DEPLOY_FILES")))
+        {
+            failed += await FollowATurnAsync(credential, context, token);
+            // After it, since its line in Logs is what Silver's times are read from.
+            failed += await AskBackAsync(context, TestInstanceUse.DrawTimes(), TestInstanceUse.JudgeTimes, token);
+        }
+        // Words from the code would chunk a turn as well, so only its line says the Prompts table was read.
+        if (token is not null)
+            failed += await ReadLineBackAsync(credential, context, "embed_turn", said, maas.Data.PromptTable.ChunkedByVersion);
         failed += await line;
 
         // Kept in Logs for the page's In Flight, which has no other sight of the test copy: decision-the-test-copys-last-try-is-a-line-in-logs
@@ -165,6 +209,21 @@ public static class CheckHealth
 
         Console.WriteLine(failed == 0 ? $"Health: {context.PermanentPrefix} answers" : $"Health: {failed} not answering");
         return failed == 0 ? 0 : 1;
+    }
+
+    // The fact is still asked for while learning is paused; one that could not be asked is told as unasked by the caller.
+    private static async Task<int> AskWithoutLearningAsync(DeployContext context, Func<int, Task> ask)
+    {
+        Console.WriteLine($"Learning: {context.PermanentPrefix} was not made to learn, {maas.Data.NightlyRuns.MedallionPaused}");
+        try
+        {
+            await ask(1);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Console.WriteLine($"Learning: {OneLine(ex.Message)}");
+        }
+        return 0;
     }
 
     // Every instance is asked one question by its own factory, prod above all, since the deploy identity may not call prod.
@@ -220,7 +279,7 @@ public static class CheckHealth
     private static readonly TimeSpan LineWait = TimeSpan.FromMinutes(5);
 
     // An empty Logs page is good news only while eve can write to it, so the line of a call just answered is read back.
-    private static async Task<int> ReadLineBackAsync(TokenCredential credential, DeployContext context, string function, DateTimeOffset since)
+    private static async Task<int> ReadLineBackAsync(TokenCredential credential, DeployContext context, string function, DateTimeOffset since, string? holding = null)
     {
         var watch = System.Diagnostics.Stopwatch.StartNew();
         string answer = string.Empty;
@@ -230,7 +289,7 @@ public static class CheckHealth
             var client = new DataExplorerClient(database.QueryUri, database.DatabaseName, credential, new SilentLog());
             while (watch.Elapsed < LineWait)
             {
-                answer = await client.QueryAsync(TestInstanceUse.LineQuery(function, since), CancellationToken.None);
+                answer = await client.QueryAsync(TestInstanceUse.LineQuery(function, since, holding), CancellationToken.None);
                 if (OneNumber(answer) is > 0)
                 {
                     Console.WriteLine($"Healthy: {function}'s own line reached {context.PermanentPrefix}'s Logs, {watch.Elapsed.TotalSeconds:0}s");
@@ -294,6 +353,30 @@ public static class CheckHealth
     // A turn's chunks are made after send_event answers and reach the table through the Event Hub, so a run started at once reads nothing.
     private static readonly TimeSpan BronzeWait = TimeSpan.FromMinutes(3);
 
+    // What recall kept of a question just asked, which reaches its table through the Event Hub some seconds later.
+    private static async Task<string> ReadPicksAsync(TokenCredential credential, DeployContext context, string ship, string person)
+    {
+        try
+        {
+            if (await DataExplorerDatabase.LocateAsync(credential, context, CancellationToken.None) is not { } database)
+                return TestInstanceUse.Picks(null);
+            var client = new DataExplorerClient(database.QueryUri, database.DatabaseName, credential, new SilentLog());
+            string? kept = null;
+            for (var watch = System.Diagnostics.Stopwatch.StartNew(); kept is null && watch.Elapsed < PicksWait;)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(5));
+                kept = maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.KeptQuery(ship, person), CancellationToken.None)).Select(row => row.Text("PackedPrompt")).FirstOrDefault();
+            }
+            return TestInstanceUse.Picks(kept);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            return $"what recall kept of it could not be read: {OneLine(ex.Message)}";
+        }
+    }
+
+    private static readonly TimeSpan PicksWait = TimeSpan.FromSeconds(60);
+
     // Whether the fact was written down as a chunk, which one that cannot be looked for is taken to be.
     private static async Task<bool> WaitForBronzeAsync(TokenCredential credential, DeployContext context, string token, string ship, bool sayAgain)
     {
@@ -310,25 +393,59 @@ public static class CheckHealth
         bool landed = await TestInstanceUse.WaitForFactAsync(
             async () =>
             {
-                answer = await client.QueryAsync(maas.Data.ChunkRefining.BronzeLeftQuery(TestInstanceUse.UserId), CancellationToken.None);
+                answer = await client.QueryAsync(maas.Data.SilverMaking.UnreadCountQuery(TestInstanceUse.UserId), CancellationToken.None);
                 return OneNumber(answer) is > 0 && OneNumber(await client.QueryAsync(TestInstanceUse.LandedQuery(ship), CancellationToken.None)) is > 0;
             },
             async () =>
             {
                 toldAgain = true;
-                await CallAsync(context, TestInstanceUse.Say(ship), token);
+                await CallAsync(context, TestInstanceUse.Tell(ship), token);
             },
             () => watch.Elapsed,
             () => Task.Delay(TimeSpan.FromSeconds(5)));
-        Console.WriteLine($"Learning: {OneNumber(answer)?.ToString() ?? "an unreadable count of"} Bronze to read after {watch.Elapsed.TotalSeconds:0}s");
+        Console.WriteLine($"Learning: {OneNumber(answer)?.ToString() ?? "an unreadable count of"} turns to read after {watch.Elapsed.TotalSeconds:0}s");
         if (!toldAgain)
             return landed;
 
-        var written = maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.WrittenQuery(began), CancellationToken.None)).Select(row => row.Text("Chunk") ?? string.Empty);
+        var written = maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.WrittenQuery(ship, began), CancellationToken.None)).Select(row => row.Text("Chunk") ?? string.Empty);
         string line = TestInstanceUse.ToldAgainLine(context.PermanentPrefix, ship, landed, written);
         Console.WriteLine(line);
         await DeployAll.SendToLogsAsync(credential, context, [DeployAll.Entry(maas.Data.LogLevels.Info, line)]);
         return landed;
+    }
+
+    // Somebody told of two ships asks for both in one message. A fact a model wrote down without its ship is said and not failed on, since the one-ship question already judges that.
+    private static async Task<int> AskInPartsAsync(TokenCredential credential, DeployContext context, string token, string first, string second)
+    {
+        string person = TestInstanceUse.ToldOfBoth(first, second);
+        try
+        {
+            if (await DataExplorerDatabase.LocateAsync(credential, context, CancellationToken.None) is not { } database)
+                throw new InvalidOperationException("no Data Explorer database");
+            var client = new DataExplorerClient(database.QueryUri, database.DatabaseName, credential, new SilentLog());
+            async Task<bool> ToldAsync(string ship)
+            {
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                Task TellAsync() => CallAsync(context, TestInstanceUse.Tell(ship, person), token);
+                await TellAsync();
+                return await TestInstanceUse.WaitForFactAsync(
+                    async () => OneNumber(await client.QueryAsync(TestInstanceUse.LandedQuery(ship, person), CancellationToken.None)) is > 0,
+                    TellAsync, () => watch.Elapsed, () => Task.Delay(TimeSpan.FromSeconds(5)));
+            }
+            var told = await Task.WhenAll(ToldAsync(first), ToldAsync(second));
+            if (told.Contains(false))
+            {
+                Console.WriteLine($"::warning title=Use::{context.PermanentPrefix} was not asked two questions in one message, since no chunk holds the {(told[0] ? second : first)}");
+                return 0;
+            }
+            await Task.Delay(SettleWait);
+            return await AskBackAsync(context, TestInstanceUse.TryRecallInParts(first, second), (status, body) => TestInstanceUse.JudgeTryRecallInParts(status, body, first, second), token);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Console.WriteLine($"::error title=Use::{context.PermanentPrefix} could not be asked two questions in one message: {OneLine(ex.Message)}");
+            return 1;
+        }
     }
 
     // A chat's ask waits and only the page's press starts it, on the real function app and its storage.
@@ -353,6 +470,94 @@ public static class CheckHealth
         var (outcome, detail) = TestInstanceUse.JudgeDeveloper(queue, talks.Status);
         bool answered = outcome == TestInstanceUse.Outcome.Answered;
         Console.WriteLine($"{(answered ? "Healthy: " : "::error title=Developer::")}{context.PermanentPrefix}, asked as a developer: {detail}");
+        return answered ? 0 : 1;
+    }
+
+    // The Prompts page's try, asked a step at a time as the page asks, since a fake model can't show that a real one's replies are handed back whole.
+    private static async Task<int> TryPromptsAsync(DeployContext context, string token)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var (saidAt, replies) = (DateTimeOffset.UtcNow, "[]");
+        var (outcome, detail) = (TestInstanceUse.Outcome.Failed, "it never ended");
+        for (int step = 0; step < TestInstanceUse.MostTrySteps; step++)
+        {
+            var (status, body) = await CallAsync(context, TestInstanceUse.TryPrompts(saidAt, replies), token);
+            (var verdict, replies) = TestInstanceUse.JudgeTryPrompts(status, body);
+            if (verdict is null)
+                continue;
+            (outcome, detail) = verdict.Value;
+            break;
+        }
+        bool answered = outcome == TestInstanceUse.Outcome.Answered;
+        Console.WriteLine($"{(answered ? "Healthy: " : "::error title=Try Prompts::")}{context.PermanentPrefix}, asked to try its prompts: {detail}, {watch.Elapsed.TotalSeconds:0}s");
+        return answered ? 0 : 1;
+    }
+
+    // The graph page's own queries over a made-up graph, since a fake answer can't show which node a word is drawn as.
+    private static async Task<int> DrawTiersAsync(TokenCredential credential, DeployContext context)
+    {
+        var (outcome, detail) = (TestInstanceUse.Outcome.Failed, "no database was found");
+        try
+        {
+            if (await DataExplorerDatabase.LocateAsync(credential, context, CancellationToken.None) is { } database)
+            {
+                var client = new DataExplorerClient(database.QueryUri, database.DatabaseName, credential, new SilentLog());
+                (outcome, detail) = TestInstanceUse.JudgeTiers(maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.TieredNodesQuery, CancellationToken.None)),
+                    maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.TieredEdgesQuery, CancellationToken.None)));
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            detail = OneLine(ex.Message);
+        }
+        bool answered = outcome == TestInstanceUse.Outcome.Answered;
+        Console.WriteLine($"{(answered ? "Healthy: " : "::error title=Graph Tiers::")}{context.PermanentPrefix}, asked to draw a graph: {detail}");
+        return answered ? 0 : 1;
+    }
+
+    // Gold kept, then read back as recall and the next look back read it; first the look back itself over made-up rows, since the copy's own can't show what is left out.
+    private static async Task<int> MarryAsync(TokenCredential credential, DeployContext context, string token)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var (outcome, detail) = (TestInstanceUse.Outcome.Failed, "no database was found");
+        try
+        {
+            if (await DataExplorerDatabase.LocateAsync(credential, context, CancellationToken.None) is { } database)
+            {
+                var client = new DataExplorerClient(database.QueryUri, database.DatabaseName, credential, new SilentLog());
+                async Task<IReadOnlyList<maas.Data.KustoRow>> ReadAsync(string query) => maas.Data.KustoTable.Read(await client.QueryAsync(query, CancellationToken.None));
+                (outcome, detail) = TestInstanceUse.JudgePretendGold(await ReadAsync(TestInstanceUse.PretendGoldQuery));
+                var ids = (await ReadAsync(TestInstanceUse.ToMarryQuery)).Select(row => row.Text("MemoryId") ?? string.Empty).ToList();
+                if (ids.Count == 0)
+                    detail += "; every memory of the parrot is in a Gold already";
+                else if (outcome == TestInstanceUse.Outcome.Answered)
+                {
+                    var since = DateTimeOffset.UtcNow.AddSeconds(-5);
+                    var (status, body) = await CallAsync(context, TestInstanceUse.MakeGold(ids), token);
+                    (outcome, string told) = TestInstanceUse.JudgeGold(status, body);
+                    detail += $"; {told}";
+                    if (outcome == TestInstanceUse.Outcome.Answered)
+                    {
+                        (outcome, string kept) = (TestInstanceUse.Outcome.Failed, "what was kept did not land");
+                        for (var asked = watch.Elapsed; watch.Elapsed - asked < BronzeWait;)
+                        {
+                            await Task.Delay(TimeSpan.FromSeconds(5));
+                            if (TestInstanceUse.JudgeGoldKept(body, await ReadAsync(TestInstanceUse.GoldKeptQuery(since))) is not { } verdict)
+                                continue;
+                            (outcome, kept) = verdict;
+                            break;
+                        }
+                        detail += $"; {kept}";
+                    }
+                }
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            (outcome, detail) = (TestInstanceUse.Outcome.Failed, OneLine(ex.Message));
+        }
+        bool answered = outcome == TestInstanceUse.Outcome.Answered;
+        Console.WriteLine($"{(answered ? "Healthy: " : "::error title=Gold::")}{context.PermanentPrefix}, asked to marry memories: {detail}, {watch.Elapsed.TotalSeconds:0}s");
         return answered ? 0 : 1;
     }
 
@@ -402,6 +607,120 @@ public static class CheckHealth
         }
         Console.WriteLine($"::error title=Health::a spoken call sent to {context.PermanentPrefix} did not read back in {watch.Elapsed.TotalSeconds:0}s; it answered {status}: {said}");
         return 1;
+    }
+
+    // A turn is read for Silver once its Bronze has stood this long, and a little over.
+    private static readonly TimeSpan SettleWait = TimeSpan.FromSeconds(75);
+
+    // The Silver the copy said it wrote, read back in its own words, since a send that never lands moves the mark past the turns and loses them.
+    private static async Task<int> ReadSilverBackAsync(TokenCredential credential, DeployContext context, DateTimeOffset since)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        string found = "no database was found";
+        try
+        {
+            if (await DataExplorerDatabase.LocateAsync(credential, context, CancellationToken.None) is { } database)
+            {
+                var client = new DataExplorerClient(database.QueryUri, database.DatabaseName, credential, new SilentLog());
+                while (watch.Elapsed < BronzeWait)
+                {
+                    var rows = maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.SilverQuery(since), CancellationToken.None));
+                    if (rows.Count > 0)
+                    {
+                        var (outcome, detail) = TestInstanceUse.JudgeSilver(rows);
+                        bool ok = outcome == TestInstanceUse.Outcome.Answered;
+                        string made = $"{context.PermanentPrefix}, {detail}, {watch.Elapsed.TotalSeconds:0}s";
+                        Console.WriteLine(ok ? $"Healthy: {made}" : $"::error title=Health::{made}");
+                        return ok ? 0 : 1;
+                    }
+                    await Task.Delay(TimeSpan.FromSeconds(5));
+                }
+                found = "none landed";
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            found = OneLine(ex.Message);
+        }
+        Console.WriteLine($"::error title=Health::the Silver {context.PermanentPrefix} wrote did not read back in {watch.Elapsed.TotalSeconds:0}s: {found}");
+        return 1;
+    }
+
+    // The app reads the switch once a minute.
+    private static readonly TimeSpan SwitchWait = TimeSpan.FromSeconds(70);
+
+    // A turn told to the copy with Silver Follows Bronze on, and the nodes made of it by themselves read back. decision-silver-follows-bronze
+    private static async Task<int> FollowATurnAsync(TokenCredential credential, DeployContext context, string token)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var (outcome, detail) = (TestInstanceUse.Outcome.Failed, string.Empty);
+        try
+        {
+            var client = await DataExplorerDatabase.LocateAsync(credential, context, CancellationToken.None) is { } database
+                ? new DataExplorerClient(database.QueryUri, database.DatabaseName, credential, new SilentLog())
+                : throw new InvalidOperationException("no database was found");
+            var (status, body) = await CallAsync(context, TestInstanceUse.FollowBronze(on: true), token);
+            detail = $"the switch answered {status}: {OneLine(body)}";
+            await Task.Delay(SwitchWait);
+            var said = DateTimeOffset.UtcNow.AddSeconds(-5);
+            if (status == 200)
+            {
+                (status, body) = await CallAsync(context, TestInstanceUse.Joke(), token);
+                detail = $"no Silver node of a turn told to it, or no step of the prompts that made it, landed; the turn answered {status}: {OneLine(body)}";
+            }
+            for (var since = watch.Elapsed; status == 200 && watch.Elapsed - since < BronzeWait;)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(5));
+                if (TestInstanceUse.JudgeFollowed(maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.FollowedLinesQuery(said), CancellationToken.None)),
+                        maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.FollowedNodesQuery(said), CancellationToken.None)),
+                        maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.FollowedStepsQuery(said), CancellationToken.None))) is not { } verdict)
+                    continue;
+                (outcome, detail) = verdict;
+                break;
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            detail = OneLine(ex.Message);
+        }
+        await CallAsync(context, TestInstanceUse.FollowBronze(on: false), token);
+        bool answered = outcome == TestInstanceUse.Outcome.Answered;
+        Console.WriteLine($"{(answered ? "Healthy: " : "::error title=Follow Bronze::")}{context.PermanentPrefix}, told a turn: {detail}, {watch.Elapsed.TotalSeconds:0}s");
+        return answered ? 0 : 1;
+    }
+
+    // A plain fact and a joke told to the copy, and the kinds it filed them under; chunks that never land are said and not failed, since the fact told
+    // above already fails a copy that writes nothing down. decision-a-joke-is-kept-and-never-remembered
+    private static async Task<int> ReadJokeBackAsync(TokenCredential credential, DeployContext context, string token)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var said = DateTimeOffset.UtcNow.AddSeconds(-5);
+        var (status, body) = await CallAsync(context, TestInstanceUse.Joke(), token);
+        string why = $"it answered {status}: {OneLine(body)}";
+        try
+        {
+            var client = await DataExplorerDatabase.LocateAsync(credential, context, CancellationToken.None) is { } database
+                ? new DataExplorerClient(database.QueryUri, database.DatabaseName, credential, new SilentLog())
+                : throw new InvalidOperationException("no database was found");
+            while (status == 200 && watch.Elapsed < BronzeWait)
+            {
+                var landed = maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.JokeQuery(said), CancellationToken.None));
+                if (TestInstanceUse.JudgeJoke(landed) is { } verdict)
+                {
+                    bool ok = verdict.Outcome == TestInstanceUse.Outcome.Answered;
+                    string found = $"{context.PermanentPrefix}, {verdict.Detail}, {watch.Elapsed.TotalSeconds:0}s";
+                    Console.WriteLine(ok ? $"Healthy: {found}" : $"::error title=Health::{found}");
+                    return ok ? 0 : 1;
+                }
+                await Task.Delay(TimeSpan.FromSeconds(5));
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            why = OneLine(ex.Message);
+        }
+        Console.WriteLine($"::warning title=Health::a plain fact and a joke told to {context.PermanentPrefix} did not both read back in {watch.Elapsed.TotalSeconds:0}s; {why}");
+        return 0;
     }
 
     // A model's answer varies, so sayings judged wrongly are judged once more before the deploy fails. decision-a-try-has-the-copy-judge-chunks-with-known-answers
@@ -485,6 +804,8 @@ public static class CheckHealth
         Console.WriteLine(answered
             ? $"Healthy: {call.Function} on test, {detail}, {watch.Elapsed.TotalSeconds:0.0}s"
             : $"::error title=Use::{call.Function} on test answered {detail}, {watch.Elapsed.TotalSeconds:0.0}s");
+        // Told alone, so the ship's fact is all this person has heard; one that does not land is told once more, and then said not to have.
+        await CallAsync(context, TestInstanceUse.Tell(ship), token);
         return (answered ? 0 : 1, token);
     }
 

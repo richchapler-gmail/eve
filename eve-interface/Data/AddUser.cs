@@ -57,9 +57,12 @@ public sealed class AddUser
     }
 
     // Eve Users is named for the instance, as the function app is: evefunc's group is eveusers.
-    public static string? GroupName(string? siteName)
+    public static string? GroupName(string? siteName) => InstanceName(siteName) is { } instance ? instance + GroupSuffix : null;
+
+    // What every name of this instance begins with, read from the function app's own.
+    public static string? InstanceName(string? siteName)
         => siteName is { Length: > 0 } && siteName.EndsWith(FunctionAppSuffix, StringComparison.OrdinalIgnoreCase) && siteName.Length > FunctionAppSuffix.Length
-            ? siteName[..^FunctionAppSuffix.Length].ToLowerInvariant() + GroupSuffix
+            ? siteName[..^FunctionAppSuffix.Length].ToLowerInvariant()
             : null;
 
     // Shown once and changed at first sign-in, so it is never kept; four kinds of character, as Entra's password rule asks.

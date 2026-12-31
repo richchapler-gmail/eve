@@ -45,7 +45,7 @@ public sealed class OwnerPress
     public const int LongestAsk = 20_000;
 
     // Hearth's command tool, once there is one, is a line here and starts only from a press too.
-    public static IReadOnlyList<string> Actions { get; } = [HearthWork.StartFunctionName, ConfigureAnswer.SetInstructionFunctionName, maas.Purge.PurgeRecordedData.ToolName, AddUser.FunctionName];
+    public static IReadOnlyList<string> Actions { get; } = [HearthWork.StartFunctionName, ConfigureAnswer.SetInstructionFunctionName, PromptTable.SetFunctionName, maas.Purge.PurgeRecordedData.ToolName, AddUser.FunctionName];
 
     private static readonly JsonSerializerOptions Readable = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
@@ -53,9 +53,14 @@ public sealed class OwnerPress
     private readonly Func<DateTimeOffset> _now;
     private readonly IReadOnlyDictionary<string, Func<JsonObject, CancellationToken, Task<JsonNode?>>> _work;
     private readonly Action<string>? _log;
+    private readonly Func<JsonObject, CancellationToken, Task<JsonNode?>>? _questions;
+    private readonly Func<JsonObject, CancellationToken, Task<JsonNode?>>? _answerQuestion;
 
-    public OwnerPress(IWaitingAskStore store, Func<DateTimeOffset> now, IReadOnlyDictionary<string, Func<JsonObject, CancellationToken, Task<JsonNode?>>> work, Action<string>? log = null)
+    public OwnerPress(IWaitingAskStore store, Func<DateTimeOffset> now, IReadOnlyDictionary<string, Func<JsonObject, CancellationToken, Task<JsonNode?>>> work, Action<string>? log = null,
+        Func<JsonObject, CancellationToken, Task<JsonNode?>>? questions = null, Func<JsonObject, CancellationToken, Task<JsonNode?>>? answerQuestion = null)
     {
+        _questions = questions;
+        _answerQuestion = answerQuestion;
         _store = store;
         _now = now;
         _work = work;
@@ -90,7 +95,7 @@ public sealed class OwnerPress
             [WaitingField] = true,
             ["done"] = false,
             ["ask"] = says,
-            ["message"] = "Not done yet. A chat can ask for this and only the person can start it: it waits at the top of eve's web page, under Waiting for Your Yes, for one day. Tell them so, and do not try another way.",
+            ["message"] = "Not done yet. A chat can ask for this and only the person can start it: it waits on the Dashboard of eve's web page, under Pending Approval, for one day. Tell them so, and do not try another way.",
         };
     }
 
@@ -98,13 +103,19 @@ public sealed class OwnerPress
     public async Task<JsonNode?> ListAsync(JsonObject body, CancellationToken cancellationToken)
     {
         var waiting = TextOf(body, UserIdField) is { } user ? await WaitingForAsync(user, cancellationToken).ConfigureAwait(false) : [];
+        var questions = (await QuestionsAsync(body, cancellationToken).ConfigureAwait(false)).Select(question => (JsonNode?)new JsonObject
+        {
+            [IdField] = question.Id, ["action"] = QuestionAction, ["says"] = question.Says, ["undone"] = !ApproveAllRules.IsCareful($"{question.Says}\n{question.Words}"),
+            ["inApproveAll"] = ApproveAllRules.IsInApproveAll(question.Says, question.Words),
+            ["askedAt"] = question.SavedAt, ["input"] = new JsonObject { ["words"] = question.Words },
+        });
         return new JsonObject
         {
             ["asks"] = new JsonArray(waiting.Select(ask => (JsonNode?)new JsonObject
             {
                 [IdField] = ask.Id, ["action"] = ask.Action, ["says"] = Says(ask.Action, ask.Input), ["undone"] = CanBeUndone(ask.Action),
                 ["askedAt"] = ask.AskedAt.ToString("O"), ["input"] = WithoutUser(ask.Input),
-            }).ToArray()),
+            }).Concat(questions).ToArray()),
         };
     }
 
@@ -114,17 +125,42 @@ public sealed class OwnerPress
         string? user = TextOf(body, UserIdField), id = TextOf(body, IdField);
         if (body[YesField] is not JsonValue answer || !answer.TryGetValue(out bool yes))
             throw new ArgumentException($"{YesField} is true to start it or false to drop it.");
+        if (id?.StartsWith("q-", StringComparison.Ordinal) == true)
+            return await AnswerQuestionAsync(body, id, yes, cancellationToken).ConfigureAwait(false);
         if (user is null || (await WaitingForAsync(user, cancellationToken).ConfigureAwait(false)).FirstOrDefault(each => each.Id == id) is not { } ask
             || await _store.TakeAsync(ask.Id, cancellationToken).ConfigureAwait(false) is null)
             return new JsonObject { ["done"] = false, ["message"] = "That is no longer waiting: it was answered already, or a day passed." };
 
+        // A prompt says who wrote each version, and the press alone would name the person who allowed it.
+        if (ask.Action == PromptTable.SetFunctionName)
+            ask.Input[PromptTable.AskedInChatField] = true;
         _log?.Invoke($"{ask.Action} {(yes ? "started" : "turned down")} by {user}'s press on the web page");
         return yes
             ? new JsonObject { ["done"] = true, ["answer"] = (await WorkOf(ask.Action)(ask.Input, cancellationToken).ConfigureAwait(false))?.DeepClone() }
-            : new JsonObject { ["done"] = false, ["message"] = "Dropped, and nothing was changed." };
+            : new JsonObject { ["done"] = false, ["dropped"] = true, ["message"] = "Dropped, and nothing was changed." };
     }
 
-    // An erasing cannot be taken back; the others can, by Stop, by the instruction's earlier version or by taking the person out.
+    // The yes-or-no questions on the queue, the same ones the panel by the clock lists, so everything that waits for a yes is in one box. Each is named
+    // with when its words were last set, so a press is held to the words on the screen. Its answer is written on the question and starts nothing.
+    public const string QuestionAction = "question";
+    private sealed record Question(string Id, string ItemId, string SavedAt, string Says, string Words);
+
+    private async Task<IReadOnlyList<Question>> QuestionsAsync(JsonObject body, CancellationToken cancellationToken)
+        => _questions is null ? [] : ((await _questions(body, cancellationToken).ConfigureAwait(false))?["questions"] as JsonArray ?? []).OfType<JsonObject>()
+            .Select(each => new Question($"{TextOf(each, "itemId")}@{TextOf(each, "savedAt")}", TextOf(each, "itemId") ?? "", TextOf(each, "savedAt") ?? "", TextOf(each, "question") ?? "", TextOf(each, "words") ?? "")).ToList();
+
+    private async Task<JsonNode?> AnswerQuestionAsync(JsonObject body, string id, bool yes, CancellationToken cancellationToken)
+    {
+        if (_answerQuestion is null || (await QuestionsAsync(body, cancellationToken).ConfigureAwait(false)).FirstOrDefault(each => each.Id == id) is not { } question)
+            return new JsonObject { ["done"] = false, ["message"] = "That question changed or was answered since you read it. Look again, then press." };
+        var answer = (JsonObject)body.DeepClone();
+        (answer["itemId"], answer["readAt"], answer["question"], answer["words"], answer["answer"]) = (question.ItemId, question.SavedAt, question.Says, question.Words, yes ? "Yes" : "No");
+        var saved = await _answerQuestion(answer, cancellationToken).ConfigureAwait(false);
+        bool kept = saved?["saved"] is JsonValue flag && flag.TryGetValue(out bool given) && given;
+        return new JsonObject { ["done"] = kept, ["message"] = kept ? $"{(yes ? "Yes" : "No")}, written down: {question.Says}" : saved?["message"]?.ToString() ?? "Not saved." };
+    }
+
+    // An erasing cannot be taken back; the others can, by Stop, by the instruction's or the prompt's earlier version or by taking the person out.
     public static bool CanBeUndone(string action) => action != maas.Purge.PurgeRecordedData.ToolName;
 
     // The ask in plain words, made here from what would run, so a chat's own telling of it never reaches the page.
@@ -139,10 +175,21 @@ public sealed class OwnerPress
             ConfigureAnswer.SetInstructionFunctionName when retired => $"Delete the instruction {id ?? "it does not name"}",
             ConfigureAnswer.SetInstructionFunctionName when id is not null => $"Change the instruction {id}{Whom(whom)}{(text is null ? "" : $" to: {text}")}",
             ConfigureAnswer.SetInstructionFunctionName => $"Add an instruction{Whom(whom)}: {text ?? "with no words"}",
+            PromptTable.SetFunctionName when input[PromptTable.VersionField] is JsonValue number && number.TryGetValue(out int version)
+                => $"Put back version {version} of the prompt {NameOf(input)}{(Changes(input) is { Length: > 0 } more ? $" and change {more}" : string.Empty)}",
+            PromptTable.SetFunctionName when TextOf(input, PromptTable.TierField) is { } tier => $"Add the prompt {NameOf(input)} to {tier}",
+            PromptTable.SetFunctionName => $"Change {(Changes(input) is { Length: > 0 } changes ? changes : "nothing")} of the prompt {NameOf(input)}",
             AddUser.FunctionName => SaysAdd(AddUser.AccountName(TextOf(input, AddUser.NameField)), TextOf(input, AddUser.DisplayNameField)),
             _ => action,
         };
     }
+
+    // A prompt's name is a chat's to say, so it stands in quotation marks.
+    private static string NameOf(JsonObject input) => TextOf(input, PromptTable.NameField) is { } name ? $"\"{name}\"" : "with no name";
+
+    private static string Changes(JsonObject input)
+        => string.Join(", ", new[] { (PromptTable.WordsField, "the words"), (PromptTable.PositionField, "the place"), (PromptTable.ReadsField, "what is handed to it"), (PromptTable.SizeField, "the size"), (PromptTable.InUseField, "whether it is in use") }
+            .Where(each => input[each.Item1] is not null).Select(each => each.Item2));
 
     // The name shown for them is a chat's to choose, so it stands in quotation marks after what is really given.
     private static string SaysAdd(string? account, string? shownAs)

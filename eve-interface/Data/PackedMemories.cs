@@ -63,9 +63,6 @@ public static class PackedMemories
 
     public const string TranscriptKind = "Transcript";
 
-    // Under a chunk no Silver covers yet, the turns said before its own, which it may lean on.
-    public const string SaidBefore = "Said before it:";
-
     // Said before the memories, so a model reads them as recall that may miss rather than as context it must use.
     public const string Header = "Recalled memories, which may or may not bear on the prompt; use what fits and ignore the rest:";
 
@@ -81,15 +78,14 @@ public static class PackedMemories
     public static IReadOnlyList<string> PromptChunkLines(string? packedPrompt)
         => (packedPrompt ?? string.Empty).ReplaceLineEndings("\n").Split('\n').Select(line => line.Trim()).Where(line => PromptChunkHeading.IsMatch(line)).ToArray();
 
-    // A transcript's turn, "(202612061706): Alex: said"; its place and kind are put before it when it leads its memory.
-    public static string Said(string when, string who, string said) => $"({Stamp(when)}): {OneLine(who)}: {OneLine(said)}";
-
     // A chunk, "(202612061706): said", its kind on its heading.
     public static string Chunk(string when, string said) => $"({Stamp(when)}): {OneLine(said)}";
 
-    // "#1, Preference", a memory's place and what it is, a kind in Proper Case.
+    // "#1, Preference", a memory's place and what it is, a kind as it is shown and in Proper Case.
     public static string HeadingOf(int place, string kind)
-        => $"#{place.ToString(CultureInfo.InvariantCulture)}, {(kind.Length > 0 ? char.ToUpperInvariant(kind[0]) + kind[1..] : TranscriptKind)}";
+        => $"#{place.ToString(CultureInfo.InvariantCulture)}, {(kind.Length > 0 ? ProperCase(ChunkKinds.Shown(kind)) : TranscriptKind)}";
+
+    private static string ProperCase(string kind) => char.ToUpperInvariant(kind[0]) + kind[1..];
 
     // A time as twelve digits, 202612061706, the zone left off; text that is not a time is kept as it is.
     private static readonly Regex Clock = new(@"^(?<y>\d{4})-(?<mo>\d{2})-(?<d>\d{2}) (?<h>\d{2}):(?<mi>\d{2})", RegexOptions.Compiled);
@@ -104,17 +100,6 @@ public static class PackedMemories
 
     // A speaker's name is short, so "who: said" is told from a time by how near its colon comes.
     public const int LongestName = 40;
-
-    // One side of a turn on one line, so line breaks in what was said become single spaces.
-    public static string Side(string who, string said) => $"{OneLine(who)}: {OneLine(said)}";
-
-    // A display name without the sign-in some carry after it in parentheses.
-    public static string NameOnly(string? name)
-    {
-        string text = OneLine(name);
-        int open = text.IndexOf(" (", StringComparison.Ordinal);
-        return open > 0 && text.EndsWith(')') ? text[..open] : text;
-    }
 
     public static string OneLine(string? text) => string.Join(' ', (text ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
@@ -134,7 +119,7 @@ public static class PackedMemories
             string when = Unstamp(tight.Groups["when"].Value);
             string kind = tight.Groups["kind"].Value;
             if (kind != TranscriptKind)
-                return [$"{when} · {kind.ToLowerInvariant()} · {tight.Groups["said"].Value}"];
+                return [$"{when} · {ChunkKinds.Shown(kind.ToLowerInvariant())} · {tight.Groups["said"].Value}"];
             var turns = new List<string> { when, tight.Groups["said"].Value };
             foreach (string line in lines.Skip(1))
             {
@@ -149,7 +134,9 @@ public static class PackedMemories
             return turns;
         }
         if (lines.Count == 1 && SaidLine.Match(lines[0]) is { Success: true } only && ChunkKinds.All.Contains(only.Groups["who"].Value))
-            return [$"{only.Groups["when"].Value} · {only.Groups["who"].Value} · {only.Groups["said"].Value}"];
+            return [$"{only.Groups["when"].Value} · {ChunkKinds.Shown(only.Groups["who"].Value)} · {only.Groups["said"].Value}"];
+        if (lines.Count == 1 && lines[0].Split(" · ", 3) is { Length: 3 } dotted)
+            return [$"{dotted[0]} · {ChunkKinds.Shown(dotted[1])} · {dotted[2]}"];
         var read = new List<string>();
         foreach (string line in lines)
         {
