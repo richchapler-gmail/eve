@@ -2,6 +2,17 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-31 · Build 1.2026.1231.1345 · Deploy: In Line Without Pushing
+
+Queue item q-ed2b9fe955. A finished change that eve has read can be put in line with nothing pushed.
+GitHub takes a change into the line only while something is still to pass, and eve reads one when everything has. So each approved change was turned away, and got in by a push that changed the build number alone, or by asking in the one second between two marks at the end of a build started by hand. It held up six changes that day.
+Now a build started by hand on a change whose gate stands open shuts it as it begins and opens it as it ends, so there are about four minutes to ask in, once. Nothing opens the gate that did not before: a build and a try that both passed on that very commit.
+A first build shuts nothing, so it leaves no mark behind. One stopped half way puts the gate back as it found it, if the change's try still stands. If GitHub's machine dies in the middle the gate stays shut, and one more build by hand opens it.
+Found: the line never waits for a change nobody has put in line, since it reads only those that are, so a build by hand on one still being read holds nobody. There is a case for that now, and for the one that is in line.
+A branch cut before this still builds by its own copy of the workflow, so it has the old single second until main is merged into it.
+Diagram check: no box shows the gate's marks.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 40 lines more, in the line's scripts and their checks; the scripts' own checks 13 cases more.
+
 ### 2026-12-31 · Build 1.2026.1231.1109 · Memory: Said Once, Gold
 
 Queue item q-f0569f180b. A thing the owner said once can be Gold, on his word of December 31 that Silver and Gold go by quality and meaning and not by how many times a thing was heard. It takes the place of the two or more of December 29.

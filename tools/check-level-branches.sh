@@ -112,6 +112,10 @@ git -C "$work/origin" show "first-branch:$manifest" | grep -q 'Version="1.2026.1
 rm "$work/answers/changed"; pull 7 first-branch; check "one its worker leveled by hand is tried, since a push starts no try" "already level with main, build and test and test deploy started" ""
 echo '{"statuses":[{"context":"build-and-test","state":"pending"}]}' > "$work/answers/status.$(tip first-branch).json"; check "the next waits while one is on its way" "on its way, so the rest wait" ""
 failed_check first-branch build-and-test; check "one that failed once leveled steps out and the next moves up" "1 change joined" ""; expect "the next is the one that moved" "$(holds)" "#12"
+# One tried already whose build was started again by hand, so its gate is shut until that ends: on its way once it is approved, and in nobody's way before.
+answers; workflow; check "a change is leveled, to be built again by hand" "#7 first-branch: leveled" first-branch; pull 7 first-branch
+echo '{"statuses":[{"context":"build-and-test","state":"pending"},{"context":"tried-on-test","state":"success"}]}' > "$work/answers/status.$(tip first-branch).json"; check "the rest wait for one put in line meanwhile" "#7 first-branch: on its way, so the rest wait" ""
+jq '.auto_merge = null' "$work/answers/pull.7.json" > "$work/entry"; cp "$work/entry" "$work/answers/pull.7.json"; jq -s . "$work/answers"/pull.*.json > "$work/answers/pulls.json"; check "and for one nobody has approved they do not" "1 change joined" ""; expect "the one behind it is the one tried" "$(holds)" "#12"
 answers; deploy in_progress "" "$(tip main)"; check "the next is tried while main deploys" "2 changes joined" ""
 marked_joined; check "and does not go live until main's deploy has ended" "passed, and waits until main's deploy has ended" ""
 deploy completed success "$(tip main)"; check "then it does" "#12: live with" main

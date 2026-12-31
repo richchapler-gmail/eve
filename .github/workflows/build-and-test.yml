@@ -59,6 +59,17 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
+      # GitHub takes a change into the line only while something is still to pass, so a build started by hand on a finished one holds the gate shut as long
+      # as it runs: decision-a-build-started-by-hand-shuts-the-gate-while-it-runs
+      - name: shut an open gate until this build ends
+        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash tools/mark-ready-to-merge.sh "${{ github.repository }}" "${{ github.sha }}" starting \
+            "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
       # On a branch, the newest main commit whose build and test passed and that the branch contains; test.ps1 builds only the projects changed since it.
       # main itself builds everything, since its verdict is the one written to Logs.
       - name: find main's last green build
@@ -116,12 +127,12 @@ jobs:
       # status: platform-a-dispatched-check-does-not-satisfy-a-required-check. It turns green only once this commit was tried on the test copy too:
       # decision-a-leveled-change-merges-only-once-its-own-commit-was-tried
       - name: mark the commit built, and ready to merge if it was tried
-        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && !cancelled()
+        if: always() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          bash tools/mark-ready-to-merge.sh "${{ github.repository }}" "${{ github.sha }}" "${{ job.status == 'success' && 'built' || 'failed' }}" \
+          bash tools/mark-ready-to-merge.sh "${{ github.repository }}" "${{ github.sha }}" "${{ job.status == 'success' && 'built' || job.status == 'cancelled' && 'stopped' || 'failed' }}" \
             "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
       - name: keep the results
         if: always()
