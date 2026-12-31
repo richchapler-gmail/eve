@@ -11,7 +11,7 @@ The i is white in a small round dark badge that hangs half over the bottom right
 Try is off Overview; it stays where one message is looked at.
 Not done: times for Response, Bronze Node and Gold, which is data and comes next on the same item. Not seen: a drawing in Dark, since the viewer it opens in can't be reached from where this was built.
 Diagram check: no box's work changed, and the drawing is untouched.
-Substrate: Azure unchanged; Data Explorer unchanged; code about 7 lines more; tests no case more, four checks more in the walk through the pages.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 15 lines more; tests no case more, four checks more in the walk through the pages.
 
 ### 2026-12-31 · Build 1.2026.1231.1109 · Memory: Said Once, Gold
 
