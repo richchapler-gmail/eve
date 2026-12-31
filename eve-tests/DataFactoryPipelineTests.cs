@@ -1478,6 +1478,51 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
             Assert.Contains("rex / dog", Of(SendEvent.PromptStepKind, row => $"{row["Words"]!.ToJsonString()} {row["TranscriptIds"]!.ToJsonString()}"), StringComparison.Ordinal);
     }
 
+    // A row of what a prompt did holds the words of its own turns alone. The thing's older name belongs to an older turn, and would outlive it in this row once that turn is erased.
+    [Theory]
+    [InlineData("""{"nodes":[]}""", "Joined Passed", "joined to a thing known by another name")]
+    [InlineData("""{"nodes":[{"number":1,"words":"dog"}]}""", "Joined Changed", "given the new name")]
+    public async Task WhatAPromptDidHoldsNoOlderTurnsWords(string names, string outcomes, string equivalenceClass)
+    {
+        const string Known = """{"UserId":"u1","GoldNodeId":"g1","Words":"bigidiot","Names":["bigidiot"],"Type":"animal","SilverNodeIds":["s0"],"BronzeNodeIds":[],"ChunkIds":[],"TranscriptIds":["t0"],"Model":"a-model","Made":"2026-12-03T00:00:00Z"}""";
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+
+        await NodeMaker(NodeRows(silver: KnownDog, gold: Known), (instruction, _) => instruction.Name == NodeMaking.JoinNames.Name ? """{"nodes":[{"numbers":[1],"known":1}],"unsure":[]}""" : names, sent)
+            .MakeGoldNodesAsync(NodesAsked(NodeMaking.NodesField, ["s2"], write: true), CancellationToken.None);
+
+        var steps = sent.Where(row => row[SendEvent.RecordKindField]!.GetValue<string>() == SendEvent.PromptStepKind).ToList();
+        Assert.True(outcomes == string.Join(" ", steps.Select(row => row["Outcome"]!.GetValue<string>())), $"{equivalenceClass}: {string.Join(" ", steps.Select(row => row["Outcome"]))}");
+        Assert.All(steps, row => { Assert.Equal("[\"t2\"]", row["TranscriptIds"]!.ToJsonString()); Assert.DoesNotContain("bigidiot", row.ToJsonString(), StringComparison.Ordinal); });
+        // The Gold node itself keeps both names and every turn behind it, so an erase of either finds it.
+        Assert.Equal("""["bigidiot","dog"] ["t0","t2"]""", Assert.Single(sent, row => row[SendEvent.RecordKindField]!.GetValue<string>() == SendEvent.GoldNodeKind) is var gold ? $"{gold["Names"]!.ToJsonString()} {gold["TranscriptIds"]!.ToJsonString()}" : "");
+    }
+
+    // What fails is counted from tick to tick, goes behind the rest, and is let go after its third try, which the line in Logs says; a failure too old to be due is forgotten.
+    [Fact]
+    public async Task WhatKeepsFailingIsLetGo()
+    {
+        var now = new DateTimeOffset(2026, 12, 6, 0, 0, 0, TimeSpan.Zero);
+        var tries = new maas.Functions.ClockTries(new ManagerJobTests.Shelf(), "a-job", TimeSpan.FromDays(2), () => now);
+        var (rows, asked) = (GoldRows(married: false), new List<string>());
+        var tools = new maas.Functions.GoldTools((csl, token) => { asked.Add(csl); return csl == RecallRankSetting.GoldOnSchedule.LiveQuery ? Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(Rows("""{"Threshold":"1","Timestamp":"2026-12-05T00:00:00Z"}""")))
+                : csl.EndsWith("distinct UserId", StringComparison.Ordinal) ? Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(Rows("""{"UserId":"u1"}"""))) : rows(csl, token); },
+            (_, _, _) => Task.FromResult((string.Empty, "overloaded")), _ => Task.FromResult(AllSix), _ => "a-model", (_, _) => throw new InvalidOperationException("nothing is kept"), (_, _) => throw new InvalidOperationException("nothing is kept"), () => now, tries);
+
+        var told = new List<string?>();
+        for (int tick = 0; tick < maas.Functions.ClockTries.Most; tick++)
+            told.Add(await tools.MakeDueAsync(() => true, CancellationToken.None));
+
+        Assert.EndsWith("; 1 failed, to be taken again after the rest: Gold failed: Is It a Fact did not answer: overloaded", told[0], StringComparison.Ordinal);
+        Assert.EndsWith("; 1 failed, 1 let go after 3 tries: Gold failed: Is It a Fact did not answer: overloaded", told[2], StringComparison.Ordinal);
+        await tools.MakeDueAsync(() => true, CancellationToken.None);
+        string[] due = asked.Where(csl => csl.Contains("Tried = ", StringComparison.Ordinal)).Select(csl => csl.Split('\n').Single(line => line.Contains("Tried = ", StringComparison.Ordinal)).Trim()).ToArray();
+        Assert.Equal(["| where MemoryId !in ('') | extend Tried = MemoryId in ('')", "| where MemoryId !in ('') | extend Tried = MemoryId in (\"s1\")", "| where MemoryId !in ('') | extend Tried = MemoryId in (\"s1\")", "| where MemoryId !in (\"s1\") | extend Tried = MemoryId in ('')"],
+            due.Select(line => line[..line.LastIndexOf(')')] + ")"));
+
+        now = now.AddDays(3);
+        Assert.Empty(await tries.ReadAsync(CancellationToken.None));
+    }
+
     // The clock puts each new Silver node in a Gold one only where it is switched on, a lone one without a call, and says what it did.
     [Theory]
     [InlineData(0, "", 0, "off")]
@@ -1497,7 +1542,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     // Every query names the person at each table of theirs it reads.
     [Fact]
     public void GoldNodesAreLookedForAmongOnePersonsAlone()
-        => Assert.All(new[] { (NodeMaking.DueQuery("u1", DateTimeOffset.UnixEpoch), 2), (NodeMaking.NearGoldQuery("u1", ["rex", "dog"]), 1) }, each =>
+        => Assert.All(new[] { (NodeMaking.DueQuery("u1", DateTimeOffset.UnixEpoch, new Dictionary<string, int>(), 3), 2), (NodeMaking.NearGoldQuery("u1", ["rex", "dog"]), 1) }, each =>
         {
             Assert.Equal(each.Item2, each.Item1.Split("UserId == \"u1\"").Length - 1);
             Assert.Empty(KustoReservedWords.ReservedNamesBound(each.Item1));
@@ -1925,7 +1970,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     // Every query names the person at each table it reads, and none binds a word the language keeps for itself.
     [Fact]
     public void GoldLooksBackOverOnePersonsMemoriesAlone()
-        => Assert.All(new[] { GoldMaking.NewQuery("u1", []), GoldMaking.NewQuery("u1", ["s1"]), GoldMaking.PairQuery("u1", "g1"), GoldMaking.PairsQuery("u1"), GoldMaking.NearWordsQuery("u1", [0.1, 0.2]), GoldMaking.NearQuery("u1", "s1", again: true), GoldMaking.NearQuery("u1", "s1", again: false), GoldMaking.DueQuery("u1", DateTimeOffset.UnixEpoch), maas.Deploy.TestInstanceUse.PretendGoldQuery, maas.Deploy.TestInstanceUse.PretendDueQuery }, query =>
+        => Assert.All(new[] { GoldMaking.NewQuery("u1", []), GoldMaking.NewQuery("u1", ["s1"]), GoldMaking.PairQuery("u1", "g1"), GoldMaking.PairsQuery("u1"), GoldMaking.NearWordsQuery("u1", [0.1, 0.2]), GoldMaking.NearQuery("u1", "s1", again: true), GoldMaking.NearQuery("u1", "s1", again: false), GoldMaking.DueQuery("u1", DateTimeOffset.UnixEpoch, new Dictionary<string, int>(), 3), maas.Deploy.TestInstanceUse.PretendGoldQuery, maas.Deploy.TestInstanceUse.PretendDueQuery }, query =>
         {
             Assert.Equal(query.Contains("let Compared", StringComparison.Ordinal) || query.Contains("let Looked", StringComparison.Ordinal) ? 3 : query.Contains("SilverChunks", StringComparison.Ordinal) ? 2 : 1, query.Split("UserId == \"u1\"").Length - 1);
             Assert.Empty(KustoReservedWords.ReservedNamesBound(query));

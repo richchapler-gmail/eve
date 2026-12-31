@@ -101,24 +101,34 @@ public static class PromptSteps
                 each.Group.Type.Length > 0 ? each.Group.Type : NodeMaking.OtherType, each.From)).ToList(),
             words => words.Any(word => word.Outcome == Joined) ? Joined : Passed);
 
-    // Join Names' step: each thing with the names that went into it, and each pair it left apart because it was unsure, with why, for the person to settle.
+    // Join Names' step: each new word with what became of it, and each pair left apart because it was unsure, with why, for the person to settle. It holds the words of its own turns alone:
+    // a name an older turn gave the thing would stay here when that turn is erased.
     public static Step NamesJoined(ModelPrompt prompt, IReadOnlyList<NodeTiers.GoldNode> golds, IReadOnlyList<NodeTiers.SilverNode> asked, NodeMaking.GoldReply reply)
-        => new(PromptTable.GoldNode.Name, prompt.Name, prompt.Place, prompt.Version, reply.Unsure.Count > 0 ? Unsure : golds.Any(gold => gold.SilverNodeIds.Count > 1) ? Joined : Passed, Said(asked))
-        {
-            Words = [.. golds.Select(gold => new Word(gold.Words, gold.SilverNodeIds.Count > 1 ? Joined : Passed, string.Empty, gold.Type, gold.Names)),
-                .. reply.Unsure.Select(pair => new Word(string.Join(" / ", pair.Places.Select(at => asked[at].Words)), Unsure, pair.Why, string.Empty, pair.Places.Select(at => asked[at].Words).ToList()))],
-        };
-
-    // Improve Name's step: each thing it renamed, with what it went by.
-    public static Step NamesImproved(ModelPrompt prompt, IReadOnlyList<NodeTiers.GoldNode> before, IReadOnlyList<NodeTiers.GoldNode> after, IReadOnlyList<NodeTiers.SilverNode> asked)
     {
-        var renamed = before.Zip(after).Where(pair => pair.First.Words != pair.Second.Words).Select(pair => new Word(pair.Second.Words, Changed, string.Empty, pair.Second.Type, [pair.First.Words])).ToList();
-        return new(PromptTable.GoldNode.Name, prompt.Name, prompt.Place, prompt.Version, renamed.Count > 0 ? Changed : Passed, Said(asked)) { Words = renamed };
+        var words = golds.Select(gold => (Gold: gold, From: NewIn(gold, asked))).Where(each => each.From.Count > 0).Select(each => new Word(each.From.Contains(each.Gold.Words, StringComparer.Ordinal) ? each.Gold.Words : each.From[0],
+            each.Gold.SilverNodeIds.Count > 1 ? Joined : Passed, string.Empty, each.Gold.Type, each.From)).ToList();
+        return new(PromptTable.GoldNode.Name, prompt.Name, prompt.Place, prompt.Version, reply.Unsure.Count > 0 ? Unsure : words.Any(word => word.Outcome == Joined) ? Joined : Passed, Said(asked))
+        {
+            Words = [.. words, .. reply.Unsure.Select(pair => new Word(string.Join(" / ", pair.Places.Select(at => asked[at].Words)), Unsure, pair.Why, string.Empty, pair.Places.Select(at => asked[at].Words).ToList()))],
+        };
     }
 
-    // The turns the new Silver was said in: those of a node made before are its own steps'.
-    private static IReadOnlyList<string> Said(IReadOnlyList<NodeTiers.SilverNode> asked)
-        => asked.SelectMany(node => node.TranscriptIds).Distinct(StringComparer.Ordinal).ToList();
+    // Improve Name's step: each thing now called by a word of these turns, with what it went by where that is theirs too.
+    public static Step NamesImproved(ModelPrompt prompt, IReadOnlyList<NodeTiers.GoldNode> before, IReadOnlyList<NodeTiers.GoldNode> after, IReadOnlyList<NodeTiers.SilverNode> asked)
+    {
+        var renamed = before.Zip(after).Where(pair => pair.First.Words != pair.Second.Words).ToList();
+        return new(PromptTable.GoldNode.Name, prompt.Name, prompt.Place, prompt.Version, renamed.Count > 0 ? Changed : Passed, Said(asked))
+        {
+            Words = renamed.Select(pair => (pair.First, pair.Second, New: NewIn(pair.Second, asked))).Where(each => each.New.Contains(each.Second.Words, StringComparer.Ordinal))
+                .Select(each => new Word(each.Second.Words, Changed, string.Empty, each.Second.Type, each.New.Contains(each.First.Words, StringComparer.Ordinal) ? [each.First.Words] : [])).ToList(),
+        };
+    }
+
+    // The names a thing was given by the Silver just asked about.
+    private static IReadOnlyList<string> NewIn(NodeTiers.GoldNode gold, IReadOnlyList<NodeTiers.SilverNode> asked)
+        => asked.Where(node => gold.SilverNodeIds.Contains(node.SilverNodeId, StringComparer.Ordinal)).SelectMany(node => node.Forms).Distinct(StringComparer.Ordinal).ToList();
+
+    private static IReadOnlyList<string> Said(IReadOnlyList<NodeTiers.SilverNode> asked) => asked.SelectMany(node => node.TranscriptIds).Distinct(StringComparer.Ordinal).ToList();
 
     private static IEnumerable<Step> PerTurn(ModelPrompt prompt, IReadOnlyList<NodeMaking.Turn> turns, IReadOnlyList<NodeMaking.Mention> mentions, IReadOnlyList<string> problems,
         Func<IReadOnlyList<int>, IReadOnlyList<Word>> wordsOf, Func<IReadOnlyList<Word>, string> outcomeOf)

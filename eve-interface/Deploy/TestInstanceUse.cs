@@ -430,7 +430,7 @@ public static class TestInstanceUse
 
         """;
 
-    public static string PretendDueNodesQuery { get; } = PretendNodes + NodeMaking.DueQuery("u1", new DateTimeOffset(2026, 12, 3, 0, 0, 0, TimeSpan.Zero));
+    public static string PretendDueNodesQuery { get; } = PretendNodes + NodeMaking.DueQuery("u1", new DateTimeOffset(2026, 12, 3, 0, 0, 0, TimeSpan.Zero), new Dictionary<string, int>(), 3);
     public static string PretendNearNodesQuery { get; } = PretendNodes + NodeMaking.NearGoldQuery("u1", ["new", "a word with no vector"]);
 
     public static (Outcome Outcome, string Detail) JudgeGoldNodes(IReadOnlyList<KustoRow> nodes, IReadOnlyList<KustoRow> edges, IReadOnlyList<KustoRow> due, IReadOnlyList<KustoRow> near)
@@ -607,13 +607,13 @@ public static class TestInstanceUse
     // What follow_bronze runs, by file.
     private static readonly string[] FollowingFiles = ["SilverFunctions.cs", "SilverTools.cs", "SilverMaking.cs", "NodeTools.cs", "NodeMaking.cs", "NodeJudging.cs", "TurnClaims.cs", "PromptSteps.cs", "BoxTimes.cs", "TurnAverages.cs"];
 
-    // Made-up memories again: of those written since the clock was given Gold to make, only the ones in no Gold and not looked back from since.
-    public static string PretendDueQuery => PretendMemories + GoldMaking.DueQuery("u1", new DateTimeOffset(2026, 12, 3, 0, 0, 0, TimeSpan.Zero));
+    // Made-up memories again: of those written since the clock was given Gold to make, only the ones in no Gold, not looked back from since and not let go, one that has failed behind the rest.
+    public static string PretendDueQuery => PretendMemories + GoldMaking.DueQuery("u1", new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero), new Dictionary<string, int> { ["s3"] = 3, ["s5"] = 1 }, 3);
 
     public static (Outcome Outcome, string Detail) JudgePretendDue(IReadOnlyList<KustoRow> rows)
     {
         string due = string.Join(", ", rows.Select(row => row.Text("Chunk")));
-        return (due == "written again since married, written again since compared" ? Outcome.Answered : Outcome.Failed, $"due by the clock: {due}");
+        return (due == "what eve said, written again since compared, written again since married" ? Outcome.Answered : Outcome.Failed, $"due by the clock: {due}");
     }
 
     // Whether this try follows a turn: for a change to what follows one, or one whose files are not known, since it adds minutes.

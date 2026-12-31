@@ -778,6 +778,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\SilverTools.cs" Link="Functions\Functions\SilverTools.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\GoldTools.cs" Link="Functions\Functions\GoldTools.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\TurnClaims.cs" Link="Functions\Functions\TurnClaims.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ClockTries.cs" Link="Functions\Functions\ClockTries.cs" />
     <!-- The assistant's name tools, run here against fake queries as EvaluationTools are. -->
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ConfigureTools.cs" Link="Functions\Functions\ConfigureTools.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\DictionaryWords.cs" Link="Functions\Functions\DictionaryWords.cs" />
