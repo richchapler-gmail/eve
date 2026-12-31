@@ -5216,6 +5216,17 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal("""{"lines":"3,3,3,3,whole,whole,3,3,3,3","pastTheFold":0,"legendStays":true,"keepsItsPlace":true}""", seen.RootElement.GetProperty("widgets").GetProperty("turnFits").GetRawText());
     }
 
+    // A badge, a time or an i that hangs off a corner is seen whole on every page: Benchmarks drew each set's box over the badge of the one above. A set's box says all there is of it.
+    [Fact]
+    public async Task WhatHangsIsNeverCoveredOrCut()
+    {
+        using var seen = JsonDocument.Parse(await PagesWalked.Value);
+
+        Assert.Empty(seen.RootElement.GetProperty("hidden").EnumerateArray().Select(hung => hung.GetString()));
+        Assert.Equal("""{"says":["Set A 5 of 5 questions loaded, 5 staged | the small one Revision 7d958f239f457d958f239f457d958f239f457d958f239f45 STAGED","Set B 0 of 9 questions loaded | the large one NOT IMPORTED"],"pressed":[[false,false],[true,true],[false,false]]}""",
+            seen.RootElement.GetProperty("widgets").GetProperty("benchmarks").GetRawText());
+    }
+
     // Packed Prompt's parts each wear a pastel by what they are, instruction, chunk, conversation or the prompt, with a legend naming each.
     [Fact]
     public void ThePackedPromptColoursEachPartByWhatItIsWithALegend()

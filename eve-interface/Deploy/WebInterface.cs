@@ -652,7 +652,7 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .turn .lanes .label { height: 16px; padding-top: 3px; box-sizing: border-box; margin-top: 0; }
   .turn .footer { display: flex; flex-wrap: wrap; gap: var(--gap-small); margin: var(--gap-small) 0 0 120px; }
   /* What hangs, a time, a badge or an i, sits half over the bottom right corner of what it belongs to, so it takes no room inside. */
-  .turn .when, .badge-hang, .std[data-information] { position: absolute; right: -5px; bottom: -9px; z-index: 1; border-radius: var(--corner-radius); } .turn .when, .badge-hang { background: var(--field); }
+  .turn .when, .badge-hang, .std[data-information] { position: absolute; right: -5px; bottom: -9px; z-index: 1; border-radius: var(--corner-radius); } .turn .when, .badge-hang { background: var(--field); } .badge-hang { display: flex; }
   .page, .pill:has(> .std[data-information]) { position: relative; } .page > .std[data-information] { right: -9px; }
   .turn .when span { display: inline-block; font-size: var(--font-label); padding: 0 var(--gap-small) 1px; border-radius: var(--corner-radius); color: var(--panel-quiet); border: var(--outline); }
   .graph-page { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: var(--gap-medium); background: #0b1622; border-radius: var(--corner-radius); padding: var(--gap-medium); }
@@ -786,7 +786,7 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .bench-group > .head { display: flex; gap: var(--gap-medium); align-items: baseline; cursor: pointer; font-size: var(--font-panel-heading); font-weight: 400; }
   .bench-group > .head .reference { font-size: var(--font-body); font-weight: 400; color: #d6e2ee; }
   .set-card { position: relative; margin: var(--gap-small) var(--gap-small) var(--gap-small) 0; background: #2b5580; border: 2px solid transparent; border-radius: var(--corner-radius); padding: var(--gap-medium); display: flex; gap: var(--gap-medium); cursor: pointer; }
-  .set-card.selected { border-color: #fff; }
+  .set-card.selected { border-color: #fff; } .set-card:has(> .badge-hang) { margin-bottom: calc(9px + var(--gap-small)); overflow-wrap: anywhere; }
   .set-card .name { font-size: var(--font-body); font-weight: 400; } .set-card .line { font-size: var(--font-body); color: #d6e2ee; margin-left: 10px; }
   .set-card .facts { font-size: var(--font-label); color: #afc4d8; margin-top: var(--gap-small); }
   /* An evaluation is a benchmark's blue box and its runs are set cards, as the desktop drew both; a run's account opens inside its card. */
@@ -813,15 +813,12 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .answer-card .criteria { display: grid; grid-template-columns: max-content 1fr; gap: var(--gap-small) var(--gap-medium); font-size: var(--font-body); margin: var(--gap-small) 0; }
   #evaluationsDetail[hidden] { display: none; }
   .run-none { font-size: var(--font-label); color: #afc4d8; margin: var(--gap-small) 0 2px var(--gap-small); }
-  .state-badge.failed { color: #9b1c1c; background: rgba(155, 28, 28, .1); border-color: rgba(155, 28, 28, .5); }
-  .state-badge.running { color: #1f4f80; background: rgba(143, 195, 255, .12); border-color: rgba(143, 195, 255, .6); }
+  .state-badge.failed { color: var(--mark-bad); background: rgba(155, 28, 28, .1); border-color: rgba(155, 28, 28, .5); }
+  .state-badge.running { color: var(--link); background: rgba(143, 195, 255, .12); border-color: rgba(143, 195, 255, .6); }
   .state-badge { display: inline-block; font-size: var(--font-caption); padding: 0 var(--gap-small) 1px; border-radius: var(--corner-radius); border: 1px solid; white-space: nowrap; }
-  .state-badge.done { color: #1b7f4b; background: rgba(27, 127, 75, .12); border-color: rgba(27, 127, 75, .55); }
-  .state-badge.partial { color: #8a5a00; background: rgba(237, 161, 0, .14); border-color: rgba(237, 161, 0, .6); }
+  .state-badge.done { color: var(--mark-good); background: rgba(27, 127, 75, .12); border-color: rgba(27, 127, 75, .55); }
+  .state-badge.partial { color: var(--mark-late); background: rgba(237, 161, 0, .14); border-color: rgba(237, 161, 0, .6); }
   .state-badge.none { color: var(--panel-quiet); background: rgba(200, 214, 232, .1); border-color: rgba(200, 214, 232, .5); }
-  .set-detail { background: var(--field); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-medium) var(--gap-large); display: flex; flex-direction: column; gap: var(--gap-medium); }
-  .set-detail .title { font-size: var(--font-panel-heading); font-weight: 400; } .set-detail .description { font-size: var(--font-body); color: var(--panel-quiet); }
-  .set-detail .facts { display: grid; grid-template-columns: max-content 1fr; gap: var(--gap-small) var(--gap-large); font-size: var(--font-body); } .set-detail .facts span:nth-child(odd) { font-weight: 400; }
   .question-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap-small); margin: 0 var(--gap-medium) var(--gap-medium) 0; align-items: stretch; }
   .question-card { background: #1f4466; border: 2px solid #1f4466; border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); display: flex; flex-direction: column; gap: var(--gap-small); color: #fff; }
   .question-card.contested { border-color: #fff; }
@@ -1033,7 +1030,7 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   #nav .motto { font-size: var(--font-body); color: var(--ink-strong); text-align: center; white-space: normal; max-width: 140px; margin: 0 auto var(--gap-medium); }
   /* A box on Surface takes Surface's ink, even inside a blue box whose words are white, so its words follow Dark or Light. */
   .test-box, .turn .value, .tpill, .pill, .timeline, .turn .when, .hf-pop, tr.chosen td, .log-detail, .badge-hang, .qs-row, .widget-picker,
-  .subject-head, .white-box, .prompt-box, .words-frame, .add-box, .set-detail .qs-row, .answer-card .bubble {
+  .subject-head, .white-box, .prompt-box, .words-frame, .add-box, .answer-card .bubble {
     --panel-ink: var(--surface-ink); --panel-quiet: var(--surface-quiet); --panel-line: var(--control-line); color: var(--panel-ink);
   }
   /* A pale box keeps the dark ink in Dark and Light alike, since its own colour does not change with them. */
@@ -1047,7 +1044,7 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   /* A diagram is fitted to its box and scrolls inside it, so it never runs past the page's edge or fold; it sits on Surface, not a white sheet. */
   #diagramView { min-width: 0; min-height: 0; width: 100%; border: none; background: var(--surface); }
   /* Every box, panel, widget, card, button and field is outlined by the one --outline, as every pill is, so they read alike on every page. */
-  .panel, .card, .toolbar, .widget-picker, .grid-stack-item-content, .set-detail, .test-box, .white-box, button.std, .toolbar button, .toolbar select, .toolbar input, .detail-field input, .detail-field select, .detail-field textarea, .comment-box { border: var(--outline); }
+  .panel, .card, .toolbar, .widget-picker, .grid-stack-item-content, .test-box, .white-box, button.std, .toolbar button, .toolbar select, .toolbar input, .detail-field input, .detail-field select, .detail-field textarea, .comment-box { border: var(--outline); }
   /* On a phone the page takes the whole width, and Menu puts the side bar in its place until a page is picked.
      decision-a-small-screen-shows-one-thing-at-a-time */
   #menuButton { display: none; font-size: var(--font-control); color: var(--ink-strong); padding: var(--gap-small) 0; }
@@ -1195,9 +1192,8 @@ __BORROWED__
       <div data-tabs="benchmarkTabs"></div>
       <div class="page-part fill" id="benchmarkSets">
         <div class="toolbar"><span data-button="benchmarkDownload"></span><span data-button="benchmarkImport"></span><span data-button="benchmarkStage"></span><span data-refresh="benchmarksRefresh" data-what="the benchmarks"></span><span data-button="benchmarkSources"></span></div>
-        <div class="lead" id="benchmarksStatus">Download a set, then import it into Data Explorer and stage it; select a set to see it in detail below. Oracle is the smallest; start there.</div>
-        <div class="scroll" id="benchmarkGroups"></div>
-        <div class="set-detail fill scroll" id="benchmarkDetail"></div>
+        <div class="lead" id="benchmarksStatus">Download a set, then import it into Data Explorer and stage it. Oracle is the smallest; start there.</div>
+        <div class="fill scroll" id="benchmarkGroups"></div>
       </div>
       <div class="page-part fill" id="benchmarkQuestions" hidden>
         <div class="toolbar"><span data-refresh="questionsRefresh" data-what="the questions"></span><span data-filter="questionsFlavor"></span>
@@ -3990,7 +3986,7 @@ async function saveEnrichSettings() {
 // columns, each pressed open to its contest; and the question sets, their table, the benchmark's mix and the chosen set's questions.
 // A step's own name, download_benchmark, as the page says it: Download, and the word its line opens with.
 const stepSaid = tool => tool[0].toUpperCase() + tool.slice(1).split("_")[0];
-let benchmarkTab = "sets", benchmarkList = [], benchmarkSelected = "oracle", benchmarkChecked = new Set(), benchmarkOpen = new Set();
+let benchmarkTab = "sets", benchmarkList = [], benchmarkChecked = new Set(), benchmarkOpen = new Set();
 let questionsPage = 0, questionsPages = 1, questionsOpen = null, questionsShown = [], questionSetChosen = 1, questionSetsAnswer = null;
 
 function openBenchmarkTab(tab) {
@@ -4031,10 +4027,10 @@ function drawBenchmarkSets() {
     const sets = benchmarkList.filter(set => set.benchmark === group);
     const open = !benchmarkOpen.has("closed:" + group);
     return `<div class="bench-group"><div class="head" data-group="${escapeText(group)}"><span>${open ? "▾" : "▸"} ${escapeText(group)}</span><span class="reference">${sets.length} ${sets.length === 1 ? "set" : "sets"}</span></div>`
-      + (open ? sets.map(set => `<div class="set-card${set.id === benchmarkSelected ? " selected" : ""}" data-set="${escapeText(set.id)}" title="${escapeText(set.description)}">`
+      + (open ? sets.map(set => `<div class="set-card">`
         + checkboxPrimitive({ checked: benchmarkChecked.has(set.id), title: `Choose ${set.title}`, data: { check: set.id } })
-        + `<div><div><span class="name">${escapeText(set.title)}</span><span class="line">${count(set.loaded)} of ${count(set.published)} questions loaded${set.staged ? `, ${count(set.staged)} staged` : ""}</span></div>`
-        + `<div class="facts">${set.revision ? "Revision " + escapeText(set.revision) : "Not imported"}</div></div><span class="badge-hang">${setBadge(set)}</span></div>`).join("") : "")
+        + `<div><div><span class="name">${escapeText(set.title)}</span> <span class="line">${count(set.loaded)} of ${count(set.published)} questions loaded${set.staged ? `, ${count(set.staged)} staged` : ""} | ${escapeText(set.description)}</span></div>`
+        + `${set.revision ? `<div class="facts">Revision ${escapeText(set.revision)}</div>` : ""}</div><span class="badge-hang">${setBadge(set)}</span></div>`).join("") : "")
       + `</div>`;
   }).join("");
   $("benchmarkGroups").querySelectorAll(".bench-group > .head").forEach(head => head.onclick = () => {
@@ -4042,19 +4038,13 @@ function drawBenchmarkSets() {
     if (benchmarkOpen.has(key)) benchmarkOpen.delete(key); else benchmarkOpen.add(key);
     drawBenchmarkSets();
   });
-  $("benchmarkGroups").querySelectorAll(".set-card").forEach(card => card.onclick = event => {
-    if (event.target.matches("input")) return;
-    benchmarkSelected = card.dataset.set; drawBenchmarkSets();
-  });
+  // A press anywhere on a set's box is a press on its checkbox.
+  $("benchmarkGroups").querySelectorAll(".set-card").forEach(card => card.onclick = event => { if (!event.target.closest("label")) card.querySelector("input").click(); });
   $("benchmarkGroups").querySelectorAll("input[data-check]").forEach(box => box.onchange = () => {
     if (box.checked) benchmarkChecked.add(box.dataset.check); else benchmarkChecked.delete(box.dataset.check);
     document.querySelectorAll("#benchmarkSets [data-step]").forEach(button => button.disabled = !benchmarkChecked.size);
   });
   document.querySelectorAll("#benchmarkSets [data-step]").forEach(button => button.disabled = !benchmarkChecked.size);
-  const set = benchmarkList.find(each => each.id === benchmarkSelected);
-  $("benchmarkDetail").innerHTML = set ? `<div class="title">${escapeText(set.title)}</div><div class="description">${escapeText(set.description)}</div>`
-    + `<div class="facts"><span>Published</span><span>${count(set.published)} questions</span><span>Loaded</span><span>${count(set.loaded)}</span>`
-    + `<span>Revision</span><span>${escapeText(set.revision || "none")}</span><span>Staged</span><span>${count(set.staged)} ready to play</span></div>` : "";
   markUpdated($("benchmarkGroups"));
 }
 
