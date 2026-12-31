@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-30 · Build 1.2026.1230.1756 · Interface: Every Prompt Timed
+### 2026-12-30 · Build 1.2026.1230.1801 · Interface: Every Prompt Timed
 
 Queue item q-6047053a04. Each prompt inside a tier's box on Chunks and Nodes says how long it took, beside its name, on a kept turn and on a try. A call's start and its length, the wait for a free place left out, are kept with its steps in PromptSteps. Memories asked side by side count as one stretch, so the time is what went by and not a sum, and a prompt that ran twice has both stretches without what ran between. A turn made before this has no time and says nothing of one. On a try the tier's blue foot counts the same way, where it used to add side-by-side calls up.
 Queue item q-891a7d2024. A change that adds a column left it on the test copy it was tried on, and every other change then failed there at Data Explorer Schema. A copy now drops, before the schema script, each column of a routed table that nothing declares. The live eve never does: there it still waits for the owner's yes.
