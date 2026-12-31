@@ -2617,16 +2617,16 @@ public sealed class ServiceTests
         Assert.Null(maas.Data.ApprovalList.Read("::warning::settings read")); // no list at all
     }
 
-    // Approve All takes a finished change going live, and any other question that says what a yes does and that it can be undone; never one that deletes, spends,
-    // lets somebody in or changes how his yes works, by the question or its words.
+    // Approve All takes only a finished change going live, and not one that says it deletes, spends, lets somebody in or changes how his yes works, by the
+    // question or its words.
     [Theory]
     [InlineData("May I tidy the list?", "If you say yes, pull request 7 goes live.", true)] // one finished change
-    [InlineData("Do you like this blue?", "If you say yes, it goes on your page.\nCost: nothing. Can it be undone: yes.", true)] // no change named, and all of it told
-    [InlineData("May I give a friend the photos?", "If you say yes: it starts.", false)] // does not say it can be undone
-    [InlineData("Which blue?", "The dark one or the light one.\nCan it be undone: yes.", false)] // does not say what a yes does
-    [InlineData("May I clear up?", "If you say yes, these go: 31 old rows.\nCan it be undone: no.", false)] // says it cannot be undone
-    [InlineData("May I run it twice?", "If you say yes, it runs. It costs about $0.66.\nCan it be undone: yes.", false)] // money, which does not come back
-    [InlineData("Wording without a press?", "If you say yes, new words save right then, with no button to press.\nCan it be undone: yes.", false)] // lets eve go on without him
+    [InlineData("May I give a friend the photos?", "If you say yes: it starts. Can it be undone: yes.", false)] // no change named, whatever it is worded to be
+    [InlineData("May I tidy the list?", "If you say yes, pull request 7 goes live. Can it be undone: no.", false)] // says it cannot be undone
+    [InlineData("May I tidy the list?", "If you say yes, pull request 7 goes live. Cost: 20 dollars a month.", false)] // money in words
+    [InlineData("May I tidy the list?", "If you say yes, pull request 7 goes live. Cost: USD 5.", false)] // money by its code
+    [InlineData("May I tidy the list?", "If you say yes, pull request 7 goes live. Cost: $0.66.", false)] // money by its sign
+    [InlineData("May I tidy the list?", "If you say yes, pull request 7 goes live. Cost: $0.00, nothing.", true)] // no money
     [InlineData("May I start by myself?", "If you say yes, pull request 7 goes live. Finished work goes live without you.", false)] // the same behind a finished change
     [InlineData("May I tidy the list?", "If you say yes, pull request 7 goes live. Pull request 8 goes live.", false)] // two behind one question
     [InlineData("May I tidy the list?", "The list is sorted, and pull request 7 goes live.", false)] // opens with something else
@@ -2667,21 +2667,23 @@ public sealed class ServiceTests
         Assert.Equal(beneath, PanelContent.BeneathQuestions(shown));
     }
 
-    // What a chat asked for and a question on the queue are counted together, so one of each has the button; an erasing and a new person's sign-in are never in it.
+    // What a chat asked for and a question on the queue are counted together, so one of each has the button; an erasing, a new person's sign-in and a question
+    // that is no finished change are never in it.
     [Theory]
-    [InlineData("set_prompt", "Approve All", true)]
-    [InlineData("purge_data", "Approve 1 of 2", false)]
-    [InlineData("add_user", "Approve 1 of 2", false)]
-    public async Task AnAskAndAQuestionAreAnsweredTogether(string action, string words, bool covered)
+    [InlineData("set_prompt", "If you say yes, pull request 7 goes live.", "Approve All", true, true)]
+    [InlineData("set_prompt", "Which blue do you like?", "Approve 1 of 2", true, false)]
+    [InlineData("purge_data", "If you say yes, pull request 7 goes live.", "Approve 1 of 2", false, true)]
+    [InlineData("add_user", "If you say yes, pull request 7 goes live.", "Approve 1 of 2", false, true)]
+    public async Task AnAskAndAQuestionAreAnsweredTogether(string action, string question, string words, bool askCovered, bool questionCovered)
     {
         var press = new maas.Data.OwnerPress(new HeldAsks(), () => DateTimeOffset.UnixEpoch, new Dictionary<string, Func<System.Text.Json.Nodes.JsonObject, CancellationToken, Task<System.Text.Json.Nodes.JsonNode?>>> { [action] = (_, _) => Task.FromResult<System.Text.Json.Nodes.JsonNode?>(null) }, null,
-            (_, _) => Task.FromResult<System.Text.Json.Nodes.JsonNode?>(Body("""{"questions":[{"itemId":"q-000a","savedAt":"2026-12-25T15:00:00.0000000Z","question":"Do you like this blue?","words":"If you say yes, it goes on your page. Can it be undone: yes."}]}""")),
+            (_, _) => Task.FromResult<System.Text.Json.Nodes.JsonNode?>(Body($$"""{"questions":[{"itemId":"q-000a","savedAt":"2026-12-25T15:00:00.0000000Z","question":"May I?","words":"{{question}}"}]}""")),
             (_, _) => Task.FromResult<System.Text.Json.Nodes.JsonNode?>(null));
         await press.AskAsync(action, Body("""{"name":"a-name","userId":"test-person"}"""), CancellationToken.None);
 
         var listed = (await press.ListAsync(Body("""{"userId":"test-person"}"""), CancellationToken.None))!;
 
-        Assert.Equal([covered, true], listed["asks"]!.AsArray().Select(ask => ask!["inApproveAll"]!.GetValue<bool>()));
+        Assert.Equal([askCovered, questionCovered], listed["asks"]!.AsArray().Select(ask => ask!["inApproveAll"]!.GetValue<bool>()));
         Assert.Equal((words, true), (listed["approveAll"]!["words"]!.GetValue<string>(), listed["approveAll"]!["enabled"]!.GetValue<bool>()));
     }
 
