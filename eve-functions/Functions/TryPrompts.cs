@@ -102,13 +102,15 @@ public sealed class TryPrompts
         var steps = new Steps(PromptTrial.Replies(JsonKinds.StringOrNull(body[PromptTrial.RepliesField])), async (prompt, given, maxTokens, token) =>
         {
             string model = runsOn(prompt.Job).Model ?? throw new InvalidOperationException($"{prompt.Name} has no model to run on.");
+            var askedAt = DateTime.UtcNow;
             var clock = System.Diagnostics.Stopwatch.StartNew();
             var reply = await _ask(model, maxTokens, prompt, given, token).ConfigureAwait(false);
             decimal? cost = priced.Resolve(model, _now())?.Price((int)(reply.InputTokens - reply.CacheWriteTokens - reply.CacheReadTokens), (int)reply.CacheWriteTokens, (int)reply.CacheReadTokens, (int)reply.OutputTokens);
-            return new PromptTrial.Call(PromptTrial.KeyOf(prompt, given), prompt.Name, given, reply.Text, reply.Error, cost, clock.ElapsedMilliseconds);
+            return new PromptTrial.Call(PromptTrial.KeyOf(prompt, given), prompt.Name, given, reply.Text, reply.Error, cost, clock.ElapsedMilliseconds, askedAt.ToString("O", CultureInfo.InvariantCulture));
         });
 
         var silver = new JsonArray();
+        // Told without a time, since a reply handed back takes none here: each call carries its own.
         var effects = new List<PromptSteps.Step>();
         var nodes = new JsonObject { ["nodes"] = new JsonArray(), ["wrong"] = new JsonArray(), ["unread"] = new JsonArray(), ["message"] = string.Empty };
         JsonObject Answer(bool done, string message) => new()
@@ -116,7 +118,7 @@ public sealed class TryPrompts
             ["done"] = done, ["message"] = message, [PromptTrial.SaidAtField] = saidAt.ToString("O", CultureInfo.InvariantCulture),
             ["prompts"] = new JsonArray(PromptTrial.Prompts(versions).Select(kept => (JsonNode?)new JsonObject { ["tier"] = kept.Tier.Group, ["tierName"] = kept.Tier.Name, ["name"] = kept.Prompt.Name, ["unsaved"] = unsaved.Any(version => version.PromptId == PromptTable.IdOf(kept.Prompt)) }).ToArray()),
             ["calls"] = new JsonArray(steps.Calls.Select(call => (JsonNode?)PromptTrial.Shown(call, PromptTable.Named(call.Prompt, versions)?.Tier)).ToArray()),
-            ["silver"] = silver, ["graph"] = nodes, ["steps"] = new JsonArray(effects.Select(step => (JsonNode?)PromptSteps.Json(step, PromptTrial.TranscriptId)).ToArray()),
+            ["silver"] = silver, ["graph"] = nodes, ["steps"] = new JsonArray(effects.Select(step => (JsonNode?)PromptSteps.Json(step with { Asked = null }, PromptTrial.TranscriptId)).ToArray()),
         };
 
         try
