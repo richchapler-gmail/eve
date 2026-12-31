@@ -4397,6 +4397,16 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal("""{"fits":true,"crossEmpty":false,"crossHeld":true,"neverSearched":[],"searched":["dog"],"line":"Nothing in this graph is named dog","cleared":[""],"after":"|true|9 nodes|false","pickedCleared":[""],"overtaken":"9 nodes|everything|false"}""", seen.RootElement.GetProperty("graph").GetRawText());
     }
 
+    // A mark that doesn't change when pressed says nothing happened: the search's arrow turns and is named for what it does next, on a page opened
+    // collapsed too, and a button held down alone looks as a key held down in a row does, while a thumb keeps its own look.
+    [Fact]
+    public async Task APressedMarkShowsIt()
+    {
+        using var seen = JsonDocument.Parse(await PagesWalked.Value);
+
+        Assert.Equal("""{"arrow":["Collapse the search|true|true|true|1","Expand the search|true|false|false|-1","Expand the search|true|false|false|-1","Collapse the search|true|true|true|1"],"pressed":[true,false,true]}""", seen.RootElement.GetProperty("marks").GetRawText());
+    }
+
     // The switches beside the graph: what is drawn of what, with a search and a hidden kind both narrowing it.
     [Theory]
     [InlineData("null", "[]", "4 nodes, 3 edges", "nothing narrowed")]
@@ -5075,7 +5085,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains(":root { --background: #0f1b2d; --surface: #1a2a42;", page, StringComparison.Ordinal);
         Assert.Contains("--surface: #fff; --field: #fff; --tint: #f1f3f6;", page, StringComparison.Ordinal);
         Assert.Contains("--control-line: #c3c9d1; --panel-line: #e3e8ef; --foreground: #000;", page, StringComparison.Ordinal);
-        Assert.Contains(".cassette button.down { background: var(--selected);", page, StringComparison.Ordinal);
+        Assert.Contains(".std.down { background: var(--selected);", page, StringComparison.Ordinal);
         // The Queue page's filters ran off a window 1343 pixels wide: every toolbar wraps rather than run past its box.
         Assert.Contains(".toolbar { display: flex; flex-wrap: wrap;", page, StringComparison.Ordinal);
         Assert.Contains(".subject-head.chosen, .pill-full.chosen { background: var(--selected);", page, StringComparison.Ordinal);

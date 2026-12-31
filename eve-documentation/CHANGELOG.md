@@ -10,6 +10,14 @@ To see them before they are on: make_gold_chunks takes unsaved, as try_prompts d
 A try on a test copy puts all six in use there, with the code's words, and keeps what they make.
 Diagram check: Gold Chunk on the Recall Rule Set lists these six in this order and agrees; the boxes Gold Chunk and By Hand now say what they do.
 Substrate: Azure unchanged but for one field and the words of one tool; Data Explorer unchanged, two reads more; code about 300 lines more; tests as the pull request lists.
+### 2026-12-31 · Build 1.2026.1231.130 · Interface: Pressed Marks Show It
+
+Queue item q-4e22c0bb96, two small faults seen while Last Buttons By Hand was built, both older than it. A button held down has one look wherever it stands: the pressed look belonged to a row of keys alone, so As It Is Sent on Prompts read the same pressed as not. It is the button's own now, in a row or by itself, and a thumb keeps its bright one with the blue edge.
+The arrow over the graph's search points where the search will go, and is named for it: right and Collapse the search while it is open, left and Expand the search once collapsed, on a page opened collapsed too. On a phone the search stands under the graph, so the arrow points down and up. The arrow is turned by the page's own collapsed state, so the two can't disagree, and a screen reader is told which it is.
+Interface, Button shows one held down alone beside the row of keys.
+Looked at in a browser with made-up answers, at a desk's width and a phone's, in the dark look: the graph open and collapsed, and Interface, Button. Not looked at: the light look, and the live pages signed in.
+Diagram check: no box of eveDiagram.drawio says how a button or the graph's search is drawn.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 10 lines more; tests one method more, one changed.
 
 ### 2026-12-31 · Build 1.2026.1231.5 · Interface: Last Buttons By Hand
 

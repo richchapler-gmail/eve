@@ -514,6 +514,19 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
         callTool = kept;
         return answer;
     })()`);
+    const marks = await evaluate(`(() => {
+        const answer = {};
+        // The search's arrow, pressed and pressed back, then on a page opened collapsed: its name and which way it points here, by its turn.
+        const collapse = $('graphCollapse'), arrow = () => [collapse.title, collapse.getAttribute('aria-label') === collapse.title, collapse.getAttribute('aria-expanded'), $('graphSideContent').offsetHeight > 0, Math.round(new DOMMatrix(getComputedStyle(collapse.querySelector('.drawn')).transform).a)].join('|');
+        localStorage.removeItem('maas.graph.collapsed'); openGraph(); answer.arrow = [arrow()];
+        collapse.click(); answer.arrow.push(arrow()); openGraph(); answer.arrow.push(arrow()); collapse.click(); answer.arrow.push(arrow());
+        // One held down alone has the look of a key held down in a row, and a thumb keeps its own.
+        const host = document.createElement('div'); host.innerHTML = cassettePrimitive({ data: 'key', pressed: 'a', keys: [['a', 'A']] }) + sentKey(true) + sentKey(false) + '<div class="answer-card"><span class="thumbs">' + buttonPrimitive({ drawn: 'thumbUp', title: 'Thumb up', pressed: true }) + '</span></div>';
+        document.body.append(host);
+        const [key, alone, up, thumb] = [...host.querySelectorAll('button')].map(each => getComputedStyle(each)).map(look => [look.backgroundColor, look.color].join()); host.remove();
+        answer.pressed = [alone === key, up === key, thumb === up];
+        return answer;
+    })()`);
     // In letters every console passes on whole, since the one on a Windows runner spoils an arrow or a curled quote.
-    console.log(JSON.stringify({ past, headings, desk, phone, widgets, packed, matched, photos, spike, graph }).replace(/[\u0080-\uffff]/g, letter => '\\u' + letter.charCodeAt(0).toString(16).padStart(4, '0')));
+    console.log(JSON.stringify({ past, headings, desk, phone, widgets, packed, matched, photos, spike, graph, marks }).replace(/[\u0080-\uffff]/g, letter => '\\u' + letter.charCodeAt(0).toString(16).padStart(4, '0')));
 }).then(() => server.close(), error => { console.error(error.stack); process.exitCode = 1; server.close(); }));
