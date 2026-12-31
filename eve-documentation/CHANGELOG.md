@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-25 · Build 1.2026.1225.38 · The door my scheduled jobs come in by is put right if anybody changes it by hand
+### 2026-12-30 · Build 1.2026.1230.1901 · Security: Jobs Door Kept Right
 
 Queue item q-8ac7ebe010, the second of its three checks, beside the first in the entry of build 1.2026.1225.21 below, before either is live. DeployApiManagementJobServer looked only for the factory's id somewhere in each live policy, so one that let in a second caller read as right, and it left the server alone whenever its own published note was unchanged. Now both live policies are read whole, as XML, and compared with the ones this build writes; when either departs the server is written again whatever the note says, with a warning in Logs that names where and never what. Only spacing, comments and the order of attributes may differ.
 Not known until a try: whether the gateway hands a policy back with nothing else changed. A copy's try writes nothing there but does read, so its row in Logs says probe Exists if it does and names the place if it does not; the harm would be the jobs' server written again on every deploy of main, with that warning. The diagram check: no box touched. Deploy All: the api-management-job-server row.
