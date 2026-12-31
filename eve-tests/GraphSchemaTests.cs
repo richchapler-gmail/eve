@@ -3867,14 +3867,14 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     // order made since is left alone.
     [Theory]
     [InlineData("""{ sections: [{ name: "", items: ["queue", "logs"] }, { name: "Memory", items: ["memory"] }, { name: "Manage", items: ["settings", "cost", "activity", "interface"] }] }""", "",
-        "Self:activity,cost", "Manage:settings,interface", "an order kept before")]
+        "Self:activity,cost", "Settings:interface", "an order kept before")]
     [InlineData("""{ sections: [{ name: "", items: ["queue"] }, { name: "Self", items: ["activity"] }, { name: "Memory", items: ["memory"] }, { name: "Manage", items: ["settings", "cost"] }] }""", "1",
-        "Self:activity", "Manage:settings,cost", "an order made since")]
-    public async Task PagesAboutEveMoveToSelfOnce(string kept, string moved, string self, string manage, string equivalenceClass)
+        "Self:activity", "Settings:cost", "an order made since")]
+    public async Task PagesAboutEveMoveToSelfOnce(string kept, string moved, string self, string settings, string equivalenceClass)
     {
         string sections = await RunWebInterfaceAsync($$"""
             (() => {
-              const held = { "maas.nav": JSON.stringify({{kept}}), "maas.nav.settingsFirst": "1", "maas.nav.memoryFirst": "1", "maas.nav.self": "{{moved}}" };
+              const held = { "maas.nav": JSON.stringify({{kept}}), "maas.nav.memoryFirst": "1", "maas.nav.self": "{{moved}}" };
               globalThis.localStorage = { getItem: key => held[key] ?? null, setItem: (key, value) => { held[key] = value; } };
               const named = {{kept}}.sections.flatMap(section => section.items);
               const read = () => navArrangement().sections.map(section => section.name + ":" + section.items.filter(id => named.includes(id)).join(",")).join("|");
@@ -3883,7 +3883,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             })()
             """);
 
-        Assert.True(sections.Contains(self + "|", StringComparison.Ordinal) && sections.Contains(manage, StringComparison.Ordinal), $"{equivalenceClass}: {sections}");
+        Assert.True(sections.Contains(self + "|", StringComparison.Ordinal) && sections.Contains(settings, StringComparison.Ordinal), $"{equivalenceClass}: {sections}");
     }
 
     // An entry of the journal is never changed, so a corrected one still shows, saying so, and what a person or a model wrote in it is text and never markup.
@@ -3902,14 +3902,14 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     // Memory comes first in the side bar: as it comes, and once for a browser that kept an order of its own, whose other groups
     // stay where they were put; an order made after that is left alone.
     [Theory]
-    [InlineData("null", "", "|Memories|Self|queue|Evaluate|Manage", "nothing kept")]
-    [InlineData("""{ sections: [{ name: "", items: ["queue"] }, { name: "Manage", items: ["cost"] }, { name: "Memory", items: ["memory"] }, { name: "Evaluate", items: ["sources"] }] }""", "", "|Memories|Self|queue|Manage|Evaluate", "an order kept before")]
-    [InlineData("""{ sections: [{ name: "", items: ["queue"] }, { name: "Memory", items: ["memory"] }, { name: "Evaluate", items: [] }, { name: "Manage", items: [] }] }""", "1", "queue|Memories|Self|Evaluate|Manage", "an order made since")]
+    [InlineData("null", "", "|Memories|Self|queue|Evaluate|Settings", "nothing kept")]
+    [InlineData("""{ sections: [{ name: "", items: ["queue"] }, { name: "Manage", items: ["cost"] }, { name: "Memory", items: ["memory"] }, { name: "Evaluate", items: ["sources"] }] }""", "", "|Memories|Self|queue|Settings|Evaluate", "an order kept before")]
+    [InlineData("""{ sections: [{ name: "", items: ["queue"] }, { name: "Memory", items: ["memory"] }, { name: "Evaluate", items: [] }, { name: "Manage", items: [] }] }""", "1", "queue|Memories|Self|Evaluate|Settings", "an order made since")]
     public async Task MemoryLeadsTheSideBar(string kept, string moved, string expected, string equivalenceClass)
     {
         string order = await RunWebInterfaceAsync($$"""
             (() => {
-              const held = { "maas.nav": JSON.stringify({{kept}}), "maas.nav.settingsFirst": "1", "maas.nav.memoryFirst": "{{moved}}" };
+              const held = { "maas.nav": JSON.stringify({{kept}}), "maas.nav.memoryFirst": "{{moved}}" };
               globalThis.localStorage = { getItem: key => held[key] ?? null, setItem: (key, value) => { held[key] = value; } };
               const read = () => navArrangement().sections.map(section => section.name || section.items.join(",")).join("|");
               const first = read();
@@ -3920,13 +3920,55 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True(order == "\"" + expected + "\"", equivalenceClass + ": " + order);
     }
 
+    // Settings was one page of tabs under Manage. A browser that kept its side bar has the group by its new name and a page for each tab where the one stood, with Purge
+    // last, once; what it had moved elsewhere stays there, and an order made since is left alone.
+    [Theory]
+    [InlineData("""[{ name: "", items: ["queue"] }, { name: "Manage", items: ["settings", "users", "purge", "interface"] }]""", "Settings:instructions,prompts,packing,rules,users,interface,purge", "as it came")]
+    [InlineData("""[{ name: "", items: ["queue"] }, { name: "Manage", items: ["purge", "users"] }, { name: "Mine", items: ["interface", "settings"] }]""", "Settings:users,purge|Mine:interface,instructions,prompts,packing,rules", "its page moved to a group of their own")]
+    [InlineData("""[{ name: "", items: ["queue"] }, { name: "Settings", items: ["purge", "rules", "packing", "prompts", "instructions", "users", "interface"] }]""", "Settings:purge,rules,packing,prompts,instructions,users,interface", "an order made since")]
+    public async Task EachTabOfSettingsIsAPageOfItsGroup(string kept, string expected, string equivalenceClass)
+    {
+        string sections = await RunWebInterfaceAsync($$"""
+            (() => {
+              const held = { "maas.nav": JSON.stringify({ sections: {{kept}} }), "maas.nav.memoryFirst": "1", "maas.nav.self": "1" };
+              globalThis.localStorage = { getItem: key => held[key] ?? null, setItem: (key, value) => { held[key] = value; } };
+              const read = () => navArrangement().sections.map(section => section.name + ":" + section.items.join(",")).join("|");
+              const first = read();
+              return first === read() ? first : "changed when read again";
+            })()
+            """);
+
+        Assert.True(sections.Contains(expected, StringComparison.Ordinal) && !sections.Contains("Manage", StringComparison.Ordinal), $"{equivalenceClass}: {sections}");
+    }
+
+    // A page is known in the side bar by its icon before its name is read, so each has one, drawn, and no two pages or groups share one.
+    [Fact]
+    public async Task NoTwoLinesOfTheSideBarWearOneIcon()
+        => Assert.Equal("[]", await RunWebInterfaceAsync("""
+            (() => {
+              const worn = [...PAGES.map(page => [page.name, page.icon]), ...GROUPS.filter(name => name).map(name => [name + ", a group", GROUP_ICONS[name]]), ...queueNames().map(([, , icon], at) => ["queue " + at, icon]), ["added", ADDED_GROUP_ICON]];
+              return worn.filter(([, icon], at) => !BUTTON_ICONS[icon] || worn.findIndex(([, other]) => other === icon) !== at).map(([name]) => name);
+            })()
+            """));
+
+    // A number a person sets opens where it is set, and a rule with none, or words that look like markup, is only words.
+    [Theory]
+    [InlineData("""{ does: "It has to score 0.5 or more.", setting: "similarityThreshold", number: "0.5" }""", "It has to score <a href=\"#packing/similarityThreshold\" title=\"Set on Packing\">0.5</a> or more.", "a number set on Packing")]
+    [InlineData("""{ does: "Fewer than 5 <b>", setting: "", number: "" }""", "Fewer than 5 &lt;b>", "nothing to set")]
+    public async Task ARuleLinksToTheSettingItStandsOn(string rule, string expected, string equivalenceClass)
+    {
+        string? said = JsonSerializer.Deserialize<string>(await RunWebInterfaceAsync($"ruleSays({rule})"));
+
+        Assert.True(expected == said, $"{equivalenceClass}: {said}");
+    }
+
     // Memory is Memories, with Code after Conversations and Graph last, once for a browser that kept its own order, which is left alone after that.
     [Fact]
     public async Task MemoriesHoldsCodeAndEndsWithTheGraph()
     {
         string items = await RunWebInterfaceAsync("""
             (() => {
-              const held = { "maas.nav": JSON.stringify({ sections: [{ name: "", items: [] }, { name: "Memory", items: ["documents", "memory"] }] }), "maas.nav.settingsFirst": "1", "maas.nav.memoryFirst": "1", "maas.nav.self": "1" };
+              const held = { "maas.nav": JSON.stringify({ sections: [{ name: "", items: [] }, { name: "Memory", items: ["documents", "memory"] }] }), "maas.nav.memoryFirst": "1", "maas.nav.self": "1" };
               globalThis.localStorage = { getItem: key => held[key] ?? null, setItem: (key, value) => { held[key] = value; } };
               const read = () => navArrangement().sections.find(section => section.name === "Memories").items.join(",");
               const first = read(), kept = JSON.parse(held["maas.nav"]);
@@ -4410,6 +4452,16 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal("""{"arrow":["Collapse the search|true|true|true|1","Expand the search|true|false|false|-1","Expand the search|true|false|false|-1","Collapse the search|true|true|true|1"],"pressed":[true,false,true]}""", seen.RootElement.GetProperty("marks").GetRawText());
     }
 
+    // The side bar's lines stand in one column and are moved by their icon, or by a finger held on them, so a press on the words or a finger passing over opens and scrolls as
+    // ever; a link kept to a tab of Settings opens its page, and a rule's number brings its setting into view.
+    [Fact]
+    public async Task ALineOfTheSideBarMovesByItsIconOrAHeldFinger()
+    {
+        using var seen = JsonDocument.Parse(await PagesWalked.Value);
+
+        Assert.Equal("""{"landed":"#interface","oneColumn":true,"came":"instructions,prompts,packing,rules,users,interface,purge","byIcon":"purge,instructions,prompts,packing,rules,users,interface","byWords":true,"passing":[true,true],"held":[false,"users,purge,instructions,prompts,packing,rules,interface"],"reset":true,"pointed":"mostPacked"}""", seen.RootElement.GetProperty("sideBar").GetRawText());
+    }
+
     // The switches beside the graph: what is drawn of what, with a search and a hidden kind both narrowing it.
     [Theory]
     [InlineData("null", "[]", "4 nodes, 3 edges", "nothing narrowed")]
@@ -4631,7 +4683,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, "#c3c9d1", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
         Assert.DoesNotContain("#111827", page, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("#6b7280", page, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(11, System.Text.RegularExpressions.Regex.Matches(page, @"wireTabs\(""\w+Tabs""").Count);
+        Assert.Equal(10, System.Text.RegularExpressions.Regex.Matches(page, @"wireTabs\(""\w+Tabs""").Count);
         Assert.DoesNotContain("dataset.index", page, StringComparison.Ordinal);
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, @"classList\.toggle\(""current"", button\.dataset\.tab === tab\)"));
     }
@@ -4742,6 +4794,38 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, "<input type=\"checkbox\""));
     }
 
+    // One function draws every switch, so what is on or off looks and is read aloud one way, and what it is given cannot write markup.
+    [Theory]
+    [InlineData("{ id: \"auto\", label: \"Auto\", on: true }", "<label class=\"switch\"><span>Auto</span><button type=\"button\" role=\"switch\" class=\"switch-control\" id=\"auto\" aria-checked=\"true\" aria-label=\"Auto\">", "on, with its name")]
+    [InlineData("{ aria: \"a\\\"<b>\", data: { of: \"\\\"><i>\" }, busy: true }", "<label class=\"switch\"><button type=\"button\" role=\"switch\" class=\"switch-control\" data-of=\"&quot;>&lt;i>\" aria-checked=\"false\" aria-label=\"a&quot;&lt;b>\" aria-busy=\"true\">", "off and saving, named by its aria alone, with markup in what it is given")]
+    public async Task EverySwitchIsDrawnByTheSwitchPrimitive(string spec, string expected, string equivalenceClass)
+    {
+        string? drawn = JsonSerializer.Deserialize<string>(await RunWebInterfaceAsync($"switchPrimitive({spec})"));
+
+        Assert.True(expected + "<span class=\"word off\">Off</span><span class=\"switch-track\"></span><span class=\"word on\">On</span></button></label>" == drawn, $"{equivalenceClass}: {drawn}");
+    }
+
+    // What a page turns on is a switch, and a checkbox only picks rows from a list: a new one goes in one of the two tables, and this says which it was.
+    [Fact]
+    public async Task WhatIsTurnedOnIsASwitchAndWhatPicksRowsACheckbox()
+    {
+        string page = WebInterface.Page("o", "m", "h").Replace(WebInterface.GraphPageJson(), string.Empty, StringComparison.Ordinal);
+
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, "role=\"switch\""));
+        Assert.Equal("[[\"turnAuto\",\"logsAuto\"],[\"questionsUncontested\",\"questionsContested\"]]", await RunWebInterfaceAsync("[Object.keys(SWITCHES), Object.keys(CHECKBOXES)]"));
+    }
+
+    // Packing's switches pressed in a real browser: one saves alone at its press and a slider not yet saved stays where it was put, a second press while it saves is not taken,
+    // and one refused or failed goes back and says why.
+    [Fact]
+    public async Task ASwitchSavesAtItsPressAndGoesBackWhenItCannot()
+    {
+        using var seen = JsonDocument.Parse(await PagesWalked.Value);
+
+        Assert.Equal("""{"drawn":[2,1],"saved":["[{\"through\":1}]",true,false,"Saved: On","3"],"refused":[false,"Its own press"],"failed":[true,"It may not be saved, so it is back On: No answer"]}""",
+            seen.RootElement.GetProperty("widgets").GetProperty("switches").GetRawText());
+    }
+
     // One function draws every button, so each kind of it looks one way, what it is given cannot write markup, and an icon alone still has a name.
     [Theory]
     [InlineData("{ words: \"No\", data: { no: \"\" } }", "<button class=\"std small\" data-no=\"\">No</button>", "plain, found by its data")]
@@ -4810,10 +4894,10 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     {
         string page = WebInterface.Page("o", "m", "h").Replace(WebInterface.GraphPageJson(), string.Empty, StringComparison.Ordinal);
 
-        // The three primitives with a press in them: a search's cross, the button itself and a row of tabs.
-        Assert.Equal(["<button type=\"button\" class=\"search-clear\"", "<button${spec.sends", "<button${index === open"],
+        // The four primitives with a press in them: a search's cross, a switch, the button itself and a row of tabs.
+        Assert.Equal(["<button type=\"button\" class=\"search-clear\"", "<button type=\"button\" role=\"switch\" class=\"switch-control\"", "<button${spec.sends", "<button${index === open"],
             System.Text.RegularExpressions.Regex.Matches(page, @"<button(\$\{\S+( === open)?|[^>]*?class=""[^""]*"")").Select(match => match.Value));
-        Assert.Equal(3, System.Text.RegularExpressions.Regex.Matches(page, "<button|createElement\\(.button").Count);
+        Assert.Equal(4, System.Text.RegularExpressions.Regex.Matches(page, "<button|createElement\\(.button").Count);
     }
 
     // In a real browser every place left for a button holds one, wired as before: keys, a pager at its first page, Copy, which says Copied and then Copy again, and a form sent by one.
@@ -4927,7 +5011,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal("""{"all":["Approve 2 of 3","The other needs its own press"],"first":["Press again, this cannot be undone",0],"held":true,"pressed":["erase true","one false","one true","two true"]}""", seen.RootElement.GetProperty("widgets").GetProperty("waitingAsks").GetRawText());
     }
 
-    // The Prompts page pressed in a real browser: each prompt is one line until it is opened, words typed in one outlive another being moved, go with the try and are saved as typed with no comment asked for, a tier's last prompt is turned off only by a press made while its warning stands,
+    // The Prompts page pressed in a real browser: each prompt is one line until it is opened, words typed in one outlive another being moved, go with the try and are saved as typed with no comment asked for, its switch shows without opening it, a tier's last prompt is turned off only by a press made while its warning stands,
     // and a memory is a pill where a reason is plain. A prompt drawn as a page loses no character and runs nothing, one called something else is still the same prompt, and a size chosen for a job is each of its prompts'.
     [Theory]
     [InlineData("desk", true, "the words beside what they gave")]
@@ -4936,7 +5020,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     {
         using var seen = JsonDocument.Parse(await PagesWalked.Value);
 
-        Assert.True($$$"""{"folded":[3,true,1,1,true],"tabs":["Listen+","Find,Write,Check+","+","Judge,Listen Again",""],"alone":[true,false],"order":"Check,Find,Write","typed":"New words","sure":true,"tried":["{}","{\"Write\":\"New words\"}"],"pills":["A <b>shed</b>","New words"],"plain":true,"saved":["New words",1,false,true],"preview":[true,{{{(beside ? "true,false" : "false,true")}}}],"exact":[true,true],"safe":[true,0,true,2],"taken":["Listen","Another prompt is named Listen"],"renamed":["name,readVersion,newName","Write Memory",2,"Write Memory"],"sized":["chunk Large","Listen,Listen Again"],"list":[2,false,true,true],"beside":{{{(beside ? "true" : "false")}}},"beneath":{{{(beside ? "false" : "true")}}},"past":0}"""
+        Assert.True($$$"""{"folded":[3,true,1,1,true],"tabs":["Listen+","Find,Write,Check+","+","Judge,Listen Again",""],"alone":[true,false],"order":"Check,Find,Write","typed":"New words","warned":[true,true,false],"sure":true,"turnedOn":[true,true],"tried":["{}","{\"Write\":\"New words\"}"],"pills":["A <b>shed</b>","New words"],"plain":true,"saved":["New words",1,false,true],"preview":[true,{{{(beside ? "true,false" : "false,true")}}}],"exact":[true,true],"safe":[true,0,true,2],"taken":["Listen","Another prompt is named Listen"],"renamed":["name,readVersion,newName","Write Memory",2,"Write Memory"],"sized":["chunk Large","Listen,Listen Again"],"list":[2,false,true,true],"beside":{{{(beside ? "true" : "false")}}},"beneath":{{{(beside ? "false" : "true")}}},"past":0}"""
             == seen.RootElement.GetProperty("widgets").GetProperty("prompts").GetProperty(width).GetRawText(), $"{equivalenceClass}: {seen.RootElement.GetProperty("widgets").GetProperty("prompts").GetProperty(width).GetRawText()}");
     }
 
@@ -5006,12 +5090,12 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
     // Activity sits under Self and reads eve's scheduled runs from Logs through get_logs, the MCP tool, so the page and a chat see the same runs.
     [Fact]
-    public void TheActivityPageIsUnderManageAndReadsScheduledRuns()
+    public void TheActivityPageIsUnderSelfAndReadsScheduledRuns()
     {
         string page = WebInterface.Page("o", "m", "h");
 
         Assert.Contains("<section id=\"page-activity\"", page, StringComparison.Ordinal);
-        Assert.Contains("{ group: \"Self\", name: \"Activity\", id: \"activity\", load: loadActivity }", page, StringComparison.Ordinal);
+        Assert.Contains("{ group: \"Self\", name: \"Activity\", id: \"activity\", icon: \"pulse\", load: loadActivity }", page, StringComparison.Ordinal);
         Assert.Contains("callTool(\"get_logs\", Object.assign({ range: \"Last 7 Days\", types: \"scheduled\"", page, StringComparison.Ordinal);
     }
 
@@ -5117,7 +5201,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     {
         string page = WebInterface.Page("o", "m", "h");
 
-        Assert.Contains("{ group: \"Manage\", name: \"Interface\", id: \"interface\", load: () => openInterfaceTab(keptInterfaceTab()), open: child => openInterfaceTab(child || keptInterfaceTab()) },", page, StringComparison.Ordinal);
+        Assert.Contains("{ group: \"Settings\", name: \"Interface\", id: \"interface\", icon: \"brush\", load: () => openInterfaceTab(keptInterfaceTab()), open: child => openInterfaceTab(child || keptInterfaceTab()) },", page, StringComparison.Ordinal);
         Assert.Contains("corner: { variable: \"--corner-radius\", steps: { \"-1\": \"0px\", \"0\": \"6px\", \"1\": \"12px\" } },", page, StringComparison.Ordinal);
         // Outline was .5px before it was a setting, so a browser that never picked one keeps Thin rather than thickening every line.
         Assert.Contains("Object.entries({ spacing: \"0\", corner: \"0\", outline: \"-1\" })", page, StringComparison.Ordinal);

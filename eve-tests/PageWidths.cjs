@@ -272,6 +272,25 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
         callTool = kept; host.remove(); own.forEach(([element, id]) => element.id = id);
         return { ...answer, pressed };
     })()`);
+    // Packing's switches pressed: one saves alone at its press and leaves a slider not yet saved where it was put, one refused or failed goes back and says why, and
+    // while one saves none takes a press.
+    widgets.switches = await evaluate(`(async () => {
+        const kept = callTool, sent = [], wait = () => new Promise(resolve => setTimeout(resolve, 20)), box = $('packingSettings');
+        const setting = (key, value, more) => ({ key, name: key, value, least: 0, most: 1, step: 1, meaning: '', percent: false, historyName: key, savedAt: null, source: '', control: 'switch', ...more });
+        const settings = [setting('padding', 1, { most: 3, control: 'slider' }), setting('through', 0), setting('gold', 0)];
+        let failing = false;
+        callTool = async (tool, given) => { sent.push(given); await wait(); if (failing) throw new Error('No answer');
+            if (given.gold) return { saved: false, message: 'Its own press' }; Object.entries(given).forEach(([key, value]) => settings.find(each => each.key === key).value = value); return { saved: true, settings, rules: [] }; };
+        drawEnrichSettings({ settings: settings.map(each => ({ ...each })), rules: [] });
+        const one = key => box.querySelector('[data-setting=' + key + ']'), says = key => one(key).closest('.callout').querySelector('.setting-says').textContent, slider = box.querySelector('input'), settled = () => new Promise(resolve => setTimeout(resolve, 100));
+        const answer = { drawn: [box.querySelectorAll('[role=switch]').length, box.querySelectorAll('input[type=range]').length] };
+        slider.value = 3; one('through').closest('label').firstChild.click(); one('gold').click(); await settled();
+        answer.saved = [JSON.stringify(sent), switchOn(one('through')), switchOn(one('gold')), says('through'), box.querySelector('input').value];
+        one('gold').click(); await settled(); answer.refused = [switchOn(one('gold')), says('gold')];
+        failing = true; one('through').click(); await settled(); answer.failed = [switchOn(one('through')), says('through')];
+        callTool = kept; box.innerHTML = '';
+        return answer;
+    })()`);
     // The Prompts page pressed: each prompt is one line until it is opened, what is typed in one outlives another being moved and is tried beside the saved words, and one called something else keeps its key.
     widgets.prompts = {};
     for (const [name, width] of [['desk', 1600], ['phone', 390]]) {
@@ -293,7 +312,7 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
                     chunks: name === 'Write' ? [{ kind: 'plan', words: unsaved || 'A <b>shed</b>' }] : [], rest: name === 'Write' ? '' : 'missing key fact' })) };
             };
             const step = name => { const tab = promptTabOf(promptOf(name)); if (tab !== promptTab) openPromptTab(tab); return stepElement(name); }, wait = () => new Promise(resolve => setTimeout(resolve, 20)), seen = element => !!element && element.offsetHeight > 0;
-            const press = async (name, key) => { if (!step(name).querySelector('[data-press]')) step(name).querySelector('.prompt-name').click(); step(name).querySelector('[data-press=' + key + ']').click(); await wait(); };
+            const press = async (name, key) => { if (key !== 'use' && !step(name).querySelector('.prompt-keys')) step(name).querySelector('.prompt-name').click(); step(name).querySelector('[data-press=' + key + ']').click(); await wait(); };
             const gave = name => step(name).querySelector('[data-side=gave]'), box = element => element.getBoundingClientRect();
             Object.keys(stepStates).forEach(name => delete stepStates[name]); tryLanes = [];
             drawPrompts(rows.map(each => ({ ...each })));
@@ -309,10 +328,10 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
             await press('Check', 'up'); await press('Check', 'up');
             answer.order = [...document.querySelectorAll('#promptSteps [data-prompt]')].map(each => each.dataset.prompt).join();
             answer.typed = step('Write').querySelector('textarea').value;
-            await press('Listen', 'off'); await press('Listen', 'copy');
+            await press('Listen', 'use'); answer.warned = [step('Listen').querySelector('.says').textContent.includes('Press the switch again'), switchOn(step('Listen').querySelector('[role=switch]')), seen(step('Listen').querySelector('.prompt-keys'))]; await press('Listen', 'copy');
             // The clipboard answers in its own time, and what it says takes the warning's place.
             for (const last = Date.now() + 5000; !/copied/i.test(step('Listen').textContent) && Date.now() < last;) await new Promise(resolve => setTimeout(resolve, 20));
-            await press('Listen', 'off'); answer.sure = one('Listen').inUse;
+            await press('Listen', 'use'); answer.sure = one('Listen').inUse; await press('Check', 'use'); answer.turnedOn = [sent.at(-1)[1].inUse, switchOn(step('Check').querySelector('[role=switch]'))]; await press('Check', 'use');
             document.getElementById('tryWords').value = 'A shed'; await press('Write', 'try');
             answer.tried = sent.filter(([tool]) => tool === 'try_prompts').map(([, given]) => given.unsaved);
             answer.pills = [...gave('Write').querySelectorAll('.tpill > .words')].map(each => each.textContent);
@@ -574,6 +593,25 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
         answer.pressed = [alone === key, up === key, thumb === up];
         return answer;
     })()`);
+    // A line of the side bar moved: by the mouse from its icon and never from its words, by a finger held on it, and not by one that only passes over. An old link to a tab
+    // of Settings opens its page, and a rule's number brings its setting into view.
+    await showPage('settings/interface');
+    const sideBar = { landed: await evaluate('location.hash') };
+    Object.assign(sideBar, await evaluate(`(async () => {
+        const nav = $('nav'), wait = ms => new Promise(resolve => setTimeout(resolve, ms)), order = () => [...nav.querySelectorAll('.nav-item.in-group')].filter(line => line.getClientRects().length).map(line => line.dataset.page).join();
+        const words = [...nav.querySelectorAll('.nav-words')].filter(each => each.getClientRects().length).map(each => Math.round(each.getBoundingClientRect().left)), line = id => nav.querySelector('[data-page=' + id + ']');
+        const answer = { oneColumn: new Set(words).size === 1, came: order() }, top = id => line(id).getBoundingClientRect().top + 2, middle = id => { const box = line(id).getBoundingClientRect(); return { clientX: box.left + 30, clientY: box.top + box.height / 2 }; };
+        const drag = (from, id) => { const data = new DataTransfer(), fire = (kind, at, y) => at.dispatchEvent(new DragEvent(kind, { bubbles: true, cancelable: true, dataTransfer: data, clientY: y })); if (fire('dragstart', from, 0)) { fire('dragover', line(id).querySelector('a'), top(id)); fire('dragend', from, 0); } };
+        drag(line('purge').querySelector('.nav-icon'), 'instructions'); answer.byIcon = order();
+        drag(line('rules').querySelector('.nav-words'), 'purge'); answer.byWords = order() === answer.byIcon;
+        const finger = (kind, target, at) => target.dispatchEvent(new TouchEvent(kind, { bubbles: true, cancelable: true, touches: kind === 'touchend' ? [] : [new Touch({ identifier: 1, target, ...at })] }));
+        const hold = async (id, over, ms) => { const target = line(id).querySelector('a'); finger('touchstart', target, middle(id)); await wait(ms); finger('touchmove', target, { ...middle(over), clientY: top(over) }); const pressed = finger('touchend', target); await wait(LONG_PRESS_MILLISECONDS); return pressed; };
+        answer.passing = [await hold('users', 'purge', 0), order() === answer.byIcon]; answer.held = [await hold('users', 'purge', LONG_PRESS_MILLISECONDS + 50), order()];
+        $('navReset').click(); answer.reset = order() === answer.came;
+        const kept = callTool; callTool = async () => ({ settings: ['similarityThreshold', 'mostPacked'].map(key => ({ key, name: key, value: 1, least: 0, most: 9, step: 1, meaning: '', percent: false, historyName: key, savedAt: null, source: '', control: 'slider' })), rules: [] });
+        location.hash = '#packing/mostPacked'; await wait(200); answer.pointed = [...document.querySelectorAll('.callout.pointed')].map(each => each.dataset.callout).join(); callTool = kept;
+        return answer;
+    })()`));
     // In letters every console passes on whole, since the one on a Windows runner spoils an arrow or a curled quote.
-    console.log(JSON.stringify({ past, hidden, headings, desk, phone, widgets, packed, matched, photos, spike, graph, marks }).replace(/[\u0080-\uffff]/g, letter => '\\u' + letter.charCodeAt(0).toString(16).padStart(4, '0')));
+    console.log(JSON.stringify({ past, hidden, headings, desk, phone, widgets, packed, matched, photos, spike, graph, marks, sideBar }).replace(/[\u0080-\uffff]/g, letter => '\\u' + letter.charCodeAt(0).toString(16).padStart(4, '0')));
 }).then(() => server.close(), error => { console.error(error.stack); process.exitCode = 1; server.close(); }));

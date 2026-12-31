@@ -15,9 +15,13 @@ public sealed record RecallRule(string Name, string Since, RecallRuleWord Word, 
 {
     // The kind of memory it leaves out, for a rule that goes by the kind.
     public string Kind { get; init; } = string.Empty;
+
+    // The setting on the Packing page its number is set by, and that number as its sentence says it; empty for a rule with nothing to set.
+    public string Setting { get; init; } = string.Empty;
+    public Func<double, int, string> Number { get; init; } = (_, _) => string.Empty;
 }
 
-// Every rule that decides which memories come back, read by recall itself and by the Packing page, so one taken out of All stops acting and one that acts is seen.
+// Every rule that decides which memories come back, read by recall itself and by the Rules page, so one taken out of All stops acting and one that acts is seen.
 // decision-recall-uses-only-what-the-recall-rule-set-shows
 public static class RecallRules
 {
@@ -28,13 +32,13 @@ public static class RecallRules
         (_, _) => "Every memory gets one score, how close its meaning is to what you said, from 0 to 1. The closest come first, and nothing else changes a score.");
 
     public static readonly RecallRule Bar = new("Lowest Score", "2026-10-16", RecallRuleWord.OnThePage, "decision-vector-recall-is-scored-in-kql-against-a-heuristics-threshold",
-        (bar, _) => $"A memory has to score {bar.ToString("0.##", CultureInfo.InvariantCulture)} or more.");
+        (bar, _) => $"A memory has to score {Shown(bar)} or more.") { Setting = "similarityThreshold", Number = (bar, _) => Shown(bar) };
 
     public static readonly RecallRule StandsOut = new("Stands Out", "2026-12-23", RecallRuleWord.OnThePage, RuleSet,
         (_, _) => $"It also has to score {RecallList.PackDeviations} standard deviations or more over the average of every memory's score.");
 
     public static readonly RecallRule MostPacked = new("Most Packed", "2026-12-23", RecallRuleWord.OnThePage, RuleSet,
-        (_, cap) => $"At most {cap} come back for each part of what you said.");
+        (_, cap) => $"At most {cap} come back for each part of what you said.") { Setting = "mostPacked", Number = (_, cap) => cap.ToString(CultureInfo.InvariantCulture) };
 
     public static readonly RecallRule PurerFirst = new("Gold Before Silver", "2026-12-21", RecallRuleWord.OnThePage, RuleSet,
         (_, _) => "When two score the same, Gold goes before Silver, and Silver before Bronze.");
@@ -102,9 +106,12 @@ public static class RecallRules
             return (JsonNode?)new JsonObject
             {
                 ["name"] = rule.Name, ["does"] = rule.Does(bar, cap), ["since"] = rule.Since, ["word"] = Shown(rule.Word), ["first"] = rule == CosineSimilarity,
+                ["setting"] = rule.Setting, ["number"] = rule.Number(bar, cap),
                 ["decision"] = decision is null ? null : DecisionsTable.Json(decision),
             };
         }).ToArray());
+
+    private static string Shown(double bar) => bar.ToString("0.##", CultureInfo.InvariantCulture);
 
     public static string Shown(RecallRuleWord word) => word switch
     {
