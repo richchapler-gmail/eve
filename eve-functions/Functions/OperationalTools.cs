@@ -9,7 +9,7 @@ using maas.Data;
 namespace maas.Functions;
 
 // MCP tools: get_transcripts, the turns recorded for the person asking, a page at a time, and get_transcript_turn, one of them whole as the
-// Transcripts page draws it; get_chunks, the chunks recall reads with their tiers, rechunk_chunks, Silver made now; get_cache, the texts
+// Transcripts page draws it; get_turn_averages, what an average one goes through; get_chunks, the chunks recall reads with their tiers, rechunk_chunks, Silver made now; get_cache, the texts
 // the embedding cache holds; compare_chunking_models, recent turns chunked again by each model worth comparing; get_graph, the graph's nodes most named first; get_graph_drawing and get_graph_selection, the drawn graph.
 public sealed class OperationalTools
 {

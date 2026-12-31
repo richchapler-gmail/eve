@@ -182,6 +182,8 @@ public static class CheckHealth
         failed += await joking;
         if (token is not null)
             failed += await AskBackAsync(context, TestInstanceUse.QuestionsAsked(), TestInstanceUse.JudgeQuestionsAsked, token);
+        if (token is not null)
+            failed += await AskBackAsync(context, TestInstanceUse.AverageTurns(), TestInstanceUse.JudgeAverages, token);
         if (TestInstanceUse.SilverWritten(learned) > 0)
             failed += await ReadSilverBackAsync(credential, context, said);
         // After the learning run, so its newest Silver is among what is looked back from.

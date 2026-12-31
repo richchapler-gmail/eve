@@ -712,6 +712,16 @@ public class DeploySurfaceTests
         => Assert.Equal(expected, TestInstanceUse.JudgeTimes(200, maas.Functions.InvokeEnvelope.Succeeded(new System.Text.Json.Nodes.JsonObject
             { [maas.Data.BoxTimes.AverageField] = System.Text.Json.Nodes.JsonNode.Parse(averages) }).ToJsonString()).Outcome);
 
+    // The averages stand on words a kept Packed Prompt is written in, so a try fails where one of them no longer reads, and a copy with no day behind it is no failure.
+    [Theory]
+    [InlineData("""["2026-12-29"]""", """{"prompts":{},"parse":{},"closest":{},"kept":{},"instructions":{},"queryMs":{},"bronzeChunks":{},"bronzeNodes":{}}""", TestInstanceUse.Outcome.Answered)] // each source read
+    [InlineData("""["2026-12-29"]""", """{"prompts":{},"parse":{},"kept":{},"instructions":{},"queryMs":{},"bronzeChunks":{},"bronzeNodes":{}}""", TestInstanceUse.Outcome.Failed)]                // the scores not read
+    [InlineData("[]", "{}", TestInstanceUse.Outcome.Answered)]                                                                                                                                      // a copy just made
+    [InlineData("null", "{}", TestInstanceUse.Outcome.Failed)]                                                                                                                                      // no answer of ours
+    public void ATryFailsWhenTheAveragesAreNotRead(string days, string averages, TestInstanceUse.Outcome expected)
+        => Assert.Equal(expected, TestInstanceUse.JudgeAverages(200, maas.Functions.InvokeEnvelope.Succeeded(new System.Text.Json.Nodes.JsonObject
+            { ["days"] = System.Text.Json.Nodes.JsonNode.Parse(days), ["averages"] = System.Text.Json.Nodes.JsonNode.Parse(averages) }).ToJsonString()).Outcome);
+
     // In Flight says whether the test copy is up and what it last tried from this line alone, so a try that failed anywhere never reads as passed.
     [Theory]
     [InlineData("success", true, 0, "#684 My web page | five boxes", "Try of evetest: up, passed, #684 My web page | five boxes")] // every row and every question

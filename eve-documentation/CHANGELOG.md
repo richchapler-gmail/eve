@@ -2,6 +2,14 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-30 · Build 1.2026.1230.1817 · Interface: Overview In Averages
+
+Queue item q-1a0d4184ae. Overview says what every step of the Recall Rule Set comes to on an average turn, where it drew one transcript: prompts a day and the share the spelling pass changed, child prompts, words, nodes by tier, memories pulled, the closest score and the average, what passed and what just missed, what was packed, how sure the answer was, and the memories and nodes made of it, each with a tiny line of how that number has moved and its average time beneath. It is drawn by day until three months hold a number and by month after; a day without one is a gap in the line, never a zero, and the words beneath say which. Recall, Chunks and Nodes draw one transcript as before. Newer, Older and the time chart leave Overview; Try stays and is drawn on Recall.
+The numbers come from a new tool, get_turn_averages, read from what turns already keep, over twelve months of whole days through last midnight. The question's words stay the same all day, so Data Explorer works it out once and answers from its cache until the next day. Every number asked for was kept already. Some began lately: nodes matched and memories pulled with the recall path, and the share of Silver kept with PromptSteps on December 30, so its line begins on December 31. Gold is off and says None Yet.
+The tiny line is one primitive, trendLine, which an evaluation's scores are drawn with too.
+Diagram: the Recall Rule Set's boxes and their names are the ones drawn; no change.
+Substrate: Azure one tool more; Data Explorer unchanged; code about 190 lines more; tests 3 more (8 cases), one browser test changed.
+
 ### 2026-12-30 · Build 1.2026.1230.1820 · Interface: Every Prompt Timed
 
 Queue item q-6047053a04. Each prompt inside a tier's box on Chunks and Nodes says how long it took, beside its name, on a kept turn and on a try. A call's start and its length, the wait for a free place left out, are kept with its steps in PromptSteps. Memories asked side by side count as one stretch, so the time is what went by and not a sum, and a prompt that ran twice has both stretches without what ran between. A turn made before this has no time and says nothing of one. On a try the tier's blue foot counts the same way, where it used to add side-by-side calls up.

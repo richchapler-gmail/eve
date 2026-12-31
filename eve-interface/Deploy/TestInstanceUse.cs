@@ -445,6 +445,23 @@ public static class TestInstanceUse
             : (Outcome.Answered, told);
     }
 
+    // What the Overview draws, which nothing else on a try runs. A copy's own earlier days are what it reads, and one just made has none.
+    public static Call AverageTurns() => new(TurnAverages.FunctionName, new JsonObject { ["userId"] = UserId });
+
+    public static (Outcome Outcome, string Detail) JudgeAverages(int status, string body)
+    {
+        var verdict = Judge(status, body);
+        if (verdict.Outcome != Outcome.Answered)
+            return verdict;
+        if (OutputOf(body) is not JsonObject told || told["days"] is not JsonArray days || told["averages"] is not JsonObject averages)
+            return (Outcome.Failed, "the averages came back in no shape the page reads");
+        if (days.Count == 0)
+            return (Outcome.Answered, "no whole day of turns to average yet");
+        var missing = new[] { TurnAverages.Prompts, "parse", "closest", "kept", "instructions", TurnAverages.TimeOf("query"), "bronzeChunks", "bronzeNodes" }.Where(name => averages[name] is null).ToList();
+        string said = $"{days.Count} days averaged: {string.Join(", ", averages.Select(each => $"{each.Key} {each.Value?["average"]}"))}";
+        return missing.Count > 0 ? (Outcome.Failed, $"{said}; without {string.Join(", ", missing)}") : (Outcome.Answered, said);
+    }
+
     // What follow_bronze runs, by file.
     private static readonly string[] FollowingFiles = ["SilverFunctions.cs", "SilverTools.cs", "SilverMaking.cs", "NodeTools.cs", "NodeMaking.cs", "NodeJudging.cs", "TurnClaims.cs", "PromptSteps.cs", "BoxTimes.cs"];
 
