@@ -4056,6 +4056,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         // Each box's time in its foot, the averages until something is tried; the boxes one time is for share a foot, its words in the middle one.
         Assert.Equal(["bronzeChunk: avg 36.2 s", "silverChunk: not timed", "goldChunk: not timed", "prompt: avg 340 ms", "split:  >", "parse: avg 310 ms <", "match:  >", "pull: avg 3.4 s < >", "score:  <", "cut:  >",
             "shuffle: avg 12 ms < >", "pack:  <", "response: not timed", "bronzeNode: not timed", "silverNode: not timed", "goldNode: not timed"], Texts(all.GetProperty("feet")));
+        Assert.Equal(["Only your words go on to Silver; the response's stay here, where a search finds them"], Texts(node.GetProperty("stays")));
         Assert.Equal(2, node.GetProperty("tails").GetInt32()); // the way from one node to another, drawn to the word itself at both ends
         Assert.Equal("Is teh shed or the boat (old) in Oslo green? Spelling Correction teh → the Read as Is the shed or the boat (old) in Oslo green?", spike.GetProperty("spell").GetString());
         Assert.Equal(["Is the shed or the boat (old) in Oslo green?child 1"], Texts(spike.GetProperty("split")));

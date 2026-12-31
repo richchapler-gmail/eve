@@ -2,6 +2,12 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-30 · Build 1.2026.1230.1810 · Interface: Why Response Stops There
+
+Queue item q-67795cb1c8. The owner asked why Response is on Nodes, where everything it led to went no further with nothing said. Bronze Node says so now: only his words go on to Silver, and the response's stay in Bronze, where a search finds them.
+Diagram: unchanged.
+Substrate: Azure unchanged; Data Explorer unchanged; one line on a page; one assertion.
+
 ### 2026-12-30 · Build 1.2026.1230.1749 · Interface: Prompts Inside Their Box
 
 Queue item q-67795cb1c8. On Conversations, Chunks and Nodes read User Prompt, Bronze, Silver, Gold and Response again, with each prompt inside its own tier's box in the order they run: its words small, what it was given, its response, and its result in plain words in place of Written and Refused. Correct Spelling is no box of its own; it is the bottom half of User Prompt on all four tabs. A word pointed at lights the statements that hold it, and one that leads nowhere no longer dims the rest. The gaps are a third of what they were, Chunks and Nodes fit the page across, and Try stands on one row with the transcript's. Each part Split makes stands in a pill of its own, as a chunk does. The first tab is Overview; the drawing it follows keeps its name, Recall Rule Set.
