@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-31 · Build 1.2026.1231.905 · Memory: Try Words On Turns
+### 2026-12-31 · Build 1.2026.1231.904 · Memory: Try Words On Turns
 
 Queue item q-2a93de9e70, Keep What Matters, its first piece: the means to set two wordings of a Silver prompt side by side on real turns, before either is saved.
 make_silver_chunks takes `unsaved`, words not saved yet, as make_gold_chunks has since it was built, and for each turn now lists what the prompts left out: the matter, which prompt ended it, how, why, and the Bronze it was about. Until now a new wording could be tried only by try_prompts, on one message typed by itself, with none of eve's answer and none of the talk before it, a step a call; more than half of what the words in force took out on December 31 was eve's own saying, which it can't show. What unsaved words make is never written, and asking for both is refused before anything is read.
