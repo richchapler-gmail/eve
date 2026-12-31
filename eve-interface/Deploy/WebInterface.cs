@@ -4207,7 +4207,7 @@ const RULE_PICTURES = {
 const INFORMATION = {
   ...Object.fromEntries(Object.keys(RULE_PICTURES).map(name => [name, { heading: `${name} Rules`, pictures: [name], more: "Read Me" }])),
   "Overview": { heading: "Overview", words: "One turn, start to end: how your prompt was answered across the middle, the memories made of it above, and the things it named below. Press a box on the page to see it in detail.", pictures: ["recall rule set"], more: "Read Me" },
-  "Prompt Response": { heading: "Prompt Response", words: "How the turn was answered: what was found in memory, how each piece scored, and what was packed for the model that answered.", pictures: ["one prompt", "enrich"], more: "eve-functions" },
+  "Prompt-Response": { heading: "Prompt-Response", words: "How the turn was answered: what was found in memory, how each piece scored, and what was packed for the model that answered.", pictures: ["one prompt", "enrich"], more: "eve-functions" },
   "Chunk Creation": { heading: "Chunk Creation", words: "A chunk is one memory in a sentence or two. Bronze cuts what was said into pieces, Silver keeps what is worth a month and puts it right, and Gold joins what was said more than once.", pictures: ["Bronze Chunk", "Silver Chunk", "Gold Chunk"], more: "Read Me" },
   "Node Creation": { heading: "Node Creation", words: "A node is one thing you talk about: a person, a place, a pet. Bronze picks out the words, Silver leaves out what names no thing, and Gold puts every name for one thing together.", pictures: ["Bronze Node", "Silver Node", "Gold Node"], more: "Read Me" },
   "Raw": { heading: "Raw", words: "Each turn as it is kept, and every memory by its tier. The drawing is one message on its way from your chat to eve and back.", pictures: ["one call"], more: "eve-functions" },
@@ -4220,7 +4220,7 @@ const INFORMATION = {
 };
 // A row of tabs has one i at its end, for the tab that is open; a tab with nothing to explain shows none.
 const TAB_INFORMATION = {
-  memoryTabs: { rules: "Overview", recall: "Prompt Response", chunks: "Chunk Creation", nodes: "Node Creation", raw: "Raw" },
+  memoryTabs: { rules: "Overview", recall: "Prompt-Response", chunks: "Chunk Creation", nodes: "Node Creation", raw: "Raw" },
   configureTabs: { prompts: "Prompts", users: "Users" },
   evaluationTabs: { list: "Evaluations" }
 };
@@ -4760,7 +4760,7 @@ async function loadTurn(quiet) {
 // holds every box and how much is in it, and each of the others one way through in full: how the turn was recalled for, its chunks, and its nodes. flowOf says
 // what is in each box and what leads where, from the turn alone; drawFlow lays a drawing out, and flowLines draws the lines where the things stand.
 const FLOW_BOXES = {
-  turn: ["Prompt Response"], prompt: ["User Prompt"], split: ["Split"], parse: ["Parse Words"],
+  turn: ["Prompt-Response"], prompt: ["User Prompt"], split: ["Split"], parse: ["Parse Words"],
   match: ["Match Nodes"], pull: ["Pull Associated"],
   score: ["Scoring"], merge: ["Merge"], pack: ["Pack Prompt"], response: ["Response"],
   bronzeChunk: ["Bronze Chunk", "Bronze"], silverChunk: ["Silver Chunk", "Silver"], goldChunk: ["Gold Chunk", "Gold"],
@@ -7021,7 +7021,7 @@ const TABS = {
   configureTabs: [["packing", "Packing", "box"], ["models", "Models", "chip"], ["prompts", "Prompts", "speech"], ["instructions", "Instructions", "checks"], ["purge", "Purge", "trash"], ["users", "Users", "people"]],
   benchmarkTabs: [["sets", "Benchmarks", "flask"], ["questions", "Questions", "question"], ["questionSets", "Question Sets", "stack"]],
   evaluationTabs: [["list", "Evaluations", "tasks"], ["run", "Run", "graph"]],
-  memoryTabs: [["rules", "Overview", "road"], ["recall", "Prompt Response", "search"], ["chunks", "Chunk Creation", "note"], ["nodes", "Node Creation", "nodes"], ["raw", "Raw", "file"], ["cache", "Cache", "database"]],
+  memoryTabs: [["rules", "Overview", "road"], ["recall", "Prompt-Response", "search"], ["chunks", "Chunk Creation", "note"], ["nodes", "Node Creation", "nodes"], ["raw", "Raw", "file"], ["cache", "Cache", "database"]],
   documentsTabs: [["directories", "Directories", "folder"], ["rules", "Rules", "law"]],
   documentationTabs: [],
   interfaceTabs: [["spacing", "Spacing", "arrows"], ["pill", "Pill", "tag"], ["gap", "Gap", "columns"], ["filter", "Filter", "filter"], ["button", "Button", "press"], ["tabs", "Tabs", "tabs"], ["photo", "Photo", "picture"], ["font", "Fonts", "letters"], ["colour", "Colours", "brush"]],

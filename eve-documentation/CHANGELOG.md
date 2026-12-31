@@ -2,6 +2,12 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-30 · Build 1.2026.1230.2012 · Interface: Prompt-Response, One Word
+
+Queue item q-fd7e49e6f1. The tab Prompt Response, the box of the same name that Chunk Creation and Node Creation start from, and the heading its i opens are Prompt-Response, with a hyphen, as the owner typed it.
+Diagram: no box touched.
+Substrate: Azure unchanged; Data Explorer unchanged; page words only.
+
 ### 2026-12-30 · Build 1.2026.1230.2001 · Interface: Information Icon Opens Drawings
 
 Queue item q-4c664ef0a6, its first part. A small i now stands beside what eve can explain, and a press opens the explanation over the page: a few words, its drawing and a link to more in Documentation. It opens in the one popup the photos brought, wide on a desk and the whole window on a phone. The i is the Button Primitive with a drawn icon, shown on Interface, Button.
