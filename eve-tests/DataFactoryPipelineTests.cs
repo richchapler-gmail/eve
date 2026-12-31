@@ -1861,6 +1861,22 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Null(one["gold"]);
     }
 
+    // A prompt is handed what it works on and no more: one that judges never sees a Gold to write, and one that words the Gold sees no memory to take from. A real model did both when it was shown both.
+    [Fact]
+    public async Task AGoldPromptIsHandedOnlyWhatItWorksOn()
+    {
+        const string Named = """{"memories":[{"id":"M1","subject":"the boat","topic":"sale"},{"id":"M2","subject":"the boat","topic":"sale"}]}""";
+        var (_, asked) = await MakeGold(name => name switch { "Is It a Fact" or "Is It Only Yours" => AllStay, "Name Subject and Topic" => Named, "Marry Duplicates" => Marries, _ => """{"gold":{}}""" }, GoldRows(married: false), versions: AllSix);
+
+        Assert.Equal(["Is It a Fact: memories", "Is It Only Yours: memories", "Name Subject and Topic: memories", "Marry Duplicates: memories gold", "Improve Language: gold", "Check the Sources: memories gold"],
+            asked.Select(each => $"{each.Prompt.Name}:{(each.Given.Contains("<memories>", StringComparison.Ordinal) ? " memories" : string.Empty)}{(each.Given.Contains("<gold>", StringComparison.Ordinal) ? " gold" : string.Empty)}"));
+        // What it is told of how to reply goes with what it is handed, though its row was changed since.
+        Assert.All(asked, each => Assert.Equal(each.Given.Contains("<gold>", StringComparison.Ordinal), each.Prompt.Sent.Contains("{\"gold\":{}}", StringComparison.Ordinal)));
+
+        var (answer, twice) = await MakeGold(_ => Marries, GoldRows(married: false), versions: AllSix);
+        Assert.Equal((2, "Gold failed: Is It a Fact gave an answer that could not be read"), (twice.Count, answer["memories"]![0]!["message"]!.GetValue<string>()));
+    }
+
     // The four new ones wait, off, for the person's press, yet can be tried before it, by the words they have or by others; and what unsaved words make is never kept.
     [Fact]
     public async Task GoldPromptsThatAreOffCanBeTriedAndNotKept()

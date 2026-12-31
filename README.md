@@ -14,7 +14,7 @@ The current architecture and deployment paths are drawn in `eve-documentation/ev
 
 - **Built and running**: User Prompt with its spelling correction, Parse Words, Bronze Chunk, Bronze Node, Silver Chunk, Silver Node and Response. Both Silvers are made of each thing said as soon as its Bronze is kept, while Silver Follows Bronze is on under Settings, Packing.
 - **Running through nodes**: Match Nodes is one query, and Pull Associated, Match Chunks and Pack Prompt are the next, given the matched nodes by name. While Recall Through Nodes is on under Settings, Packing, as it has been since December 30, 2026, it matches the nodes, reads only the turns they lead to, scores what stands on them and packs the best three for each part that pass the page's two tests. With it off, every chunk is scored by its cosine similarity with each part of the prompt and by nothing else. try_recall shows the two side by side
-- **Built and not turned on**: Gold Node, made only for a few turns or nodes named by hand; and Gold Chunk, whose six prompts, is it a fact, is it only yours, name subject and topic, marry, improve language and check the sources, make_gold_chunks runs for a few memories named by hand, whichever of them are on, four being off until the owner turns them on, and which the five-minute clock runs for each new Silver memory once Gold On A Schedule is on, which is his to do, looking back at similar Silver and Gold of the same speaker not compared before, shown, and kept with every version only when asked; what kept Gold before, by an older prompt, is paused
+- **Built and not turned on**: Gold Node, whose two prompts, join names and improve name, make_gold_nodes runs for a few turns or nodes named by hand, and which the five-minute clock runs for each new Silver node once Gold Nodes On A Schedule is on; and Gold Chunk, whose six prompts, is it a fact, is it only yours, name subject and topic, marry, improve language and check the sources, make_gold_chunks runs for a few memories named by hand, whichever of them are on, four being off until the owner turns them on, and which the five-minute clock runs for each new Silver memory once Gold On A Schedule is on, which is his to do, looking back at similar Silver and Gold of the same speaker not compared before, shown, and kept with every version only when asked; what kept Gold before, by an older prompt, is paused
 - **Not built**: Node Attributes
 
 ## Project layout
@@ -49,7 +49,7 @@ Eve is being built around staged persistent memory rather than direct transcript
 
 1. **Receive** takes the prompt in on its channel and gives the turn its identity
 2. **Analyze** derives the turn's declared findings before recall; since 1.2026.1203.1914 none of them is packed
-3. **Enrich** embeds the prompt and finds its nouns and places, scores each of the person's memories, Gold, Silver and Bronze, by how close it is in meaning to what was said and by nothing else, and packs the instructions in force with the best few. A chunk is one statement cut from a side of a turn, as said (Bronze), a whole memory of one matter (Silver) or distilled from several turns (Gold); no whole transcript is searched or packed. No language model is called
+3. **Enrich** embeds the prompt and finds its nouns and places, matches them to the nodes made before, scores the memories those nodes stand on, Gold, Silver and Bronze, by how close each is in meaning to what was said and by nothing else, and packs the instructions in force with the best few. A chunk is one statement cut from a side of a turn, as said (Bronze), a whole memory of one matter (Silver) or distilled from several turns (Gold); no whole transcript is searched or packed. No language model is called
 4. **Submit** sends the person's words and packed prompt to the answering model through fnGenerate
 5. **Deliver** returns the response in the person's channel and logs whether it arrived in full or was interrupted, and where; after delivery it records the completed interaction in `Transcripts`: every channel through send_event, and run_turn and a trial's history load through the same code in process: embed_text embeds the prompt and the response before the send, Data Explorer then finds the turn's nouns and places, and embed_entity_vectors gives each new one its vector
 
@@ -63,7 +63,7 @@ What was said climbs three tiers, one road for memories and for nodes, drawn as 
 
 - **Bronze** is fast and may be wrong: embed_turn cuts a turn into single statements, and an update policy picks its nouns and places with no model. Nothing is taken away
 - **Silver takes out errors**, right after, by follow_bronze. A memory that is not so is refused. A word that was no thing where it was said makes no node, and why is kept in `NodeVerdicts`; the forms of one word are put together. It looks up nothing older, so a thing said twice may stand twice
-- **Gold joins duplicates**: every name for one thing in one node, and a pair it is unsure of is left apart and listed for a person. Neither Gold runs by itself: make_gold_nodes is asked by hand, and Gold memories are paused and still made by an older prompt
+- **Gold joins duplicates**: every name for one thing in one node, and a pair it is unsure of is left apart and written down in `PromptSteps` for a person; and the facts of one subject and topic in one memory. Neither Gold runs by itself until its switch is turned on, Gold On A Schedule and Gold Nodes On A Schedule, and what is kept of Gold today was made by an older prompt that is paused
 
 Each Silver and Gold keeps the ids of everything beneath it, which get_node_lineage reads back for a node. What each of Silver's prompts did on the way, a word or a memory at a time, is kept in `PromptSteps` in the same send, with when that prompt was asked and how long it took to answer, and get_transcript_turn gives it with the turn.
 
@@ -73,7 +73,7 @@ Each Silver and Gold keeps the ids of everything beneath it, which get_node_line
 | --- | --- | --- |
 | Record | Working | Every turn lands in Azure Data Explorer `Transcripts` through the Event Hub |
 | Enrich | Working | Packs the instructions in force and the recalled chunks, the same for the desktop and for Claude through enrich_prompt; no turn is ever packed |
-| Recall | Working, early | Chunks, never whole transcripts, are matched to the prompt by its words and by meaning; the best few for each part of the prompt are packed, above a similarity bar. Both are set on the web. The current turn is excluded, and a turn too recent to have been recorded is not found |
+| Recall | Working, early | Chunks, never whole transcripts, are found through the nodes the prompt's words match and scored by meaning alone; the best few for each part of the prompt are packed, above a similarity bar. Both are set on the web. The current turn is excluded, and a turn too recent to have been recorded is not found |
 | Evaluate | Missing | A model reading the recalled turns against the prompt and writing instructions for the answer returns as its own step; see `Prompt v2 · Evaluate after recall` in `eve-documentation/BACKLOG.md` |
 | Use | Partial | Enriched memories reach the final prompt, but nothing proves the answer used them well |
 | Explain | Partial | What enrich_prompt packed and why, and how long each step took, are shown in the chat with every answer |
@@ -141,14 +141,14 @@ Eve reaches a person through MCP in any client that carries it, and through her 
 - **Empty the cache when the embedding model changes**: EntityVectors holds one vector per text and says nothing of the model that made it, so a new model means `.clear table EntityVectors data`: `decision-one-embedding-cache-for-every-text`
 - **For a release, the owner**: merge the pull request a round could not merge, then the checks every pull request lists; GitHub tests and deploys on the merge
 
-What is set by hand to have eve build and tend herself, none of it in a script, as it stood on 2026-12-29. Whoever changes one changes it here in the same round.
+What is set by hand to have eve build and tend herself, none of it in a script, as it stood on 2026-12-31. Whoever changes one changes it here in the same round.
 
 In Claude:
 
 - **The project**: one named eve, with its own instructions and the memory graph files, attached to every scheduled task
 - **The websites a cloud session may reach**: Settings, Capabilities, Allowed websites, with `api.nuget.org` and `globalcdn.nuget.org` added, or no developer can compile or test what it builds: `tools/check-before-push.sh`
 - **GitHub**: the Claude GitHub App installed on the repository, and the owner's GitHub account connected, or no run can push
-- **The scheduled tasks**: two, both in the project eve, with the connectors eve, Claude Docs and Claude Code Remote, set to run without waiting for approval: vigil, every hour at a minute before the hour, Central time, which builds; and Eve Professional, every four hours from 2:29 AM Central, which reads and approves what was built and builds nothing. Every other job runs on eve's own clock in Data Factory, which a deploy makes. Each task's prompt is kept word for word on eve's queue rather than here, since one may name or quote the owner and this repository is public
+- **The scheduled tasks**: two, both in the project eve, with the connectors eve, Claude Docs and Claude Code Remote, set to run without waiting for approval: vigil, every hour at a minute before the hour, Central time, which builds; and Eve Professional, every hour at 29 minutes past, which gets finished work live first, and reads and approves what was built. Every other job runs on eve's own clock in Data Factory, which a deploy makes. Each task's prompt is kept word for word on eve's queue rather than here, since one may name or quote the owner and this repository is public
 
 In GitHub, on the repository:
 
@@ -213,7 +213,7 @@ One `Exchange` row holds the prompt, packed prompt and response; older `User`/`A
 ## Design constraints
 
 - Keep project folders at the repository root using `eve-*` names
-- Deploy Azure infrastructure from the.NET steps in `eve-interface/Deploy/`, one step per resource. A step that deploys a template deploys ARM, never Bicep
+- Deploy Azure infrastructure from the .NET steps in `eve-interface/Deploy/`, one step per resource. A step that deploys a template deploys ARM, never Bicep
 - Preserve raw episode provenance when adding memory capabilities
 - Treat repeated similar memories as evidence, not as duplicates to discard
 - Prefer incremental memory capabilities that can be evaluated independently

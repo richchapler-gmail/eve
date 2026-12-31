@@ -22,8 +22,7 @@ public static class ApproveAllRules
     private static readonly Regex LetsSomebodyIn = new(@"\baccess\b|\blet(?:s|ting)?\b[^.\r\n]{0,40}\bin\b|\bshar(?:e|es|ed|ing)\b|\binvit(?:e|es|ed|ing)\b|\brights\b", Plain);
 
     public static bool IsCareful(string words) => Careful.IsMatch(words);
-    // Only a finished change going live, whose words open by saying so, and never one that cannot be undone, spends money, lets somebody in or changes how his
-    // yes works. Any other question keeps its own press, since no list of words can hold what a model may write.
+    // Only a finished change going live, whose words open by saying so; anything else keeps its own press, since no list of words can hold what a model may write.
     // decision-approve-all-is-always-there-and-covers-finished-changes
     public static bool IsInApproveAll(string question, string words)
     {
