@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-31 · Build 1.2026.1231.1415 · Error: Newest Ask Stands Alone
+### 2026-12-31 · Build 1.2026.1231.1405 · Error: Newest Ask Stands Alone
 
 Queue item q-708668fd4c. On December 31 the owner went through Gold's six prompts and the sixth was refused, since ten asks already waited for his press; four of the ten were older asks about prompts a newer one had covered whole.
 A new ask about a thing that already has one waiting takes its place, under an id and a time of its own, so a press on the older line, still on a screen somewhere, starts nothing. Two about one prompt become one: the newer's say wherever both speak, and what only the older asked for beside it. They are told to be one prompt by the id its rows are kept by, so its old name and its new one meet.
