@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-31 · Build 1.2026.1231.715 · Memory: Refused Words Stay Out
+### 2026-12-31 · Build 1.2026.1231.708 · Memory: Refused Words Stay Out
 
 Queue item q-a344e6f88c, Silver, Quality Cop, its first piece: the owner's ruling of December 31 that what Silver turns down, Bronze no longer remembers, for words. Memories come next.
 Recall no longer matches a word in the turn where Silver called it no thing, such as "way" in "by the way". The graph's page already left such a word out, and recall went on matching it and pulling what stood on it. It goes by the word and its turn, never by the word everywhere, and only for the owner's own saying of it, which is all Silver reads.
