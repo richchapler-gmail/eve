@@ -3833,6 +3833,12 @@ const graphTried = ({ nodes, wrong, unread, message }) => (message ? `<div>${esc
     + (one.forms.length > 1 ? `<div>Said as: ${escapeText(one.forms.join(", "))}</div>` : "") + one.bronze.map(chunk => `<div>From Bronze: ${escapeText(chunk)}</div>`).join("") + `</div>`).join("")
   + wrong.map(one => `<div>Left out: ${escapeText(one.word)}, ${escapeText(one.why)}</div>`).join("") + unread.map(problem => `<div>Not read: ${escapeText(problem)}</div>`).join("");
 
+// What of a try would be joined with what is remembered already: the Gold, what it is of and the memories it rests on, or why none was made.
+const goldTried = ({ memories, message }) => (message ? `<div>${escapeText(message)}</div>` : "") + memories.map(one => `<div class="version">` + (one.gold
+  ? kindPill(one.gold.memory, one.gold.kind, { whole: true, tier: "Gold" }) + (one.gold.subject ? `<div>${escapeText(`Subject: ${one.gold.subject}, topic: ${one.gold.topic}`)}</div>` : "")
+    + [one.memory, ...one.near].filter(source => one.gold.sources.includes(source.label)).map(source => `<div>${escapeText(`From ${source.tier}: ${source.memory}`)}</div>`).join("")
+  : `<div>${escapeText(`${one.memory.memory} ${one.message}`)}</div>`) + `</div>`).join("");
+
 // What a prompt's calls came to: one call's cost and seconds, or how many there were and theirs in all.
 const tryPaid = calls => (calls.length > 1 ? `${calls.length} calls, ` : "")
   + (calls.some(one => one.cost === null) ? "an unknown price" : "$" + calls.reduce((sum, one) => sum + one.cost, 0).toFixed(4));
@@ -3862,6 +3868,7 @@ function drawTry() {
       : sides(lane => (alone ? "" : `<div>${escapeText(trySpend(asked(lane)))}</div>`) + (asked(lane).map(tryCall).join("") || `<div>${lane.answer.done ? "Not asked" : "Not asked yet"}</div>`), same);
   });
   $("tryResult").innerHTML = !started.some(lane => lane.answer.done) ? "" : stepPanel("Silver", "What would be remembered", sides(lane => lane.answer.silver.map(memory).join("") || `<div>${escapeText(lane.answer.done ? lane.answer.message : "Not made yet")}</div>`, false))
+    + stepPanel("Gold", "What would be joined", sides(lane => lane.answer.done && lane.answer.gold ? goldTried(lane.answer.gold) : "<div>Not made yet</div>", false))
     + stepPanel("Silver", "What would be on the graph", sides(lane => lane.answer.done ? graphTried(lane.answer.graph) : "<div>Not made yet</div>", false));
 }
 
@@ -5204,17 +5211,18 @@ const letDrag = view => { view.addEventListener("pointerdown", dragAlong); view.
 
 // A try drawn as a turn is: how it would be recalled for, then its chunks and nodes as each prompt answers, and nothing kept. Bronze is what the last of its
 // prompts gave, the figures of speech too, and Silver names the Bronze it came from by its words.
-const SPIKE_TRIED = { response: "A try stops here, at what the answer would be made from", goldChunk: "A try stops at Silver", goldNode: "A try stops at Silver" };
+const SPIKE_TRIED = { response: "A try stops here, at what the answer would be made from", goldNode: "A try stops at Silver" };
 function triedTurn(turn, tried, failed) {
   const waits = failed || (!tried ? "Not asked yet" : tried.done ? tried.message || "None" : "Not made yet"), calls = tried ? tried.calls : [], prompts = tried ? tried.prompts : [];
   const steps = prompts.map((prompt, at) => { const own = calls.filter(one => one.prompt === prompt.name); return { tier: prompt.tierName, name: prompt.name, calls: own, effects: (tried.steps || []).filter(effect => effect.tier === prompt.tierName && effect.prompt === prompt.name), waits: failed || (tried.done ? "Not asked" : "Not asked yet") }; });
   const cutting = steps.filter(step => step.tier === "Bronze Chunk" && step.calls.some(one => one.chunks.length)).at(-1), bronze = cutting ? cutting.calls.flatMap(one => one.chunks).map((chunk, at) => ({ chunk: chunk.words, kind: chunk.kind, tier: "Bronze", key: `try|${at}` })) : [];
-  const from = words => bronze.filter(chunk => words.includes(chunk.chunk)).map(chunk => chunk.key), graph = tried ? tried.graph : { nodes: [], message: "" };
+  const from = words => bronze.filter(chunk => words.includes(chunk.chunk)).map(chunk => chunk.key), graph = tried ? tried.graph : { nodes: [], message: "" }, joined = tried && tried.gold ? tried.gold.memories : [];
   // What each tier's prompts took, one after another; nothing answered yet has no time.
-  const took = Object.fromEntries([["Bronze Chunk", "bronzeChunk"], ["Silver Chunk", "silverChunk"], ["Silver Node", "silverNode"]].map(([tier, box]) => [box, steps.filter(step => step.tier === tier).flatMap(step => step.calls)]).filter(([, own]) => own.length).map(([box, own]) => [box, flowTook(own)]));
+  const took = Object.fromEntries([["Bronze Chunk", "bronzeChunk"], ["Silver Chunk", "silverChunk"], ["Silver Node", "silverNode"], ["Gold Chunk", "goldChunk"]].map(([tier, box]) => [box, steps.filter(step => step.tier === tier).flatMap(step => step.calls)]).filter(([, own]) => own.length).map(([box, own]) => [box, flowTook(own)]));
   return { ...turn, redrawn: !!tried, tried: !!failed || !!(tried && tried.done), times: { embed: turn.times.embed, words: turn.times.words, query: turn.times.query, pack: turn.times.pack, ...took }, steps, prompt: { ...turn.prompt, chunks: bronze }, response: { ...turn.response, text: SPIKE_TRIED.response },
-    says: { bronzeChunk: waits, silverChunk: waits, silverNode: failed || (tried && tried.done && graph.message) || waits, goldChunk: SPIKE_TRIED.goldChunk, goldNode: SPIKE_TRIED.goldNode },
-    made: { memories: tried ? tried.silver.map(memory => ({ tier: "Silver", chunk: memory.memory, kind: memory.kind, from: from(memory.bronze) })) : [], nodes: graph.nodes.map((node, at) => ({ tier: "Silver", id: `try${at}`, node: node.words, from: node.forms })) } };
+    says: { bronzeChunk: waits, silverChunk: waits, silverNode: failed || (tried && tried.done && graph.message) || waits, goldChunk: joined.map(one => one.message)[0] || waits, goldNode: SPIKE_TRIED.goldNode },
+    made: { memories: tried ? tried.silver.map(memory => ({ tier: "Silver", chunk: memory.memory, kind: memory.kind, from: from(memory.bronze) }))
+      .concat(joined.flatMap((one, at) => one.gold ? [{ tier: "Gold", chunk: one.gold.memory, kind: one.gold.kind, from: from(tried.silver[at].bronze) }] : [])) : [], nodes: graph.nodes.map((node, at) => ({ tier: "Silver", id: `try${at}`, node: node.words, from: node.forms })) } };
 }
 let spikeTried = 0;
 async function trySpike() {

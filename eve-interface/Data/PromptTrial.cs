@@ -32,7 +32,7 @@ public static class PromptTrial
     public const string TranscriptId = "try";
 
     // The prompts a try runs, in the order of their tiers: every one in use in the table, so one added there is tried with nothing more to change here.
-    public static IReadOnlyList<PromptTable.Kept> Prompts(IReadOnlyList<PromptTable.Version> versions) => PromptTable.Standing(versions).Where(kept => kept.InUse && kept.Tier.Tried).ToList();
+    public static IReadOnlyList<PromptTable.Kept> Prompts(IReadOnlyList<PromptTable.Version> versions) => PromptTable.Standing(versions).Where(kept => kept.InUse).ToList();
 
     // One call a try made: which prompt, what it was given, what came back or why nothing did, its cost, null when its model has no price, its time, and when it was asked, so those asked side by side are not added up.
     public sealed record Call(string Key, string Prompt, string Given, string Gave, string Error, decimal? Cost, long Milliseconds, string AskedAt = "");
@@ -86,23 +86,26 @@ public static class PromptTrial
                 one["cost"] is JsonValue cost && cost.TryGetValue(out decimal paid) ? paid : null, one["milliseconds"] is JsonValue time && time.TryGetValue(out long took) ? took : 0, Text(one["askedAt"]))).ToList();
 
     // Words not saved yet, each as a version of its prompt ahead of the saved one; refused as a save would be, since a reply eve can't read shows nothing.
-    public static (IReadOnlyList<PromptTable.Version> Versions, string? Refusal) Unsaved(string? json, IReadOnlyList<PromptTable.Version> saved)
+    // Each runs though its prompt is off; with ownWords, one given no words runs on those it has.
+    public static (IReadOnlyList<PromptTable.Version> Versions, string? Refusal) Unsaved(string? json, IReadOnlyList<PromptTable.Version> saved, IReadOnlyList<PromptTable.Kept>? among = null, bool ownWords = false)
     {
         if (string.IsNullOrWhiteSpace(json))
             return ([], null);
         if (Parsed(json) is not JsonObject given)
             return ([], $"Not tried: {UnsavedField} is not a JSON object of each prompt's name and its words.");
         var versions = new List<PromptTable.Version>();
-        var prompts = Prompts(saved);
+        var prompts = among ?? Prompts(saved);
         foreach (var (name, words) in given)
         {
             if (prompts.FirstOrDefault(kept => string.Equals(kept.Prompt.Name, name.Trim(), StringComparison.OrdinalIgnoreCase)) is not { } kept)
                 return ([], $"Not tried: {name} is not one of the prompts a try runs, which are {string.Join("; ", prompts.Select(each => each.Prompt.Name))}.");
             string text = Text(words).Replace("\r\n", "\n", StringComparison.Ordinal).Trim();
+            if (ownWords && text.Length == 0)
+                text = kept.Prompt.Words;
             if (PromptTable.Refusal(kept.Prompt, text) is { } refusal)
                 return ([], $"{kept.Prompt.Name}: " + refusal.Replace("Not saved", "Not tried", StringComparison.Ordinal));
             string id = PromptTable.IdOf(kept.Prompt);
-            versions.Add((saved.FirstOrDefault(version => version.PromptId == id) ?? new PromptTable.Version(id, 0, default, string.Empty, string.Empty, text)) with { Words = text });
+            versions.Add((saved.FirstOrDefault(version => version.PromptId == id) ?? new PromptTable.Version(id, 0, default, string.Empty, string.Empty, text)) with { Words = text, Off = false });
         }
         return (versions, null);
     }

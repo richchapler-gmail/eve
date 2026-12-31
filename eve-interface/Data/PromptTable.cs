@@ -49,9 +49,6 @@ public static class PromptTable
     {
         // Everything its prompts do between them, in one line.
         public string Does { get; init; } = string.Empty;
-
-        // Whether try_prompts runs them over words typed on the page, which Gold's need other memories for.
-        public bool Tried { get; init; } = true;
     }
 
     public static Tier BronzeChunk { get; } = new("Bronze Chunk", "Bronze", JobModels.Chunk, TurnSummary.Caller, "embed_turn", BronzeSteps.Adds, false)
@@ -63,7 +60,7 @@ public static class PromptTable
         { Does = "Leaves out the words that name no thing, groups the rest, and says what type of thing each is." };
 
     public static Tier GoldChunk { get; } = new("Gold Chunk", "Gold", JobModels.WholeGold, GoldMaking.Caller, GoldMaking.ToolName, GoldMaking.Adds, true)
-        { Does = "Joins the memories that say the same thing into one, and says it better.", Tried = false };
+        { Does = "Joins facts of your own life about one side of one thing, and says them better." };
 
     public static IReadOnlyList<Tier> Tiers { get; } = [BronzeChunk, SilverChunk, SilverNode, GoldChunk];
 
@@ -83,7 +80,7 @@ public static class PromptTable
 
     // The prompts eve was built with, each its row's first version and what runs if the table can't be read; changing one here changes nothing once it is in the table.
     public static IReadOnlyList<Kept> All { get; } = [new Kept(BronzeChunk, Gap, TurnSummary.Instruction), .. SilverMaking.Prompts.Select((prompt, at) => new Kept(SilverChunk, (at + 1) * Gap, prompt)),
-        .. NodeMaking.SilverPrompts.Select((prompt, at) => new Kept(SilverNode, (at + 1) * Gap, prompt)), .. GoldMaking.Prompts.Select((prompt, at) => new Kept(GoldChunk, (at + 1) * Gap, prompt))];
+        .. NodeMaking.SilverPrompts.Select((prompt, at) => new Kept(SilverNode, (at + 1) * Gap, prompt)), .. GoldMaking.Prompts.Select(each => new Kept(GoldChunk, each.Place, each.Prompt, each.InUse))];
 
     // Every prompt there is, in its tier's order: the table's rows, and any built-in one the table has no row for.
     public static IReadOnlyList<Kept> Standing(IReadOnlyList<Version> versions)
@@ -178,7 +175,7 @@ public static class PromptTable
     public static string AppendCommand(Version version) => $".set-or-append {EveTables.Prompts} <|\n{Rows([version])}";
 
     private static Version Built(Kept kept, int number, DateTimeOffset at, string why)
-        => new(IdOf(kept.Prompt), number, at, Deploy, why, kept.Prompt.Words) { Name = kept.Prompt.Name, Tier = kept.Tier.Name, Position = kept.Position, Reads = kept.Prompt.Reads };
+        => new(IdOf(kept.Prompt), number, at, Deploy, why, kept.Prompt.Words) { Name = kept.Prompt.Name, Tier = kept.Tier.Name, Position = kept.Position, Reads = kept.Prompt.Reads, Off = !kept.InUse };
 
     // Each prompt the table does not have, given the code's words as its first version; one it has is never written over.
     public static string SeedCommand { get; } = $".set-or-append {EveTables.Prompts} <|\n"

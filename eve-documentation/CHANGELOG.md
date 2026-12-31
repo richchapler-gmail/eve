@@ -2,6 +2,15 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-31 · Build 1.2026.1231.134 · Memory: Gold's Six Prompts
+
+Queue item q-6e0f82340e, piece 2 and the try of piece 3, on the owner's words of December 30 and 31. Gold Chunk has the six prompts the Recall Rule Set names: Is It a Fact, Is It Only Yours, Name Subject and Topic, Marry Duplicates, Improve Language, Check the Sources. The four that are new are on the Prompts page, off, and the words in force of the two before are as they were: each waits for his press. Gold still runs by hand alone, has no schedule, and nothing was kept.
+How they work together: the first three judge or name each memory by itself, in a shape of its own that the code adds beneath every Gold prompt. Which memories are one matter is then held in code and not asked for: only one with the new memory's own subject and topic goes on to be married, and the current Gold of the two is handed over with them. The prompt that names is told the subjects and topics already in use for what is spoken of, so looks and appearance don't become two. It ends as soon as no Gold can come of it, so nobody pays for the prompts after.
+To see them before they are on: make_gold_chunks takes unsaved, as try_prompts does, which runs prompts that are off, or other words, and never keeps what they make; it now shows what each prompt said of each memory. Try, on Prompts and on User Prompt, goes on to Gold: each Silver memory it made is looked back from over what the person really has, and what would be joined is shown.
+A try on a test copy puts all six in use there, with the code's words, and keeps what they make.
+Diagram check: Gold Chunk on the Recall Rule Set lists these six in this order and agrees; the boxes Gold Chunk and By Hand now say what they do.
+Substrate: Azure unchanged but for one field and the words of one tool; Data Explorer unchanged, two reads more; code about 300 lines more; tests as the pull request lists.
+
 ### 2026-12-31 · Build 1.2026.1231.5 · Interface: Last Buttons By Hand
 
 Queue item q-0e0a01247e, the end of the epic One Button Primitive. Every press drawn as a button on every page now comes from buttonPrimitive; thirteen places still wrote their own. It has two kinds more, both on Interface, Button: Quiet, words with no box, for Menu, the build, who is signed in, Sign Out, Add to Dictionary, + Group, Reset and a corrected word in a sentence; and Pill, for a word in the dictionary. The marks alone are its Drawn kind, with five icons more: the caret of a prompt's words, the graph's Collapse, the cross that takes a widget off the Dashboard and the two thumbs.

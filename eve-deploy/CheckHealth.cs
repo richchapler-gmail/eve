@@ -197,7 +197,7 @@ public static class CheckHealth
             failed += await ReadSilverBackAsync(credential, context, said);
         // After the learning run, so its newest Silver is among what is looked back from.
         if (token is not null && TestInstanceUse.Marries(Environment.GetEnvironmentVariable("EVE_DEPLOY_FILES")))
-            failed += await MarryAsync(credential, context, token);
+            failed += await MarryAsync(credential, context, token, test);
         // Last, since a turn followed is not left for the learning run above.
         if (token is not null && TestInstanceUse.Follows(Environment.GetEnvironmentVariable("EVE_DEPLOY_FILES")))
         {
@@ -540,7 +540,7 @@ public static class CheckHealth
     }
 
     // Gold kept, then read back as recall and the next look back read it; first the look back itself over made-up rows, since the copy's own can't show what is left out.
-    private static async Task<int> MarryAsync(TokenCredential credential, DeployContext context, string token)
+    private static async Task<int> MarryAsync(TokenCredential credential, DeployContext context, string token, bool test)
     {
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var (outcome, detail) = (TestInstanceUse.Outcome.Failed, "no database was found");
@@ -556,6 +556,9 @@ public static class CheckHealth
                     detail += "; every memory of the parrot is in a Gold already";
                 else if (outcome == TestInstanceUse.Outcome.Answered)
                 {
+                    foreach (var use in test ? TestInstanceUse.UseGoldPrompts : [])
+                        if (await CallAsync(context, use, token) is var (used, said) && TestInstanceUse.NotInUse(used, said) is { } refused)
+                            throw new InvalidOperationException($"a Gold prompt was not put in use: {refused}");
                     var since = DateTimeOffset.UtcNow.AddSeconds(-5);
                     var (status, body) = await CallAsync(context, TestInstanceUse.MakeGold(ids), token);
                     (outcome, string told) = TestInstanceUse.JudgeGold(status, body);

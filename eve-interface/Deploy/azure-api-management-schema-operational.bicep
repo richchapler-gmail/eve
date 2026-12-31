@@ -295,6 +295,10 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                 type: 'boolean'
                 description: 'True to keep the Gold that is made; false when left out, which only shows it.'
               }
+              unsaved: {
+                type: 'string'
+                description: 'Words not saved yet, to try in place of the ones in use, and prompts that are off, to try as if they were on: a JSON object of each Gold Chunk prompt\'s name and its whole words, or empty words to run it on the words it has. Never with keep.'
+              }
             }
           }
           TryRecallRequest: {
