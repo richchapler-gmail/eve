@@ -2,6 +2,16 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-30 · Build 1.2026.1230.1901 · Security: Jobs Door Kept Right
+
+Queue item q-8ac7ebe010, the second of its three checks, beside the first in the entry of build 1.2026.1225.21 below, before either is live. DeployApiManagementJobServer looked only for the factory's id somewhere in each live policy, so one that let in a second caller read as right, and it left the server alone whenever its own published note was unchanged. Now both live policies are read whole, as XML, and compared with the ones this build writes; when either departs the server is written again whatever the note says, with a warning in Logs that names where and never what. Only spacing, comments and the order of attributes may differ.
+Not known until a try: whether the gateway hands a policy back with nothing else changed. A copy's try writes nothing there but does read, so its row in Logs says probe Exists if it does and names the place if it does not; the harm would be the jobs' server written again on every deploy of main, with that warning. The diagram check: no box touched. Deploy All: the api-management-job-server row.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 60 lines more; tests 6 cases more.
+
+### 2026-12-25 · Build 1.2026.1225.21 · No scheduled job can reach what only the owner's press may start
+
+Queue item q-8ac7ebe010, the first of its three checks, asked for by the Security Manager before a second job goes on Eve Jobs. That door calls the function app naming nobody, which the function app reads as eve herself, so a job offered there would pass the check that keeps the pressed actions for the owner's page. A test now fails when any of them, answer_waiting_ask, get_approvals, take_hearth_work or complete_hearth_work is among the jobs offered. Nothing offered today is one of them. Seen to fail with start_hearth put among the jobs. The other two checks wait for changes in line that hold the same files. Diagram check: no box touched. Deploy All: nothing to do.
+Substrate: Azure unchanged; Data Explorer unchanged; code unchanged; tests one case more.
 ### 2026-12-30 · Build 1.2026.1230.1835 · Interface: Every Prompt Timed
 
 Queue item q-6047053a04. Each prompt inside a tier's box on Chunks and Nodes says how long it took, beside its name, on a kept turn and on a try. A call's start and its length, the wait for a free place left out, are kept with its steps in PromptSteps. Memories asked side by side count as one stretch, so the time is what went by and not a sum, and a prompt that ran twice has both stretches without what ran between. A turn made before this has no time and says nothing of one. On a try the tier's blue foot counts the same way, where it used to add side-by-side calls up.

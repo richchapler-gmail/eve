@@ -2,6 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Security;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using System.Xml;
+using System.Xml.Linq;
 using maas.Data;
 using maas.Providers;
 
@@ -52,8 +57,32 @@ public static class JobServer
             + $"<{DeployApiManagementMcpServer.IdentityPolicy} resource=\"{ApplicationApiExposure.IdentifierUri(clientId)}\" />"
             + "</inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>";
 
-    // A door with no check, or one that names another identity, lets a stranger spend on models.
-    public static bool PolicyAdmitsOnlyTheFactory(string? policyBody, string? factoryPrincipalId)
-        => policyBody is not null && !string.IsNullOrWhiteSpace(factoryPrincipalId)
-            && policyBody.Contains(DeployApiManagementMcpServer.SignInPolicy, StringComparison.Ordinal) && policyBody.Contains(factoryPrincipalId, StringComparison.OrdinalIgnoreCase);
+    // Where a live policy, as the gateway answers it, first departs from the one a deploy would write, or null when they are the same. Read whole and as XML, since
+    // a second caller let in by hand, or the check itself turned into plain words, still holds every word a search would look for.
+    public static string? PolicyDifference(string? answer, string written)
+    {
+        try
+        {
+            string? live = JsonNode.Parse(answer ?? "")?["properties"]?["value"]?.GetValue<string>();
+            return live is null ? "no policy" : Difference(XElement.Parse(live), XElement.Parse(written));
+        }
+        catch (Exception exception) when (exception is JsonException or XmlException or InvalidOperationException)
+        {
+            return "a policy that cannot be read";
+        }
+    }
+
+    // The gateway lays a policy out its own way, so only spacing, comments and the order of attributes may differ. Names where, never what, since it goes to Logs.
+    private static string? Difference(XElement live, XElement written)
+    {
+        static string Words(string text) => Regex.Replace(text, @"\s+", " ").Trim();
+        static string Own(XElement element) => string.Join('\n', element.Attributes().OrderBy(attribute => attribute.Name.ToString(), StringComparer.Ordinal).Select(attribute => $"{attribute.Name}={Words(attribute.Value)}")
+            .Append(Words(string.Concat(element.Nodes().OfType<XText>().Select(text => text.Value)))));
+
+        if (live.Name != written.Name || Own(live) != Own(written))
+            return written.Name.LocalName;
+        List<XElement> has = [.. live.Elements()], wants = [.. written.Elements()];
+        string? within = has.Zip(wants, Difference).FirstOrDefault(difference => difference is not null);
+        return within is not null ? $"{written.Name.LocalName}/{within}" : has.Count == wants.Count ? null : written.Name.LocalName;
+    }
 }
