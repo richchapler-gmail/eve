@@ -2,6 +2,17 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-31 · Build 1.2026.1231.1415 · Error: Newest Ask Stands Alone
+
+Queue item q-708668fd4c. On December 31 the owner went through Gold's six prompts and the sixth was refused, since ten asks already waited for his press; four of the ten were older asks about prompts a newer one had covered whole.
+A new ask about a thing that already has one waiting takes its place, under an id and a time of its own, so a press on the older line, still on a screen somewhere, starts nothing. Two about one prompt become one: the newer's say wherever both speak, and what only the older asked for beside it. They are told to be one prompt by the id its rows are kept by, so its old name and its new one meet.
+Two about one prompt stay two when the older asks for something the newer doesn't and was made on another version, or when one adds the prompt and the other changes it; the chat is told so, and what to send to make them one. What went is named in the chat's answer and has a line in Logs, since an ask is a file that is gone once answered and has no history of its own.
+Of the other four that wait for a press, an instruction with an id, an account and Hearth's start take the older one's place whole, with nothing carried over: an older delete must not ride along with newer words. A new instruction and an erasing stand alone, as before, unless they are word for word the same.
+Ten may still wait, counted after joining, and the refusal names the ten.
+Found: words saved on the owner's yes in a chat cleared a waiting ask with the same words even when it asked for more, such as turning the prompt on. It now clears only one it settles whole.
+Diagram check: no box draws the asks that wait for a press, so none was touched.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 64 lines more; tests 11 cases more.
+
 ### 2026-12-31 · Build 1.2026.1231.1109 · Memory: Said Once, Gold
 
 Queue item q-f0569f180b. A thing the owner said once can be Gold, on his word of December 31 that Silver and Gold go by quality and meaning and not by how many times a thing was heard. It takes the place of the two or more of December 29.

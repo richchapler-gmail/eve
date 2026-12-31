@@ -152,7 +152,7 @@ public static class PromptTable
     // A prompt's id: the name it was first given in lower case, its words joined by hyphens.
     public static string IdOf(ModelPrompt prompt) => IdOf(prompt.Key);
 
-    private static string IdOf(string name)
+    public static string IdOf(string name)
         => string.Join('-', new string(name.ToLowerInvariant().Select(letter => char.IsLetterOrDigit(letter) ? letter : ' ').ToArray()).Split(' ', StringSplitOptions.RemoveEmptyEntries));
 
     // Each prompt's newest version.
@@ -300,6 +300,28 @@ public static class PromptTable
         return id.Length == 0 || name.Length > MostCharactersOfName ? $"Not saved: a prompt needs a short name, at most {MostCharactersOfName} characters, two words as a guide."
             : Standing(versions).FirstOrDefault(kept => IdOf(kept.Prompt) != promptId && (IdOf(kept.Prompt) == id || IdOf(kept.Prompt.Name) == id)) is not { } other ? null
             : IdOf(other.Prompt.Name) == id ? $"Not saved: another prompt is named {other.Prompt.Name}." : $"Not saved: {other.Prompt.Name} was first named {other.Prompt.Key}, and what it did is kept by that.";
+    }
+
+    private static readonly IReadOnlyList<string> Asked = [WordsField, VersionField, NewNameField, PositionField, ReadsField, SizeField, InUseField];
+
+    // Whether one ask settles everything another does: new words and an earlier version put back are two answers to one question.
+    public static bool Holds(JsonObject ask, JsonObject other)
+        => Asked.Where(field => other[field] is not null).All(field => ask[field] is not null || field is WordsField or VersionField && (ask[WordsField] ?? ask[VersionField]) is not null);
+
+    // Two asks a chat made about one prompt as the one that waits: the newer's say wherever both speak, and what only the older asked for beside it. Null when they stay two:
+    // one adds the prompt and the other changes it, or the older holds more and was made on another version, so the newer can't vouch for it.
+    public static JsonObject? JoinAsks(JsonObject older, JsonObject newer)
+    {
+        if (older[TierField] is null != newer[TierField] is null)
+            return null;
+        if (Holds(newer, older))
+            return newer;
+        if (NumberOf(older, ReadVersionField) != NumberOf(newer, ReadVersionField))
+            return null;
+        var both = (JsonObject)newer.DeepClone();
+        foreach (string field in Asked.Where(field => older[field] is not null && !Holds(newer, new JsonObject { [field] = true })))
+            both[field] = older[field]!.DeepClone();
+        return both;
     }
 
     // set_prompt's first version of a prompt eve does not have; refused with why.

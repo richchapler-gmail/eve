@@ -70,34 +70,73 @@ public sealed class OwnerPress
     public Func<JsonObject, CancellationToken, Task<JsonNode?>> WorkOf(string action)
         => _work.TryGetValue(action, out var work) ? work : throw new ArgumentException($"{action} is not one of the actions a press starts.");
 
-    // What a chat gets in place of the action: the ask kept, and the words that say who can start it. The same ask twice waits once.
-    public async Task<JsonNode?> AskAsync(string action, JsonObject body, CancellationToken cancellationToken)
+    // What a chat gets in place of the action: the ask kept, and the words that say who can start it. The same ask twice waits once, and one about a thing already
+    // asked about takes the older one's place under an id of its own, so a press meant for the older starts nothing. about names the thing where the input's own words may not.
+    public async Task<JsonNode?> AskAsync(string action, JsonObject body, CancellationToken cancellationToken, string? about = null)
     {
         _ = WorkOf(action);
         string user = TextOf(body, UserIdField) ?? throw new ArgumentException("An ask names the person whose press it waits for.");
-        string input = body.ToJsonString(Readable);
-        if (input.Length > LongestAsk)
-            throw new ArgumentException($"Nothing was done: an ask holds at most {LongestAsk} characters, so a person can read all of it before pressing.");
+        about ??= AboutOf(action, body);
 
         var waiting = await WaitingForAsync(user, cancellationToken).ConfigureAwait(false);
-        string says = Says(action, body);
-        if (!waiting.Any(ask => ask.Action == action && ask.Input.ToJsonString(Readable) == input))
+        var (input, joined, apart) = ((JsonObject)body.DeepClone(), new List<Ask>(), new List<Ask>());
+        // Newest first, so what a newer one settled is not undone by an older.
+        foreach (var older in waiting.Where(ask => ask.Action == action && about is not null && ask.About == about).Reverse())
         {
-            if (waiting.Count >= MostWaiting)
-                throw new InvalidOperationException($"Nothing was done: {MostWaiting} asks already wait for a press on eve's web page, and no more are kept until some are answered.");
+            var both = action == PromptTable.SetFunctionName ? PromptTable.JoinAsks(older.Input, input) : input;
+            (both is null ? apart : joined).Add(older);
+            input = both ?? input;
+        }
+        if (input.ToJsonString(Readable).Length > LongestAsk)
+            throw new ArgumentException($"Nothing was done: an ask holds at most {LongestAsk} characters, so a person can read all of it before pressing.");
+
+        string says = Says(action, input);
+        var same = waiting.FirstOrDefault(ask => ask.Action == action && JsonNode.DeepEquals(ask.Input, input));
+        if (same is null)
+        {
+            var left = waiting.Except(joined).ToList();
+            if (left.Count >= MostWaiting)
+                throw new InvalidOperationException($"Nothing was done: {MostWaiting} asks already wait for a press on eve's web page, and no more are kept until some are answered. They are: {string.Join("; ", left.Select(ask => Short(Says(ask.Action, ask.Input))))}.");
             string id = Guid.NewGuid().ToString("N");
-            var ask = new JsonObject { [IdField] = id, ["action"] = action, ["askedAt"] = _now().ToString("O"), ["input"] = JsonNode.Parse(input) };
+            var ask = new JsonObject { [IdField] = id, ["action"] = action, ["askedAt"] = _now().ToString("O"), [AboutField] = about, ["input"] = input.DeepClone() };
             await _store.WriteAsync(id, ask.ToJsonString(Readable), cancellationToken).ConfigureAwait(false);
             _log?.Invoke($"{action} asked for by {user}'s chat, waiting for a press on the web page");
         }
-        return new JsonObject
+        // Kept first and cleared after, so nothing asked for is lost between the two.
+        joined.RemoveAll(ask => ask == same);
+        foreach (var older in joined)
+            if (await _store.TakeAsync(older.Id, cancellationToken).ConfigureAwait(false) is not null)
+                _log?.Invoke($"{action} asked for by {user}'s chat at {older.AskedAt:O} no longer waits: a newer ask about the same thing took its place");
+
+        var answer = new JsonObject
         {
             [WaitingField] = true,
             ["done"] = false,
             ["ask"] = says,
             ["message"] = "Not done yet. A chat can ask for this and only the person can start it: it waits on the Dashboard of eve's web page, under Pending Approval, for one day. Tell them so, and do not try another way.",
         };
+        if (joined.Count > 0)
+            answer[TookPlaceField] = new JsonArray(joined.Select(ask => (JsonNode?)Says(ask.Action, ask.Input)).ToArray());
+        if (apart.Count > 0)
+            answer[StillWaitsField] = $"An older ask about the same thing still waits beside this one: {string.Join("; ", apart.Select(ask => Short(Says(ask.Action, ask.Input))))}. It asks for something this one leaves out, and was made on another version, or one of the two adds the prompt and the other changes it. To make them one, ask again with everything both ask for.";
+        return answer;
     }
+
+    public const string TookPlaceField = "tookThePlaceOf";
+    public const string StillWaitsField = "stillWaits";
+    private const string AboutField = "about";
+
+    // The one thing an ask is about, or null where each stands alone: an instruction not yet made, or an erasing, which is only ever the same as one word for word like it.
+    private static string? AboutOf(string action, JsonObject input) => action switch
+    {
+        HearthWork.StartFunctionName => action,
+        ConfigureAnswer.SetInstructionFunctionName => TextOf(input, IdField)?.Trim(),
+        PromptTable.SetFunctionName => TextOf(input, PromptTable.NameField) is { } name ? PromptTable.IdOf(name) : null,
+        AddUser.FunctionName => AddUser.AccountName(TextOf(input, AddUser.NameField)),
+        _ => null,
+    };
+
+    private static string Short(string says) => says.Length <= 100 ? says : $"{says[..97]}...";
 
     // An ask overtaken, the same thing having been done since on the person's own words, no longer waits; the fields say what makes two the same.
     public async Task DropAsync(string action, JsonObject body, IReadOnlyList<string> fields, CancellationToken cancellationToken)
@@ -105,7 +144,7 @@ public sealed class OwnerPress
         if (TextOf(body, UserIdField) is not { } user)
             return;
         foreach (var ask in await WaitingForAsync(user, cancellationToken).ConfigureAwait(false))
-            if (ask.Action == action && fields.All(field => TextOf(ask.Input, field) == TextOf(body, field)))
+            if (ask.Action == action && fields.All(field => TextOf(ask.Input, field) == TextOf(body, field)) && (action != PromptTable.SetFunctionName || PromptTable.Holds(body, ask.Input)))
                 await _store.TakeAsync(ask.Id, cancellationToken).ConfigureAwait(false);
     }
 
@@ -143,7 +182,7 @@ public sealed class OwnerPress
             return await AnswerQuestionAsync(body, id, yes, cancellationToken).ConfigureAwait(false);
         if (user is null || (await WaitingForAsync(user, cancellationToken).ConfigureAwait(false)).FirstOrDefault(each => each.Id == id) is not { } ask
             || await _store.TakeAsync(ask.Id, cancellationToken).ConfigureAwait(false) is null)
-            return new JsonObject { ["done"] = false, ["message"] = "That is no longer waiting: it was answered already, or a day passed." };
+            return new JsonObject { ["done"] = false, ["message"] = "That is no longer waiting: it was answered already, a newer ask took its place, or a day passed." };
 
         // A prompt says who wrote each version, and the press alone would name the person who allowed it.
         if (ask.Action == PromptTable.SetFunctionName)
@@ -217,7 +256,7 @@ public sealed class OwnerPress
 
     private static string Whom(string? whom) => whom is null ? "" : $" for {(whom == "me" ? "you alone" : whom == "all" ? "everyone" : whom)}";
 
-    private sealed record Ask(string Id, string Action, DateTimeOffset AskedAt, JsonObject Input);
+    private sealed record Ask(string Id, string Action, DateTimeOffset AskedAt, JsonObject Input, string? About);
 
     // Read by the person who asked alone; an ask past its day, or no longer readable, is cleared on the way.
     private async Task<IReadOnlyList<Ask>> WaitingForAsync(string user, CancellationToken cancellationToken)
@@ -240,7 +279,7 @@ public sealed class OwnerPress
         {
             return JsonNode.Parse(text) is JsonObject kept && kept["input"] is JsonObject input && TextOf(kept, "action") is { } action && Actions.Contains(action)
                 && DateTimeOffset.TryParse(TextOf(kept, "askedAt"), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out var asked)
-                ? new Ask(id, action, asked, (JsonObject)input.DeepClone()) : null;
+                ? new Ask(id, action, asked, (JsonObject)input.DeepClone(), TextOf(kept, AboutField) ?? AboutOf(action, input)) : null;
         }
         catch (JsonException)
         {

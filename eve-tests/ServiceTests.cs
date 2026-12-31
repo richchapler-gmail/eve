@@ -934,6 +934,55 @@ public sealed class ServiceTests
         Assert.Equal(maas.Data.OwnerPress.MostWaiting, store.Asks.Count);
     }
 
+    // What waits is one line a thing: a newer ask holds what the older did and takes its place, unless joining would lose or vouch for something nobody asked for together.
+    [Theory]
+    [InlineData("set_prompt", """{"name":"Find","words":"A"}""", """{"name":"find","words":"B"}""", """{"name":"find","words":"B"}""", "newer words for the same prompt")]
+    [InlineData("set_prompt", """{"name":"Find","inUse":true}""", """{"name":"Find","words":"B"}""", """{"name":"Find","words":"B","inUse":true}""", "each asks for something the other doesn't")]
+    [InlineData("set_prompt", """{"name":"Find","version":2,"readVersion":3}""", """{"name":"Find","words":"B","readVersion":4}""", """{"name":"Find","words":"B","readVersion":4}""", "made on another version, and the newer settles all of it")]
+    [InlineData("set_prompt", """{"name":"Find","inUse":false,"readVersion":3}""", """{"name":"Find","words":"B","readVersion":4}""", null, "made on another version, and it holds more")]
+    [InlineData("set_prompt", """{"name":"Say Less","tier":"Silver Chunk","words":"A"}""", """{"name":"Say Less","words":"B"}""", null, "one adds the prompt and one changes it")]
+    [InlineData("set_prompt", """{"name":"Find","words":"A"}""", """{"name":"Check","words":"B"}""", null, "two prompts")]
+    [InlineData("set_instruction", """{"id":"be-brief","retired":true}""", """{"id":"be-brief","text":"B"}""", """{"id":"be-brief","text":"B"}""", "an instruction kept after all is not deleted by the older ask")]
+    [InlineData("set_instruction", """{"text":"A"}""", """{"text":"B"}""", null, "two new instructions")]
+    [InlineData("add_user", """{"name":"alex","displayName":"A"}""", """{"name":"Alex"}""", """{"name":"Alex"}""", "one account")]
+    [InlineData("purge_data", """{"kind":"graph"}""", """{"kind":"logs"}""", null, "two erasings")]
+    public async Task ANewerAskTakesTheOldersPlace(string action, string older, string newer, string? joined, string equivalenceClass)
+    {
+        var now = new DateTimeOffset(2026, 12, 24, 18, 0, 0, TimeSpan.Zero);
+        var (press, store, ran) = Press(() => now);
+        System.Text.Json.Nodes.JsonObject Asked(string input) { var body = Body(input); body["userId"] = "test-person"; return body; }
+        await press.AskAsync(action, Asked(older), CancellationToken.None);
+        string first = store.Asks.Keys.Single();
+        now += TimeSpan.FromHours(1);
+        var answer = (await press.AskAsync(action, Asked(newer), CancellationToken.None))!;
+        var listed = (await press.ListAsync(Body("""{"userId":"test-person"}"""), CancellationToken.None))!["asks"]!.AsArray();
+
+        Assert.True(listed.Count == (joined is null ? 2 : 1) && answer["tookThePlaceOf"] is null == joined is null, equivalenceClass);
+        Assert.True(System.Text.Json.Nodes.JsonNode.DeepEquals(Body(joined ?? newer), listed[^1]!["input"]), $"{equivalenceClass}: {listed[^1]!["input"]}");
+        if (joined is null)
+            return;
+        // A press on the line that went, drawn before the newer ask came, starts nothing.
+        Assert.False((await press.AnswerAsync(Body($$"""{"id":"{{first}}","yes":true,"userId":"test-person"}"""), CancellationToken.None))!["done"]!.GetValue<bool>());
+        Assert.Empty(ran);
+        Assert.Equal(now, DateTimeOffset.Parse(listed[0]!["askedAt"]!.GetValue<string>(), System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    // Ten is counted after joining, so a full page still takes a newer ask about something on it; what it refuses, it answers with what is there. Another person's ask is never joined.
+    [Fact]
+    public async Task AFullPageTakesANewerAskAndNamesWhatItHolds()
+    {
+        var (press, store, _) = Press(() => DateTimeOffset.UnixEpoch);
+        for (int number = 0; number < maas.Data.OwnerPress.MostWaiting; number++)
+            await press.AskAsync("set_prompt", Body($$"""{"name":"Prompt {{number}}","words":"A","userId":"test-person"}"""), CancellationToken.None);
+
+        await press.AskAsync("set_prompt", Body("""{"name":"Prompt 3","words":"B","userId":"test-person"}"""), CancellationToken.None);
+        Assert.Equal(maas.Data.OwnerPress.MostWaiting, store.Asks.Count);
+        var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => press.AskAsync("set_prompt", Body("""{"name":"One More","words":"A","userId":"test-person"}"""), CancellationToken.None));
+        Assert.Contains("\"Prompt 3\"", refused.Message, StringComparison.Ordinal);
+        await press.AskAsync("set_prompt", Body("""{"name":"Prompt 3","words":"C","userId":"someone-else"}"""), CancellationToken.None);
+        Assert.Equal(maas.Data.OwnerPress.MostWaiting + 1, store.Asks.Count);
+    }
+
     // The words the page shows are eve's own, made from what would run.
     [Theory]
     [InlineData("start_hearth", "{}", "Let Hearth work for eve again")]
