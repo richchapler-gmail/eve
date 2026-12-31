@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-31 · Build 1.2026.1231.415 · Memory: Gold On A Clock
+### 2026-12-31 · Build 1.2026.1231.422 · Memory: Gold On A Clock
 
 Queue items q-6e0f82340e, the last of Gold's memories, and q-ef1cea8146, One Node Per Thing, steps 1 to 3, on the owner's words of December 26 to 31. Both of Gold's boxes can now run by themselves, and both are off: Gold On A Schedule and Gold Nodes On A Schedule, two settings under Packing that are the owner's to turn on. Each begins with what is new from the moment it is turned on, so nothing older is gone back over, and lets go of what it could not take in two days.
 The clock is the one eve has, every five minutes. A tick takes up to five new Silver memories, the longest waiting first, each looked back from once, and keeps a Gold only where it has a subject and a topic; and up to thirty new Silver nodes, each put in the Gold node of its thing. Where nothing is new no model is asked.
