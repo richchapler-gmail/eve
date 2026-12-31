@@ -9,10 +9,12 @@ const { withBrowser } = require('./HeadlessBrowser.cjs');
 const folder = process.argv[2];
 const items = ['First thing', 'Second thing'].map((title, index) => ({
     itemId: 'q-' + index, savedAt: '2026-12-24T12:00:00Z', changedAt: '2026-12-24T12:00:00Z', owner: 'me', subject: 'web-interface', title, description: 'What it means', priority: index, status: 'Open', waitsOn: [], recurrence: index ? 'nightly after 2 AM Central' : '' }));
+const benchmarks = [{ id: 'a', title: 'Set A', benchmark: 'Sets', description: 'the small one', published: 5, loaded: 5, staged: 5, revision: '7d958f239f45'.repeat(4) },
+    { id: 'b', title: 'Set B', benchmark: 'Sets', description: 'the large one', published: 9, loaded: 0, staged: 0, revision: '' }];
 
 function answer(message) {
     if (message.method !== 'tools/call') return {};
-    const text = message.params.name === 'get_queue_items' ? JSON.stringify({ you: 'me', items, itemId: 'q-0', history: items.slice(0, 1) }) : null;
+    const text = message.params.name === 'get_queue_items' ? JSON.stringify({ you: 'me', items, itemId: 'q-0', history: items.slice(0, 1) }) : message.params.name === 'list_benchmarks' ? JSON.stringify({ benchmarks }) : null;
     return text ? { content: [{ type: 'text', text }] } : { isError: true, content: [{ type: 'text', text: 'No stand-in' }] };
 }
 
@@ -58,6 +60,13 @@ const unreachable = `[...document.querySelectorAll('header button, .page:not([hi
     return true;
 }).map(control => control.id || control.textContent.trim() || control.tagName)`;
 
+// Whatever hangs off a corner here that is cut or lies under something else: scrolled to, each of its four sides must be the thing itself where a person would press it.
+const badlyHung = `[...document.querySelectorAll('.page:not([hidden]) :is(.turn .when, .badge-hang, .std[data-information])')].filter(hung => hung.getClientRects().length).filter(hung => {
+    hung.scrollIntoView({ block: 'center' });
+    const at = hung.getBoundingClientRect(), x = (at.left + at.right) / 2, y = (at.top + at.bottom) / 2;
+    return [[x, at.top + 2], [x, at.bottom - 2], [at.left + 2, y], [at.right - 2, y]].some(point => !hung.contains(document.elementFromPoint(...point)));
+}).map(hung => hung.dataset.information || hung.textContent.trim())`;
+
 server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
     const evaluate = async expression => {
         const answer = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
@@ -83,12 +92,13 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
     await send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/` });
     await until("document.readyState === 'complete' && !!document.querySelector('#nav a')");
 
-    const past = [];
+    const past = [], hidden = [];
     for (const width of [320, 390, 1600]) {
         await size(width);
         for (const id of await evaluate('PAGES.map(page => page.id)')) {
             await showPage(id);
             for (const control of await evaluate(unreachable)) past.push(`${width} ${id}: ${control}`);
+            for (const hung of await evaluate(badlyHung)) hidden.push(`${width} ${id}: ${hung}`);
         }
     }
     // The side bar's headings against the items beneath them.
@@ -230,6 +240,17 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
         document.documentElement.style.removeProperty('--magnification');
         return answer;
     })()`);
+    for (const hung of await evaluate(badlyHung)) hidden.push(`1322 turn: ${hung}`);
+    // Benchmarks with two sets, on a phone and a desk: each badge hangs whole and clear of the box after it, and a press on a set's box ticks it, which readies the steps.
+    await showPage('benchmarks');
+    widgets.benchmarks = { says: await evaluate("[...document.querySelectorAll('.set-card')].map(card => card.innerText.replace(/\\s+/g, ' ').trim())") };
+    for (const width of [390, 1322]) {
+        await size(width);
+        for (const hung of await evaluate(badlyHung)) hidden.push(`${width} benchmarks: ${hung}`);
+        for (const wrong of await evaluate("[...document.querySelectorAll('.set-card')].filter(card => card.nextElementSibling && card.querySelector('.badge-hang').getBoundingClientRect().bottom > card.nextElementSibling.getBoundingClientRect().top || card.scrollWidth > card.clientWidth + 5).map(card => card.innerText)")) hidden.push(`${width} set: ${wrong}`);
+    }
+    widgets.benchmarks.pressed = await evaluate(`(() => { const card = document.querySelectorAll('.set-card')[1], ready = () => [card.querySelector('input').checked, !document.querySelector('#benchmarkSets [data-step]').disabled];
+        const answer = [ready()]; card.querySelector('.name').click(); answer.push(ready()); card.querySelector('.name').click(); answer.push(ready()); return answer; })()`);
     // Pending Approval pressed: the first press on what cannot be undone only asks for a second, and Approve All leaves it alone.
     widgets.waitingAsks = await evaluate(`(async () => {
         const host = document.createElement('div');
@@ -554,5 +575,5 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
         return answer;
     })()`);
     // In letters every console passes on whole, since the one on a Windows runner spoils an arrow or a curled quote.
-    console.log(JSON.stringify({ past, headings, desk, phone, widgets, packed, matched, photos, spike, graph, marks }).replace(/[\u0080-\uffff]/g, letter => '\\u' + letter.charCodeAt(0).toString(16).padStart(4, '0')));
+    console.log(JSON.stringify({ past, hidden, headings, desk, phone, widgets, packed, matched, photos, spike, graph, marks }).replace(/[\u0080-\uffff]/g, letter => '\\u' + letter.charCodeAt(0).toString(16).padStart(4, '0')));
 }).then(() => server.close(), error => { console.error(error.stack); process.exitCode = 1; server.close(); }));
