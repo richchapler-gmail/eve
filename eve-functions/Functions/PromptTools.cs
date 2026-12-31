@@ -171,7 +171,10 @@ public sealed class PromptTools
         }
         // The quotation proved nothing, so it is not kept beside what would run, where it could be read as his.
         body.Remove(ApprovedWording.QuoteField);
-        var asked = await press.AskAsync(PromptTable.SetFunctionName, body, cancellationToken).ConfigureAwait(false);
+        // By the id its rows are kept by, so an ask under its old name and one under its new are about one prompt.
+        var versions = _now() - _lastRead.At < WordsKept ? _lastRead.Versions : await InForceAsync(cancellationToken).ConfigureAwait(false);
+        string? about = PromptTable.Named(JsonKinds.StringOrNull(body[PromptTable.NameField]) ?? string.Empty, versions) is { } kept ? PromptTable.IdOf(kept.Prompt) : null;
+        var asked = await press.AskAsync(PromptTable.SetFunctionName, body, cancellationToken, about).ConfigureAwait(false);
         if (why.Length > 0 && asked is JsonObject answer)
             answer["whyItWaits"] = why;
         return asked;

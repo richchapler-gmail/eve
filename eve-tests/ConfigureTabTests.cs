@@ -887,7 +887,7 @@ public sealed class InstructionsTabTests
     [InlineData("Yes, save it.", null, 1, 0, null, "his yes found")]
     [InlineData(null, null, 0, 1, null, "no quotation")]
     [InlineData("Go ahead, I love it.", null, 0, 1, ApprovedWording.NotFound, "a quotation he never said")]
-    [InlineData("Yes, save it.", "inUse", 0, 2, ApprovedWording.NotCovered, "a yes to the words, sent with something more")]
+    [InlineData("Yes, save it.", "inUse", 0, 1, ApprovedWording.NotCovered, "a yes to the words, sent with something more")]
     public async System.Threading.Tasks.Task A_chat_saves_only_what_he_said_yes_to(string? quote, string? besides, int saved, int waiting, string? why, string equivalenceClass)
     {
         string words = SilverMaking.SelectMemories.Words + "\nTell it kindly.";
