@@ -793,6 +793,76 @@ public sealed class InstructionsTabTests
             Assert.Equal((2, SilverMaking.Find.Words, 2), (answer["prompts"]![0]!["saved"]!["version"]!.GetValue<int>(), answer["prompts"]![0]!["words"]!.GetValue<string>(), answer["history"]!.AsArray().Count));
     }
 
+    private const string OldWording = "Tell it briefly. Never guess.\nLeave jokes out.", NewWording = "Tell it kindly. Never guess.\nLeave jokes out.";
+
+    // His yes counts when eve's answer just before it showed the very words, whole or each sentence that goes and comes, and what he said is plainly a yes; the rest waits for his press.
+    [Theory]
+    [InlineData("Yes, save it.", "yes, save it", "Here it is:\n> Tell it **kindly**. Never guess.\n> Leave jokes out.", "", "a yes to the whole wording, a chat's own marks aside")]
+    [InlineData("Perfect. What's next?", "Perfect.", "\"Tell it briefly.\" becomes \"Tell it kindly.\"", "", "a yes to what goes and what comes, with a question after it")]
+    [InlineData("Save this: Tell it kindly. Never guess. Leave jokes out.", "Save this", "Good morning.", "", "his own typed words, with a no among them that is the wording's")]
+    [InlineData("Yes, save it.", "yes, save it", "It will say \"Tell it kindly.\" now.", ApprovedWording.NotShown, "what goes left unsaid")]
+    [InlineData("Yes, save it.", "yes, save it", "Shall I look at the graph?", ApprovedWording.NotShown, "a yes to something else")]
+    [InlineData("Should I save it?", "save it", "Tell it kindly. Never guess. Leave jokes out.", ApprovedWording.NotAYes, "a question")]
+    [InlineData("Yes. No, wait.", "Yes.", "Tell it kindly. Never guess. Leave jokes out.", ApprovedWording.NotAYes, "a yes taken back")]
+    [InlineData("Don’t save it.", "save it", "Tell it kindly. Never guess. Leave jokes out.", ApprovedWording.NotAYes, "a yes cut out of a no")]
+    [InlineData("That's a kinder one.", "That's a kinder one.", "Tell it kindly. Never guess. Leave jokes out.", ApprovedWording.NotAYes, "words that are no yes")]
+    [InlineData("Tell me about the lake.", "yes, save it", "Tell it kindly. Never guess. Leave jokes out.", ApprovedWording.NotFound, "words he never said")]
+    public void A_wording_he_said_yes_to_is_told_from_the_rest(string prompt, string quote, string answered, string why, string equivalenceClass)
+        => Assert.True(why == ApprovedWording.Why([new(Now.AddMinutes(-3), "Make Find kinder.", answered), new(Now.AddMinutes(-1), prompt, "")], quote, OldWording, NewWording, Now), equivalenceClass);
+
+    // An answer between the wording and his yes, a yes over an hour old, and lines only moved about all wait; the turn's own answer, recorded already, does not hide the one before it.
+    [Fact]
+    public void A_yes_is_held_to_the_answer_just_before_it()
+    {
+        ApprovedWording.Said shown = new(Now.AddMinutes(-9), "Make Find kinder.", NewWording), between = new(Now.AddMinutes(-5), "How is the weather?", "Fine."), yes = new(Now.AddMinutes(-1), "Yes, save it.", "");
+
+        Assert.Equal("", ApprovedWording.Why([yes, shown, yes with { At = yes.At.AddSeconds(-2), Response = "Saved." }], yes.Prompt, OldWording, NewWording, Now));
+        Assert.Equal(ApprovedWording.NotShown, ApprovedWording.Why([shown, between, yes], yes.Prompt, OldWording, NewWording, Now));
+        Assert.Equal(ApprovedWording.NotFound, ApprovedWording.Why([shown, yes], yes.Prompt, OldWording, NewWording, Now.AddHours(1)));
+        Assert.Equal(ApprovedWording.NotShown, ApprovedWording.Why([shown with { Response = "Tell it briefly. Tell it kindly." }, yes], yes.Prompt, OldWording, "Leave jokes out.\nTell it kindly. Never guess.", Now));
+    }
+
+    private sealed class KeptAsks : IWaitingAskStore
+    {
+        public readonly Dictionary<string, string> Asks = [];
+        public System.Threading.Tasks.Task WriteAsync(string id, string ask, System.Threading.CancellationToken cancellationToken) { Asks.Add(id, ask); return System.Threading.Tasks.Task.CompletedTask; }
+        public System.Threading.Tasks.Task<IReadOnlyList<(string Id, string Ask)>> ListAsync(System.Threading.CancellationToken cancellationToken)
+            => System.Threading.Tasks.Task.FromResult<IReadOnlyList<(string Id, string Ask)>>(Asks.Select(pair => (pair.Key, pair.Value)).ToList());
+        public System.Threading.Tasks.Task<string?> TakeAsync(string id, System.Threading.CancellationToken cancellationToken) => System.Threading.Tasks.Task.FromResult(Asks.Remove(id, out var ask) ? ask : null);
+    }
+
+    // set_prompt from a chat: his yes found, though it lands some seconds late, saves the words as eve's with what he said and clears the same ask left waiting; no quotation, one not found, or anything besides the words saves nothing and waits.
+    [Theory]
+    [InlineData("Yes, save it.", null, 1, 0, null, "his yes found")]
+    [InlineData(null, null, 0, 1, null, "no quotation")]
+    [InlineData("Go ahead, I love it.", null, 0, 1, ApprovedWording.NotFound, "a quotation he never said")]
+    [InlineData("Yes, save it.", "inUse", 0, 2, ApprovedWording.NotCovered, "a yes to the words, sent with something more")]
+    public async System.Threading.Tasks.Task A_chat_saves_only_what_he_said_yes_to(string? quote, string? besides, int saved, int waiting, string? why, string equivalenceClass)
+    {
+        string words = SilverMaking.Find.Words + "\nTell it kindly.";
+        var (commands, now, store) = (new List<string>(), Now, new KeptAsks());
+        IReadOnlyList<KustoRow> Turns() => KustoTable.Read(System.Text.Json.JsonSerializer.Serialize(new[] { new { FrameType = "DataTable", TableKind = "PrimaryResult",
+            Columns = new[] { "At", "Prompt", "Response" }.Select(name => new { ColumnName = name }),
+            Rows = new[] { new object[] { Now.AddMinutes(-2).ToString("O"), "Make Find kinder.", "It would say:\n" + words }, [Now.ToString("O"), "Yes, save it.", ""] }.Take(now > Now ? 2 : 1) } }));
+        var tools = new maas.Functions.PromptTools((query, _) => System.Threading.Tasks.Task.FromResult(query == ApprovedWording.Query("a1b2") ? Turns() : PromptRows(1, "deploy")),
+            (command, _) => { commands.Add(command); return System.Threading.Tasks.Task.CompletedTask; }, _ => System.Threading.Tasks.Task.FromResult<System.Func<ModelJob, (string, string?)>>(_ => ("Small", "claude-haiku-5-5")), () => now,
+            delay: (wait, _) => { now += wait; return System.Threading.Tasks.Task.CompletedTask; });
+        var press = new OwnerPress(store, () => now, new Dictionary<string, System.Func<System.Text.Json.Nodes.JsonObject, System.Threading.CancellationToken, System.Threading.Tasks.Task<System.Text.Json.Nodes.JsonNode?>>> { ["set_prompt"] = tools.SetAsync });
+        System.Text.Json.Nodes.JsonObject Asked() => new() { ["name"] = "Find", ["words"] = words, ["userId"] = "a1b2" };
+        await press.AskAsync("set_prompt", Asked(), default);
+
+        var body = Asked();
+        body["personSaid"] = quote;
+        if (besides is not null)
+            body[besides] = false;
+        var answer = (await tools.SetFromChatAsync(press, body, default))!;
+
+        Assert.True((saved, waiting, why) == (commands.Count, store.Asks.Count, answer["whyItWaits"]?.GetValue<string>()), $"{equivalenceClass}: {answer.ToJsonString()[..200]}");
+        Assert.All(store.Asks.Values, ask => Assert.DoesNotContain("personSaid", ask, System.StringComparison.Ordinal));
+        if (saved > 0)
+            Assert.Equal(("eve", "You said: \"Yes, save it.\""), (answer["history"]![0]!["savedBy"]!.GetValue<string>(), answer["history"]![0]!["because"]!.GetValue<string>()));
+    }
+
     private const string TrySaid = "I took Rex to the lake because he was restless.";
 
     // try_prompts over a model that answers each prompt the same way every time, keeping what it was asked; a reply given here by the prompt's name is said instead, and "refused" fails the call.

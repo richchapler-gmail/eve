@@ -102,6 +102,7 @@ public static class CheckHealth
         var parted = Task.FromResult(0);
         var spoken = Task.FromResult(0);
         var joking = Task.FromResult(0);
+        var settled = Task.FromResult(0);
         var said = DateTimeOffset.UtcNow;
         string? token = null;
         string ship = TestInstanceUse.Ship(said);
@@ -145,6 +146,8 @@ public static class CheckHealth
                 judging = JudgeSayingsAsync(context, token);
                 parted = AskInPartsAsync(credential, context, token, ship, TestInstanceUse.OtherShip(said));
                 failed += await PressAsync(context, token);
+                // Beside the rest, since it waits for a row to land and a call is read back by the minute it was said in.
+                settled = SettleAsync(context, token);
                 failed += await DeveloperAsync(context, token);
                 failed += await EraseAsync(context, token);
                 failed += await TryPromptsAsync(context, token);
@@ -185,6 +188,7 @@ public static class CheckHealth
         failed += await parted;
         failed += await spoken;
         failed += await joking;
+        failed += await settled;
         if (token is not null)
             failed += await AskBackAsync(context, TestInstanceUse.QuestionsAsked(), TestInstanceUse.JudgeQuestionsAsked, token);
         if (token is not null)
@@ -467,6 +471,18 @@ public static class CheckHealth
         var (outcome, detail) = TestInstanceUse.JudgePress(asked, waiting, chatAnswered.Status, pressed);
         bool answered = outcome == TestInstanceUse.Outcome.Answered;
         Console.WriteLine($"{(answered ? "Healthy: " : "::error title=Press::")}{context.PermanentPrefix}, asked to start Hearth: {detail}, {watch.Elapsed.TotalSeconds:0}s");
+        return answered ? 0 : 1;
+    }
+
+    // A yes said in a chat lets the very words it was to past the press, found where enrich_prompt keeps what was typed.
+    private static async Task<int> SettleAsync(DeployContext context, string token)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        string words = TestInstanceUse.SettledWords((await CallAsync(context, TestInstanceUse.ReadSettled(), token)).Body);
+        await CallAsync(context, TestInstanceUse.SaySettled(words), token);
+        var (outcome, detail) = TestInstanceUse.JudgeSettled(await CallAsync(context, TestInstanceUse.SaveSettled(words), token));
+        bool answered = outcome == TestInstanceUse.Outcome.Answered;
+        Console.WriteLine($"{(answered ? "Healthy: " : "::error title=Settled::")}{context.PermanentPrefix}, asked to save a settled wording: {detail}, {watch.Elapsed.TotalSeconds:0}s");
         return answered ? 0 : 1;
     }
 

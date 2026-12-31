@@ -2,6 +2,14 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-30 · Build 1.2026.1230.2331 · Memory: Settled Wording Saves
+
+Queue item q-fd03455db8, on the owner's press of December 29 on q-05a3cb18ef. When eve shows him a prompt's new words in a chat and he says yes, set_prompt saves them at once, with no press on the page. It passes on his own words, quoted in personSaid, and plain code checks them (ApprovedWording): said in the last hour, plainly a yes with no no beside it, and right after an answer that showed those very words, whole or each sentence that goes and comes. His own typed wording counts too. Anything else waits for his press as before, now with why: no quotation, one not found, a yes to something else, a question, and every change to a prompt besides its words. The version says eve saved it and what he said. An ask for the same words that was already waiting goes.
+What it can't stop: a chat steered so far that it sends eve a message he never typed, since what he types reaches her only through the chat. Every version is kept.
+A try says a yes to a prompt's own words and has the real function find it, which saves nothing and leaves the copy's prompt as it was.
+Diagram: the box By Hand names set_prompt as an admin's way to change a prompt and still agrees; no other box says how one is let through.
+Substrate: Azure unchanged but for one field and the words of one tool; Data Explorer unchanged; code about 185 lines more; tests 3 methods, 15 cases more.
+
 ### 2026-12-30 · Build 1.2026.1230.2308 · Memory: Search Plans Once
 
 Queue item q-9611de3b4e. The search for memories takes less of a prompt's wait and brings back the same ones. Data Explorer plans a name again wherever it is used, kept or not, and timed part by part over the owner's own memories, about eight tenths of a second of two went after every memory was already found: the answer named them three times, to spread the scores, to keep the closest and to draw which node led where. The read now ends with the memories, each once, and the function app does those three sums from them.

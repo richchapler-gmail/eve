@@ -311,7 +311,7 @@ public static class PromptTable
         return (Saved(body, changed, string.Join(", ", new[] { earlier is null ? string.Empty : $"Version {earlier} put back", did }.Where(part => part.Length > 0)), now), null);
     }
 
-    private static IReadOnlyList<string> Sentences(string words)
+    public static IReadOnlyList<string> Sentences(string words)
         => words.Split('\n').SelectMany(line => line.Replace(". ", ".\n", StringComparison.Ordinal).Split('\n')).Select(sentence => sentence.Trim()).Where(sentence => sentence.Length > 0).ToArray();
 
     // What a version changed from the one before it: the sentences that went and those that came.

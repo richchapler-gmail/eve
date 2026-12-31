@@ -99,6 +99,16 @@ public sealed class OwnerPress
         };
     }
 
+    // An ask overtaken, the same thing having been done since on the person's own words, no longer waits; the fields say what makes two the same.
+    public async Task DropAsync(string action, JsonObject body, IReadOnlyList<string> fields, CancellationToken cancellationToken)
+    {
+        if (TextOf(body, UserIdField) is not { } user)
+            return;
+        foreach (var ask in await WaitingForAsync(user, cancellationToken).ConfigureAwait(false))
+            if (ask.Action == action && fields.All(field => TextOf(ask.Input, field) == TextOf(body, field)))
+                await _store.TakeAsync(ask.Id, cancellationToken).ConfigureAwait(false);
+    }
+
     // MCP tool: get_waiting_asks, what waits for the asking person's press, oldest first, in words and exactly as it would run.
     public async Task<JsonNode?> ListAsync(JsonObject body, CancellationToken cancellationToken)
     {

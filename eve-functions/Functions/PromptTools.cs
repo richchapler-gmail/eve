@@ -18,6 +18,7 @@ public sealed class PromptTools
     private readonly Func<CancellationToken, Task<CostRateTable>>? _rates;
     private readonly Func<DateTimeOffset> _now;
     private readonly Action<string>? _warn;
+    private readonly Func<TimeSpan, CancellationToken, Task> _delay;
     private volatile LastRead _lastRead = new([], DateTimeOffset.MinValue);
 
     // Kept for the prompt every turn is chunked by, so a loaded history costs a read a minute and not one a turn; a change is in use within it.
@@ -26,7 +27,7 @@ public sealed class PromptTools
     private sealed record LastRead(IReadOnlyList<PromptTable.Version> Versions, DateTimeOffset At);
 
     public PromptTools(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, Func<string, CancellationToken, Task> command,
-        Func<CancellationToken, Task<Func<ModelJob, (string Size, string? Model)>>> runsOn, Func<DateTimeOffset>? now = null, Action<string>? warn = null, Func<CancellationToken, Task<CostRateTable>>? rates = null)
+        Func<CancellationToken, Task<Func<ModelJob, (string Size, string? Model)>>> runsOn, Func<DateTimeOffset>? now = null, Action<string>? warn = null, Func<CancellationToken, Task<CostRateTable>>? rates = null, Func<TimeSpan, CancellationToken, Task>? delay = null)
     {
         _query = query;
         _command = command;
@@ -34,6 +35,7 @@ public sealed class PromptTools
         _rates = rates;
         _now = now ?? (() => DateTimeOffset.UtcNow);
         _warn = warn;
+        _delay = delay ?? Task.Delay;
     }
 
     // The newest version of each prompt kept in the table. A read that fails gives the last ones read, or none, when the code's words run, so a busy database stops no job.
@@ -92,7 +94,7 @@ public sealed class PromptTools
         return answer;
     }
 
-    // From the web page it saves at once; a chat's call waits for the person's press on that page, by OwnerPress.
+    // From the web page it saves at once; a chat's call waits for the person's press on that page, by OwnerPress, unless SetApprovedAsync finds their yes.
     public async Task<JsonNode?> SetAsync(JsonObject body, CancellationToken cancellationToken)
     {
         string name = (JsonKinds.StringOrNull(body[PromptTable.NameField]) ?? string.Empty).Trim();
@@ -121,6 +123,55 @@ public sealed class PromptTools
         if (version is null)
             return Refused(refusal!);
         return await SaveAsync(version, versions, all, cancellationToken).ConfigureAwait(false);
+    }
+
+    // A yes takes some seconds to reach the table it is looked for in, and an older one like it may stand there meanwhile, so whatever is found wanting is looked for again.
+    public static readonly TimeSpan YesWaited = TimeSpan.FromSeconds(40);
+    private static readonly TimeSpan YesLookedAgain = TimeSpan.FromSeconds(4);
+
+    // From a chat: the new words saved where the person's own words, quoted, say yes to them; otherwise nothing, and why.
+    private async Task<(JsonNode? Saved, string Why)> SetApprovedAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        if (JsonKinds.StringOrNull(body[ApprovedWording.QuoteField])?.Trim() is not { Length: > 0 } quote || JsonKinds.StringOrNull(body[OwnerPress.UserIdField]) is not { Length: > 0 } person)
+            return (null, string.Empty);
+        if (!ApprovedWording.Covers(body))
+            return (null, ApprovedWording.NotCovered);
+        var all = PromptTable.Read(await _query(PromptTable.InForceQuery, cancellationToken).ConfigureAwait(false));
+        string words = (JsonKinds.StringOrNull(body[PromptTable.WordsField]) ?? string.Empty).Trim().Replace("\r\n", "\n", StringComparison.Ordinal);
+        if (PromptTable.Named((JsonKinds.StringOrNull(body[PromptTable.NameField]) ?? string.Empty).Trim(), all) is not { } kept || kept.Prompt.Version is not { } version || words.Length == 0)
+            return (null, ApprovedWording.NotCovered);
+
+        var until = _now() + YesWaited;
+        string why;
+        while ((why = ApprovedWording.Why(ApprovedWording.Read(await _query(ApprovedWording.Query(person), cancellationToken).ConfigureAwait(false)), quote, kept.Prompt.Words, words, _now())).Length > 0 && _now() < until)
+            await _delay(YesLookedAgain, cancellationToken).ConfigureAwait(false);
+        if (why.Length > 0)
+            return (null, why);
+
+        var approved = (JsonObject)body.DeepClone();
+        approved[PromptTable.AskedInChatField] = true;
+        approved[PromptTable.BecauseField] = $"You said: \"{quote}\" {JsonKinds.StringOrNull(body[PromptTable.BecauseField])}".Trim();
+        // The yes was held against this version's words, so a change made since is not written over.
+        approved[PromptTable.ReadVersionField] ??= version;
+        return (await SetAsync(approved, cancellationToken).ConfigureAwait(false), string.Empty);
+    }
+
+    // What a chat gets: its words saved where the person said yes to them, or an ask that waits for their press.
+    public async Task<JsonNode?> SetFromChatAsync(OwnerPress press, JsonObject body, CancellationToken cancellationToken)
+    {
+        var (saved, why) = await SetApprovedAsync(body, cancellationToken).ConfigureAwait(false);
+        if (saved is not null)
+        {
+            if (saved["saved"]?.GetValue<bool>() == true)
+                await press.DropAsync(PromptTable.SetFunctionName, body, [PromptTable.NameField, PromptTable.WordsField], cancellationToken).ConfigureAwait(false);
+            return saved;
+        }
+        // The quotation proved nothing, so it is not kept beside what would run, where it could be read as his.
+        body.Remove(ApprovedWording.QuoteField);
+        var asked = await press.AskAsync(PromptTable.SetFunctionName, body, cancellationToken).ConfigureAwait(false);
+        if (why.Length > 0 && asked is JsonObject answer)
+            answer["whyItWaits"] = why;
+        return asked;
     }
 
     private async Task<JsonNode?> SaveAsync(PromptTable.Version version, IReadOnlyList<PromptTable.Version> versions, IReadOnlyList<PromptTable.Version> all, CancellationToken cancellationToken)
