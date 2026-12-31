@@ -2,6 +2,14 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-30 · Build 1.2026.1230.2050 · Memory: The Better One Alone
+
+Queue item q-911f62fcc9. A Bronze with a better one made from it is left to it. Where a Silver or Gold node matches, the sayings it was made from no longer match beside it as Bronze; a Bronze node is matched only for the times it was said with no better node made. A Bronze memory with a Silver or Gold made from it is no longer pulled, so it is not scored either. Before, both were read and scored, and the Bronze was dropped at the end.
+Match Nodes on Conversations draws it: each Silver node with a line to every Bronze word it was made from, those struck through, then the Bronze ones said where no Silver was made yet, each with its tier's badge. The turn keeps what it draws from, so a turn from before this has the pills alone.
+One thing changes with it, on the owner's rule: a Bronze close enough to come back, whose own Silver is not, came back before and no longer does.
+Diagram: on the Recall Rule Set, Match Nodes and Pull Associated say no bronze with a silver made from it.
+Substrate: Azure unchanged; Data Explorer unchanged, two queries changed; code about 35 lines more; no test methods more, four extended.
+
 ### 2026-12-30 · Build 1.2026.1230.2025 · Interface: Split Joins The Prompt
 
 Queue item q-fd7e49e6f1. What the owner asked for over the live page. The tab Prompt Response is Prompt-Response. Split stands in User Prompt beneath Spelling Correction, one after another with no set height, and says not applicable where nothing was split. Each box of the flow is as wide as what it holds, 300 pixels at most, and the space between them is the standard large gap, which it wasn't. A tier's box is filled with its own metal, darker, and each prompt inside it is black on white. Each score's bar has a thin line where the threshold stood, read from why the others stayed out, and Scoring gives its number.

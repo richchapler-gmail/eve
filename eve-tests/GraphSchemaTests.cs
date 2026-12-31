@@ -2480,13 +2480,13 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     {
         var shared = new PathChunk("t-1|UserSummary|0", ChunkTiers.Silver, "The dog waited at the airport\nall day", 0.71);
         var line = new RecallPath(
-            [new PathWord("airport", [new PathNode("airfield", ChunkTiers.Bronze, 0.62), new PathNode("airport", ChunkTiers.Silver, 1)]), new PathWord("runway", [new PathNode("airfield", ChunkTiers.Bronze, 0.8)]), new PathWord("lamp", [])],
+            [new PathWord("airport", [new PathNode("airfield", ChunkTiers.Bronze, 0.62, 4), new PathNode("airport", ChunkTiers.Silver, 1, 0, ["airport", "airports"])]), new PathWord("runway", [new PathNode("airfield", ChunkTiers.Bronze, 0.8)]), new PathWord("lamp", [])],
             [new PathPull("airport", ChunkTiers.Silver, [new PathChunk("t-2|UserSummary|0", ChunkTiers.Bronze, "An airport is loud", 0.4), shared], 2), new PathPull("airfield", ChunkTiers.Bronze, [shared], 1)]).Line();
 
         var path = TurnKeeping("• recall path: " + line)["path"]!;
 
-        Assert.Equal(["airport: airport Silver 1.00, airfield Bronze 0.62", "runway: airfield Bronze 0.80", "lamp: "], path["matched"]!.AsArray()
-            .Select(word => $"{word!["word"]}: " + string.Join(", ", word["nodes"]!.AsArray().Select(node => $"{node!["node"]} {node["tier"]} {node["score"]}"))));
+        Assert.Equal(["airport: airport Silver 1.00 0 airport airports, airfield Bronze 0.62 4 ", "runway: airfield Bronze 0.80 0 ", "lamp: "], path["matched"]!.AsArray()
+            .Select(word => $"{word!["word"]}: " + string.Join(", ", word["nodes"]!.AsArray().Select(node => $"{node!["node"]} {node["tier"]} {node["score"]} {node["said"]} {string.Join(" ", node["behind"]!.AsArray())}"))));
         Assert.Equal(["0 airport Silver 2: The dog waited at the airport\nall day Silver 0.71, An airport is loud Bronze 0.40", "0 1 airfield Bronze 1: The dog waited at the airport\nall day Silver 0.71"], path["pulled"]!.AsArray()
             .Select(pull => $"{string.Join(" ", pull!["words"]!.AsArray())} {pull["node"]} {pull["tier"]} {pull["count"]}: " + string.Join(", ", pull["chunks"]!.AsArray().Select(chunk => $"{chunk!["words"]} {chunk["tier"]} {chunk["score"]}"))));
     }
@@ -4150,6 +4150,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(["50%", "50%"], Texts(spike.GetProperty("marks"))); // where the threshold stood, through each score's bar
         Assert.Equal("""{"pills":["Is the shed green?child 1","Is the boat?child 2"],"seen":true,"marks":["50%","60%"]}""", spike.GetProperty("parted").GetRawText());
         Assert.Equal("You said “Is teh shed or the boat (old) in Oslo green?” Included At least 0.50, two standard deviations over the average, and the closest 5 The shed has a green door 0.70 Silver The boat is by the dock 0.40 Bronze under 0.5, too far off", spike.GetProperty("score").GetString());
+        // The Bronze words the Silver node was made from are struck through beneath a line from it; a Bronze node said where no Silver was made is matched itself.
+        Assert.Equal(["shed1.00Silver > shedBronze struck, shedsBronze struck", "Said where no Silver was made yet", "boat1.00Bronze"], Texts(spike.GetProperty("matched")));
         Assert.Equal("Gold Chunk none Silver Chunk The shed has a green door matched by shed 1.00 Bronze Chunk The boat is by the dock matched by boat 1.00 the closest of 10", spike.GetProperty("pull").GetString());
         Assert.Equal(["shed", "boat", "Oslo"], Texts(spike.GetProperty("marked")));
         Assert.Equal(["shed", "shed", "The shed has a green door", "The shed has a green door", "The shed has a green door", "The shed has a green door"], Texts(spike.GetProperty("lit")));

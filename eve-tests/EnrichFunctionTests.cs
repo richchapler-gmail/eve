@@ -1082,7 +1082,7 @@ public sealed class EnrichFunctionTests
     // The nodes those words matched: each named with a Silver and a Bronze node of its own word, which comes close to that word alone.
     private static maas.Data.NodeRecall.Matches Matched(maas.Data.NodeRecall.Asked asked)
         => new(asked, asked.Words.SelectMany((word, at) => new[] { 1, 2 }.Select(tier => new JsonObject { [maas.Data.NodeRecall.PathColumn] = new JsonArray(
-            [JsonValue.Create("node"), JsonValue.Create(word.Word), JsonValue.Create(tier), .. asked.Words.Select((_, other) => (JsonNode?)JsonValue.Create(other == at ? 1.0 : 0.1))]) })).ToList());
+            [JsonValue.Create("node"), JsonValue.Create(word.Word), JsonValue.Create(tier), JsonValue.Create(tier == 2 ? 3 : 0), new JsonArray(tier == 2 ? [] : [JsonValue.Create(word.Word + "s")]), .. asked.Words.Select((_, other) => (JsonNode?)JsonValue.Create(other == at ? 1.0 : 0.1))]) })).ToList());
 
     // Through nodes, only what stands on a chunk of a matched node is scored, the mean and deviation with it, and no rule the page does not draw takes part.
     [Fact]
@@ -1093,6 +1093,12 @@ public sealed class EnrichFunctionTests
 
         Assert.Contains("let Matched = materialize(Near | where W1 >= 0.7 or W2 >= 0.7);", nodes, StringComparison.Ordinal);
         Assert.DoesNotContain("WordVector3", nodes, StringComparison.Ordinal);
+        // A Bronze node with a better one made from it that matched too is left to it, where the nodes are matched and where they lead; so is a Bronze memory.
+        const string left = "| where not(Theirs and strcat(TranscriptId, \"|User|\", Words) in ((Better | mv-expand Behind = BronzeNodeIds to typeof(string) | project Behind)))";
+        Assert.Contains(left, nodes, StringComparison.Ordinal);
+        Assert.Contains("| summarize Takes = countif(Taken) by Words, NodeTier, TranscriptId, Theirs, Key | where Takes == 0", query, StringComparison.Ordinal);
+        Assert.Contains("| extend Best = row_rank_dense(Tier, Key != prev(Key)) | where Tier < 2 or Best == 1", query, StringComparison.Ordinal);
+        Assert.Equal([("dogs", "Silver", 0, "dogss"), ("dogs", "Bronze", 3, ""), ("lake", "Silver", 0, "lakes"), ("lake", "Bronze", 3, "")], Matched(asked).Nodes.Select(node => (node.Node, node.Tier, node.Said, string.Join(",", node.Behind))));
         // The memories' read is given the nodes by name and no word's vector, and scores no Gold or Silver but those led to.
         Assert.Contains("where NodeId in (\"dogs\", \"lake\")", query, StringComparison.Ordinal);
         Assert.DoesNotContain("WordVector", query, StringComparison.Ordinal);
@@ -1187,7 +1193,7 @@ public sealed class EnrichFunctionTests
                 asked.Add(query);
             IReadOnlyList<JsonObject> rows = query.Contains("let AllNodes", StringComparison.Ordinal)
                 ? [new() { ["Word"] = 1, ["Node"] = "rex", ["Tier"] = 1, ["Score"] = 0.8 }, new() { ["Word"] = 1, ["Node"] = "", ["Tier"] = -1, ["Counts"] = "[9,5,2,1,0]" }]
-                : query.Contains("let Near", StringComparison.Ordinal) ? [new() { [maas.Data.NodeRecall.PathColumn] = new JsonArray("node", "dog", 1, 0.91) }]
+                : query.Contains("let Near", StringComparison.Ordinal) ? [new() { [maas.Data.NodeRecall.PathColumn] = new JsonArray("node", "dog", 1, 0, new JsonArray("dogs"), 0.91) }]
                 : query.Contains($"let {maas.Data.NodeRecall.Pulled}", StringComparison.Ordinal) ? [Row("Rex is a husky.", 0.7, 4)]
                 : query.Contains("let Spread", StringComparison.Ordinal) ? [Row("Alex asked how the dogs are.", 0.9, 40)]
                 : noun.Length > 0 && query == maas.Data.RecallQueries.ParseNouns(prompt) ? [new() { ["Noun"] = noun }] : [];
@@ -1217,7 +1223,7 @@ public sealed class EnrichFunctionTests
         Task<IReadOnlyList<JsonObject>> Kusto(string query, CancellationToken token)
         {
             IReadOnlyList<JsonObject> rows = query.Contains("print Bar", StringComparison.Ordinal) ? [new() { ["Bar"] = 0.5, ["Cap"] = 3, ["ThroughNodes"] = 1, ["NodeScore"] = 0.75 }]
-                : query.Contains("let Near", StringComparison.Ordinal) ? [new() { [maas.Data.NodeRecall.PathColumn] = new JsonArray("node", "dog", 1, 0.91) }]
+                : query.Contains("let Near", StringComparison.Ordinal) ? [new() { [maas.Data.NodeRecall.PathColumn] = new JsonArray("node", "dog", 1, 0, new JsonArray("dogs"), 0.91) }]
                 : query == maas.Data.RecallQueries.ParseNouns(prompt) ? [new() { ["Noun"] = "dogs" }] : [];
             return Task.FromResult(rows);
         }
@@ -1249,7 +1255,7 @@ public sealed class EnrichFunctionTests
             if (pile)
                 piles.Enqueue(query);
             IReadOnlyList<JsonObject> rows = query.Contains("print Bar", StringComparison.Ordinal) ? [new() { ["Bar"] = 0.5, ["Cap"] = 3, ["ThroughNodes"] = on, ["NodeScore"] = 0.75 }]
-                : nodes ? noun == "fog" ? [] : [new() { [maas.Data.NodeRecall.PathColumn] = new JsonArray("node", "dog", 1, 0.91) }]
+                : nodes ? noun == "fog" ? [] : [new() { [maas.Data.NodeRecall.PathColumn] = new JsonArray("node", "dog", 1, 0, new JsonArray("dogs"), 0.91) }]
                 : through ? [new() { [maas.Data.NodeRecall.PathColumn] = """["pull","dog",1,7,[{"key":"t1|UserSummary|1","tier":2,"words":"Rex is a husky.","score":0.7}]]""" }, Row("Rex is a husky.")]
                 : pile ? [Row("Alex asked how the dogs are.")]
                 : noun.Length > 0 && query == maas.Data.RecallQueries.ParseNouns(prompt) ? [new() { ["Noun"] = noun }] : [];
