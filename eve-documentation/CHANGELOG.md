@@ -10,6 +10,14 @@ The tiny line is one primitive, trendLine, which an evaluation's scores are draw
 A failed try over made-up rows names itself, where it printed braces (q-8bc473e224).
 Diagram: the Recall Rule Set's boxes and their names are the ones drawn; no change.
 Substrate: Azure one tool more; Data Explorer unchanged; code about 190 lines more; tests 4 more (10 cases), one browser test changed.
+### 2026-12-30 · Build 1.2026.1230.2001 · Interface: Information Icon Opens Drawings
+
+Queue item q-4c664ef0a6, its first part. A small i now stands beside what eve can explain, and a press opens the explanation over the page: a few words, its drawing and a link to more in Documentation. It opens in the one popup the photos brought, wide on a desk and the whole window on a phone. The i is the Button Primitive with a drawn icon, shown on Interface, Button.
+Six drawings are new and made by the page: the rules of Bronze, Silver and Gold, each for chunks and for nodes, with the prompts in the box read from what is in use, so one added or turned off changes the drawing. They open from each tier's box on Conversations, its pill on Raw and its heading on Prompts. Gold's say it is not on yet. The people and places in the examples are made up.
+All twelve pages of eveDiagram.drawio open from an i too: the recall rule set, one prompt, enrich and one call from Conversations; prompted from Prompts; mcp from Users; a request's road and the team from Queue; evaluation from Evaluations; triggers and deploy from Activity; hearth from Hearth. A request's road is on Queue and not on Conversations, since it draws how something asked for goes live. The Diagrams page stays until these have been seen live. What a page is for, on every other page's heading, comes next.
+The page is served as one more script file, information. The diagrams.net viewer could not be reached where this was built, so its frame was tried with a stand-in; the real one is to be looked at live.
+Diagram: no box touched.
+Substrate: Azure one more file served by the gateway; Data Explorer unchanged; code about 185 lines more; tests 3 methods more (6 cases) and one count changed.
 
 ### 2026-12-30 · Build 1.2026.1230.1932 · Interface: Three Flows, Three Tabs
 
