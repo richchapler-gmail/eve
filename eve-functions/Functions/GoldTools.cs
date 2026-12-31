@@ -78,10 +78,8 @@ public sealed class GoldTools
     // What it did in a line, null when it is off or nothing is new, when no model is asked. `more` says whether the tick has time to begin another.
     public async Task<string?> MakeDueAsync(Func<bool> more, CancellationToken cancellationToken)
     {
-        var on = RecallRankSetting.GoldOnSchedule.Read(await _query(RecallRankSetting.GoldOnSchedule.LiveQuery, cancellationToken).ConfigureAwait(false));
-        if (on is not { Value: >= 1, Timestamp: { } turnedOn })
+        if (await SinceAsync(_query, RecallRankSetting.GoldOnSchedule, _now(), cancellationToken).ConfigureAwait(false) is not { } since)
             return null;
-        var since = turnedOn > _now() - GoldMaking.MostWaited ? turnedOn : _now() - GoldMaking.MostWaited;
         var people = (await _query(GoldMaking.PeopleQuery(since), cancellationToken).ConfigureAwait(false)).Select(row => row.Text("UserId") ?? string.Empty).Where(id => id.Length > 0).ToList();
         if (people.Count == 0)
             return null;
@@ -105,6 +103,10 @@ public sealed class GoldTools
         }
         return looked == 0 ? null : $"{looked} Silver looked back from, {made} Gold kept, {PromptTable.Used(prompts)}{(failed.Count == 0 ? string.Empty : $"; {failed.Count} failed and will be taken again: {failed[0]}")}";
     }
+
+    // From when a switch of the clock's takes what is new: when it was turned on, or the longest it waits, whichever is later; null while it is off.
+    public static async Task<DateTimeOffset?> SinceAsync(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, RecallRankSetting setting, DateTimeOffset now, CancellationToken cancellationToken)
+        => setting.Read(await query(setting.LiveQuery, cancellationToken).ConfigureAwait(false)) is { Value: >= 1, Timestamp: { } turnedOn } ? turnedOn > now - GoldMaking.MostWaited ? turnedOn : now - GoldMaking.MostWaited : null;
 
     // Each memory looked back from in turn, and how many Golds came of it.
     private async Task<(JsonArray Answers, int Made)> MakeAsync(string userId, IReadOnlyList<GoldMaking.Source> fresh, IReadOnlyList<ModelPrompt> sent, IReadOnlyList<GoldMaking.Pair> pairs, bool keep, bool byClock, Func<bool> more, CancellationToken cancellationToken)

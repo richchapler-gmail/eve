@@ -19,6 +19,7 @@ public static class PromptSteps
     public const string Dropped = "Dropped";
     public const string Passed = "Passed";
     public const string Joined = "Joined";
+    public const string Unsure = "Unsure";
     public const string FoundNothing = "Found Nothing";
     public const string Unread = "Unread";
 
@@ -100,6 +101,25 @@ public static class PromptSteps
                 each.Group.Type.Length > 0 ? each.Group.Type : NodeMaking.OtherType, each.From)).ToList(),
             words => words.Any(word => word.Outcome == Joined) ? Joined : Passed);
 
+    // Join Names' step: each thing with the names that went into it, and each pair it left apart because it was unsure, with why, for the person to settle.
+    public static Step NamesJoined(ModelPrompt prompt, IReadOnlyList<NodeTiers.GoldNode> golds, IReadOnlyList<NodeTiers.SilverNode> asked, NodeMaking.GoldReply reply)
+        => new(PromptTable.GoldNode.Name, prompt.Name, prompt.Place, prompt.Version, reply.Unsure.Count > 0 ? Unsure : golds.Any(gold => gold.SilverNodeIds.Count > 1) ? Joined : Passed, Said(asked))
+        {
+            Words = [.. golds.Select(gold => new Word(gold.Words, gold.SilverNodeIds.Count > 1 ? Joined : Passed, string.Empty, gold.Type, gold.Names)),
+                .. reply.Unsure.Select(pair => new Word(string.Join(" / ", pair.Places.Select(at => asked[at].Words)), Unsure, pair.Why, string.Empty, pair.Places.Select(at => asked[at].Words).ToList()))],
+        };
+
+    // Improve Name's step: each thing it renamed, with what it went by.
+    public static Step NamesImproved(ModelPrompt prompt, IReadOnlyList<NodeTiers.GoldNode> before, IReadOnlyList<NodeTiers.GoldNode> after, IReadOnlyList<NodeTiers.SilverNode> asked)
+    {
+        var renamed = before.Zip(after).Where(pair => pair.First.Words != pair.Second.Words).Select(pair => new Word(pair.Second.Words, Changed, string.Empty, pair.Second.Type, [pair.First.Words])).ToList();
+        return new(PromptTable.GoldNode.Name, prompt.Name, prompt.Place, prompt.Version, renamed.Count > 0 ? Changed : Passed, Said(asked)) { Words = renamed };
+    }
+
+    // The turns the new Silver was said in: those of a node made before are its own steps'.
+    private static IReadOnlyList<string> Said(IReadOnlyList<NodeTiers.SilverNode> asked)
+        => asked.SelectMany(node => node.TranscriptIds).Distinct(StringComparer.Ordinal).ToList();
+
     private static IEnumerable<Step> PerTurn(ModelPrompt prompt, IReadOnlyList<NodeMaking.Turn> turns, IReadOnlyList<NodeMaking.Mention> mentions, IReadOnlyList<string> problems,
         Func<IReadOnlyList<int>, IReadOnlyList<Word>> wordsOf, Func<IReadOnlyList<Word>, string> outcomeOf)
     {
@@ -138,7 +158,7 @@ public static class PromptSteps
     public static JsonObject Json(Step step, string turnId)
     {
         var told = new JsonObject { ["tier"] = step.Tier, ["prompt"] = step.Prompt, ["place"] = step.Place, ["version"] = step.Version, ["outcome"] = step.Outcome, ["why"] = step.Why };
-        if (step.Tier == PromptTable.SilverNode.Name)
+        if (step.Tier is NodeTiers.SilverNodeTier or NodeTiers.GoldNodeTier)
             told["words"] = new JsonArray(step.Words.Select(word => (JsonNode?)new JsonObject { ["word"] = word.Text, ["outcome"] = word.Outcome, ["why"] = word.Why, ["type"] = word.Type, ["from"] = Lines(word.From) }).ToArray());
         else
             (told["memoryId"], told["about"], told["before"], told["after"], told["kind"], told["from"]) = (step.MemoryId, step.About, step.Before, step.After, step.Kind.Length == 0 ? string.Empty : ChunkKinds.Shown(step.Kind),

@@ -1458,16 +1458,61 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Equal(["t1|User|rex", "t2|User|dog"], rows.SelectMany(row => row["BronzeNodeIds"]!.AsArray().Select(id => id!.GetValue<string>())).Order().TakeLast(2));
     }
 
+    // A thing that gained a name goes by the best of its own, never by one it was not called, and one that gained none costs no call.
+    [Theory]
+    [InlineData("""{"nodes":[{"numbers":[1,2]}],"unsure":[]}""", """{"nodes":[{"number":1,"words":"Dog"}]}""", "dog", "Joined Changed", "a better name of its own, whatever its case")]
+    [InlineData("""{"nodes":[{"numbers":[1,2]}],"unsure":[]}""", """{"nodes":[{"number":1,"words":"hound"},{"number":7,"words":"dog"}]}""", "rex", "Joined Passed", "a name nobody said, and a number never given")]
+    [InlineData("""{"nodes":[],"unsure":[{"numbers":[1,2],"why":"only likely"}]}""", "not asked", "rex,dog", "Unsure", "nothing joined")]
+    public async Task AGoldNodeGoesByTheBestOfItsNames(string joins, string names, string expected, string steps, string equivalenceClass)
+    {
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+
+        await NodeMaker(NodeRows(silver: KnownRex + "\n" + KnownDog), (instruction, _) => instruction.Name == NodeMaking.JoinNames.Name ? joins : names == "not asked" ? throw new InvalidOperationException("nothing gained a name") : names, sent)
+            .MakeGoldNodesAsync(NodesAsked(NodeMaking.NodesField, ["s1", "s2"], write: true), CancellationToken.None);
+
+        string Of(string kind, Func<System.Text.Json.Nodes.JsonObject, string> tell) => string.Join(kind == SendEvent.GoldNodeKind ? "," : " ", sent.Where(row => row[SendEvent.RecordKindField]!.GetValue<string>() == kind).Select(tell));
+        string made = Of(SendEvent.GoldNodeKind, row => $"{row["Words"]}"), did = Of(SendEvent.PromptStepKind, row => $"{row["Outcome"]}");
+        Assert.True((expected, steps) == (made, did), $"{equivalenceClass}: {made}, {did}");
+        // A pair left apart is written down with why, on the turns it was said in, so it goes when either does.
+        if (steps == "Unsure")
+            Assert.Contains("rex / dog", Of(SendEvent.PromptStepKind, row => $"{row["Words"]!.ToJsonString()} {row["TranscriptIds"]!.ToJsonString()}"), StringComparison.Ordinal);
+    }
+
+    // The clock puts each new Silver node in a Gold one only where it is switched on, a lone one without a call, and says what it did.
+    [Theory]
+    [InlineData(0, "", 0, "off")]
+    [InlineData(1, "2 Silver nodes put in 1 Gold nodes, 0 pairs left apart as unsure", 1, "on, and two names of one thing")]
+    public async Task TheClockMakesGoldNodesOnlyWhereItIsOn(int on, string did, int golds, string equivalenceClass)
+    {
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+        var rows = NodeRows(silver: KnownRex + "\n" + KnownDog);
+        var tools = NodeMaker((csl, token) => csl == RecallRankSetting.GoldNodesOnSchedule.LiveQuery ? Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(Rows($$"""{"Threshold":"{{on}}","Timestamp":"2026-12-04T00:00:00Z"}""")))
+            : rows(csl, token), (instruction, _) => instruction.Name == NodeMaking.JoinNames.Name ? """{"nodes":[{"numbers":[1,2]}],"unsure":[]}""" : """{"nodes":[]}""", sent);
+
+        string said = await tools.MakeDueAsync(() => true, CancellationToken.None) ?? string.Empty;
+
+        Assert.True((did, golds) == (said, sent.Count(row => row[SendEvent.RecordKindField]!.GetValue<string>() == SendEvent.GoldNodeKind)), $"{equivalenceClass}: {said}");
+    }
+
+    // Every query names the person at each table of theirs it reads.
+    [Fact]
+    public void GoldNodesAreLookedForAmongOnePersonsAlone()
+        => Assert.All(new[] { (NodeMaking.DueQuery("u1", DateTimeOffset.UnixEpoch), 2), (NodeMaking.NearGoldQuery("u1", ["rex", "dog"]), 1) }, each =>
+        {
+            Assert.Equal(each.Item2, each.Item1.Split("UserId == \"u1\"").Length - 1);
+            Assert.Empty(KustoReservedWords.ReservedNamesBound(each.Item1));
+        });
+
     // Gold can be tried from turns before any Silver is kept, and never written so, since its Silver would not be there to lead back to.
     [Theory]
-    [InlineData(false, 3)] // a try: the model is asked for Silver's two prompts, then for Gold
+    [InlineData(false, 4)] // a try: the model is asked for Silver's two prompts, then to join, then which of the two names is best
     [InlineData(true, 0)] // told to write, so refused before anything is read
     public async Task GoldFromTurnsIsOnlyEverTried(bool write, int calls)
     {
         var sent = new List<System.Text.Json.Nodes.JsonObject>();
         int called = 0;
 
-        var answer = await NodeMaker(NodeRows(), (instruction, _) => { called++; return instruction == NodeMaking.GoldInstruction ? """{"nodes":[{"words":"rex","type":"animal","numbers":[1,2]}],"unsure":[]}""" : SilverOfRexAndTwoDogs(instruction); }, sent)
+        var answer = await NodeMaker(NodeRows(), (instruction, _) => { called++; return instruction.Name == NodeMaking.JoinNames.Name ? """{"nodes":[{"words":"rex","type":"animal","numbers":[1,2]}],"unsure":[]}""" : SilverOfRexAndTwoDogs(instruction); }, sent)
             .MakeGoldNodesAsync(NodesAsked(NodeMaking.TurnsField, ["t1", "t2"], write), CancellationToken.None);
 
         Assert.Equal(calls, called);
@@ -1494,7 +1539,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     public async Task TheNodeQueriesBindNoReservedName()
     {
         var asked = new List<string>();
-        var tools = NodeMaker(NodeRows(asked: asked), (instruction, _) => instruction == NodeMaking.GoldInstruction ? """{"nodes":[],"unsure":[]}""" : SilverOfRexAndTwoDogs(instruction), []);
+        var tools = NodeMaker(NodeRows(asked: asked), (instruction, _) => instruction.Name == NodeMaking.JoinNames.Name ? """{"nodes":[],"unsure":[]}""" : SilverOfRexAndTwoDogs(instruction), []);
 
         await tools.MakeGoldNodesAsync(NodesAsked(NodeMaking.TurnsField, ["t1", "t2"]), CancellationToken.None);
         await tools.GetNodeLineageAsync(new System.Text.Json.Nodes.JsonObject { [maas.Functions.NameAskingUser.UserIdField] = "u1", [NodeMaking.WordField] = "rex" }, CancellationToken.None);

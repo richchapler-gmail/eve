@@ -220,6 +220,10 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                 type: 'integer'
                 description: 'Gold On A Schedule: 1 has the clock join each new Silver memory with what is already kept of the same subject and topic, and keep the Gold, from then on, 0 makes none. Turned on only when the person says so in this conversation, since each new memory then costs a few model calls.'
               }
+              goldNodesOnSchedule: {
+                type: 'integer'
+                description: 'Gold Nodes On A Schedule: 1 has the clock put each new Silver node with every other name for its thing, from then on, 0 makes none. Turned on only when the person says so in this conversation, since each batch of new nodes then costs a model call or two.'
+              }
             }
           }
         }

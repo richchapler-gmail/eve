@@ -153,6 +153,8 @@ public static class CheckHealth
                 failed += await TryPromptsAsync(context, token);
                 failed += await AskOfPretendRowsAsync(credential, context, "Graph Tiers", "to draw a graph", async read =>
                     TestInstanceUse.JudgeTiers(await read(TestInstanceUse.TieredNodesQuery), await read(TestInstanceUse.TieredEdgesQuery)));
+                failed += await AskOfPretendRowsAsync(credential, context, "Gold Nodes", "to draw a Gold node and find what is new", async read =>
+                    TestInstanceUse.JudgeGoldNodes(await read(TestInstanceUse.GoldTieredNodesQuery), await read(TestInstanceUse.GoldTieredEdgesQuery), await read(TestInstanceUse.PretendDueNodesQuery), await read(TestInstanceUse.PretendNearNodesQuery)));
                 failed += await AskOfPretendRowsAsync(credential, context, "Matched Nodes", "which nodes a prompt's words match", async read =>
                     TestInstanceUse.JudgeMatchedNodes(await read(TestInstanceUse.MatchedNodesQuery)));
                 failed += await AskOfPretendRowsAsync(credential, context, "Queue", "when each item last changed", async read =>
@@ -740,7 +742,7 @@ public static class CheckHealth
                 {
                     await Task.Delay(TimeSpan.FromSeconds(10));
                     (status, body) = await CallAsync(context, TestInstanceUse.Tick(), token);
-                    if (TestInstanceUse.JudgeClockedGold(status, body, maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.GoldKeptQuery(said), CancellationToken.None))) is not { } gold)
+                    if (TestInstanceUse.JudgeClockedGold(status, body, maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.ClockedQuery(said), CancellationToken.None))) is not { } gold)
                         continue;
                     (outcome, detail) = (gold.Outcome, $"{silver}; {gold.Detail}");
                     break;
