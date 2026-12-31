@@ -41,6 +41,9 @@ static async Task<int> RunAsync(string[] args)
     // pull-requests writes the open pull requests and each one's build and test to Logs as Type test, for In Flight.
     if (args is ["pull-requests", string listPath])
         return await PullRequestReport.RunAsync(listPath);
+    // try-lines sends what a try on a test copy kept for Logs, run by main once the try has ended.
+    if (args is ["try-lines", string tryLinesPath])
+        return await TryLines.RunAsync(tryLinesPath);
     // approved-changes writes what the owner approved by his own press, a line each, for the workflow put approved live; line-info writes what became of them.
     if (args is ["approved-changes", string approvedPath])
         return await ApprovedChangesList.WriteAsync(approvedPath);
@@ -102,6 +105,7 @@ static int Usage()
     Console.Error.WriteLine("eve-deploy line-failure \"<reason>\"");
     Console.Error.WriteLine("eve-deploy service-info \"eve-service started: <detail>\"");
     Console.Error.WriteLine("eve-deploy pull-requests <list as json>");
+    Console.Error.WriteLine("eve-deploy try-lines <the lines a try kept>");
     Console.Error.WriteLine("eve-deploy approved-changes <file>");
     Console.Error.WriteLine("eve-deploy line-info \"<what happened>\"");
     Console.Error.WriteLine("eve-deploy update-desktop");

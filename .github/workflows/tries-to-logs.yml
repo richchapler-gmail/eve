@@ -1,0 +1,67 @@
+# What a try on a test copy said, written to Logs once it has ended, since the try itself may not write there: decision-main-writes-a-trys-lines-to-logs
+name: tries to logs
+
+# Started on main by the try's own last job, which holds no code of the branch's: GitHub wakes no workflow when a run its own token started ends, as
+# most tries are. platform-github-wakes-no-workflow-for-a-run-its-own-token-started
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: The id of the try's run
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+  id-token: write
+
+jobs:
+  tries-to-logs:
+    # As main, since only its sign-in may write to Logs and only its code may read what a branch wrote.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      EVE_DEPLOY_PREFIX: ${{ vars.EVE_DEPLOY_PREFIX }}
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+    steps:
+      # The branch wrote this file, so it is one named entry printed as text, cut at two million bytes, and nothing it holds is unpacked or run.
+      # An attempt that kept nothing leaves the attempt before it standing, whose lines were sent then.
+      - name: read the lines the try kept
+        id: lines
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          RUN: ${{ inputs.run }}
+        run: |
+          [[ "$RUN" =~ ^[0-9]+$ ]] || { echo "::error::A run's id is a number"; exit 1; }
+          began=$(gh api "repos/$REPOSITORY/actions/runs/$RUN" --jq .run_started_at)
+          kept=$(gh api "repos/$REPOSITORY/actions/runs/$RUN/artifacts?name=eve-deploy-run&per_page=100" \
+            | jq -r --arg began "$began" '[.artifacts[] | select(.expired | not) | select(.created_at >= $began)] | max_by(.created_at) | .id // empty')
+          if [ -n "$kept" ]; then
+            gh api "repos/$REPOSITORY/actions/artifacts/$kept/zip" > "$RUNNER_TEMP/kept.zip"
+            unzip -p "$RUNNER_TEMP/kept.zip" eve-deploy-lines.jsonl 2>/dev/null | head -c 2000000 > "$RUNNER_TEMP/lines.jsonl" || true
+          fi
+          if [ -s "$RUNNER_TEMP/lines.jsonl" ]; then
+            echo "kept=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Run $RUN kept no lines for Logs"
+          fi
+      - uses: actions/checkout@v5
+        if: steps.lines.outputs.kept == 'true'
+      - uses: actions/setup-dotnet@v5
+        if: steps.lines.outputs.kept == 'true'
+        with:
+          dotnet-version: 8.0.x
+      - uses: azure/login@v2
+        if: steps.lines.outputs.kept == 'true'
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: write the lines to Logs
+        if: steps.lines.outputs.kept == 'true'
+        run: dotnet run --project eve-deploy/eve-deploy.csproj -c Release -- try-lines "$RUNNER_TEMP/lines.jsonl"
