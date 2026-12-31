@@ -13,6 +13,12 @@ Two Primitives, on Interface with the rest: Menu, which all eleven menus of the 
 Not done here: no prompt is renamed, since the owner has not said yes to a name; and the judge is still held, which is left on q-bf53d43a25, since each run would have to say which judge scored it.
 Diagram check: the Recall Rule Set calls seven prompts by other names than the code does, as it was drawn with the owner, such as Check Details for Who, What, When. A new test holds the two lists together and names those seven, each to go once its prompt is called as it is drawn. Prompted and the other pages say nothing this changed.
 Substrate: Azure unchanged but for one field of set_prompt; Data Explorer unchanged; code about 30 lines more, no file new; tests 8 cases more.
+### 2026-12-31 · Build 1.2026.1231.520 · Memory: Bronze Padding, One
+
+Queue item q-d7bc679315, on the owner's yes of December 31. A new memory is cut with the one turn before it in view, so "that one too" is kept as what it was a yes to. The live setting has been 1 since 5:15 AM Central; this brings the rest to say the same.
+The Recall Rule Set's Bronze Chunk says 1 prior turn, and so do the i's Bronze Chunk Rules, with a row that shows it. A new eve and the test copy start at 1, so the try's spoken call now asks for the turn before by the setting and not by a number of its own. The i's Silver row gives an example that needs two turns back, which is what Silver reads and Bronze does not. Bronze Node stays at 0: a program picks its words from the turn itself.
+Diagram check: Bronze Chunk, 1 prior turn, agrees with RecallRankSetting.BronzePadding; Silver Chunk, Silver Node and Bronze Node were read and stand as they were.
+Substrate: Azure unchanged; Data Explorer unchanged; code one line more; tests unchanged, one expected value brought to 1.
 
 ### 2026-12-31 · Build 1.2026.1231.448 · Security: Gold's Three Mends
 
