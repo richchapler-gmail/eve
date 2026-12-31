@@ -135,6 +135,15 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
             }
           }
+          GetTurnAveragesRequest: {
+            type: 'object'
+            properties: {
+              timeZone: {
+                type: 'string'
+                description: 'The person\'s IANA time zone, such as America/Chicago, so a day ends at their midnight; America/Chicago when left out.'
+              }
+            }
+          }
           GetGraphDrawingRequest: {
             type: 'object'
             properties: {
