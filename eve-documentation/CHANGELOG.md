@@ -9,6 +9,7 @@ What it covers of the questions is still only a finished change going live. Left
 A question that says it cannot be undone now takes a second press by itself too.
 Diagram: no box touched.
 Substrate: Azure unchanged; Data Explorer unchanged; code about 30 lines more; tests 11 cases more.
+
 ### 2026-12-30 · Build 1.2026.1230.1835 · Interface: Every Prompt Timed
 
 Queue item q-6047053a04. Each prompt inside a tier's box on Chunks and Nodes says how long it took, beside its name, on a kept turn and on a try. A call's start and its length, the wait for a free place left out, are kept with its steps in PromptSteps. Memories asked side by side count as one stretch, so the time is what went by and not a sum, and a prompt that ran twice has both stretches without what ran between. A turn made before this has no time and says nothing of one. On a try the tier's blue foot counts the same way, where it used to add side-by-side calls up.
