@@ -8,6 +8,11 @@ Queue item q-e63f078530. Approve All is there whenever two or more things wait, 
 The rule was read over the sixty questions asked so far: it caught three it first let through, an erasing that only said "these go", a change to the written rules and one that cost 66 cents. A question that says it cannot be undone now takes a second press by itself too.
 Diagram: no box touched.
 Substrate: Azure unchanged; Data Explorer unchanged; code about 30 lines more; tests 10 cases more.
+### 2026-12-30 · Build 1.2026.1230.1750 · Memory: One Gold Per Topic
+
+Queue item q-6e0f82340e, the first piece of Gold as it is drawn on the Recall Rule Set. A Gold memory is known by its subject and its topic, such as a dog and its looks, and there is one current Gold of the two for each speaker: a new one is the next version of the one before, however either was spelled or spaced. Once a prompt names the two, the code hands the prompts after it the Gold that stands already, close or not, and makes nothing where that one is left out, so nothing it says is lost; a Gold of another topic can't be a source. Looking back is held to one speaker in code: what the person said is compared only with what they said, and what eve said only with hers. A memory that stands on both, 32 of the 150 Silver read on December 30, stays Silver. The two prompts in use name no subject or topic, so until the six take their place only the speaker rule is felt. Gold is still made by hand alone, and none of the owner's is kept.
+Diagram: Gold Chunk on the page named prompted says the same speaker, and one current for each subject and topic; the recall rule set, drawn by #995, already says both.
+Substrate: Azure unchanged; Data Explorer one column more, Topic on GoldChunks; code about 70 lines more; tests 6 cases more.
 
 ### 2026-12-30 · Build 1.2026.1230.1749 · Interface: Prompts Inside Their Box
 
