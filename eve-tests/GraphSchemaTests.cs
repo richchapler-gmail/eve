@@ -2491,6 +2491,21 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             .Select(pull => $"{string.Join(" ", pull!["words"]!.AsArray())} {pull["node"]} {pull["tier"]} {pull["count"]}: " + string.Join(", ", pull["chunks"]!.AsArray().Select(chunk => $"{chunk!["words"]} {chunk["tier"]} {chunk["score"]}"))));
     }
 
+    // What a memory was made from is kept with the turn, and what it kept out, found by its words though the path cuts them short; a turn kept before says neither.
+    [Fact]
+    public void ARecallPathKeepsWhatAMemoryTookThePlaceOf()
+    {
+        string words = "The dog waits at the airport " + new string('a', RecallPath.MostCharactersKept);
+        var gold = new PathChunk("0|1", ChunkTiers.Gold, words[..(RecallPath.MostCharactersKept + 1)], 0.71) { InPlaceOf = new(2, 5) };
+        var path = new RecallPath([], [new PathPull("airport", ChunkTiers.Gold, [gold, new PathChunk("1|2", ChunkTiers.Silver, "The dog waits", 0.4)], 2)])
+            .With([new RecalledChunk("t-1", null, words, 0.71) { Tier = ChunkTiers.Gold, LeftOut = new(1, 3) }]);
+
+        string Counts(string line) => string.Join("; ", TurnKeeping("• recall path: " + line)["path"]!["pulled"]![0]!["chunks"]!.AsArray().Select(chunk => $"{chunk!["inPlaceOf"]!.ToJsonString()} {chunk["leftOut"]!.ToJsonString()}"));
+
+        Assert.Equal("[2,5] [1,3]; [0,0] [0,0]", Counts(path.Line()));
+        Assert.Equal("[0,0] [0,0]", Counts("""{"words":[],"pulled":[{"node":"dog","tier":"Gold","count":1,"chunks":[0]}],"chunks":[{"key":"0|1","tier":"Gold","words":"The dog waits","score":0.5}]}"""));
+    }
+
     // A common word leads to hundreds of chunks: the closest are kept, their words cut, and the count still says how many there were.
     [Fact]
     public void ARecallPathKeepsTheClosestChunksAndCountsTheRest()
@@ -3612,6 +3627,20 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True(JsonSerializer.Deserialize<string>(said) == expected, $"{equivalenceClass}: {said}");
     }
 
+    // A Gold says what it took the place of whenever that is known; a Silver only when it joined several Bronze.
+    [Theory]
+    [InlineData("\"Gold\", [2, 5]", "2 Silver, 5 Bronze", "both tiers behind it")]
+    [InlineData("\"Gold\", [0, 1]", "1 Bronze", "no Silver kept on an older Gold")]
+    [InlineData("\"Gold\", undefined", "", "a turn kept before the counts were")]
+    [InlineData("\"Silver\", [0, 1]", "", "a Silver that is one Bronze checked")]
+    [InlineData("\"Silver\", [0, 1200]", "1,200 Bronze", "a Silver that joined several")]
+    public async Task AMemorySaysWhatItTookThePlaceOf(string memory, string expected, string equivalenceClass)
+    {
+        string said = await RunWebInterfaceAsync($"flowInPlaceOf({memory})");
+
+        Assert.True(JsonSerializer.Deserialize<string>(said) == expected, $"{equivalenceClass}: {said}");
+    }
+
     // Each half of a turn reads top to bottom as the Recall Rule Set does, and only the prompt is matched, pulled for and packed.
     [Fact]
     public async Task ATurnReadsInTheOrderOfTheRecallRuleSet()
@@ -4148,8 +4177,9 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.InRange(spike.GetProperty("halves")[0].GetInt32() - spike.GetProperty("halves")[1].GetInt32(), -12, 12); // what was typed and its spelling correction have half each
         Assert.Equal(1, spike.GetProperty("widths").GetInt32()); // every box of the flow is one width
         Assert.Equal(["Is the shed or the boat (old) in Oslo green?child 1"], Texts(spike.GetProperty("split")));
-        Assert.Equal("You said “Is teh shed or the boat (old) in Oslo green?” Included At least 0.50, two standard deviations over the average, and the closest 5 The shed has a green door 0.70 Silver The boat is by the dock 0.40 Bronze under 0.5, too far off", spike.GetProperty("score").GetString());
-        Assert.Equal("Gold Chunk none Silver Chunk The shed has a green door matched by shed 1.00 Bronze Chunk The boat is by the dock matched by boat 1.00 the closest of 10", spike.GetProperty("pull").GetString());
+        Assert.Equal("You said “Is teh shed or the boat (old) in Oslo green?” Included At least 0.50, two standard deviations over the average, and the closest 5 The shed has a green door 0.70 Silver in place of 3 bronze 1 bronze matched too, left out for this one The boat is by the dock 0.40 Bronze under 0.5, too far off", spike.GetProperty("score").GetString());
+        Assert.All(["merge", "pack"], box => Assert.Contains("Silver in place of 3 bronze", spike.GetProperty(box).GetString()));
+        Assert.Equal("Gold Chunk none Silver Chunk The shed has a green door matched by shed 1.00 in place of 3 bronze Bronze Chunk The boat is by the dock matched by boat 1.00 the closest of 10", spike.GetProperty("pull").GetString());
         Assert.Equal(["shed", "boat", "Oslo"], Texts(spike.GetProperty("marked")));
         Assert.Equal(["shed", "shed", "The shed has a green door", "The shed has a green door", "The shed has a green door", "The shed has a green door"], Texts(spike.GetProperty("lit")));
         Assert.Equal(["shed", "shed", "the shed"], Texts(node.GetProperty("lit")));

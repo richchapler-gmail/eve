@@ -22,6 +22,9 @@ public sealed record RecalledChunk(string TurnId, DateTimeOffset? Said, string C
 
     // Which of the prompt's chunks it was recalled for, from 1; 0 for a prompt of one chunk.
     public int PromptChunk { get; init; }
+
+    // The memories it was made from that matched too and stayed out because it was packed.
+    public MemoriesByTier LeftOut { get; init; } = MemoriesByTier.None;
 }
 
 // One prompt word with the vector embed_text gave it.
@@ -81,7 +84,7 @@ public static class ChunkRecall
             $"let CurrentGold = materialize({ChunkDistilling.CurrentQuery} | where UserId == {KustoText.Quote(userId)}",
             // A fact kept under two subjects is one memory. decision-a-gold-fact-is-shown-once
             .. When(RecallRules.GoldOnce, ChunkDistilling.OncePerFact()),
-            $"| project Tier = 0, Chunk, Kind, Created = LastSaid, Evidence = ChunkKeys, TurnIds = TranscriptIds, Entity = {MemoryVectors.Text("Chunk")});",
+            $"| project Tier = 0, Chunk, Kind, Created = LastSaid, Evidence = ChunkKeys, TurnIds = TranscriptIds, Entity = {MemoryVectors.Text("Chunk")}{(through is null ? string.Empty : ", Silvers = array_length(SilverIds)")});",
             "let Refined = union CurrentGold, CurrentSilver;",
             .. through is not null ? (string[])[] :
             [

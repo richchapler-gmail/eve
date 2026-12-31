@@ -1250,7 +1250,7 @@ public sealed class EnrichFunctionTests
                 piles.Enqueue(query);
             IReadOnlyList<JsonObject> rows = query.Contains("print Bar", StringComparison.Ordinal) ? [new() { ["Bar"] = 0.5, ["Cap"] = 3, ["ThroughNodes"] = on, ["NodeScore"] = 0.75 }]
                 : nodes ? noun == "fog" ? [] : [new() { [maas.Data.NodeRecall.PathColumn] = new JsonArray("node", "dog", 1, 0.91) }]
-                : through ? [new() { [maas.Data.NodeRecall.PathColumn] = """["pull","dog",1,7,[{"key":"t1|UserSummary|1","tier":2,"words":"Rex is a husky.","score":0.7}]]""" }, Row("Rex is a husky.")]
+                : through ? [new() { [maas.Data.NodeRecall.PathColumn] = """["pull","dog",1,7,[{"key":"t1|UserSummary|1","tier":2,"words":"Rex is a husky.","score":0.7,"silver":null,"bronze":1},{"key":"0|9","tier":0,"words":"Rex is a husky who is six.","score":0.6,"silver":2,"bronze":5}]]""" }, Row("Rex is a husky.")]
                 : pile ? [Row("Alex asked how the dogs are.")]
                 : noun.Length > 0 && query == maas.Data.RecallQueries.ParseNouns(prompt) ? [new() { ["Noun"] = noun }] : [];
             return Task.FromResult(rows);
@@ -1269,6 +1269,8 @@ public sealed class EnrichFunctionTests
         var (path, state) = maas.Data.RecallPath.Read($"• {maas.Data.RecallPath.Label}: {line}", packed: true);
         Assert.Equal(string.Empty, state);
         Assert.Equal(noun == "fog" ? ["fog>"] : noun.Length > 0 ? ["dogs>dog Silver 0.91"] : [], path!.Words.Select(word => $"{word.Word}>{string.Join(",", word.Nodes.Select(node => $"{node.Node} {node.Tier} {node.Score}"))}"));
+        // Only a memory made from others stands for any; a Bronze chunk is its own.
+        Assert.Equal(packed is not null ? [new(0, 0), new(2, 5)] : [], path.Pulled.SelectMany(pull => pull.Chunks).Select(chunk => chunk.InPlaceOf));
         Assert.Equal(packed is not null ? ["dog 7 Rex is a husky."] : [], path.Pulled.Select(pull => $"{pull.Node} {pull.Count} {pull.Chunks[0].Words}"));
     }
 
@@ -1357,13 +1359,14 @@ public sealed class EnrichFunctionTests
         Assert.Equal("the whole prompt", maas.Data.PackedMemories.Lead(packed));
     }
 
-    // A Gold or Silver that matches comes back alone for what it was made from, whichever is closer. decision-recall-uses-only-what-the-recall-rule-set-shows
+    // A Gold or Silver that matches comes back alone for what it was made from, whichever is closer, and says how many Silver and Bronze that kept out. decision-recall-uses-only-what-the-recall-rule-set-shows
     [Theory]
-    [InlineData(0.8, 0.8, 0.7, "gold", "Gold as close as what it was made from")]
-    [InlineData(0.6, 0.7, 0.8, "gold", "Gold less close than all it was made from")]
-    [InlineData(0.4, 0.7, 0.8, "silver", "Gold does not match, so Silver stands in for its Bronze")]
-    [InlineData(0.4, 0.4, 0.7, "bronze", "neither matches, so the Bronze comes back itself")]
-    public void A_memory_stands_in_for_what_it_was_made_from(double gold, double silver, double bronze, string packed, string equivalenceClass)
+    [InlineData(0.8, 0.8, 0.7, "gold", 1, 1, "Gold as close as what it was made from")]
+    [InlineData(0.6, 0.7, 0.8, "gold", 1, 1, "Gold less close than all it was made from")]
+    [InlineData(0.8, 0.4, 0.7, "gold", 0, 1, "Silver would not have come back, so it was not kept out")]
+    [InlineData(0.4, 0.7, 0.8, "silver", 0, 1, "Gold does not match, so Silver stands in for its Bronze")]
+    [InlineData(0.4, 0.4, 0.7, "bronze", 0, 0, "neither matches, so the Bronze comes back itself")]
+    public void A_memory_stands_in_for_what_it_was_made_from(double gold, double silver, double bronze, string packed, int silverOut, int bronzeOut, string equivalenceClass)
     {
         maas.Data.ChunkCandidate[] pile =
         [
@@ -1375,6 +1378,7 @@ public sealed class EnrichFunctionTests
         var result = maas.Data.RecallList.Pack(pile, [], 1, 0.5, 3);
 
         Assert.True(string.Join(",", result.Chunks.Select(chunk => chunk.TurnId)) == packed, $"{equivalenceClass}: {string.Join(",", result.Chunks.Select(chunk => chunk.TurnId))}");
+        Assert.True(new maas.Data.MemoriesByTier(silverOut, bronzeOut) == result.Chunks[0].LeftOut, $"{equivalenceClass}: {result.Chunks[0].LeftOut}");
     }
 
     // Gold and a Silver it was not made from both come back, even where they share a chunk.
