@@ -28,7 +28,7 @@ check() {
   for ended in "$@"; do
     case "$ended" in
       tried) sed -i '/^tried-on-test|/d' "$work/marks"; echo "tried-on-test|success|103 of 103 rows, answered 3 of 3" >> "$work/marks" ;;
-      tried-red) echo "tried-on-test|failure|failed on the test copy" >> "$work/marks"; ended=tried ;;
+      tried-red) sed -i '/^tried-on-test|/d' "$work/marks"; echo "tried-on-test|failure|failed on the test copy" >> "$work/marks"; ended=tried ;;
       unsaid) ended=tried ;;
     esac
     MARKS="$work/marks" PATH="$work/bin:$PATH" LOOK_AT_MARKS_SECONDS=0 bash "$tools/mark-ready-to-merge.sh" owner/repository abc "$ended" https://example.com > /dev/null
@@ -45,6 +45,15 @@ check "one whose try gave up its turn is held" pending built unsaid
 check "one whose build failed is refused, tried or not" failure tried failed
 check "one whose build passes on a rerun and is then tried may merge" success failed built tried
 check "a pushed commit, whose try was started by hand, is given none" none tried
+check "a build started by hand on one that may merge shuts the gate while it runs, so it can be put in line" pending built tried starting
+check "and opens it as it ends" success built tried starting built
+check "one stopped half way leaves the gate open, as it was" success built tried starting stopped
+check "one that fails refuses the change" failure built tried starting failed
+check "a try that ends well meanwhile leaves the gate to the build" pending built tried starting tried
+check "one whose try failed meanwhile is not opened by stopping its build" pending built tried starting tried-red stopped
+check "a first build shuts nothing as it starts" none starting
+check "nor leaves a mark when it is stopped" none starting stopped
+check "one built and not yet tried is still held when its build is stopped" pending built starting stopped
 touch "$work/marks.silent"; check "one GitHub does not answer about is held, never read as tried" pending built tried
 
 [ "$failures" -eq 0 ] || { echo "$failures failed"; exit 1; }
