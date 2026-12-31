@@ -4487,7 +4487,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.DoesNotContain("viewer.diagrams.net/js", own, StringComparison.Ordinal);
 
         var frames = System.Text.RegularExpressions.Regex.Matches(own, "<iframe[^>]*>").Select(match => match.Value).ToList();
-        Assert.Equal(2, frames.Count);
+        Assert.Equal(3, frames.Count);
         Assert.All(frames, frame => Assert.Contains(" sandbox=\"allow-scripts\">", frame, StringComparison.Ordinal));
         // The hash published for no bytes at all, so what the health check compares is what a browser would.
         Assert.Equal("sha384-OLBgp1GsljhM2TJ+sbHjaiH9txEUvgdDTAzHv2P24donTt6/529l+9Ua0vFImLlb", WebInterface.IntegrityOf([]));
@@ -4742,6 +4742,46 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         Assert.Equal("""{"unfilled":0,"pressless":["spikeTry"],"keys":["Logs","errors"],"pager":["‹ Newer","Older ›"],"copy":["Copied","Copy"],"icon":true,"sent":[true,"back","sent","try"],"save":"std small accent"}""",
             System.Text.RegularExpressions.Regex.Unescape(seen.RootElement.GetProperty("widgets").GetProperty("buttons").GetRawText()));
+    }
+
+    // An i that opens nothing, words no i opens and a drawing nobody can reach are each a dead end, so every one asked for is in the table, every one in
+    // the table is asked for, and every page of eveDiagram.drawio opens from some i. decision-anything-worth-explaining-carries-an-information-icon
+    [Fact]
+    public async Task EveryInformationIconOpensSomethingAndEveryDrawingHasOne()
+    {
+        using var read = JsonDocument.Parse(await RunWebInterfaceAsync(
+            "({ tabs: Object.values(TAB_INFORMATION).flatMap(Object.values), rules: Object.keys(RULE_PICTURES), boxes: Object.values(FLOW_BOXES).map(([name]) => name).filter(name => RULE_PICTURES[name]), entries: Object.keys(INFORMATION), pictures: Object.values(INFORMATION).flatMap(each => each.pictures), more: Object.values(INFORMATION).every(each => DOCUMENTATION.some(([tab]) => tab === each.more)) })"));
+        string[] Named(string list) => [.. read.RootElement.GetProperty(list).EnumerateArray().Select(name => name.GetString()!)];
+        var places = System.Text.RegularExpressions.Regex.Matches(WebInterface.Page("o", "m", "h"), "data-information-place=\"([^\"]+)\"").Select(match => match.Groups[1].Value);
+        var drawings = System.Xml.Linq.XDocument.Load(Path.Combine(RepositoryFolder.FindUpward("eve.slnx")!, "eve-documentation", "eveDiagram.drawio")).Root!.Elements("diagram").Select(page => (string)page.Attribute("name")!);
+
+        Assert.Equal(Named("rules").Order(), Named("boxes").Order());
+        Assert.Equal(Named("entries").Order(), Named("tabs").Concat(places).Concat(Named("boxes")).Order());
+        Assert.Equal(drawings.Concat(Named("rules")).Order(), Named("pictures").Distinct().Order());
+        Assert.True(read.RootElement.GetProperty("more").GetBoolean());
+    }
+
+    // A tier's box lists the prompts in use as they are read, so one added, renamed or turned off changes the drawing with nothing rewritten.
+    [Theory]
+    [InlineData("Silver Chunk", "[{ name: 'Find', tier: 'Silver Chunk', inUse: true }, { name: 'Off', tier: 'Silver Chunk', inUse: false }, { name: '<b>', tier: 'Silver Chunk', inUse: true }, { name: 'Paused', group: 'Silver', paused: true }]", "1. Find|2. <b>", "in their order, one turned off left out, a name's marks as they are")]
+    [InlineData("Gold Node", "[{ name: 'Gold Nodes', group: 'Gold Node', inUse: null }]", "1. Gold Nodes", "one that is not in the table of prompts, known by its group")]
+    [InlineData("Bronze Node", "[]", "None", "a tier that asks no model")]
+    [InlineData("Silver Chunk", "null", "Reading", "not read yet")]
+    public async Task ARulesDrawingListsThePromptsInUse(string tier, string prompts, string expected, string equivalenceClass)
+    {
+        string? drawn = JsonSerializer.Deserialize<string>(await RunWebInterfaceAsync($"ruleDrawing('{tier}', {prompts}).split('<b>Prompts</b>')[1].split('<div class=\"rule-lines\">')[0].replace(/<\\/div>(?=<div>)/g, '|').replace(/<\\/?div>/g, '').replace(/&lt;/g, '<')"));
+
+        Assert.True(expected == drawn, $"{equivalenceClass}: {drawn}");
+    }
+
+    // In a real browser the i opens the popup, Escape closes it and gives the i the keyboard back, and on a phone it is the whole window.
+    [Fact]
+    public async Task AnInformationIconOpensInThePopupAndGivesTheKeyboardBack()
+    {
+        using var seen = JsonDocument.Parse(await PagesWalked.Value);
+
+        Assert.Equal("""{"nothingToExplain":0,"opened":["Node Creation",true],"prompts":"Prompts1. Judge Words","back":["Node Creation","#memory/nodes"],"phone":[true,true,true]}""",
+            seen.RootElement.GetProperty("widgets").GetProperty("information").GetRawText());
     }
 
     // One function draws Markdown on every page, and whatever it does not know stands as it was typed.
