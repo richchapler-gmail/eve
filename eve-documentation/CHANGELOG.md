@@ -2,6 +2,13 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-31 · Build 1.2026.1231.530 · Memory: Bronze Padding, One
+
+Queue item q-d7bc679315, on the owner's yes of December 31. A new memory is cut with the one turn before it in view, so "that one too" is kept as what it was a yes to. The live setting has been 1 since 5:15 AM Central; this brings the rest to say the same.
+The Recall Rule Set's Bronze Chunk says 1 prior turn, and so do the i's Bronze Chunk Rules, with a row that shows it. A new eve and the test copy start at 1, so the try's spoken call now asks for the turn before by the setting and not by a number of its own. The i's Silver row gives an example that needs two turns back, which is what Silver reads and Bronze does not. Bronze Node stays at 0: a program picks its words from the turn itself.
+Diagram check: Bronze Chunk, 1 prior turn, agrees with RecallRankSetting.BronzePadding; Silver Chunk, Silver Node and Bronze Node were read and stand as they were.
+Substrate: Azure unchanged; Data Explorer unchanged; code one line more; tests unchanged, one expected value brought to 1.
+
 ### 2026-12-31 · Build 1.2026.1231.448 · Security: Gold's Three Mends
 
 Queue item q-9b223521ce, found by the Security Manager and by eve reading #1019, and to be live before either of Gold's switches is turned on. Both are still off.

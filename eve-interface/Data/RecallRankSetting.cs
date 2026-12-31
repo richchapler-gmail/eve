@@ -11,7 +11,7 @@ public sealed class RecallRankSetting
     // Bronze Padding: the transcripts before a new one shown to the live chunker, read and never chunked, so "it" or a bare "yes" can say what it
     // means. decision-a-memory-is-made-with-what-was-said-around-it
     public static RecallRankSetting BronzePadding { get; } = new(
-        "chunkBronzePadding", "bronze padding", 0.0, 0.0, 3.0,
+        "chunkBronzePadding", "bronze padding", 1.0, 0.0, 3.0,
         "How many of the person's transcripts before a new one the live chunker reads beside it, both sides, to tell what words like it, " +
         "them and yes point to; they are never chunked. Zero reads none.", HeuristicStages.Chunk, whole: true);
 
