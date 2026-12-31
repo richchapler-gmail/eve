@@ -13,7 +13,7 @@ Found: the queue item says Costs has SourceTranscriptIds. That is Logs; Costs ha
 Found: the desktop still built a writer of its own to Costs that nothing had called since fnGenerate took the writing over. It would have written rows one column short, so it is gone, with its command and its four tests.
 Not changed: distill_chunks, rechunk_chunks, judge_nodes and compare_chunking_models, which are run by hand and are paused or trials, still name no turn. Rows from before this build name none and are never guessed at, so the figure is whole from the first UTC day after it is live.
 Diagram check: Transcript's reading of the answer's tokens from Costs is by Caller and TranscriptId, both as they were; no box says which columns Costs has.
-Substrate: Azure unchanged; Data Explorer one column more, on Costs; code about 5 lines more; tests 1 case more.
+Substrate: Azure unchanged; Data Explorer one column more, on Costs; code about 35 lines less; tests 1 case more.
 
 ### 2026-12-31 · Build 1.2026.1231.1109 · Memory: Said Once, Gold
 
