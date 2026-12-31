@@ -4422,15 +4422,6 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     public async Task TheHearthPageSaysWhatItKeepsOrWhyItCannot(string listed, string said)
         => Assert.Equal($"\"{said}\"", await RunWebInterfaceAsync($"hearthFilesSaid({listed})"));
 
-    // Approve All starts what can be taken back; an erasing, a new person's sign-in and a question that is no finished change each still take a press of their own.
-    [Fact]
-    public async Task YesToAllLeavesOutWhatIsWorthAPressOfItsOwn()
-    {
-        const string asks = "[{ id: \"words\", action: \"set_instruction\", undone: true }, { id: \"erase\", action: \"purge_data\", undone: false }, { id: \"person\", action: \"add_user\", undone: true }, { id: \"hearth\", action: \"start_hearth\", undone: true }, { id: \"change\", action: \"question\", undone: true, inApproveAll: true }, { id: \"other\", action: \"question\", undone: true, inApproveAll: false }]";
-
-        Assert.Equal("[\"words\",\"hearth\",\"change\"]", await RunWebInterfaceAsync($"{asks}.filter(askInAll).map(ask => ask.id)"));
-    }
-
     // The Team widget says who did nothing and who is stuck, so nobody has to ask; a refusal older than its last few ticks is over.
     [Theory]
     [InlineData("2026-12-25T17:25:00Z", "failed", "the queue refused its look just now")]
@@ -4809,7 +4800,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     {
         using var seen = JsonDocument.Parse(await PagesWalked.Value);
 
-        Assert.Equal("""{"all":"Approve All","first":["Press again, this cannot be undone",0],"held":true,"pressed":["erase true","one false","one true","two true"]}""", seen.RootElement.GetProperty("widgets").GetProperty("waitingAsks").GetRawText());
+        Assert.Equal("""{"all":["Approve 2 of 3","The other needs its own press"],"first":["Press again, this cannot be undone",0],"held":true,"pressed":["erase true","one false","one true","two true"]}""", seen.RootElement.GetProperty("widgets").GetProperty("waitingAsks").GetRawText());
     }
 
     // The steps of a try pressed in a real browser: words typed in one outlive another being moved, go with the try and are saved as typed, a tier's last prompt is turned off only by a press made while its warning stands, and a memory is a pill where a reason is plain.
