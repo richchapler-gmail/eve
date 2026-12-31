@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-31 · Build 1.2026.1231.620 · Memory: Gold's Two Small Mends
+### 2026-12-31 · Build 1.2026.1231.609 · Memory: Gold's Two Small Mends
 
 Queue items q-1a96f2fd9d and q-7e4fcc2818, found by eve reading #1020 and by the Security Manager. Gold's two switches have been on since 5:43 AM Central, so all three faults stood in what was running.
 Gold no longer gives up on a good memory because a model was down for a while. Three tries were three ticks, a quarter of an hour. What fails now rests half an hour before its second try and six hours before its third, and is not asked about meanwhile, so an outage costs less as well. At its last try a Silver node is taken alone, where five went together and one that can't be answered for would have taken four good ones with it.
