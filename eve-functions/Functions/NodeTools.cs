@@ -326,14 +326,14 @@ public sealed class NodeTools
     public static async Task<NodeMaking.SilverReply> SilverStepsAsync(SilverTools.Ask ask, IReadOnlyList<NodeMaking.Turn> turns, IReadOnlyList<NodeMaking.Mention> mentions, Func<ModelPrompt, ModelPrompt> inForce, List<PromptSteps.Step> steps, CancellationToken cancellationToken)
     {
         var (judge, group) = (inForce(NodeJudging.Instruction), inForce(NodeMaking.GroupWords));
-        var judged = await SilverTools.AskAsync(ask, judge, NodeMaking.SilverPrompt(turns, mentions), text => NodeJudging.Read(text, mentions.Select(mention => mention.Word).ToList()), cancellationToken).ConfigureAwait(false);
-        steps.AddRange(PromptSteps.Judged(judge, turns, mentions, judged));
+        var (judged, judgedIn) = await SilverTools.AskTimedAsync(ask, judge, NodeMaking.SilverPrompt(turns, mentions), text => NodeJudging.Read(text, mentions.Select(mention => mention.Word).ToList()), cancellationToken).ConfigureAwait(false);
+        steps.AddRange(PromptSteps.Judged(judge, turns, mentions, judged).Select(step => step with { Asked = judgedIn }));
         var places = Enumerable.Range(0, mentions.Count).Where(at => !judged.Wrong.ContainsKey(at)).ToList();
         if (places.Count == 0)
             return new NodeMaking.SilverReply([], judged.Wrong, judged.Unread, judged.Problems);
         var things = places.Select(at => mentions[at]).ToList();
-        var grouped = await SilverTools.AskAsync(ask, group, NodeMaking.SilverPrompt(turns, things), text => NodeMaking.ReadGroups(text, things.Select(thing => thing.Word).ToList()), cancellationToken).ConfigureAwait(false);
-        steps.AddRange(PromptSteps.Grouped(group, turns, things, grouped));
+        var (grouped, groupedIn) = await SilverTools.AskTimedAsync(ask, group, NodeMaking.SilverPrompt(turns, things), text => NodeMaking.ReadGroups(text, things.Select(thing => thing.Word).ToList()), cancellationToken).ConfigureAwait(false);
+        steps.AddRange(PromptSteps.Grouped(group, turns, things, grouped).Select(step => step with { Asked = groupedIn }));
         // The second prompt counts only the things, so each of its places is put back among all the words.
         return new NodeMaking.SilverReply(grouped.Groups.Select(each => each with { Places = each.Places.Select(at => places[at]).ToList() }).ToList(), judged.Wrong, judged.Unread, [.. judged.Problems, .. grouped.Problems]);
     }
