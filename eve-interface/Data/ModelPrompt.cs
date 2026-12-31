@@ -49,8 +49,8 @@ public sealed record ModelPrompt(string Name, string Does, ModelJob Job, string 
     // The prompt as it is sent for one person.
     public ModelPrompt For(string person) => this with { Words = Words.Replace(Person, person, StringComparison.Ordinal), Adds = Adds.Replace(Person, person, StringComparison.Ordinal) };
 
-    // One whose words open with the line that says what it does.
-    public static ModelPrompt Opening(string name, string does, ModelJob job, string rest) => new(name, does, job, does + "\n" + rest);
+    // One whose words open with the line that says what it does, and the name it was first given where it has been called something else since.
+    public static ModelPrompt Opening(string name, string does, ModelJob job, string rest, string? key = null) => new(name, does, job, does + "\n" + rest) { Key = key ?? name };
 
     public static implicit operator string(ModelPrompt prompt) => prompt.Sent;
 

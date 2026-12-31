@@ -409,7 +409,7 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   table.tree .chevron { display: inline-block; width: 14px; color: var(--panel-quiet); }
   /* Tabs: what sits beneath a navigation item, a strip of words above the page bar, the open one underlined, as the desktop's are. */
   .tabs-name { align-self: center; font-size: var(--font-body); font-weight: 700; color: var(--panel-ink); }
-  .tabs { display: flex; flex-wrap: wrap; column-gap: var(--gap-large); border-bottom: 1px solid var(--panel-line); padding: 0 var(--gap-small); }
+  .tabs { flex: none; display: flex; flex-wrap: wrap; column-gap: var(--gap-large); border-bottom: 1px solid var(--panel-line); padding: 0 var(--gap-small); }
   /* A filter sits at the page bar's right, after its buttons and status, as on the desktop. */
   .filter-control, .hf-pop input.filter-control, .hf-pop select.filter-control { background: var(--field); color: var(--control-ink); border: var(--outline); border-radius: var(--corner-radius); padding: 3px var(--gap-small); font-size: var(--font-compact-control); }
   select.filter-control { max-width: 16em; text-overflow: ellipsis; } input.filter-control { width: 260px; } .toolbar label.filter.at-right, .toolbar button.at-right { width: auto; }
@@ -930,7 +930,7 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   #promptSteps, #promptGroups, #tryResult { display: flex; flex-direction: column; gap: var(--gap-medium); container: prompts / inline-size; } #promptSteps:empty, #promptGroups:empty, #tryResult:empty { display: none; }
   .prompt-tier { flex: none; padding: 0; overflow: hidden; font-size: var(--font-label); }
   .tier-band { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--gap-medium); padding: 2px var(--gap-medium); background: var(--tint); } .tier-band .tier-name { font-size: var(--font-body); font-weight: 700; } .tier-band .tier-does { flex: 1 1 200px; font-size: var(--font-caption); } .tier-band.tier-line-Bronze, .tier-band.tier-line-Silver, .tier-band.tier-line-Gold { color: #fff; --panel-ink: #fff; }
-  .prompt-line { display: grid; grid-template-columns: 18px 180px minmax(0, 1fr) 32px 150px 150px 24px; align-items: center; gap: var(--gap-medium); padding: 2px var(--gap-medium); cursor: pointer; } .prompt-line:hover { background-image: linear-gradient(var(--lift), var(--lift)); }
+  .prompt-line { display: grid; grid-template-columns: 18px 180px minmax(0, 1fr) 32px 150px 150px 24px; align-items: center; gap: var(--gap-medium); padding: var(--gap-small) var(--gap-medium); cursor: pointer; } .prompt-line:hover { background-image: linear-gradient(var(--lift), var(--lift)); }
   /* The arrow stands over the line between a prompt and the one before it, so the order costs no height. */
   .prompt-place { position: relative; text-align: center; color: var(--panel-quiet); } .prompt + .prompt .prompt-place.runs::before { content: "\2193"; position: absolute; left: 0; right: 0; top: -1.35em; line-height: 1; font-size: var(--font-caption); color: var(--panel-ink); }
   .prompt-name { font-weight: 700; overflow-wrap: anywhere; } .prompt-does { font-size: var(--font-caption); } .prompt.off :is(.prompt-name, .prompt-does) { color: var(--panel-quiet); }
@@ -1140,6 +1140,7 @@ __BORROWED__
       </div>
       <div class="page-part fill scroll" id="configurePrompts" hidden>
         <div id="modelSizes" title="What each size of model is now, at its maker's list price for a million tokens, about 750,000 words"></div>
+        <div data-tabs="promptTabs"></div>
         <div id="promptTry"><textarea id="tryWords" rows="1" maxlength="20000" placeholder="Type something, as you would say it to eve, to see what each prompt does with it. Nothing is kept." aria-label="Words to try"></textarea><span data-button="tryRun"></span><span id="tryStatus" role="status"></span></div>
         <div id="promptSteps"></div>
         <div id="tryResult"></div>
@@ -3517,17 +3518,16 @@ $("configurePrompts").addEventListener("click", pressed => {
 });
 
 // The sizes of model and what each is now, as get_models gives them; without them a size is shown by its name alone.
-let modelSizes = [], modelsHeld = [];
+let modelSizes = [];
 const shortModel = name => name.replace("Claude ", "");
 const lengthWords = prompt => `${Number(prompt.length).toLocaleString()} words`;
 const sizePills = () => modelSizes.map(size => `<span class="pill sub-pill"><b>${escapeText(size.size)}</b> ${escapeText(`${shortModel(size.name)}, $${size.inputPerMillion} in, $${size.outputPerMillion} out`)}</span>`).join("");
 // Where a prompt's size is chosen: its own, or its job's, which every prompt of that job runs on. One that is held says what it is and offers nothing.
 function sizeControl(prompt, busy) {
-  const named = size => { const model = modelSizes.find(each => each.size === size); return size + (model ? `, ${shortModel(model.name)}` : ""); };
-  if (!prompt.sized && !prompt.job) {
-    const model = modelSizes.find(each => each.model === prompt.model), held = modelsHeld.find(each => each.model === prompt.model);
-    return `<span class="prompt-held"${held ? ` title="${escapeText(held.meaning)}"` : ""}>${escapeText(prompt.size + (model ? `, ${shortModel(model.name)}` : held ? `, ${shortModel(held.displayName)}` : ""))}</span>`;
-  }
+  // The size it is at says the model that runs, which for a judge is the one its family is held to.
+  const running = (prompt.model || "").replace(/^claude-([a-z])([a-z]*)-(\d+)-(\d+).*$/, (_, first, rest, major, minor) => `${first.toUpperCase()}${rest} ${major}.${minor}`);
+  const named = size => { const model = modelSizes.find(each => each.size === size), name = size === prompt.size && running || (model ? shortModel(model.name) : ""); return size + (name ? `, ${name}` : ""); };
+  if (!prompt.sized && !prompt.job) return `<span class="prompt-held">${escapeText(named(prompt.size))}</span>`;
   const sharing = prompt.sized ? [] : [...promptSteps, ...promptList].filter(each => each.job === prompt.job && each.key !== prompt.key).map(each => each.name);
   return menuPrimitive({ label: "Size", aria: `Size of model for ${prompt.name}`, title: sharing.length ? `The same size for ${sharing.join(" and ")}` : "", data: { size: prompt.key }, disabled: busy, value: prompt.size, choices: [...new Set(["Small", "Medium", "Large", prompt.size])].map(size => [size, named(size)]) });
 }
@@ -3575,7 +3575,7 @@ const stepElement = key => [...$("configurePrompts").querySelectorAll("[data-pro
 const tierSteps = tier => promptSteps.filter(prompt => prompt.tier === tier);
 
 // The one line a prompt is until it is pressed: its place, its name, what it does, on or off, its size and what a call costs, with the last day's on hover.
-const promptLine = (prompt, state, at) => `<div class="prompt-line"><span class="prompt-place${prompt.changeable ? " runs" : ""}">${prompt.changeable ? at + 1 : ""}</span><span class="prompt-name">${escapeText(prompt.name)}</span><span class="prompt-does">${escapeText(prompt.does)}</span>`
+const promptLine = (prompt, state, at) => `<div class="prompt-line"><span class="prompt-place${prompt.changeable ? " runs" : ""}">${prompt.changeable ? at + 1 : ""}</span><span class="prompt-name">${escapeText(prompt.name)}</span><span class="prompt-does">${escapeText(prompt.does)}${prompt.sizeSays ? `<br>${escapeText(prompt.sizeSays)}` : ""}</span>`
   + `<span class="prompt-state">${prompt.changeable ? prompt.inUse ? "On" : "Off" : ""}</span><span class="prompt-size">${sizeControl(prompt, state.busy)}</span>`
   + `<span class="prompt-cost" title="${escapeText(prompt.cost ? prompt.cost.says : "")}">${escapeText(prompt.cost ? prompt.cost.call : "")}</span>`
   + buttonPrimitive({ drawn: state.open ? "collapse" : "expand", title: "Press to expand or collapse", label: `The words of ${prompt.name}`, expanded: !!state.open, data: { open: "" } }) + `</div>`;
@@ -3627,12 +3627,22 @@ function addingStep(tier) {
     + `<div class="prompt-sides"><div>` + typed("words", "textarea", `class="prompt-box" placeholder="What it is to do. It goes last, and is in use within a minute of saving." aria-label="Its words"`) + `>${escapeText(state.words || "")}</textarea></div></div><div class="says" role="status">${state.says || ""}</div></div></div>`;
 }
 
-// Every prompt again, and the button pressed last still the one a keyboard is on.
+// The tabs of the prompts: a metal's holds its chunk prompts and then its node prompts, and the last two those no try runs.
+let promptTab = "Bronze";
+const promptTabOf = prompt => METALS.find(metal => (prompt.tier || prompt.group).startsWith(metal)) || prompt.group;
+function openPromptTab(tab) {
+  promptTab = tab;
+  showTab("promptTabs", tab, {});
+  $("promptTry").hidden = !METALS.includes(tab);
+  drawPromptSteps();
+}
+
+// Every prompt of the open tab again, and the button pressed last still the one a keyboard is on.
 function drawPromptSteps() {
-  const kept = keyboardAt();
+  const kept = keyboardAt(), here = prompts => prompts.filter(prompt => promptTabOf(prompt) === promptTab);
   const rows = prompts => `<div class="alternating">${prompts.map(promptRow).join("")}`;
-  $("promptSteps").innerHTML = [...new Set(promptSteps.map(prompt => prompt.tier))].map(tier => { const own = tierSteps(tier), grows = own.some(prompt => prompt.movable); return tierPanel(tier, own[0].tierDoes, rows(own) + (grows ? addingStep(tier) : "") + `</div>`, grows ? addButton(tier) : ""); }).join("");
-  $("promptGroups").innerHTML = [...new Set(promptList.map(prompt => prompt.group))].map(group => tierPanel(group, "", rows(promptList.filter(prompt => prompt.group === group)) + `</div>`)).join("");
+  $("promptSteps").innerHTML = [...new Set(here(promptSteps).map(prompt => prompt.tier))].map(tier => { const own = tierSteps(tier), grows = own.some(prompt => prompt.movable); return tierPanel(tier, own[0].tierDoes, rows(own) + (grows ? addingStep(tier) : "") + `</div>`, grows ? addButton(tier) : ""); }).join("");
+  $("promptGroups").innerHTML = [...new Set(here(promptList).map(prompt => prompt.group))].map(group => tierPanel(group, "", rows(promptList.filter(prompt => prompt.group === group)) + `</div>`)).join("");
   drawTry();
   kept();
 }
@@ -3843,9 +3853,11 @@ function drawTry() {
     step.querySelector('[data-side="gave"]').innerHTML = !answered ? ""
       : sides(lane => (alone ? "" : `<div>${escapeText(trySpend(asked(lane)))}</div>`) + (asked(lane).map(tryCall).join("") || `<div>${lane.answer.done ? "Not asked" : "Not asked yet"}</div>`), same);
   });
-  $("tryResult").innerHTML = !started.some(lane => lane.answer.done) ? "" : tierPanel("Silver Chunk", "What would be remembered", `<div class="try-result">` + sides(lane => lane.answer.silver.map(memory).join("") || `<div>${escapeText(lane.answer.done ? lane.answer.message : "Not made yet")}</div>`, false) + `</div>`)
-    + tierPanel("Gold Chunk", "What would be joined", `<div class="try-result">` + sides(lane => lane.answer.done && lane.answer.gold ? goldTried(lane.answer.gold) : "<div>Not made yet</div>", false) + `</div>`)
-    + tierPanel("Silver Node", "What would be on the graph", `<div class="try-result">` + sides(lane => lane.answer.done ? graphTried(lane.answer.graph) : "<div>Not made yet</div>", false) + `</div>`);
+  const done = started.some(lane => lane.answer.done);
+  // What came of it all stands on the tab of the tier that made it.
+  $("tryResult").innerHTML = !done ? "" : promptTab === "Silver" ? tierPanel("Silver Chunk", "What would be remembered", `<div class="try-result">` + sides(lane => lane.answer.silver.map(memory).join("") || `<div>${escapeText(lane.answer.done ? lane.answer.message : "Not made yet")}</div>`, false) + `</div>`)
+    + tierPanel("Silver Node", "What would be on the graph", `<div class="try-result">` + sides(lane => lane.answer.done ? graphTried(lane.answer.graph) : "<div>Not made yet</div>", false) + `</div>`)
+    : promptTab === "Gold" ? tierPanel("Gold Chunk", "What would be joined", `<div class="try-result">` + sides(lane => lane.answer.done && lane.answer.gold ? goldTried(lane.answer.gold) : "<div>Not made yet</div>", false) + `</div>`) : "";
 }
 
 // The words being edited that differ from the saved ones, by their prompt; one that is off is in no try.
@@ -3903,7 +3915,7 @@ async function loadPrompts() {
   await readPage($("promptsStatus"), "the prompts", async () => {
     // The models' names are a help and not needed, so the prompts are shown without them when they can't be read.
     const [answer, models] = await Promise.all([callTool("get_prompts", {}), callTool("get_models", {}).catch(() => ({}))]);
-    modelSizes = models.sizes || []; modelsHeld = models.held || [];
+    modelSizes = models.sizes || [];
     $("modelSizes").innerHTML = sizePills();
     drawPrompts(answer.prompts || []);
   });
@@ -4313,7 +4325,7 @@ async function loadEvaluations() {
       const at = line.indexOf(": "); const parts = line.slice(at + 2).split(", ");
       const part = prefix => (parts.find(each => each.startsWith(prefix)) || "").slice(prefix.length).replace(/:.*$/, "");
       return { id: line.slice(0, at), evaluation: (parts[0] || "").split(" ")[0], version: (parts[0] || "").split(" ")[1] || "", status: parts[1] || "",
-        model: (parts[2] || "").replace(/^.* on /, ""), started: part("started "), ended: part("ended "), score: part("Benchmark Score ") };
+        model: (parts[2] || "").replace(/^.* on /, ""), started: part("started "), ended: part("ended "), judge: part("judged by "), score: part("Benchmark Score ") };
     });
     drawEvaluations();
     return `${evaluationRows.length} evaluations | ${evaluationRuns.length} runs`;
@@ -4339,7 +4351,7 @@ function drawEvaluations() {
       + (open ? (runs.length === 0 ? `<div class="facts run-none">No runs yet</div>` : runs.map(run => {
         const finished = run.status === "succeeded" || run.status === "failed" || run.status === "cancelled";
         return `<div class="set-card run-card${runShown === run.id ? " selected" : ""}"><div class="run-body">`
-          + `<div class="run-title"><span class="name">${escapeText(run.id)}</span><span class="line">${escapeText(run.model)}</span>`
+          + `<div class="run-title"><span class="name">${escapeText(run.id)}</span><span class="line">${escapeText(run.model + (run.judge ? `, judged by ${run.judge}` : ""))}</span>`
           + `<span class="run-score">${run.score ? "Score " + escapeText(run.score) : ""}</span>${runBadge(run.status)}</div>`
           + `<div class="run-foot"><span class="facts">${escapeText(run.started)}${run.ended ? " to " + escapeText(run.ended) : ""}</span>`
           + (finished ? buttonPrimitive({ words: "Detail ›", data: { detail: run.id } }) : "") + `</div>`
@@ -4357,14 +4369,15 @@ function drawEvaluations() {
   list.querySelectorAll("[data-evaluation-page]").forEach(button => button.onclick = () => { evaluationPage = Number(button.dataset.evaluationPage); drawEvaluations(); });
 }
 
-// The evaluation's latest Score, and its scores over time, oldest at the left, only when they moved: a flat line reads as a stray mark.
+// The evaluation's latest Score, and its scores over time, oldest at the left, only when they moved: a flat line reads as a stray mark. Two judges' scores can't be compared, so the line goes back only as far as the latest one's.
 function evaluationScore(runs) {
   const scored = runs.filter(run => run.score && /\d/.test(run.score)).slice().sort((a, b) => a.started.localeCompare(b.started));
   if (!scored.length) return "";
-  const values = scored.map(run => Math.max(0, Math.min(100, parseFloat(run.score))));
+  const latestJudge = scored.at(-1).judge, other = scored.findLastIndex(run => run.judge !== latestJudge), alike = scored.slice(other + 1);
+  const values = alike.map(run => Math.max(0, Math.min(100, parseFloat(run.score))));
   const latest = `<span class="evaluation-score" title="Latest Score">${escapeText(scored[scored.length - 1].score)}</span>`;
   if (values.length < 2 || values.every(value => value === values[0])) return latest;
-  return trendLine(values, { look: "evaluation-trend", width: 80, height: 18, from: 0, to: 100, label: `Score over ${values.length} runs`, title: scored.map(run => run.started + ": " + run.score).join("\n") }) + latest;
+  return trendLine(values, { look: "evaluation-trend", width: 80, height: 18, from: 0, to: 100, label: `Score over ${values.length} runs`, title: alike.map(run => run.started + ": " + run.score).join("\n") }) + latest;
 }
 // A number over time as a tiny line, oldest at the left, between `from` and `to`; a null is a gap in it, never a zero, and one alone between two gaps is a dot.
 function trendLine(values, { look, width, height, from, to, label, title }) {
@@ -4766,7 +4779,7 @@ const FLOWS = Object.fromEntries(Object.entries({
 // What each prompt of a tier did stands inside that tier's own box. A prompt can run more than once, so it holds every step of it, a memory's together, in the order they ran.
 function flowPrompts(turn) {
   const kept = !turn.steps && turn.made && turn.made.steps || [], boxes = [];
-  kept.forEach(step => { let box = boxes.find(each => each.tier === step.tier && promptId(each.key) === promptId(step.prompt)); if (!box) boxes.push(box = { tier: step.tier, name: promptCalled(step.tier, step.prompt), key: step.prompt, place: step.place, calls: [], effects: [] }); box.effects.push(step); });
+  kept.forEach(step => { const key = step.key || step.prompt; let box = boxes.find(each => each.tier === step.tier && promptId(each.key) === promptId(key)); if (!box) boxes.push(box = { tier: step.tier, name: promptCalled(step.tier, key) || step.prompt, key: key, place: step.place, calls: [], effects: [] }); box.effects.push(step); });
   return turn.steps || boxes.sort((a, b) => a.place - b.place);
 }
 // How the boxes of the high level lead to one another, as the Recall Rule Set draws them.
@@ -4950,7 +4963,7 @@ let flowPromptWords = null;
 const promptId = name => (name.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).join("-");
 const keepPromptWords = prompts => { flowPromptWords = Object.fromEntries(prompts.filter(prompt => prompt.tier).map(prompt => [`${prompt.tier}|${promptId(prompt.key || prompt.name)}`, { name: prompt.name, words: prompt.words, version: prompt.saved && prompt.saved.version }])); };
 // What a step was kept under is the name its prompt was first given; this is what the prompt is called now.
-const promptCalled = (tier, key) => { const now = flowPromptWords && flowPromptWords[`${tier}|${promptId(key)}`]; return now && now.name || key; };
+const promptCalled = (tier, key) => { const now = flowPromptWords && flowPromptWords[`${tier}|${promptId(key)}`]; return now && now.name; };
 async function readPromptWords() {
   if (flowPromptWords) return;
   try { keepPromptWords((await callTool("get_prompts", {})).prompts || []); } catch (error) { return; } // a person who may not read them sees the names and what they did
@@ -5184,7 +5197,7 @@ const letDrag = view => { view.addEventListener("pointerdown", dragAlong); view.
 const SPIKE_TRIED = { response: "A try stops here, at what the answer would be made from", goldNode: "A try stops at Silver" };
 function triedTurn(turn, tried, failed) {
   const waits = failed || (!tried ? "Not asked yet" : tried.done ? tried.message || "None" : "Not made yet"), calls = tried ? tried.calls : [], prompts = tried ? tried.prompts : [];
-  const steps = prompts.map((prompt, at) => { const own = calls.filter(one => one.prompt === prompt.name); return { tier: prompt.tierName, name: prompt.name, key: prompt.key || prompt.name, calls: own, effects: (tried.steps || []).filter(effect => effect.tier === prompt.tierName && effect.prompt === (prompt.key || prompt.name)), waits: failed || (tried.done ? "Not asked" : "Not asked yet") }; });
+  const steps = prompts.map((prompt, at) => { const own = calls.filter(one => one.prompt === prompt.name); return { tier: prompt.tierName, name: prompt.name, key: prompt.key || prompt.name, calls: own, effects: (tried.steps || []).filter(effect => effect.tier === prompt.tierName && (effect.key || effect.prompt) === (prompt.key || prompt.name)), waits: failed || (tried.done ? "Not asked" : "Not asked yet") }; });
   const cutting = steps.filter(step => step.tier === "Bronze Chunk" && step.calls.some(one => one.chunks.length)).at(-1), bronze = cutting ? cutting.calls.flatMap(one => one.chunks).map((chunk, at) => ({ chunk: chunk.words, kind: chunk.kind, tier: "Bronze", key: `try|${at}` })) : [];
   const from = words => bronze.filter(chunk => words.includes(chunk.chunk)).map(chunk => chunk.key), graph = tried ? tried.graph : { nodes: [], message: "" }, joined = tried && tried.gold ? tried.gold.memories : [];
   // What each tier's prompts took, one after another; nothing answered yet has no time.
@@ -7118,6 +7131,7 @@ const tabsPrimitive = spec => `<div class="tabs"${spec.id ? ` id="${escapeText(s
 const TABS = {
   metadataTabs: [["words", "Words", "letters"], ["locations", "Locations", "location"], ["names", "Names", "person"], ["exclusions", "Exclusions", "off"], ["dictionary", "Dictionary", "book"]],
   configureTabs: [["instructions", "Instructions", "checks"], ["prompts", "Prompts", "speech"], ["packing", "Packing", "box"]],
+  promptTabs: [["Bronze", "Bronze", "speech"], ["Silver", "Silver", "note"], ["Gold", "Gold", "grade"], ["Team", "Team", "people"], ["Evaluations", "Evaluations", "flask"]],
   benchmarkTabs: [["sets", "Benchmarks", "flask"], ["questions", "Questions", "question"], ["questionSets", "Question Sets", "stack"]],
   evaluationTabs: [["list", "Evaluations", "tasks"], ["run", "Run", "graph"]],
   memoryTabs: [["rules", "Overview", "road"], ["recall", "Prompt-Response", "search"], ["chunks", "Chunk Creation", "note"], ["nodes", "Node Creation", "nodes"], ["raw", "Raw", "file"], ["cache", "Cache", "database"]],
@@ -7318,6 +7332,7 @@ $("questionSetsFlavor").onchange = () => { $("questionSetsVersion").innerHTML = 
 $("questionSetsVersion").onchange = () => loadQuestionSets();
 $("questionSetsRefresh").onclick = () => loadQuestionSets();
 $("questionSetsNew").onclick = newQuestionSetVersion;
+wireTabs("promptTabs", openPromptTab);
 wireTabs("configureTabs", tab => { location.hash = "#settings/" + tab; });
 $("addInstruction").onclick = () => { const text = $("newInstruction").value.trim(); if (!text) return; $("newInstruction").value = ""; saveInstruction({ text: text, for: $("newInstructionFor").value }); };
 $("newInstruction").onkeydown = event => { if (event.key === "Enter") $("addInstruction").click(); };

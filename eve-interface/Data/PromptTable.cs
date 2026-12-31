@@ -107,6 +107,9 @@ public static class PromptTable
     // One prompt the code asks for, whatever it is called now, with its words in force.
     public static ModelPrompt InForce(ModelPrompt prompt, IReadOnlyList<Version> versions) => Standing(versions).FirstOrDefault(each => IdOf(each.Prompt) == IdOf(prompt))?.Prompt ?? prompt;
 
+    // What the code calls a prompt now, from the name its rows are kept by; one that was added goes by that name itself.
+    public static string NameOf(string key) => All.FirstOrDefault(kept => IdOf(kept.Prompt) == IdOf(key))?.Prompt.Name ?? key;
+
     public static string NoneInUse(Tier tier) => $"No {tier.Name} prompt is in use, so nothing is made.";
 
     // By what it is called now, or else by the name it was first given, which an older page or chat may still say.
@@ -180,7 +183,7 @@ public static class PromptTable
 
     // Which version of each prompt a job used, for the line it writes to Logs.
     public static string Used(IReadOnlyList<ModelPrompt> prompts)
-        => "prompts " + string.Join(", ", prompts.Select(prompt => $"{IdOf(prompt)} {prompt.Version?.ToString(CultureInfo.InvariantCulture) ?? FromTheCode}"));
+        => "prompts " + string.Join(", ", prompts.Select(prompt => $"{prompt.Name} {prompt.Version?.ToString(CultureInfo.InvariantCulture) ?? FromTheCode}"));
 
     private static string Sha256Of(string words) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(words))).ToLowerInvariant();
 

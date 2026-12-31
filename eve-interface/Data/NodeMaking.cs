@@ -79,8 +79,8 @@ public static class NodeMaking
         Also = ["Matches each one to one made before.", "Lists the pairs it is unsure of, which stay apart."],
     };
 
-    public static ModelPrompt ImproveName { get; } = ModelPrompt.Opening("Improve Name", "Gives a thing the best of its own names.", JobModels.WholeGold,
-        "You are given numbered things one person has talked about, each with every name it was said by, the one it goes by now first, then its type and sentences it was said in. Say which of its own names each should go by.\n"
+    public static ModelPrompt ImproveNames { get; } = ModelPrompt.Opening(key: "Improve Name", name: "Improve Names", does: "Gives a thing the best of its own names.", job: JobModels.WholeGold,
+        rest: "You are given numbered things one person has talked about, each with every name it was said by, the one it goes by now first, then its type and sentences it was said in. Say which of its own names each should go by.\n"
         + "- The best name is the one that says which it is to somebody who meets it alone: its full name before a short one, the right spelling before a wrong one, and a name of its own before a nickname or a word for its kind.\n"
         + "- Copy the name exactly as it stands in the list. Never write one that is not there.\n"
         + "- Leave out each thing whose name is the best already. When all are, reply {\"nodes\":[]}.\n"
@@ -89,7 +89,7 @@ public static class NodeMaking
     { Caller = Caller, Needs = ["nodes", "number", "words"] };
 
     // Gold Node's prompts in the order they run.
-    public static IReadOnlyList<ModelPrompt> GoldPrompts { get; } = [JoinNames, ImproveName];
+    public static IReadOnlyList<ModelPrompt> GoldPrompts { get; } = [JoinNames, ImproveNames];
 
     public sealed record Turn(string TranscriptId, DateTimeOffset Said, string Prompt, IReadOnlyList<(string Prompt, string Response)> Before);
 
@@ -323,7 +323,7 @@ public static class NodeMaking
             if (match >= known || match < -1 || (match >= 0 && !usedKnown.Add(match)))
                 return null;
             var places = numbers.Select(number => number - 1).ToList();
-            // Which of its names it goes by is Improve Name's to say, and its type is what Silver called it.
+            // Which of its names it goes by is Improve Names' to say, and its type is what Silver called it.
             groups.Add(new Group(string.Empty, string.Empty, places, match));
         }
         groups.AddRange(Enumerable.Range(0, forms.Count).Where(at => !used.Contains(at)).Select(at => new Group(string.Empty, string.Empty, [at], -1)));

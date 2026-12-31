@@ -51,7 +51,7 @@ public static class ModelPrompts
                 ["group"] = each.Group, ["name"] = each.Prompt.Name, ["key"] = each.Prompt.Key, ["does"] = each.Prompt.Does, ["also"] = new JsonArray(each.Prompt.Also.Select(line => (JsonNode?)line).ToArray()),
                 ["size"] = runsOn(each.Prompt.Job).Size, ["model"] = runsOn(each.Prompt.Job).Model,
                 // The job whose size is chosen for it, null where its size is its own or held.
-                ["job"] = JobModels.All.Contains(each.Prompt.Job) ? each.Prompt.Job.Id : null, ["paused"] = each.Prompt.Paused,
+                ["job"] = JobModels.All.Contains(each.Prompt.Job) ? each.Prompt.Job.Id : null, ["paused"] = each.Prompt.Paused, ["sizeSays"] = each.Prompt.Name == ResponseJudge.Instruction.Name ? JobModels.JudgeSays : string.Empty,
                 ["length"] = Length(each.Prompt), ["words"] = each.Prompt.Words, ["adds"] = each.Prompt.Adds,
                 ["cost"] = costOf?.Invoke(each.Prompt), ["beforeSaving"] = each.Prompt.BeforeSaving,
                 ["changeable"] = each.Kept is not null, ["tried"] = each.Kept is { InUse: true, Tier.Tried: true }, ["inUse"] = each.Kept?.InUse,

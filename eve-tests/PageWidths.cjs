@@ -270,14 +270,15 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
                 return { done: true, message: 'One', silver: [], graph: { nodes: [], wrong: [], unread: [], message: '' }, prompts: [], calls: ['Listen', 'Write'].map(name => ({ key: name + (name === 'Write' && unsaved || ''), prompt: name, given: 'given', gave: 'gave', error: '', cost: 0.001, milliseconds: 1000,
                     chunks: name === 'Write' ? [{ kind: 'plan', words: unsaved || 'A <b>shed</b>' }] : [], rest: name === 'Write' ? '' : 'missing key fact' })) };
             };
-            const step = name => stepElement(name), wait = () => new Promise(resolve => setTimeout(resolve, 20)), seen = element => !!element && element.offsetHeight > 0;
+            const step = name => { const tab = promptTabOf(promptOf(name)); if (tab !== promptTab) openPromptTab(tab); return stepElement(name); }, wait = () => new Promise(resolve => setTimeout(resolve, 20)), seen = element => !!element && element.offsetHeight > 0;
             const press = async (name, key) => { if (!step(name).querySelector('[data-press]')) step(name).querySelector('.prompt-name').click(); step(name).querySelector('[data-press=' + key + ']').click(); await wait(); };
             const gave = name => step(name).querySelector('[data-side=gave]'), box = element => element.getBoundingClientRect();
             Object.keys(stepStates).forEach(name => delete stepStates[name]); tryLanes = [];
             drawPrompts(rows.map(each => ({ ...each })));
+            openPromptTab('Silver');
             // Folded, nothing of a prompt is seen but its line, every line is as tall as the next and its columns stand under one another, and every second one is shaded.
             const lines = [...page.querySelectorAll('.prompt-line')], shade = name => getComputedStyle(step(name)).backgroundColor;
-            const answer = { folded: [lines.length, lines.every(line => !seen(line.nextElementSibling)), new Set(lines.map(line => Math.round(box(line).height))).size, new Set(lines.map(line => Math.round(box(line.querySelector('.prompt-cost')).right))).size, shade('Find') !== shade('Write') && shade('Find') === shade('Check')], listed: document.getElementById('promptGroups').textContent.includes('Judge') && !document.getElementById('promptGroups').textContent.includes('Find') };
+            const answer = { folded: [lines.length, lines.every(line => !seen(line.nextElementSibling)), new Set(lines.map(line => Math.round(box(line).height))).size, new Set(lines.map(line => Math.round(box(line.querySelector('.prompt-cost')).right))).size, shade('Find') !== shade('Write') && shade('Find') === shade('Check')], tabs: [...document.querySelectorAll('#promptTabs [data-tab]')].map(tab => { tab.click(); return [...page.querySelectorAll('.prompt-name')].map(name => name.textContent).join() + (document.getElementById('promptTry').hidden ? '' : '+'); }) };
             await press('Write', 'versions'); await press('Write', 'cancel');
             const alone = step('Write').querySelector('[data-side=words]'); answer.alone = [Math.round(box(alone).width) === Math.round(box(alone.parentElement).width), page.textContent.includes('What it gave') && [...page.querySelectorAll('[data-side=answer]')].some(seen)];
             await press('Write', 'edit');
@@ -313,11 +314,11 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
             await rename('Write Memory'); answer.renamed = [Object.keys(sent.at(-1)[1]).join(), step('Write').querySelector('.prompt-name').textContent, gave('Write').querySelectorAll('.tpill').length, promptCalled('Silver Chunk', 'Write')];
             // A size of a job's is its every prompt's, wherever each is shown.
             const choose = step('Listen').querySelector('[data-size]'); choose.value = 'Large'; choose.dispatchEvent(new Event('change', { bubbles: true })); await wait();
-            answer.sized = [sent.filter(([tool]) => tool === 'set_model').map(([, given]) => given.job + ' ' + given.size).join(), [...page.querySelectorAll('[data-size]')].filter(each => each.value === 'Large').map(each => each.dataset.size).join()];
-            const list = document.getElementById('promptGroups'); list.querySelector('[data-open]').click();
+            answer.sized = [sent.filter(([tool]) => tool === 'set_model').map(([, given]) => given.job + ' ' + given.size).join(), [...promptSteps, ...promptList].filter(each => each.size === 'Large').map(each => each.name).join()];
+            openPromptTab('Team'); const list = document.getElementById('promptGroups'); list.querySelector('[data-open]').click();
             answer.list = [list.querySelectorAll('.prompt-line').length, list.textContent.includes('Gone'), seen(list.querySelector('.prompt-box')), !list.querySelector('[data-press=edit]')];
             const [left, right] = ['words', 'answer'].map(name => box(side(name))); answer.beside = left.top === right.top && left.height === right.height; answer.beneath = right.top > left.bottom;
-            answer.past = [...page.querySelectorAll('button, select, input, textarea')].filter(each => box(each).right > innerWidth + 1).length;
+            answer.past = [...page.querySelectorAll('button, select, input, textarea')].filter(each => !each.closest('.tabs') && box(each).right > innerWidth + 1).length;
             callTool = kept; page.hidden = true; home.appendChild(page); host.remove();
             return answer;
         })()`);

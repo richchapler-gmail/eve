@@ -183,20 +183,20 @@ public static class SilverMaking
 
     private static ModelPrompt Asked(ModelPrompt prompt) => prompt with { Caller = Caller, Adds = Adds };
 
-    public static ModelPrompt Find { get; } =
-        Asked(ModelPrompt.Opening("Find", "Finds the matters in a conversation that are worth remembering in a month.", JobModels.WholeSilver,
-            "Add a memory for each matter, once: in about, a few words that say which one it is, and in turns, every turn that tells of it, the turns that explain, correct or finish it among them. Leave its words empty; somebody else writes them. By these rules:\n"
+    public static ModelPrompt SelectMemories { get; } =
+        Asked(ModelPrompt.Opening(key: "Find", name: "Select Memories", does: "Finds the matters in a conversation that are worth remembering in a month.", job: JobModels.WholeSilver,
+            rest: "Add a memory for each matter, once: in about, a few words that say which one it is, and in turns, every turn that tells of it, the turns that explain, correct or finish it among them. Leave its words empty; somebody else writes them. By these rules:\n"
             + OneMatter + NoJokes + WhoseOpinion + WorthKeeping
             + "Add too each matter you considered and left, not each line, with dropped saying why: joke, momentary or worth nothing."));
 
-    public static ModelPrompt Write { get; } =
-        Asked(ModelPrompt.Opening("Write", "Writes one Silver memory about one matter.", JobModels.WholeSilver,
-            "The memory you are given has no words yet, and its about names the matter. Write of that matter alone, by these rules:\n" + WritingRules + DayRule
+    public static ModelPrompt WriteMemory { get; } =
+        Asked(ModelPrompt.Opening(key: "Write", name: "Write Memory", does: "Writes one Silver memory about one matter.", job: JobModels.WholeSilver,
+            rest: "The memory you are given has no words yet, and its about names the matter. Write of that matter alone, by these rules:\n" + WritingRules + DayRule
             + "Give it memory, kind, turns, chunks and proof, with every statement on a line of its own in proof. When no memory should be written, drop it and say why: guess, missing key fact, joke, momentary or worth nothing."));
 
-    public static ModelPrompt Rewrite { get; } =
-        Asked(ModelPrompt.Opening("Rewrite", "Writes one refused Silver memory again so that it is right.", JobModels.WholeSilver,
-            "The memory you are given was turned down, and refused says why. Write it again so the reasons no longer hold, or drop it when the turns do not hold what is missing. "
+    public static ModelPrompt RewriteMemory { get; } =
+        Asked(ModelPrompt.Opening(key: "Rewrite", name: "Rewrite Memory", does: "Writes one refused Silver memory again so that it is right.", job: JobModels.WholeSilver,
+            rest: "The memory you are given was turned down, and refused says why. Write it again so the reasons no longer hold, or drop it when the turns do not hold what is missing. "
             + "A checker can be wrong: when the turns plainly bear the memory out, say it in their own words so the next checker sees it. By these rules:\n" + WritingRules + DayRule
             + "Give it memory, kind, turns, chunks and proof again, with every statement on a line of its own in proof.")) with { Reads = PromptTable.RefusedMemories };
 
@@ -204,15 +204,15 @@ public static class SilverMaking
         "Judge the memory you are given. Go statement by statement, find in the turns the words its proof quotes, and only then judge. "
         + "Refuse only for the reasons here, name the statement and say what the words really are. Never refuse for style. Never mend it; to pass it, change nothing.\n";
 
-    public static ModelPrompt WhoWhatWhen { get; } =
-        Asked(ModelPrompt.Opening("Who, What, When", "Checks each Silver memory for a wrong name, date, number or place.", JobModels.WholeSilver,
-            Judging
+    public static ModelPrompt CheckDetails { get; } =
+        Asked(ModelPrompt.Opening(key: "Who, What, When", name: "Check Details", does: "Checks each Silver memory for a wrong name, date, number or place.", job: JobModels.WholeSilver,
+            rest: Judging
             + "Is every name, date, number and place right, and is each act, wish and opinion given to the person who did or held it? "
             + $"Eve's words given to {ModelPrompt.Person}, or {ModelPrompt.Person}'s to eve, refuse the memory. So does a day or a year that no heading and no turn holds, the day something was said given as the day it happened, and a word plainly misheard used as a name."));
 
-    public static ModelPrompt IsItReallySo { get; } =
-        Asked(ModelPrompt.Opening("Is It Really So", "Checks each Silver memory for what is not really so.", JobModels.WholeSilver,
-            Judging
+    public static ModelPrompt CheckClaims { get; } =
+        Asked(ModelPrompt.Opening(key: "Is It Really So", name: "Check Claims", does: "Checks each Silver memory for what is not really so.", job: JobModels.WholeSilver,
+            rest: Judging
             + "These are the reasons to refuse:\n"
             + "- It says something was done, happened or was settled, and the turns only offer, suggest, plan, promise, ask or hope for it.\n"
             + "- A later turn finishes, changes or corrects it, and it tells how things stood before as if they still did.\n"
@@ -226,7 +226,7 @@ public static class SilverMaking
             + "- A person or thing that the memory itself says enough about to know which is meant.")) with { Also = ["Refuses one a reader could not follow alone."] };
 
     // The five eve was built with, in their order, each its prompt's first version. What runs is whatever the Prompts table has in use. decision-a-prompts-words-are-data
-    public static IReadOnlyList<ModelPrompt> Prompts { get; } = [Find, Write, WhoWhatWhen, IsItReallySo, Rewrite];
+    public static IReadOnlyList<ModelPrompt> Prompts { get; } = [SelectMemories, WriteMemory, CheckDetails, CheckClaims, RewriteMemory];
 
     private static string List(IEnumerable<string> values) => string.Join(", ", values.Distinct(StringComparer.Ordinal).Select(KustoText.Quote));
 

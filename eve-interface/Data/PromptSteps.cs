@@ -113,7 +113,7 @@ public static class PromptSteps
         };
     }
 
-    // Improve Name's step: each thing now called by a word of these turns, with what it went by where that is theirs too.
+    // Improve Names' step: each thing now called by a word of these turns, with what it went by where that is theirs too.
     public static Step NamesImproved(ModelPrompt prompt, IReadOnlyList<NodeTiers.GoldNode> before, IReadOnlyList<NodeTiers.GoldNode> after, IReadOnlyList<NodeTiers.SilverNode> asked)
     {
         var renamed = before.Zip(after).Where(pair => pair.First.Words != pair.Second.Words).ToList();
@@ -167,7 +167,7 @@ public static class PromptSteps
     // A step as a page is given it, a kept one and a try's alike; its Bronze goes by the key a turn's own memories carry.
     public static JsonObject Json(Step step, string turnId)
     {
-        var told = new JsonObject { ["tier"] = step.Tier, ["prompt"] = step.Prompt, ["place"] = step.Place, ["version"] = step.Version, ["outcome"] = step.Outcome, ["why"] = step.Why };
+        var told = new JsonObject { ["tier"] = step.Tier, ["prompt"] = PromptTable.NameOf(step.Prompt), ["key"] = step.Prompt, ["place"] = step.Place, ["version"] = step.Version, ["outcome"] = step.Outcome, ["why"] = step.Why };
         if (step.Tier is NodeTiers.SilverNodeTier or NodeTiers.GoldNodeTier)
             told["words"] = new JsonArray(step.Words.Select(word => (JsonNode?)new JsonObject { ["word"] = word.Text, ["outcome"] = word.Outcome, ["why"] = word.Why, ["type"] = word.Type, ["from"] = Lines(word.From) }).ToArray());
         else

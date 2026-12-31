@@ -97,7 +97,7 @@ public static class PromptTrial
         var prompts = among ?? Prompts(saved);
         foreach (var (name, words) in given)
         {
-            if (prompts.FirstOrDefault(kept => string.Equals(kept.Prompt.Name, name.Trim(), StringComparison.OrdinalIgnoreCase)) is not { } kept)
+            if ((prompts.FirstOrDefault(kept => string.Equals(kept.Prompt.Name, name.Trim(), StringComparison.OrdinalIgnoreCase)) ?? prompts.FirstOrDefault(kept => string.Equals(kept.Prompt.Key, name.Trim(), StringComparison.OrdinalIgnoreCase))) is not { } kept)
                 return ([], $"Not tried: {name} is not one of the prompts a try runs, which are {string.Join("; ", prompts.Select(each => each.Prompt.Name))}.");
             string text = Text(words).Replace("\r\n", "\n", StringComparison.Ordinal).Trim();
             var built = asBuilt && text.Length == 0 ? PromptTable.All.FirstOrDefault(each => PromptTable.IdOf(each.Prompt) == PromptTable.IdOf(kept.Prompt))?.Prompt ?? kept.Prompt : null;

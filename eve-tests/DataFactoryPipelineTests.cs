@@ -1512,8 +1512,8 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         for (int tick = 0; tick < maas.Functions.ClockTries.Most; tick++)
             told.Add(await tools.MakeDueAsync(() => true, CancellationToken.None));
 
-        Assert.EndsWith("; 1 failed, to be taken again after the rest: Gold failed: Is It a Fact did not answer: overloaded", told[0], StringComparison.Ordinal);
-        Assert.EndsWith("; 1 failed, 1 let go after 3 tries: Gold failed: Is It a Fact did not answer: overloaded", told[2], StringComparison.Ordinal);
+        Assert.EndsWith("; 1 failed, to be taken again after the rest: Gold failed: Keep Facts did not answer: overloaded", told[0], StringComparison.Ordinal);
+        Assert.EndsWith("; 1 failed, 1 let go after 3 tries: Gold failed: Keep Facts did not answer: overloaded", told[2], StringComparison.Ordinal);
         await tools.MakeDueAsync(() => true, CancellationToken.None);
         string[] due = asked.Where(csl => csl.Contains("Tried = ", StringComparison.Ordinal)).Select(csl => csl.Split('\n').Single(line => line.Contains("Tried = ", StringComparison.Ordinal)).Trim()).ToArray();
         Assert.Equal(["| where MemoryId !in ('') | extend Tried = MemoryId in ('')", "| where MemoryId !in ('') | extend Tried = MemoryId in (\"s1\")", "| where MemoryId !in ('') | extend Tried = MemoryId in (\"s1\")", "| where MemoryId !in (\"s1\") | extend Tried = MemoryId in ('')"],
@@ -1618,7 +1618,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     private const string Lake = """{"memories":[{"id":"M1","memory":"On December 1, 2026, Alex Lee took Rex to the lake because Rex was restless.","kind":"fact","turns":["T1"],"chunks":["C1"],"proof":[{"says":"took Rex","words":"I took Rex to the lake"}]}]}""";
     private const string Boat = """{"memories":[{"id":"M2","memory":"Alex Lee plans to sell the boat.","kind":"plan","turns":["T2"],"chunks":["C2"],"proof":[{"says":"sell","words":"going to sell the boat"}]}]}""";
 
-    // Each prompt's reply by its name and the matter it is asked about, "Write the boat", or by its name alone; one not named here changes nothing.
+    // Each prompt's reply by its name and the matter it is asked about, "Write Memory the boat", or by its name alone; one not named here changes nothing.
     private static maas.Functions.SilverTools SilverMaker(IReadOnlyDictionary<string, string> replies, List<System.Text.Json.Nodes.JsonObject> sent, List<(string Step, string Prompt)>? asked = null, bool embeds = true, List<string>? queries = null, bool waiting = true, IReadOnlyList<PromptTable.Version>? versions = null, Func<DateTimeOffset>? now = null,
         maas.Functions.SilverTools.FollowNodes? nodes = null, maas.Functions.TurnClaims? claims = null)
     {
@@ -1634,8 +1634,8 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
                 }
                 string reply = replies.TryGetValue(step + matter + time, out var given) || replies.TryGetValue(step + matter, out given) || replies.TryGetValue(step, out given) ? given : step switch
                 {
-                    "Find" => """{"memories":[{"about":"the lake","turns":["T1"]},{"about":"the boat","turns":["T2"]},{"about":"Rex slept","turns":["T2"],"dropped":"momentary"}]}""",
-                    "Write" => matter == " the lake" ? Lake : Boat,
+                    "Select Memories" => """{"memories":[{"about":"the lake","turns":["T1"]},{"about":"the boat","turns":["T2"]},{"about":"Rex slept","turns":["T2"],"dropped":"momentary"}]}""",
+                    "Write Memory" => matter == " the lake" ? Lake : Boat,
                     _ => """{"memories":[]}""",
                 };
                 return Task.FromResult(reply == "refused" ? (string.Empty, "overloaded") : (reply, string.Empty));
@@ -1669,13 +1669,13 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         var mark = MarkIn(sent)!;
         Assert.Equal(("[\"t1\",\"t2\"]", "2026-12-04T23:40:00.1234567Z"), (mark["TranscriptIds"]!.ToJsonString(), mark["ValidFrom"]!.GetValue<string>()));
         // The heading holds the day it was for the person, and what was said can't close a tag.
-        string whole = asked.Single(each => each.Step == "Find").Prompt;
+        string whole = asked.Single(each => each.Step == "Select Memories").Prompt;
         Assert.Contains("T1, Tuesday, December 1, 2026, 10:00 PM\nR: I took Rex", whole, StringComparison.Ordinal);
         Assert.Contains("R: Guess \u2039b\u203Awhere", whole, StringComparison.Ordinal);
         // A matter's own call holds its own turn and Bronze and nothing of the others', and a check is shown what the writer quoted.
-        string lake = asked.Single(each => each.Step == "Write" && each.Prompt.Contains("\"about\":\"the lake\"", StringComparison.Ordinal)).Prompt;
+        string lake = asked.Single(each => each.Step == "Write Memory" && each.Prompt.Contains("\"about\":\"the lake\"", StringComparison.Ordinal)).Prompt;
         Assert.True(lake.Contains("C1: Alex took Rex to the lake\n</chunks>", StringComparison.Ordinal) && !lake.Contains("sell the boat", StringComparison.Ordinal), lake);
-        Assert.Contains("{\"says\":\"sell\",\"words\":\"going to sell the boat\"}", asked.Single(each => each.Step == "Who, What, When" && each.Prompt.Contains("the boat\"", StringComparison.Ordinal) && !each.Prompt.Contains("the lake\"", StringComparison.Ordinal)).Prompt, StringComparison.Ordinal);
+        Assert.Contains("{\"says\":\"sell\",\"words\":\"going to sell the boat\"}", asked.Single(each => each.Step == "Check Details" && each.Prompt.Contains("the boat\"", StringComparison.Ordinal) && !each.Prompt.Contains("the lake\"", StringComparison.Ordinal)).Prompt, StringComparison.Ordinal);
         // Find, then a write and two checks for each memory: with nothing refused, nobody is paid to write again.
         Assert.Equal(7, asked.Count);
     }
@@ -1818,9 +1818,9 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
 
     // The clock takes nothing and asks no model while its switch is off; on, it takes what is new since, keeps what has a subject and a topic, marks what was looked back from so it is taken once, and says what it did.
     [Theory]
-    [InlineData(0, true, "Name Subject and Topic", 0, "", "", "off")]
-    [InlineData(1, true, "Name Subject and Topic", 6, "1 Silver looked back from, 1 Gold kept", "goldcomparison,goldchunk,entityvector", "on, and two memories of one thing")]
-    [InlineData(1, false, "Name Subject and Topic", 0, "1 Silver looked back from, 0 Gold kept", "goldcomparison", "nothing close to it")]
+    [InlineData(0, true, "Name Topic", 0, "", "", "off")]
+    [InlineData(1, true, "Name Topic", 6, "1 Silver looked back from, 1 Gold kept", "goldcomparison,goldchunk,entityvector", "on, and two memories of one thing")]
+    [InlineData(1, false, "Name Topic", 0, "1 Silver looked back from, 0 Gold kept", "goldcomparison", "nothing close to it")]
     [InlineData(1, true, "nothing", 3, "1 Silver looked back from, 0 Gold kept", "goldcomparison", "nothing named it, so there is nothing to know it by")]
     public async Task TheClockMakesGoldOnlyWhereItIsOn(int on, bool near, string names, int calls, string did, string kinds, string equivalenceClass)
     {
@@ -1868,7 +1868,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         var sent = new List<System.Text.Json.Nodes.JsonObject>();
         string names = $$$"""{"memories":[{"id":"M1","subject":"{{{subject}}}","topic":"{{{topic}}}"},{"id":"m2","subject":"The Boat","topic":"sale"},{"id":"M3","subject":"Rex","topic":"sale"},{"id":"M4","subject":"Rex","topic":"trips"}]}""";
 
-        var (answer, asked) = await MakeGold(name => name switch { "Is It a Fact" or "Is It Only Yours" => AllStay, "Name Subject and Topic" => names, "Marry Duplicates" => marries, _ => """{"gold":{}}""" },
+        var (answer, asked) = await MakeGold(name => name switch { "Keep Facts" or "Drop Trivia" => AllStay, "Name Topic" => names, "Marry Duplicates" => marries, _ => """{"gold":{}}""" },
             (csl, _) => Read(csl), """{"keep":true}""", AllSix, sent);
 
         var golds = sent.Where(row => row[SendEvent.RecordKindField]!.GetValue<string>() == SendEvent.GoldChunkKind).ToList();
@@ -1890,7 +1890,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     public async Task WhatAPromptWasNotAskedForIsLeft()
     {
         const string Early = """{"memories":[{"id":"M1","subject":"the boat","topic":"looks"},{"id":"M2"}]}""", Named = """{"memories":[{"id":"M1","subject":"the boat","topic":"sale"},{"id":"M2","subject":"the boat","topic":"sale"}]}""";
-        var (answer, _) = await MakeGold(name => name switch { "Is It a Fact" or "Is It Only Yours" => Early, "Name Subject and Topic" => Named,
+        var (answer, _) = await MakeGold(name => name switch { "Keep Facts" or "Drop Trivia" => Early, "Name Topic" => Named,
             "Marry Duplicates" => """{"gold":{"sources":["M1","M2"],"memory":"Alex Lee sold the boat.","dropped":"the day, which two of them give otherwise"}}""", _ => """{"gold":{}}""" }, versions: AllSix);
 
         var gold = answer["memories"]![0]!["gold"]!;
@@ -1904,7 +1904,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         const string Named = """{"memories":[{"id":"M1","subject":"the boat","topic":"sale"},{"id":"M2","subject":"the boat","topic":"sale"},{"id":"M3","subject":"the boat","topic":"sale"}]}""";
         var sent = new List<System.Text.Json.Nodes.JsonObject>();
 
-        await MakeGold(name => name switch { "Is It a Fact" or "Is It Only Yours" => AllStay, "Name Subject and Topic" => Named, "Marry Duplicates" => Marries, _ => """{"gold":{}}""" }, GoldRows(married: false), """{"keep":true}""", AllSix, sent);
+        await MakeGold(name => name switch { "Keep Facts" or "Drop Trivia" => AllStay, "Name Topic" => Named, "Marry Duplicates" => Marries, _ => """{"gold":{}}""" }, GoldRows(married: false), """{"keep":true}""", AllSix, sent);
 
         Assert.Equal([$"{GoldMaking.PairId("u1", "", "the boat", "sale")[..2]} current [\"s1\",\"s2\",\"s9\"]", "g1 ended [\"s9\"]"], sent.Where(row => row[SendEvent.RecordKindField]!.GetValue<string>() == SendEvent.GoldChunkKind)
             .Select(row => $"{row["GoldId"]!.GetValue<string>()[..2]} {(row["IsCurrent"]!.GetValue<bool>() ? "current" : "ended")} {row["SilverIds"]!.ToJsonString()}"));
@@ -1912,19 +1912,19 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
 
     // Each prompt can end it, and no prompt after is paid for; what it said of each memory is shown.
     [Theory]
-    [InlineData("Is It a Fact", """{"memories":[{"id":"M1","out":"opinion"}]}""", 1, "Left out: opinion", "M1 opinion", "the new memory is no fact")]
-    [InlineData("Is It a Fact", """{"memories":[{"id":"M2","out":"advice"},{"id":"M3","out":"advice"},{"id":"M4","out":"figurative"}]}""", 1, "Nothing close to it is the same matter.", "M2 advice, M3 advice, M4 figurative", "nothing is left beside it")]
-    [InlineData("Is It Only Yours", """{"memories":[{"id":"M1","subject":"the boat","topic":"looks","out":"can be looked up"},{"id":"M2","subject":"the boat","topic":"looks"}]}""", 2, "Left out: can be looked up", "M1 can be looked up", "anybody could look it up")]
-    [InlineData("Name Subject and Topic", """{"memories":[{"id":"M1","subject":"the boat","topic":"sale"},{"id":"M2","subject":"the boat"},{"id":"M3","subject":"the boat","topic":"leak","out":"another day"}]}""", 3, "Said once: nothing else close to it is of the boat, sale",
+    [InlineData("Keep Facts", """{"memories":[{"id":"M1","out":"opinion"}]}""", 1, "Left out: opinion", "M1 opinion", "the new memory is no fact")]
+    [InlineData("Keep Facts", """{"memories":[{"id":"M2","out":"advice"},{"id":"M3","out":"advice"},{"id":"M4","out":"figurative"}]}""", 1, "Nothing close to it is the same matter.", "M2 advice, M3 advice, M4 figurative", "nothing is left beside it")]
+    [InlineData("Drop Trivia", """{"memories":[{"id":"M1","subject":"the boat","topic":"looks","out":"can be looked up"},{"id":"M2","subject":"the boat","topic":"looks"}]}""", 2, "Left out: can be looked up", "M1 can be looked up", "anybody could look it up")]
+    [InlineData("Name Topic", """{"memories":[{"id":"M1","subject":"the boat","topic":"sale"},{"id":"M2","subject":"the boat"},{"id":"M3","subject":"the boat","topic":"leak","out":"another day"}]}""", 3, "Said once: nothing else close to it is of the boat, sale",
         "M1 the boat/sale, M2 it was given no subject and topic, M3 it is of the boat, leak the boat/leak, M4 it was given no subject and topic", "a fact said once")]
-    [InlineData("Name Subject and Topic", """{"memories":[{"id":"M2","subject":"the boat","topic":"sale"}]}""", 3, "Left out: it was given no subject and topic", "M1 it was given no subject and topic, M2 the boat/sale", "the new memory was not named")]
-    [InlineData("Name Subject and Topic", """{"memories":[{"id":"M1"},{"id":"M2"}]}""", 3, "Left out: it was given no subject and topic", "M1 it was given no subject and topic", "nobody was named")]
+    [InlineData("Name Topic", """{"memories":[{"id":"M2","subject":"the boat","topic":"sale"}]}""", 3, "Left out: it was given no subject and topic", "M1 it was given no subject and topic, M2 the boat/sale", "the new memory was not named")]
+    [InlineData("Name Topic", """{"memories":[{"id":"M1"},{"id":"M2"}]}""", 3, "Left out: it was given no subject and topic", "M1 it was given no subject and topic", "nobody was named")]
     [InlineData("Marry Duplicates", """{"gold":{}}""", 4, "Nothing close to it is the same matter.", "", "nothing was written")]
-    [InlineData("Check the Sources", """{"gold":{"dropped":"two boats"}}""", 6, "Taken out: two boats", "", "the check takes it out")]
+    [InlineData("Check Sources", """{"gold":{"dropped":"two boats"}}""", 6, "Taken out: two boats", "", "the check takes it out")]
     public async Task EachGoldPromptCanEndIt(string prompt, string reply, int calls, string message, string judged, string equivalenceClass)
     {
         const string Named = """{"memories":[{"id":"M1","subject":"the boat","topic":"sale"},{"id":"M2","subject":"the boat","topic":"sale"}]}""";
-        var (answer, asked) = await MakeGold(name => name == prompt ? reply : name switch { "Is It a Fact" or "Is It Only Yours" => AllStay, "Name Subject and Topic" => Named, "Marry Duplicates" => Marries, _ => """{"gold":{}}""" }, GoldRows(married: false), versions: AllSix);
+        var (answer, asked) = await MakeGold(name => name == prompt ? reply : name switch { "Keep Facts" or "Drop Trivia" => AllStay, "Name Topic" => Named, "Marry Duplicates" => Marries, _ => """{"gold":{}}""" }, GoldRows(married: false), versions: AllSix);
 
         var one = answer["memories"]!.AsArray().Single()!;
         string said = string.Join(", ", one["steps"]!.AsArray().Last()!["memories"]!.AsArray().Select(memory => string.Join(" ", new[] { memory!["label"]!.ToString(), memory["out"]!.ToString(), memory["subject"]!.ToString().Length == 0 ? "" : $"{memory["subject"]}/{memory["topic"]}" }.Where(part => part.Length > 0))));
@@ -1937,15 +1937,15 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     public async Task AGoldPromptIsHandedOnlyWhatItWorksOn()
     {
         const string Named = """{"memories":[{"id":"M1","subject":"the boat","topic":"sale"},{"id":"M2","subject":"the boat","topic":"sale"}]}""";
-        var (_, asked) = await MakeGold(name => name switch { "Is It a Fact" or "Is It Only Yours" => AllStay, "Name Subject and Topic" => Named, "Marry Duplicates" => Marries, _ => """{"gold":{}}""" }, GoldRows(married: false), versions: AllSix);
+        var (_, asked) = await MakeGold(name => name switch { "Keep Facts" or "Drop Trivia" => AllStay, "Name Topic" => Named, "Marry Duplicates" => Marries, _ => """{"gold":{}}""" }, GoldRows(married: false), versions: AllSix);
 
-        Assert.Equal(["Is It a Fact: memories", "Is It Only Yours: memories", "Name Subject and Topic: memories", "Marry Duplicates: memories gold", "Improve Language: gold", "Check the Sources: memories gold"],
+        Assert.Equal(["Keep Facts: memories", "Drop Trivia: memories", "Name Topic: memories", "Marry Duplicates: memories gold", "Improve Language: gold", "Check Sources: memories gold"],
             asked.Select(each => $"{each.Prompt.Name}:{(each.Given.Contains("<memories>", StringComparison.Ordinal) ? " memories" : string.Empty)}{(each.Given.Contains("<gold>", StringComparison.Ordinal) ? " gold" : string.Empty)}"));
         // What it is told of how to reply goes with what it is handed, though its row was changed since.
         Assert.All(asked, each => Assert.Equal(each.Given.Contains("<gold>", StringComparison.Ordinal), each.Prompt.Sent.Contains("{\"gold\":{}}", StringComparison.Ordinal)));
 
         var (answer, twice) = await MakeGold(_ => Marries, GoldRows(married: false), versions: AllSix);
-        Assert.Equal((2, "Gold failed: Is It a Fact gave an answer that could not be read"), (twice.Count, answer["memories"]![0]!["message"]!.GetValue<string>()));
+        Assert.Equal((2, "Gold failed: Keep Facts gave an answer that could not be read"), (twice.Count, answer["memories"]![0]!["message"]!.GetValue<string>()));
     }
 
     // The four new ones wait, off, for the person's press, yet can be tried before it, by the words they have or by others; and what unsaved words make is never kept.
@@ -1953,10 +1953,10 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     public async Task GoldPromptsThatAreOffCanBeTriedAndNotKept()
     {
         Assert.Equal(["Marry Duplicates", "Improve Language"], PromptTable.InUse(PromptTable.GoldChunk, []).Select(prompt => prompt.Name));
-        Assert.Equal(["Is It a Fact", "Is It Only Yours", "Name Subject and Topic", "Marry Duplicates", "Improve Language", "Check the Sources"], PromptTable.Standing([]).Where(kept => kept.Tier == PromptTable.GoldChunk).Select(kept => kept.Prompt.Name));
+        Assert.Equal(["Keep Facts", "Drop Trivia", "Name Topic", "Marry Duplicates", "Improve Language", "Check Sources"], PromptTable.Standing([]).Where(kept => kept.Tier == PromptTable.GoldChunk).Select(kept => kept.Prompt.Name));
 
-        var (_, asked) = await MakeGold(name => name == "Name Subject and Topic" ? """{"memories":[{"id":"M1","subject":"the boat","topic":"sale"},{"id":"M2","subject":"the boat","topic":"sale"}]}""" : """{"gold":{}}""", body: """{"unsaved":"{\"Name Subject and Topic\":\"\",\"Marry Duplicates\":\"Join them.\"}"}""");
-        Assert.Equal([GoldMaking.NameSubjectAndTopic.Words.Split('\n')[0], "Join them."], asked.Select(each => each.Prompt.Words.Split('\n')[0]));
+        var (_, asked) = await MakeGold(name => name == "Name Topic" ? """{"memories":[{"id":"M1","subject":"the boat","topic":"sale"},{"id":"M2","subject":"the boat","topic":"sale"}]}""" : """{"gold":{}}""", body: """{"unsaved":"{\"Name Topic\":\"\",\"Marry Duplicates\":\"Join them.\"}"}""");
+        Assert.Equal([GoldMaking.NameTopic.Words.Split('\n')[0], "Join them."], asked.Select(each => each.Prompt.Words.Split('\n')[0]));
 
         var sent = new List<System.Text.Json.Nodes.JsonObject>();
         var (kept, none) = await MakeGold(_ => Marries, body: """{"keep":true,"unsaved":"{\"Marry Duplicates\":\"Join them.\"}"}""", sent: sent);
@@ -1990,7 +1990,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     {
         var sent = new List<System.Text.Json.Nodes.JsonObject>();
 
-        await MakeSilver(SilverMaker(new Dictionary<string, string> { ["Find"] = """{"memories":[{"about":"the boat","turns":["T2"]}]}""", ["Write"] = boat }, sent));
+        await MakeSilver(SilverMaker(new Dictionary<string, string> { ["Select Memories"] = """{"memories":[{"about":"the boat","turns":["T2"]}]}""", ["Write Memory"] = boat }, sent));
 
         Assert.True($"Alex Lee plans to sell the boat.|{keys}|[\"t2\"]" == Assert.Single(MemoriesIn(sent)), $"{equivalenceClass}: {string.Join(" ", MemoriesIn(sent))}");
     }
@@ -2013,8 +2013,8 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
 
         await MakeSilver(SilverMaker(new Dictionary<string, string>
         {
-            ["Find"] = """{"memories":[{"about":"the boat","turns":["T2"]},{"about":"Rex slept","turns":["T2"],"dropped":"momentary"},{"about":"the lake","turns":["T9"]}]}""",
-            ["Write"] = write, ["Who, What, When the boat1"] = """{"memories":[{"id":"M1","refused":"nobody said when"}]}""", ["Rewrite"] = write.Replace("plans to sell the boat", "said the boat leaks", StringComparison.Ordinal),
+            ["Select Memories"] = """{"memories":[{"about":"the boat","turns":["T2"]},{"about":"Rex slept","turns":["T2"],"dropped":"momentary"},{"about":"the lake","turns":["T9"]}]}""",
+            ["Write Memory"] = write, ["Check Details the boat1"] = """{"memories":[{"id":"M1","refused":"nobody said when"}]}""", ["Rewrite Memory"] = write.Replace("plans to sell the boat", "said the boat leaks", StringComparison.Ordinal),
         }, sent, versions: [PromptRow("Breaks", 45)]));
 
         Assert.Equal(["1 Find Added M1 [\"t2\"] >", "2 Find Dropped M2 [\"t2\"] > momentary", "3 Find Unread M3 [\"t1\",\"t2\"] > it named no turn, or no matter", $"4 Write Written M1 [\"t2\"] >{plans}",
@@ -2043,7 +2043,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     {
         var sent = new List<System.Text.Json.Nodes.JsonObject>();
 
-        await MakeSilver(SilverMaker(new Dictionary<string, string> { ["Who, What, When the boat"] = "no JSON" }, sent));
+        await MakeSilver(SilverMaker(new Dictionary<string, string> { ["Check Details the boat"] = "no JSON" }, sent));
 
         Assert.EndsWith("Who, What, When Unread M2 [\"t2\"] Alex Lee plans to sell the boat.>Alex Lee plans to sell the boat. its reply could not be read, so it changed nothing", Assert.Single(StepsIn(sent), step => step.Contains(PromptSteps.Unread, StringComparison.Ordinal)), StringComparison.Ordinal);
     }
@@ -2070,7 +2070,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     public async Task StepsNeverCostAMemory(int room, bool sent, string unkept, int records, string equivalenceClass)
     {
         var kept = new List<byte[]>();
-        var step = new PromptSteps.Step("Silver Chunk", "Find", 10, 1, PromptSteps.Added, ["t1"]);
+        var step = new PromptSteps.Step("Silver Chunk", "Select Memories", 10, 1, PromptSteps.Added, ["t1"]);
 
         var answer = await maas.Functions.SilverTools.SendWithStepsAsync((rows, _) => { if (rows.Count <= room) kept.AddRange(rows); return Task.FromResult(rows.Count <= room); }, [[1]], PromptSteps.Rows("u1", [step, step], DateTime.UnixEpoch), CancellationToken.None);
 
@@ -2079,14 +2079,14 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
 
     // What a check refuses is written again with the reason, and its new words go once more past the checks that read the old ones; what is refused twice is dropped, and what passed is not paid for twice.
     [Theory]
-    [InlineData("Who, What, When the boat1", "", true)]                              // refused by the first check, and right the second time
-    [InlineData("Is It Really So the boat1", "", true)]                              // by the other check
-    [InlineData("Who, What, When the boat1", "Who, What, When the boat2", false)]    // refused twice
+    [InlineData("Check Details the boat1", "", true)]                              // refused by the first check, and right the second time
+    [InlineData("Check Claims the boat1", "", true)]                              // by the other check
+    [InlineData("Check Details the boat1", "Check Details the boat2", false)]    // refused twice
     public async Task ARefusedMemoryIsWrittenAgainAndCheckedAgain(string check, string second, bool kept)
     {
         var asked = new List<(string Step, string Prompt)>();
         var sent = new List<System.Text.Json.Nodes.JsonObject>();
-        var replies = new Dictionary<string, string> { [check] = Refuses, ["Rewrite"] = Boat.Replace("plans to sell the boat", "said the boat leaks", StringComparison.Ordinal) };
+        var replies = new Dictionary<string, string> { [check] = Refuses, ["Rewrite Memory"] = Boat.Replace("plans to sell the boat", "said the boat leaks", StringComparison.Ordinal) };
         if (second.Length > 0)
             replies[second] = Refuses;
 
@@ -2095,10 +2095,10 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Equal(kept, MemoriesIn(sent).Any(memory => memory.StartsWith("Alex Lee said the boat leaks.", StringComparison.Ordinal)));
         Assert.DoesNotContain(MemoriesIn(sent), memory => memory.Contains("plans to sell", StringComparison.Ordinal));
         Assert.Equal(kept ? 2 : 1, MemoriesIn(sent).Count);
-        Assert.Contains("\"refused\":[\"nobody said when\"]", asked.Single(each => each.Step == "Rewrite").Prompt, StringComparison.Ordinal);
+        Assert.Contains("\"refused\":[\"nobody said when\"]", asked.Single(each => each.Step == "Rewrite Memory").Prompt, StringComparison.Ordinal);
         // One write again and both checks of it, on top of the seven calls nothing refused would take.
         Assert.Equal(10, asked.Count);
-        Assert.DoesNotContain("\"about\":\"the lake\"", asked.Last(each => each.Step == "Who, What, When").Prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"about\":\"the lake\"", asked.Last(each => each.Step == "Check Details").Prompt, StringComparison.Ordinal);
     }
 
     // A memory no check has passed is never kept, however the replies about it go astray.
@@ -2109,9 +2109,9 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     public async Task ARefusalAlwaysReachesItsMemory(string write, string refusal, string equivalenceClass)
     {
         var sent = new List<System.Text.Json.Nodes.JsonObject>();
-        var replies = new Dictionary<string, string> { ["Who, What, When the boat"] = refusal, ["Rewrite"] = Boat.Replace("plans to sell the boat", "said the boat leaks", StringComparison.Ordinal) };
+        var replies = new Dictionary<string, string> { ["Check Details the boat"] = refusal, ["Rewrite Memory"] = Boat.Replace("plans to sell the boat", "said the boat leaks", StringComparison.Ordinal) };
         if (write.Length > 0)
-            replies["Write the boat"] = write;
+            replies["Write Memory the boat"] = write;
 
         await MakeSilver(SilverMaker(replies, sent));
 
@@ -2129,14 +2129,14 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         var sent = new List<System.Text.Json.Nodes.JsonObject>();
         var replies = new Dictionary<string, string>
         {
-            ["Find"] = $$"""{"memories":[{"about":"the boat","turns":["T2"]},{"about":"Rex slept","turns":["T2"],{{turnedDown}}}]}""",
-            ["Write the boat"] = Boat.Replace("M2", "M1", StringComparison.Ordinal),
-            ["Write"] = """{"memories":[{"about":"selling the boat","memory":"Alex Lee said the boat will be sold."}]}""",
+            ["Select Memories"] = $$"""{"memories":[{"about":"the boat","turns":["T2"]},{"about":"Rex slept","turns":["T2"],{{turnedDown}}}]}""",
+            ["Write Memory the boat"] = Boat.Replace("M2", "M1", StringComparison.Ordinal),
+            ["Write Memory"] = """{"memories":[{"about":"selling the boat","memory":"Alex Lee said the boat will be sold."}]}""",
         };
 
         await MakeSilver(SilverMaker(replies, sent, asked));
 
-        Assert.Equal((written, equivalenceClass), (asked.Count(each => each.Step == "Write"), equivalenceClass));
+        Assert.Equal((written, equivalenceClass), (asked.Count(each => each.Step == "Write Memory"), equivalenceClass));
         Assert.Contains($"2 Find {outcome} M2 [\"t2\"] >{(written == 2 ? "Rex slept." : "")} momentary", StepsIn(sent));
         Assert.Equal(written, MemoriesIn(sent).Count);
     }
@@ -2146,17 +2146,17 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
 
     // The rows say which prompts run and in what order, with no code naming one: a new one takes its place, one turned off is not asked, and one that can't be read changes nothing and is said.
     [Theory]
-    [InlineData("Say Again", 25, """{"memories":[{"id":"M1","memory":"Said again."}]}""", "Find, Write, Say Again, Who, What, When, Is It Really So", "Said again.", "")]
-    [InlineData("Say Again", 60, """{"memories":[{"id":"M1","memory":"Said again."}]}""", "Find, Write, Who, What, When, Is It Really So, Say Again, Who, What, When, Is It Really So", "Said again.", "")]
-    [InlineData("Split It", 25, """{"memories":[{"about":"the oars","memory":"A second one."}]}""", "Find, Write, Split It, Who, What, When, Who, What, When, Is It Really So, Is It Really So", "A second one.", "")]
-    [InlineData("Breaks", 25, "no JSON", "Find, Write, Breaks, Breaks, Who, What, When, Is It Really So", "Alex Lee plans to sell the boat.", "Breaks's reply about \"the boat\" could not be read, so it changed nothing")]
+    [InlineData("Say Again", 25, """{"memories":[{"id":"M1","memory":"Said again."}]}""", "Select Memories, Write Memory, Say Again, Check Details, Check Claims", "Said again.", "")]
+    [InlineData("Say Again", 60, """{"memories":[{"id":"M1","memory":"Said again."}]}""", "Select Memories, Write Memory, Check Details, Check Claims, Say Again, Check Details, Check Claims", "Said again.", "")]
+    [InlineData("Split It", 25, """{"memories":[{"about":"the oars","memory":"A second one."}]}""", "Select Memories, Write Memory, Split It, Check Details, Check Details, Check Claims, Check Claims", "A second one.", "")]
+    [InlineData("Breaks", 25, "no JSON", "Select Memories, Write Memory, Breaks, Breaks, Check Details, Check Claims", "Alex Lee plans to sell the boat.", "Breaks's reply about \"the boat\" could not be read, so it changed nothing")]
     public async Task ThePromptsInTheTableAreTheOnesThatRun(string name, int position, string reply, string ran, string memory, string says)
     {
         var asked = new List<(string Step, string Prompt)>();
         var sent = new List<System.Text.Json.Nodes.JsonObject>();
-        var replies = new Dictionary<string, string> { ["Find"] = """{"memories":[{"about":"the boat","turns":["T2"]}]}""", ["Write"] = Boat.Replace("M2", "M1", StringComparison.Ordinal), [name] = reply };
+        var replies = new Dictionary<string, string> { ["Select Memories"] = """{"memories":[{"about":"the boat","turns":["T2"]}]}""", ["Write Memory"] = Boat.Replace("M2", "M1", StringComparison.Ordinal), [name] = reply };
 
-        var made = await MakeSilver(SilverMaker(replies, sent, asked, versions: [PromptRow(name, position), PromptRow("Rewrite", 50, off: true)]));
+        var made = await MakeSilver(SilverMaker(replies, sent, asked, versions: [PromptRow(name, position), PromptRow("Rewrite Memory", 50, off: true)]));
 
         Assert.Equal(ran, string.Join(", ", asked.Select(each => each.Step)));
         Assert.Contains(MemoriesIn(sent), kept => kept.StartsWith(memory, StringComparison.Ordinal));
@@ -2166,7 +2166,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     private static string LandedRecord(string id = "t2", string conversation = "c1") => System.Text.Encoding.UTF8.GetString(SendEvent.Encode(new SilverMaking.Landed("u1", id, conversation, new DateTimeOffset(2026, 12, 2, 18, 0, 0, TimeSpan.Zero),
         "I'm going to sell the boat, it leaks.", "Noted.", [new SilverMaking.Bronze("C1", id, $"{id}|UserSummary|0", "Alex will sell the boat")]), SendEvent.BronzeLandedKind));
 
-    private static readonly Dictionary<string, string> BoatAlone = new() { ["Find"] = """{"memories":[{"about":"the boat","turns":["T1"]}]}""", ["Write"] = Boat.Replace("M2", "M1", StringComparison.Ordinal).Replace("T2", "T1", StringComparison.Ordinal).Replace("C2", "C1", StringComparison.Ordinal) };
+    private static readonly Dictionary<string, string> BoatAlone = new() { ["Select Memories"] = """{"memories":[{"about":"the boat","turns":["T1"]}]}""", ["Write Memory"] = Boat.Replace("M2", "M1", StringComparison.Ordinal).Replace("T2", "T1", StringComparison.Ordinal).Replace("C2", "C1", StringComparison.Ordinal) };
 
     // A turn handed on is made into Silver by itself, with its own mark in the same send, and the other records on the hub are left alone.
     [Fact]
@@ -2196,7 +2196,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         var sent = new List<System.Text.Json.Nodes.JsonObject>();
         var versions = off ? SilverMaking.Prompts.Select(prompt => PromptRow(prompt.Name, 1, off: true) with { PromptId = PromptTable.IdOf(prompt) }).ToList() : null;
 
-        await SilverMaker(new Dictionary<string, string> { ["Find"] = find }, sent, versions: versions).FollowAsync([LandedRecord()], lines.Add, errors.Add, CancellationToken.None, (time, _) => { waited.Add(time); return Task.CompletedTask; });
+        await SilverMaker(new Dictionary<string, string> { ["Select Memories"] = find }, sent, versions: versions).FollowAsync([LandedRecord()], lines.Add, errors.Add, CancellationToken.None, (time, _) => { waited.Add(time); return Task.CompletedTask; });
 
         Assert.True(waits == waited.Count && sent.Count == 0, $"{equivalenceClass}: {waited.Count} waits, {sent.Count} sent");
         Assert.Equal(off ? PromptTable.NoneInUse(PromptTable.SilverChunk) : "make_silver_chunks makes it by hand", (off ? lines : errors).Single()[^(off ? PromptTable.NoneInUse(PromptTable.SilverChunk).Length : "make_silver_chunks makes it by hand".Length)..]);
@@ -2213,7 +2213,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     public async Task ATurnsNodesAndMemoriesFailApart(string find, bool nodesFail, string kept, string byHand, string equivalenceClass)
     {
         var (lines, errors) = (new List<string>(), new List<string>());
-        var replies = find == "refused" ? new Dictionary<string, string> { ["Find"] = find } : BoatAlone;
+        var replies = find == "refused" ? new Dictionary<string, string> { ["Select Memories"] = find } : BoatAlone;
 
         await SilverMaker(replies, [], nodes: (_, _, _) => Task.FromResult(new maas.Functions.SilverTools.NodesMade(nodesFail ? "failed: busy" : "3 made", nodesFail))).FollowAsync([LandedRecord()], lines.Add, errors.Add, CancellationToken.None, NoWait);
 
@@ -2414,7 +2414,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     [InlineData("""{"name":"Say Less","tier":"Silver Chunk","words":"Shorter.","position":35,"reads":"Refused Memories","inUse":false}""", "35 Refused Memories off", "its place and its use given")]
     [InlineData("""{"name":"Say Less","tier":"Silver Node","words":"Shorter."}""", "tier is one of", "a tier that doesn't run from the table")]
     [InlineData("""{"name":"Say Less","tier":"Silver Node","words":"Shorter."}""", "tier is one of", "a tier whose steps the code still names")]
-    [InlineData("""{"name":"find","tier":"Silver Chunk","words":"Shorter."}""", "another prompt is named Find", "a name taken")]
+    [InlineData("""{"name":"find","tier":"Silver Chunk","words":"Shorter."}""", "was first named Find", "a name taken, by what its rows are kept by")]
     [InlineData("""{"name":"Say Less","tier":"Silver Chunk"}""", "there are no words", "no words")]
     [InlineData("""{"name":"Say Less","tier":"Bronze Chunk","words":"Shorter.","size":"Large"}""", "size chosen for Real-Time Chunk", "a size where the tier has one")]
     public void APromptIsAddedToATier(string body, string expected, string equivalenceClass)
@@ -2431,14 +2431,14 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
 
     // A step that never answered leaves the turns to the next run, nothing written and the mark where it stood; one memory's unreadable reply loses that memory alone, or it would hold back every turn after it.
     [Theory]
-    [InlineData("Find", "refused", true, -1, "the model did not answer")]
-    [InlineData("Write", "refused", true, -1, "one memory's call did not answer")]
-    [InlineData("Find", """{"memories":[{"about":"the la""", true, -1, "a reply cut short")]
-    [InlineData("Is It Really So", "refused", true, -1, "a check that did not answer")]
-    [InlineData("Find", "", false, -1, "no vector was had, so recall could never find them")]
-    [InlineData("Write the boat1", """{"memories":""", true, 2, "one unreadable reply, read when asked again")]
-    [InlineData("Write", """{"memories":""", true, 0, "every write unreadable")]
-    [InlineData("Write", """{"memories":[{"id":"M1","dropped":"joke"},{"id":"M2","dropped":"joke"}]}""", true, 0, "nothing worth writing")]
+    [InlineData("Select Memories", "refused", true, -1, "the model did not answer")]
+    [InlineData("Write Memory", "refused", true, -1, "one memory's call did not answer")]
+    [InlineData("Select Memories", """{"memories":[{"about":"the la""", true, -1, "a reply cut short")]
+    [InlineData("Check Claims", "refused", true, -1, "a check that did not answer")]
+    [InlineData("Select Memories", "", false, -1, "no vector was had, so recall could never find them")]
+    [InlineData("Write Memory the boat1", """{"memories":""", true, 2, "one unreadable reply, read when asked again")]
+    [InlineData("Write Memory", """{"memories":""", true, 0, "every write unreadable")]
+    [InlineData("Write Memory", """{"memories":[{"id":"M1","dropped":"joke"},{"id":"M2","dropped":"joke"}]}""", true, 0, "nothing worth writing")]
     public async Task AFailedReadIsMadeAgainByTheNextRun(string step, string reply, bool embeds, int written, string equivalenceClass)
     {
         var sent = new List<System.Text.Json.Nodes.JsonObject>();
@@ -2460,8 +2460,8 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         var made = await MakeSilver(SilverMaker(new Dictionary<string, string>(), [], asked, versions: [changed]));
 
         Assert.Equal("Finds what Alex Lee said.", PromptTable.InUse(PromptTable.SilverChunk, [changed])[0].For("Alex Lee").Words);
-        Assert.Contains(asked, each => each.Step == "Find");
-        Assert.EndsWith("prompts find 3, write in the code, who-what-when in the code, is-it-really-so in the code, rewrite in the code", made.Message);
+        Assert.Contains(asked, each => each.Step == "Select Memories");
+        Assert.EndsWith("prompts Select Memories 3, Write Memory in the code, Check Details in the code, Check Claims in the code, Rewrite Memory in the code", made.Message);
     }
 
     // Nothing new to read costs one query and no model.

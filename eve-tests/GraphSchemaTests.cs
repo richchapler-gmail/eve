@@ -4325,7 +4325,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         Assert.Equal((says, turn == "kept" ? 1 : 0, equivalenceClass), (made["stepsMessage"]!.GetValue<string>(), made["steps"]!.AsArray().Count, equivalenceClass));
         if (turn == "kept")
-            Assert.Equal("""{"tier":"Silver Chunk","prompt":"Write","place":20,"version":3,"outcome":"Written","why":"","memoryId":"M1","about":"","before":"","after":"Rex swam.","kind":"statement","from":["UserSummary|2"]}""", made["steps"]![0]!.ToJsonString());
+            Assert.Equal("""{"tier":"Silver Chunk","prompt":"Write Memory","key":"Write","place":20,"version":3,"outcome":"Written","why":"","memoryId":"M1","about":"","before":"","after":"Rex swam.","kind":"statement","from":["UserSummary|2"]}""", made["steps"]![0]!.ToJsonString());
     }
 
     // One walk through the pages in a real browser, which each test of what a person sees there reads.
@@ -4628,7 +4628,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, "#c3c9d1", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
         Assert.DoesNotContain("#111827", page, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("#6b7280", page, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(10, System.Text.RegularExpressions.Regex.Matches(page, @"wireTabs\(""\w+Tabs""").Count);
+        Assert.Equal(11, System.Text.RegularExpressions.Regex.Matches(page, @"wireTabs\(""\w+Tabs""").Count);
         Assert.DoesNotContain("dataset.index", page, StringComparison.Ordinal);
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, @"classList\.toggle\(""current"", button\.dataset\.tab === tab\)"));
     }
@@ -4840,12 +4840,6 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True(read.RootElement.GetProperty("more").GetBoolean());
     }
 
-    // What the Recall Rule Set calls a prompt that has another name in the code, until the owner has settled one name for both; each goes once its prompt is called as it is drawn.
-    private static readonly Dictionary<string, string> DrawnOtherwise = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["chunk turn"] = "Real-Time Chunk", ["find themes"] = "Find", ["write memory"] = "Write", ["check details"] = "Who, What, When", ["check truth"] = "Is It Really So", ["rewrite refused"] = "Rewrite", ["marry the same pair"] = "Marry Duplicates",
-    };
-
     // Added to a tier from the Prompts page, so in the table and not in the code.
     private static readonly string[] AddedOnThePage = ["ignore figurative"];
 
@@ -4859,11 +4853,10 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         foreach (var tier in PromptTable.Tiers)
         {
-            var drawn = boxes.Single(lines => lines[0] == tier.Name).Where(line => line.StartsWith('–')).Select(line => line[1..].Trim().Replace("+", "and", StringComparison.Ordinal)).ToList();
+            var drawn = boxes.Single(lines => lines[0] == tier.Name).Where(line => line.StartsWith('–')).Select(line => line[1..].Trim()).ToList();
             var named = PromptTable.All.Where(kept => kept.Tier == tier).Select(kept => kept.Prompt.Name.ToLowerInvariant()).ToList();
-            Assert.Equal(named, drawn.Except(AddedOnThePage).Select(name => (DrawnOtherwise.GetValueOrDefault(name) ?? name).ToLowerInvariant()));
+            Assert.Equal(named, drawn.Except(AddedOnThePage));
         }
-        Assert.All(DrawnOtherwise, each => Assert.NotEqual(each.Key, each.Value, StringComparer.OrdinalIgnoreCase));
 
         var keys = JsonSerializer.Deserialize<List<string>>(await RunWebInterfaceAsync("[...JSON.stringify(RULE_PICTURES).matchAll(/\\{([^{}\":]+)\\}/g)].map(each => each[1])"))!;
         Assert.NotEmpty(keys);
@@ -4940,7 +4933,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     {
         using var seen = JsonDocument.Parse(await PagesWalked.Value);
 
-        Assert.True($$$"""{"folded":[6,true,{{{(beside ? 1 : 2)}}},1,true],"listed":true,"alone":[true,false],"order":"Listen,Check,Find,Write","typed":"New words","sure":true,"tried":["{}","{\"Write\":\"New words\"}"],"pills":["A <b>shed</b>","New words"],"plain":true,"saved":["New words",1,false,true],"preview":[true,{{{(beside ? "true,false" : "false,true")}}}],"exact":[true,true],"safe":[true,0,true,2],"taken":["Listen","Another prompt is named Listen"],"renamed":["name,readVersion,newName","Write Memory",2,"Write Memory"],"sized":["chunk Large","Listen,Listen Again"],"list":[2,false,true,true],"beside":{{{(beside ? "true" : "false")}}},"beneath":{{{(beside ? "false" : "true")}}},"past":0}"""
+        Assert.True($$$"""{"folded":[3,true,1,1,true],"tabs":["Listen+","Find,Write,Check+","+","Judge,Listen Again",""],"alone":[true,false],"order":"Check,Find,Write","typed":"New words","sure":true,"tried":["{}","{\"Write\":\"New words\"}"],"pills":["A <b>shed</b>","New words"],"plain":true,"saved":["New words",1,false,true],"preview":[true,{{{(beside ? "true,false" : "false,true")}}}],"exact":[true,true],"safe":[true,0,true,2],"taken":["Listen","Another prompt is named Listen"],"renamed":["name,readVersion,newName","Write Memory",2,"Write Memory"],"sized":["chunk Large","Listen,Listen Again"],"list":[2,false,true,true],"beside":{{{(beside ? "true" : "false")}}},"beneath":{{{(beside ? "false" : "true")}}},"past":0}"""
             == seen.RootElement.GetProperty("widgets").GetProperty("prompts").GetProperty(width).GetRawText(), $"{equivalenceClass}: {seen.RootElement.GetProperty("widgets").GetProperty("prompts").GetProperty(width).GetRawText()}");
     }
 
