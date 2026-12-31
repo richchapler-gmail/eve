@@ -2,6 +2,17 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-31 · Build 1.2026.1231.1716 · Interface: Settings In The Menu
+
+Queue items q-bf53d43a25, points 8 to 12, and q-12b802d198. The owner asked that Manage be called Settings and hold its items, that Prompts be a line of the menu and not a tab, that the rules have a place of their own, and that the menu show the icons in place of the six dots.
+The side bar's last group is Settings, with a page each for Instructions, Prompts, Packing, Rules, Users, Interface and Purge. The page of tabs is gone, and the word Recall that stood before the tabs with it. Purge is last, with a gap above it, and its box is dark red. A kept link to a tab opens its page. A browser that kept an arrangement of its own has the group renamed once, the new pages where Settings stood and Purge last in its group; what was moved elsewhere stays there.
+Rules left Packing for its own page. The lowest score and the most packed are links there: each opens Packing with its setting in view and outlined. get_enrich_settings says which setting a rule stands on and the number as the rule says it.
+Every line of the side bar is its icon and its words, in two columns at every level, no wider than before. The icon is what a line is dragged by, and it moves to either side of the line under it, where before it could only go above. On a phone a finger held on a line for about half a second moves it, and one that passes over scrolls. No two pages or groups share an icon. The line is a Primitive, on the Interface page's new tab Side Bar with every icon and what it stands for.
+Found: a browser with no touch screen has no ontouchstart to set, so the first way of listening for a finger did nothing there and said nothing; the walk through the pages holds a line and moves it, and caught it. Renaming the Queue's line took its chevron into the name, and only the words are edited now.
+Not seen: the menu under a real finger, and the page signed in.
+Diagram check: no box draws the side bar or the pages under Settings, so none was touched.
+Substrate: Azure unchanged; Data Explorer unchanged; code 72 lines more; tests 7 cases more.
+
 ### 2026-12-31 · Build 1.2026.1231.1657 · Interface: Off On Switch
 
 Queue item q-b33b74bac1, all four points. After turning on Gold's two settings that morning the owner said a slider is not the control for what is only on or off.

@@ -462,6 +462,8 @@ public sealed class InstructionsTabTests
 
         Assert.Equal("At most 7 come back for each part of what you said.", Shown(RecallRules.MostPacked)["does"]!.ToString());
         Assert.Equal("A memory has to score 0.5 or more.", Shown(RecallRules.Bar)["does"]!.ToString());
+        Assert.All(new[] { (RecallRules.MostPacked, "mostPacked", "7"), (RecallRules.Bar, "similarityThreshold", "0.5"), (RecallRules.StandsOut, "", "") },
+            set => Assert.Equal((set.Item2, set.Item3), (Shown(set.Item1)["setting"]!.ToString(), Shown(set.Item1)["number"]!.ToString())));
         Assert.Equal("What was decided", Shown(RecallRules.IgnoreFigurative)["decision"]!["decided"]!.ToString());
         Assert.Null(Shown(RecallRules.GoldOnce)["decision"]);
         Assert.Equal("Nobody Has Asked You", Shown(RecallRules.Questions)["word"]!.ToString());

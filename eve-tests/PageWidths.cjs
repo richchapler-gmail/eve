@@ -593,6 +593,25 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
         answer.pressed = [alone === key, up === key, thumb === up];
         return answer;
     })()`);
+    // A line of the side bar moved: by the mouse from its icon and never from its words, by a finger held on it, and not by one that only passes over. An old link to a tab
+    // of Settings opens its page, and a rule's number brings its setting into view.
+    await showPage('settings/interface');
+    const sideBar = { landed: await evaluate('location.hash') };
+    Object.assign(sideBar, await evaluate(`(async () => {
+        const nav = $('nav'), wait = ms => new Promise(resolve => setTimeout(resolve, ms)), order = () => [...nav.querySelectorAll('.nav-item.in-group')].filter(line => line.getClientRects().length).map(line => line.dataset.page).join();
+        const words = [...nav.querySelectorAll('.nav-words')].filter(each => each.getClientRects().length).map(each => Math.round(each.getBoundingClientRect().left)), line = id => nav.querySelector('[data-page=' + id + ']');
+        const answer = { oneColumn: new Set(words).size === 1, came: order() }, top = id => line(id).getBoundingClientRect().top + 2, middle = id => { const box = line(id).getBoundingClientRect(); return { clientX: box.left + 30, clientY: box.top + box.height / 2 }; };
+        const drag = (from, id) => { const data = new DataTransfer(), fire = (kind, at, y) => at.dispatchEvent(new DragEvent(kind, { bubbles: true, cancelable: true, dataTransfer: data, clientY: y })); if (fire('dragstart', from, 0)) { fire('dragover', line(id).querySelector('a'), top(id)); fire('dragend', from, 0); } };
+        drag(line('purge').querySelector('.nav-icon'), 'instructions'); answer.byIcon = order();
+        drag(line('rules').querySelector('.nav-words'), 'purge'); answer.byWords = order() === answer.byIcon;
+        const finger = (kind, target, at) => target.dispatchEvent(new TouchEvent(kind, { bubbles: true, cancelable: true, touches: kind === 'touchend' ? [] : [new Touch({ identifier: 1, target, ...at })] }));
+        const hold = async (id, over, ms) => { const target = line(id).querySelector('a'); finger('touchstart', target, middle(id)); await wait(ms); finger('touchmove', target, { ...middle(over), clientY: top(over) }); const pressed = finger('touchend', target); await wait(LONG_PRESS_MILLISECONDS); return pressed; };
+        answer.passing = [await hold('users', 'purge', 0), order() === answer.byIcon]; answer.held = [await hold('users', 'purge', LONG_PRESS_MILLISECONDS + 50), order()];
+        $('navReset').click(); answer.reset = order() === answer.came;
+        const kept = callTool; callTool = async () => ({ settings: ['similarityThreshold', 'mostPacked'].map(key => ({ key, name: key, value: 1, least: 0, most: 9, step: 1, meaning: '', percent: false, historyName: key, savedAt: null, source: '', control: 'slider' })), rules: [] });
+        location.hash = '#packing/mostPacked'; await wait(200); answer.pointed = [...document.querySelectorAll('.callout.pointed')].map(each => each.dataset.callout).join(); callTool = kept;
+        return answer;
+    })()`));
     // In letters every console passes on whole, since the one on a Windows runner spoils an arrow or a curled quote.
-    console.log(JSON.stringify({ past, hidden, headings, desk, phone, widgets, packed, matched, photos, spike, graph, marks }).replace(/[\u0080-\uffff]/g, letter => '\\u' + letter.charCodeAt(0).toString(16).padStart(4, '0')));
+    console.log(JSON.stringify({ past, hidden, headings, desk, phone, widgets, packed, matched, photos, spike, graph, marks, sideBar }).replace(/[\u0080-\uffff]/g, letter => '\\u' + letter.charCodeAt(0).toString(16).padStart(4, '0')));
 }).then(() => server.close(), error => { console.error(error.stack); process.exitCode = 1; server.close(); }));
