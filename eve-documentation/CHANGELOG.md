@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-31 · Build 1.2026.1231.1716 · Interface: Settings In The Menu
+### 2026-12-31 · Build 1.2026.1231.1725 · Interface: Settings In The Menu
 
 Queue items q-bf53d43a25, points 8 to 12, and q-12b802d198. The owner asked that Manage be called Settings and hold its items, that Prompts be a line of the menu and not a tab, that the rules have a place of their own, and that the menu show the icons in place of the six dots.
 The side bar's last group is Settings, with a page each for Instructions, Prompts, Packing, Rules, Users, Interface and Purge. The page of tabs is gone, and the word Recall that stood before the tabs with it. Purge is last, with a gap above it, and its box is dark red. A kept link to a tab opens its page. A browser that kept an arrangement of its own has the group renamed once, the new pages where Settings stood and Purge last in its group; what was moved elsewhere stays there.
