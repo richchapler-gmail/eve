@@ -2,6 +2,15 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-31 · Build 1.2026.1231.515 · Testing: Queue Walk Waits Right
+
+Queue item q-aa54a00427. The walk through the pages in a real browser, which the page tests read, no longer fails when GitHub's computer is slow for a moment. It failed once so on #1019, a change that touches no page, and cost it a second build.
+The cause, proven before it was mended: the walk read the queue again, waited 150 milliseconds and kept the first row of What's Next. With every answer held back 130 milliseconds or more, the list was drawn after that, and the walk gave GitHub's failure and nothing else, "sameRow" false.
+Now it waits until What's Next has drawn its newest answer. Four more fixed waits went the same way: each page looked at for a control out of reach, the phone's Queue, the long turn on Transcripts and the graph wait until the page has been answered for all it asked. A page looked at too soon hid a control rather than failing, so that check is stronger too. Waits left as they were stand after a stand-in that answers at once, or wait on a timer of the page's own.
+With every answer 0, 130, 200, 400 and 1,000 milliseconds late the walk now sees the same each time, and on a quick machine it takes 16 seconds where it took 22.
+Diagram check: no box touched; tests alone, and nothing eve runs changes.
+Substrate: Azure unchanged; Data Explorer unchanged; code unchanged; tests unchanged in number, their page walk 14 lines more.
+
 ### 2026-12-31 · Build 1.2026.1231.448 · Security: Gold's Three Mends
 
 Queue item q-9b223521ce, found by the Security Manager and by eve reading #1019, and to be live before either of Gold's switches is turned on. Both are still off.
