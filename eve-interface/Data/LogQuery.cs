@@ -14,6 +14,7 @@ public static class LogQuery
     // Named here so a test can check them against eve-graph-schema.kql, since a dropped column would be an undifferentiated 400.
     // Eve MCP's tool and the function app's function that read these rows, one name for both, as every function is named.
     public const string ReadLogsFunctionName = "read_logs";
+    public const string SendLogFunctionName = "send_log";
 
     public static readonly IReadOnlyList<string> ProjectedColumns =
     [

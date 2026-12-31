@@ -8,11 +8,6 @@ namespace maas.Data;
 // filler around them. embed_turn asks for one per speaker as a turn lands. decision-recall-is-moving-to-four-lanes-built-when-first-used
 public static class TurnSummary
 {
-    // The models each job runs on when the function app has no setting naming one; deploy-manifest.json's summaryFamilies is what Deploy All
-    // writes. decision-every-summary-job-runs-on-haiku
-    public const string SummarizeModel = "claude-haiku-5-5";
-    public const string RestateModel = "claude-haiku-5-5";
-
     // Each job's Costs row Caller, so what chunking and restating spend, and on which model, read apart from each other and from the answers.
     public const string Caller = "summarize";
     public const string RestateCaller = "restate";
@@ -37,22 +32,38 @@ public static class TurnSummary
         "\"Alex thinks the Purge page should be named Governance\", never \"Alex thinks it should be Governance\". " +
         "A reply word such as agreed, yes, okay or no says what it answers: \"agreed the page should be named Governance\", never \"Agreed\" alone. ";
 
-    // The chunk prompt: best effort, a joke kept since it was said, judged by whether recall finds the turn. decision-a-chunk-leads-back-to-what-was-said
-    public const string Instruction =
-        "A line \"Speaking:\" says who is speaking. Break the rest of the text into its salient chunks, one per line, each a short plain sentence: the nouns, " +
-        "proper nouns, places, dates and numbers a later question might ask about, in the speaker's own words for names. Name the person each chunk " +
-        "is about, the speaker by their name and never as \"the speaker\" or \"the user\", and anyone else by the name the text gives them. " +
-        "Each line is one thing: one who, one verb and one what, so a sentence joined by and, but, so or because is two lines. A fact from a named " +
-        "speaker begins with their name and says: \"fact: Alex says there is a squirrel in the backyard\" and \"fact: Alex says the squirrel teases " +
+    // Who is speaking, to whom, and what the attachment mark is: said outright, or the model guesses and a line names nobody.
+    private const string WhoIsWho =
+        "I, me and my are the one speaking; you and your are the one spoken to; we and us are both of them, unless the words say otherwise. Write each by " +
+        "name, never as \"the speaker\", \"the answer\", \"the user\" or \"the person\". Anyone else goes by the name the text, or what was said before it, " +
+        "gives them. Where neither names them, say it as loosely as it was said, such as \"somebody\", and never guess a name. " +
+        "What follows " + TranscriptPlaceholders.AttachmentMark + " is a picture or a file sent with the words, and \"this\" or \"that\" said beside it usually means it. ";
+
+    // The chunk prompt: best effort, a joke kept as one since it was said, judged by whether recall finds the turn. decision-a-chunk-leads-back-to-what-was-said
+    public static ModelPrompt Instruction { get; } = new("Real-Time Chunk", "Breaks one side of a turn into short memories.", JobModels.Chunk,
+        "The line \"Speaking:\" says who is speaking, and \"Speaking to:\" who they are talking to. " + WhoIsWho +
+        "Break the rest of the text into its salient chunks, one per line, each a short plain sentence that says what the speaker meant: the nouns, " +
+        "proper nouns, places, dates and numbers a later question might ask about, in the speaker's own words for names. " +
+        "Each line is one thing: one who, one verb and one what, so a sentence joined by and, but, so or because is two lines. A fact begins with the " +
+        "speaker's name and says: \"fact: Alex says there is a squirrel in the backyard\" and \"fact: Alex says the squirrel teases " +
         "Blu\", never \"fact: A squirrel is in the backyard and teases Blu\". " +
         "Begin each line with its kind and a colon: fact for something that is so, opinion for something someone thinks, preference for something " +
-        "someone likes or wants, plan for something someone means to do, question for something someone asked; such as \"opinion: Alex thinks the " +
+        "someone likes or wants, plan for something someone means to do, question for something someone asked, joke for something said only to be funny; such as \"opinion: Alex thinks the " +
         "answers would be easier to see in bold\" or \"question: Alex asked whether instructions should come before the prompt\". " +
+        "A joke is teasing, sarcasm, a made-up picture or an exaggeration nobody means as true, and is marked so later nobody takes it for a fact: \"joke: Alex says " +
+        "the cat has fired the mailman\". A true thing told in a funny way is two lines, the true thing with its own kind and the joke with its. When a line " +
+        "may be meant, it is not a joke. " +
         "Write no date or time into a chunk unless the text itself names one: \"Alex was working through a checklist\", never " +
         "\"On 2026-12-07 Alex was working through a checklist\". Something one speaker asks or tells another to do is the other's to do: " +
-        "\"Alex was asked to press Run\", never \"eve will press Run\". When the speaker is \"" + AnswerSpeaker + "\", write each chunk as the claim " +
-        "itself, without saying who made it: \"The treebank is about 250,000 words of web text\". " +
-        NamesEveryThing + "Leave out greetings, filler and anything general. Write nothing else. If the text holds nothing worth keeping, answer " + NoFacts + ".";
+        "\"Alex was asked to press Run\", never \"" + ChunkQuestions.Eve + " will press Run\". When " + ChunkQuestions.Eve + " is speaking, write what she says is so as the claim " +
+        "itself, without \"" + ChunkQuestions.Eve + " says\": \"The treebank is about 250,000 words of web text\"; what she did, thinks, wants or means to do begins with her name. " +
+        NamesEveryThing + "Leave out greetings, filler and anything general. Write nothing else. If the text holds nothing worth keeping, answer " + NoFacts + ".")
+    {
+        Also = ["Says what kind each one is, such as an opinion, a plan or a joke."],
+        NeedsWords = [.. ChunkKinds.All.Where(kind => kind != ChunkKinds.Summary && !ChunkKinds.NotMeant.Contains(kind)), NoFacts],
+        BeforeSaving = "The next evaluation reads its whole history again with the new words, about $2 for PerLTQA, and its score can't be compared with the ones before.",
+        Caller = Caller,
+    };
 
     // The whole turn, both sides, restated in one line of the same shape every time, so the same question asked again is said the same way.
     // decision-every-turn-is-restated-as-one-summary
@@ -78,9 +89,6 @@ public static class TurnSummary
         return said.Length == 0 || string.Equals(said.TrimEnd('.'), NoFacts, StringComparison.OrdinalIgnoreCase) ? string.Empty : said;
     }
 
-    // The answer's side is said as the answer, not as eve: a model wrote it, and its chunks are claims, not someone's words.
-    public const string AnswerSpeaker = "the answer";
-
     // The name a person's own turns last recorded, for a turn through MCP, which carries only who they are, not what they are called.
     public static string PersonNameQuery(string userId)
         => string.Join("\n",
@@ -88,18 +96,6 @@ public static class TurnSummary
             $"| where {TranscriptUser.Is(KustoText.Quote(userId))} and isnotempty(tostring(Payload.UserDisplayName))",
             "| top 1 by Timestamp desc",
             "| project Name = tostring(Payload.UserDisplayName)");
-
-    // The words to summarize, after a line naming who said them and one saying the day, so a chunk is dated where it says when.
-    public static string Prompt(string text, string speaker = "", string day = "")
-    {
-        string said = (text ?? string.Empty).Trim();
-        string head = (speaker.Trim().Length > 0 ? $"Speaking: {speaker.Trim()}\n" : string.Empty) + (day.Trim().Length > 0 ? $"On: {day.Trim()}\n" : string.Empty);
-        return head + said;
-    }
-
-    // Every piece of a side to summarize, each a prompt of its own naming who spoke and when, together the whole text.
-    public static IReadOnlyList<string> Prompts(string text, string speaker = "", string day = "")
-        => Pieces(text).Select(piece => Prompt(piece, speaker, day)).ToArray();
 
     // The text in pieces of at most PieceLength, each ending at the last line break, or failing that the last space, inside the length.
     public static IReadOnlyList<string> Pieces(string text)

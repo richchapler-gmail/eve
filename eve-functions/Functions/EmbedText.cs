@@ -36,9 +36,11 @@ public sealed class EmbedText
     private readonly HttpClient _http;
     private readonly TokenCredential _credential;
     private readonly string? _uri;
+    private readonly Action<string> _warn;
 
-    public EmbedText(HttpClient http, TokenCredential credential, string? uri)
+    public EmbedText(HttpClient http, TokenCredential credential, string? uri, Action<string>? warn = null)
     {
+        _warn = warn ?? (_ => { });
         _http = http ?? throw new ArgumentNullException(nameof(http));
         _credential = credential ?? throw new ArgumentNullException(nameof(credential));
         _uri = uri;
@@ -111,25 +113,49 @@ public sealed class EmbedText
         return results;
     }
 
-    // A throttled request waits as Foundry asks, up to ten seconds, and is tried twice more.
+    // A throttled request waits as Foundry asks, up to ten seconds, and is tried twice more. One turned away is told once however it ends, since every
+    // answer's memory search shares the allowance and only the last refusal was ever seen.
     private async Task<(int Status, string Body)> PostAsync(string uri, IReadOnlyList<string> texts, CancellationToken cancellationToken)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(Timeout);
         AccessToken token = await _credential.GetTokenAsync(new TokenRequestContext([Scope]), deadline.Token).ConfigureAwait(false);
         string payload = RequestBody(texts);
+        string? turnedAway = null;
+        string ending = "no answer came in time";
+        var waited = TimeSpan.Zero;
 
-        for (int attempt = 0; ; attempt++)
+        try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Post, uri) { Content = new StringContent(payload, Encoding.UTF8, "application/json") };
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.Token);
-            using var response = await _http.SendAsync(request, deadline.Token).ConfigureAwait(false);
-            string body = await response.Content.ReadAsStringAsync(deadline.Token).ConfigureAwait(false);
-            if (response.StatusCode != HttpStatusCode.TooManyRequests || attempt >= ThrottleRetries)
-                return ((int)response.StatusCode, body);
-            await Task.Delay(Wait(response), deadline.Token).ConfigureAwait(false);
+            for (int attempt = 0; ; attempt++)
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Post, uri) { Content = new StringContent(payload, Encoding.UTF8, "application/json") };
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.Token);
+                using var response = await _http.SendAsync(request, deadline.Token).ConfigureAwait(false);
+                string body = await response.Content.ReadAsStringAsync(deadline.Token).ConfigureAwait(false);
+                if (response.StatusCode == HttpStatusCode.TooManyRequests)
+                    turnedAway = $"{ReadVectors((int)response.StatusCode, body, 1)[0].Refusal}{Allowance(response)}";
+                if (response.StatusCode != HttpStatusCode.TooManyRequests || attempt >= ThrottleRetries)
+                {
+                    ending = response.IsSuccessStatusCode ? "it then passed" : $"it ended refused, {(int)response.StatusCode}";
+                    return ((int)response.StatusCode, body);
+                }
+                var wait = Wait(response);
+                await Task.Delay(wait, deadline.Token).ConfigureAwait(false);
+                waited += wait;
+            }
+        }
+        finally
+        {
+            if (turnedAway is not null)
+                _warn($"embed_text was told to wait: {texts.Count} texts of {texts.Sum(text => text.Length)} characters, waited {waited.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture)} s, {ending}. {turnedAway}");
         }
     }
+
+    // What Foundry says of the allowance beside a refusal, each header as it was sent.
+    private static string Allowance(HttpResponseMessage response)
+        => string.Concat(response.Headers.Where(header => header.Key.StartsWith("retry-after", StringComparison.OrdinalIgnoreCase) || header.Key.StartsWith("x-ratelimit", StringComparison.OrdinalIgnoreCase))
+            .Select(header => $" | {header.Key}: {string.Join(", ", header.Value)}"));
 
     private static TimeSpan Wait(HttpResponseMessage response)
     {

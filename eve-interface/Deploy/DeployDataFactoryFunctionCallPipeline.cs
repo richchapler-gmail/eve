@@ -41,10 +41,13 @@ public abstract class DeployDataFactoryFunctionCallPipeline : IDeployStep
     private bool RetiresItsTrigger => RunByNightly || RunByClock;
 
     // What starts a job that has no trigger of its own, as the row says it; null for a job on its own schedule.
-    protected virtual string? StartedBy => RunByNightly ? "the nightly pipeline runs it" : RunByClock ? "the five-minute clock starts it" : null;
+    protected virtual string? StartedBy => RunByNightly ? "the nightly pipeline runs it" : RunByClock ? Paused ? "the five-minute clock starts it, once it is no longer paused" : "the five-minute clock starts it" : null;
 
     // True while the job is paused: its pipeline is still written, but no run proves it, since a run is the work the pause stops.
     protected virtual bool Paused => false;
+
+    // The word of an older job this one took over from, whose pipeline and trigger the row deletes; null for none.
+    protected virtual string? ReplacedJob => null;
 
     protected virtual string TriggerDescription => string.Empty;
 
@@ -77,9 +80,13 @@ public abstract class DeployDataFactoryFunctionCallPipeline : IDeployStep
 
     public string? ExpectedName(DeployContext context) => PipelineNameOf(context);
 
-    private string PipelineNameOf(DeployContext context) => $"{context.PermanentPrefix}pipeline_{Job}";
+    private string PipelineNameOf(DeployContext context) => PipelineNameOf(context, Job);
 
-    private string TriggerNameOf(DeployContext context) => $"{context.PermanentPrefix}trigger_{Job}";
+    private string TriggerNameOf(DeployContext context) => TriggerNameOf(context, Job);
+
+    private static string PipelineNameOf(DeployContext context, string job) => $"{context.PermanentPrefix}pipeline_{job}";
+
+    private static string TriggerNameOf(DeployContext context, string job) => $"{context.PermanentPrefix}trigger_{job}";
 
     public Task<DeployStepPresence> CheckAsync(DeployContext context, CancellationToken cancellationToken)
         => DeployProbe.GuardAsync(async () =>
@@ -100,11 +107,15 @@ public abstract class DeployDataFactoryFunctionCallPipeline : IDeployStep
                 return DeployDataFactoryPipelines.Compare(Id, PipelineNameOf(context), published, null, context);
 
             var trigger = await DeployDataFactoryPipelines.ReadTriggerAsync(http, factoryId, TriggerNameOf(context), cancellationToken);
-            return RetiresItsTrigger
+            var presence = RetiresItsTrigger
                 ? DeployDataFactoryPipelines.WithoutRetiredTrigger(
                     DeployDataFactoryPipelines.Compare(Id, PipelineNameOf(context), published, null, context), TriggerNameOf(context), trigger)
                 : DataFactoryTriggerRules.WithTriggerState(
                     DeployDataFactoryPipelines.Compare(Id, PipelineNameOf(context), published, trigger, context), TriggerNameOf(context), trigger, context.RunsSchedules);
+            return ReplacedJob is { } replaced
+                ? DeployDataFactoryPipelines.WithoutReplacedJob(presence, await DeployDataFactoryPipelines.ReadReplacedJobAsync(
+                    http, factoryId, PipelineNameOf(context, replaced), TriggerNameOf(context, replaced), cancellationToken))
+                : presence;
         });
 
     public async Task<DeployStepResult> RunAsync(DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)
@@ -146,11 +157,14 @@ public abstract class DeployDataFactoryFunctionCallPipeline : IDeployStep
                     $"{context.DataFactoryName}-pipeline-{Job}", Purpose, context, log, cancellationToken);
 
             if (Paused)
-                log.Detail($"the {Job} is paused, so no run proves it and the nightly pipeline leaves it out");
+                log.Detail($"the {Job} is paused, so no run proves it and nothing starts it");
             else
                 await ProveAsync(http, factoryId, pipelineName, content, definitionChanged, log, cancellationToken);
 
             var verified = await DeployDataFactoryPipelines.VerifyAsync(http, Id, factoryId, pipelineName, StartedBy is null ? triggerName : null, content, context, log, cancellationToken);
+
+            if (ReplacedJob is { } replaced)
+                await DeployDataFactoryPipelines.RetireReplacedJobAsync(http, factoryId, PipelineNameOf(context, replaced), TriggerNameOf(context, replaced), log, cancellationToken);
 
             log.Success($"{char.ToUpperInvariant(Job[0])}{Job[1..]} pipeline ready: {pipelineName}");
 
@@ -190,7 +204,7 @@ public abstract class DeployDataFactoryFunctionCallPipeline : IDeployStep
         switch (status)
         {
             case null:
-                DeployDataFactoryPipelines.WarnStillGoing(log, pipelineName, runId);
+                await DeployDataFactoryPipelines.WarnStillGoingAsync(http, factoryId, log, pipelineName, runId, cancellationToken);
                 return;
             case "Succeeded":
                 log.Detail($"proven: run {runId} succeeded");

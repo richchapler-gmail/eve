@@ -389,6 +389,10 @@ public class EnrichClientTests
         })).EnrichAsync(Prompt, "desktop");
 
         Assert.Equal((1, 1, 1), (enrichment.PackedTurnCap, enrichment.PackedTurnCount, enrichment.CutTurns.Count));
+        // Chunks are what is packed now, and a count of turns alone wrote "packed 0" to Logs under a prompt that held several.
+        var chunked = enrichment with { PackedTurns = [], PackedChunks = [new("t1", null, "Rex is a dog.", 0.9), new("t2", null, "Rex barks.", 0.8)], PackedTurnCap = 3,
+            Steps = [new EnrichStep(1, EnrichSteps.PackPrompt, 1, [])] };
+        Assert.Contains("packed 2 of a cap of 3; packed prompt:", Assert.Single(chunked.ToLogLines()), StringComparison.Ordinal);
         var kept = Assert.Single(enrichment.PackedTurns);
         Assert.Equal(("0.812", "You said: My dog's name is Rex."), (kept.Score, kept.FirstLine));
         Assert.Contains("Why: its meaning is 0.812 similar", kept.Body);
@@ -1104,7 +1108,7 @@ public sealed class AnsweredWithoutMemoryTests
     private static Enrichment EnrichedForTest()
         => new("What European countries has Maria been to?", PromptInterpretation.Empty, ["maria", "countries"], string.Empty, "packed prompt",
             [new EnrichStep(1, EnrichSteps.EmbedPrompt, 120, []), new EnrichStep(2, EnrichSteps.RecallTurns, 900, ["maria", "countries"]),
-             new EnrichStep(3, EnrichSteps.RecallSimilarTurns, 900, []), new EnrichStep(4, EnrichSteps.PackPrompt, 5, [])], TimeSpan.FromSeconds(2))
+             new EnrichStep(3, "rank turns", 900, []), new EnrichStep(4, EnrichSteps.PackPrompt, 5, [])], TimeSpan.FromSeconds(2))
         {
             PackedTurns = [new("2023-05-04T15:18:00Z", "t1", "", PrecedingPairs.Reason("t2"), "Nice pic", "Thanks"), new("2023-05-04T15:19:00Z", "t2", "0.484", "meaning 0.484", "Your trip?", "Solitude")],
             CutTurns = [new("2023-05-04T15:20:00Z", "t5", "0.45", "meaning 0.45; cut", "Paris?", "Yes")],

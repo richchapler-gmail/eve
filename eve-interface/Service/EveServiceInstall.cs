@@ -11,8 +11,8 @@ using System.Text.RegularExpressions;
 
 namespace maas.Service;
 
-// eve-service on this device, put in place by the desktop as an update is: published from the clone with eve-deploy beside it, started at the
-// owner's sign-in as his own account, since its job signs in through his Azure CLI, and published again whenever the running build moves.
+// eve-service on this device: the desktop installs it from the clone only when it is missing or will not run, since every update is the service's own,
+// which takes only a commit that passed. It starts at the owner's sign-in as his own account, since its job signs in through his Azure CLI.
 // platform-a-packaged-app-cannot-install-into-appdata-or-register-an-any-user-logon-task
 public static partial class EveServiceInstall
 {
@@ -71,13 +71,78 @@ public static partial class EveServiceInstall
             }
         }.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
 
-    // Publishes both, writes the settings, stops the copy running, swaps the folders and starts the new one; returns what happened in one line.
-    public static async Task<string> InstallAsync(string root, string tenantId, string subscriptionId, CancellationToken cancellationToken, string webInterface = "", string build = "")
-    {
-        string? repository = RepositoryFromRemote((await RunAsync("git", root, ["remote", "get-url", "origin"], cancellationToken)).Output);
-        if (repository is null)
-            throw new InvalidOperationException("the clone's origin is not a GitHub repository");
+    // The settings the running service should have; an address that could not be worked out this time keeps the one it holds.
+    public static string SettingsFor(string? held, string deployExecutable, string tenantId, string subscriptionId, string repository, string webInterface)
+        => Settings(deployExecutable, tenantId, subscriptionId, repository, webInterface.Length > 0 ? webInterface : HeldWebInterface(held));
 
+    private static string HeldWebInterface(string? held)
+    {
+        try { return string.IsNullOrWhiteSpace(held) ? string.Empty : (string?)JsonNode.Parse(held)?["Eve"]?["WebInterface"] ?? string.Empty; }
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException) { return string.Empty; }
+    }
+
+    // Installs only what is missing or will not run; a service that runs is left to update itself, started again only when its settings changed.
+    public static async Task<string> EnsureAsync(bool installed, Func<Task<bool>> isRunning, bool settingsCurrent, Func<Task> restart, Func<Task<bool>> staysRunning, Func<Task<string>> install)
+    {
+        if (!installed)
+            return await install();
+        if (await isRunning() && settingsCurrent)
+            return "eve-service runs and updates itself, nothing installed";
+        await restart();
+        return await staysRunning()
+            ? settingsCurrent ? "eve-service was not running, started again" : "eve-service started again with its new settings"
+            : $"eve-service would not run, installed again: {await install()}";
+    }
+
+    // A swap of its own can keep the service away for about a minute, so it is called not running only after a minute and a half.
+    private static readonly TimeSpan SwapWait = TimeSpan.FromSeconds(90);
+    private static readonly TimeSpan StartWait = TimeSpan.FromSeconds(30);
+
+    public static async Task<string> EnsureAsync(string root, string tenantId, string subscriptionId, CancellationToken cancellationToken, string webInterface = "", string build = "")
+    {
+        string repository = await RepositoryAsync(root, cancellationToken);
+        string settingsPath = Path.Combine(Folder(root), "service", "appsettings.json");
+        string? held = File.Exists(settingsPath) ? await File.ReadAllTextAsync(settingsPath, cancellationToken) : null;
+        string settings = SettingsFor(held, DeployExecutable(root), tenantId, subscriptionId, repository, webInterface);
+        return await EnsureAsync(
+            File.Exists(ServiceExecutable(root)),
+            async () =>
+            {
+                var clock = Stopwatch.StartNew();
+                while (!IsRunning() && clock.Elapsed < SwapWait)
+                    await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken);
+                return IsRunning();
+            },
+            held == settings,
+            async () =>
+            {
+                await StopAsync(root, cancellationToken);
+                await File.WriteAllTextAsync(settingsPath, settings, cancellationToken);
+                await RegisterAndStartAsync(root, cancellationToken);
+            },
+            async () =>
+            {
+                await Task.Delay(StartWait, cancellationToken);
+                return IsRunning();
+            },
+            () => InstallAsync(root, repository, settings, build, cancellationToken));
+    }
+
+    private static bool IsRunning()
+    {
+        var running = Process.GetProcessesByName("eve-service");
+        foreach (var process in running)
+            process.Dispose();
+        return running.Length > 0;
+    }
+
+    private static async Task<string> RepositoryAsync(string root, CancellationToken cancellationToken)
+        => RepositoryFromRemote((await RunAsync("git", root, ["remote", "get-url", "origin"], cancellationToken)).Output)
+            ?? throw new InvalidOperationException("the clone's origin is not a GitHub repository");
+
+    // Publishes both, writes the settings, stops the copy running, swaps the folders and starts the new one; returns what happened in one line.
+    private static async Task<string> InstallAsync(string root, string repository, string settings, string build, CancellationToken cancellationToken)
+    {
         string folder = Folder(root);
         string staging = Path.Combine(folder, "staging");
         if (Directory.Exists(staging))
@@ -88,13 +153,9 @@ public static partial class EveServiceInstall
             if (published.ExitCode != 0)
                 throw new InvalidOperationException($"dotnet publish {project} exited {published.ExitCode}");
         }
-        await File.WriteAllTextAsync(Path.Combine(staging, "service", "appsettings.json"), Settings(DeployExecutable(root), tenantId, subscriptionId, repository, webInterface), cancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(staging, "service", "appsettings.json"), settings, cancellationToken);
 
-        await RunAsync("schtasks", root, ["/End", "/TN", TaskName], cancellationToken);
-        foreach (var running in Process.GetProcessesByName("eve-service"))
-        {
-            try { running.Kill(entireProcessTree: true); running.WaitForExit(10_000); } catch (InvalidOperationException) { } finally { running.Dispose(); }
-        }
+        await StopAsync(root, cancellationToken);
         foreach (string part in new[] { "service", "deploy" })
         {
             string target = Path.Combine(folder, part);
@@ -104,10 +165,24 @@ public static partial class EveServiceInstall
         }
 
         // What the service updates itself from: the clone's commit and the build it is, so it moves to main's when main moves on.
-        await File.WriteAllTextAsync(Path.Combine(folder, "installed-commit.txt"), (await RunAsync("git", root, ["rev-parse", "HEAD"], cancellationToken)).Output.Trim(), cancellationToken);
-        await File.WriteAllTextAsync(Path.Combine(folder, "installed-build.txt"), build, cancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(folder, InstalledFiles.Commit), (await RunAsync("git", root, ["rev-parse", "HEAD"], cancellationToken)).Output.Trim(), cancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(folder, InstalledFiles.Build), build, cancellationToken);
+        await RegisterAndStartAsync(root, cancellationToken);
+        return $"eve-service installed in {folder}, started at sign-in as this account, following {repository}";
+    }
 
-        string taskFile = Path.Combine(folder, "eve-task.xml");
+    private static async Task StopAsync(string root, CancellationToken cancellationToken)
+    {
+        await RunAsync("schtasks", root, ["/End", "/TN", TaskName], cancellationToken);
+        foreach (var running in Process.GetProcessesByName("eve-service"))
+        {
+            try { running.Kill(entireProcessTree: true); running.WaitForExit(10_000); } catch (InvalidOperationException) { } finally { running.Dispose(); }
+        }
+    }
+
+    private static async Task RegisterAndStartAsync(string root, CancellationToken cancellationToken)
+    {
+        string taskFile = Path.Combine(Folder(root), "eve-task.xml");
         await File.WriteAllTextAsync(taskFile, TaskXml($"{Environment.UserDomainName}\\{Environment.UserName}", ServiceExecutable(root)), System.Text.Encoding.Unicode, cancellationToken);
         var created = await RunAsync("schtasks", root, ["/Create", "/F", "/TN", TaskName, "/XML", taskFile], cancellationToken);
         if (created.ExitCode != 0)
@@ -115,7 +190,6 @@ public static partial class EveServiceInstall
         var started = await RunAsync("schtasks", root, ["/Run", "/TN", TaskName], cancellationToken);
         if (started.ExitCode != 0)
             throw new InvalidOperationException($"schtasks could not start {TaskName}: {started.Output.Trim()}");
-        return $"eve-service installed in {folder}, started at sign-in as this account, following {repository}";
     }
 
     private static async Task<(int ExitCode, string Output)> RunAsync(string program, string root, IReadOnlyList<string> arguments, CancellationToken cancellationToken)

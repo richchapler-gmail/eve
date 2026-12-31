@@ -1,0 +1,400 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json.Nodes;
+using System.Threading;
+using System.Threading.Tasks;
+using maas.Data;
+
+namespace maas.Functions;
+
+// Silver nodes made from a turn as it lands, by follow_bronze, and Silver and Gold nodes made by hand from a named handful, which write only when told to; and all of them read back with
+// everything behind them. Nothing on a clock calls any of it. decision-silver-and-gold-nodes-are-versions-with-their-whole-lineage
+public sealed class NodeTools
+{
+    private readonly Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> _query;
+    private readonly Func<string, ModelPrompt, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>> _ask;
+    private readonly Func<ModelJob, CancellationToken, Task<string>> _modelFor;
+    private readonly EmbedTexts _embed;
+    private readonly Func<IReadOnlyList<byte[]>, CancellationToken, Task> _sendRecords;
+    private readonly Func<IReadOnlyList<byte[]>, CancellationToken, Task<bool>> _sendWhole;
+    private readonly Func<DateTimeOffset> _now;
+    private readonly Func<CancellationToken, Task<IReadOnlyList<PromptTable.Version>>> _prompts;
+
+    public NodeTools(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query,
+        Func<string, ModelPrompt, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>> ask, Func<ModelJob, CancellationToken, Task<string>> modelFor, EmbedTexts embed,
+        Func<IReadOnlyList<byte[]>, CancellationToken, Task> sendRecords, Func<IReadOnlyList<byte[]>, CancellationToken, Task<bool>> sendWhole, Func<DateTimeOffset>? now = null,
+        Func<CancellationToken, Task<IReadOnlyList<PromptTable.Version>>>? prompts = null)
+    {
+        _query = query;
+        _ask = ask;
+        _modelFor = modelFor;
+        _embed = embed;
+        _sendRecords = sendRecords;
+        _sendWhole = sendWhole;
+        _now = now ?? (() => DateTimeOffset.UtcNow);
+        _prompts = prompts ?? (static _ => Task.FromResult<IReadOnlyList<PromptTable.Version>>([]));
+    }
+
+    // What one making of Silver came to: the nodes, the words found to be no thing and what of the replies could not be read, or why there is none of it.
+    private sealed record SilverMade(IReadOnlyList<NodeTiers.SilverNode> Nodes, IReadOnlyList<NodeJudging.NodeVerdict> Verdicts, IReadOnlyDictionary<string, string> Prompts, string Model, long InputTokens, long OutputTokens, IReadOnlyList<string> Problems, string Failure)
+    {
+        // What each prompt did, for the rows kept beside the nodes.
+        public IReadOnlyList<PromptSteps.Row> Steps { get; init; } = [];
+    }
+
+    private static JsonObject Said(string message) => new() { ["message"] = message };
+
+    private static JsonArray Listed(IEnumerable<string> values) => new(values.Select(value => (JsonNode)JsonValue.Create(value)!).ToArray());
+
+    private static bool Asked(JsonObject body, string field) => body[field] is JsonValue value && value.TryGetValue(out bool yes) && yes;
+
+    private static string? Person(JsonObject body) => GraphDrawing.Text(body, NameAskingUser.UserIdField) is { Length: > 0 } id ? id : null;
+
+    // MCP tool: the Silver nodes the person's words in up to ten named turns would make, mistakes out and the forms of one word together, written only when write is true.
+    public async Task<JsonNode?> MakeSilverNodesAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        if (Person(body) is not { } userId)
+            return Said("No person was named, so no nodes are made.");
+        var turns = OperationalAnswer.Strings(body, NodeMaking.TurnsField).Distinct(StringComparer.Ordinal).ToList();
+        if (turns.Count is 0 or > NodeMaking.MostTurns)
+            return Said($"Name from 1 to {NodeMaking.MostTurns} turns by id; nothing was read.");
+
+        var made = await SilverAsync(userId, turns, cancellationToken).ConfigureAwait(false);
+        if (made.Failure.Length > 0)
+            return Said(made.Failure);
+        string kept = "nothing was written";
+        bool written = false;
+        if (Asked(body, NodeMaking.WriteField))
+            (written, kept) = await KeepAsync(made, cancellationToken).ConfigureAwait(false);
+        var wrong = made.Verdicts.Where(verdict => !verdict.IsThing).ToList();
+        // The counts alone, since a word of a person's is theirs and Logs is read by others.
+        AnswerInvoke.FailureLog?.Info($"{NodeMaking.SilverFunctionName}: {made.Nodes.Count} Silver nodes from {turns.Count} turns, {wrong.Count} words no thing, {made.Problems.Count} parts of a reply not read, {kept}, on {made.Model}", LogTypes.Function);
+        return new JsonObject
+        {
+            ["message"] = $"{made.Nodes.Count} Silver nodes, {wrong.Count} words no thing where they were said, {kept}",
+            ["written"] = written,
+            ["nodes"] = new JsonArray(made.Nodes.Select(node => (JsonNode)Shown(node, made.Prompts)).ToArray()),
+            ["wrong"] = new JsonArray(wrong.Select(verdict => (JsonNode)new JsonObject
+            {
+                ["word"] = verdict.NodeId, ["why"] = verdict.Reason, ["turn"] = verdict.TranscriptId, ["said"] = NodeJudging.Saying(made.Prompts.GetValueOrDefault(verdict.TranscriptId, string.Empty), verdict.NodeId),
+            }).ToArray()),
+            ["unread"] = Listed(made.Problems),
+            ["model"] = made.Model, ["inputTokens"] = made.InputTokens, ["outputTokens"] = made.OutputTokens,
+        };
+    }
+
+    // MCP tool: the Gold nodes named Silver nodes would make, every name for one thing joined, or, for a try before any Silver is kept, those named turns would.
+    public async Task<JsonNode?> MakeGoldNodesAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        if (Person(body) is not { } userId)
+            return Said("No person was named, so no nodes are made.");
+        var ids = OperationalAnswer.Strings(body, NodeMaking.NodesField).Distinct(StringComparer.Ordinal).ToList();
+        var turns = OperationalAnswer.Strings(body, NodeMaking.TurnsField).Distinct(StringComparer.Ordinal).ToList();
+        bool write = Asked(body, NodeMaking.WriteField);
+        if ((ids.Count == 0) == (turns.Count == 0) || ids.Count > NodeMaking.MostNumbered || turns.Count > NodeMaking.MostTurns)
+            return Said($"Name either up to {NodeMaking.MostNumbered} Silver nodes or up to {NodeMaking.MostTurns} turns, by id; nothing was read.");
+        // Gold holds the ids of the Silver behind it, so Silver that was only tried can't stand behind a row.
+        if (write && ids.Count == 0)
+            return Said("Gold is written from Silver nodes that are kept, so write the Silver first and name its nodes; nothing was made.");
+
+        IReadOnlyList<NodeTiers.SilverNode> nodes;
+        long inputTokens = 0, outputTokens = 0;
+        if (ids.Count > 0)
+            nodes = (await _query(NodeMaking.SilverQuery(userId, ids, [], []), cancellationToken).ConfigureAwait(false)).Select(NodeMaking.Silver).ToList();
+        else
+        {
+            var silver = await SilverAsync(userId, turns, cancellationToken).ConfigureAwait(false);
+            if (silver.Failure.Length > 0)
+                return Said(silver.Failure);
+            (nodes, inputTokens, outputTokens) = (silver.Nodes, silver.InputTokens, silver.OutputTokens);
+        }
+        if (nodes.Count == 0)
+            return Said("No Silver node stands there, so there is no Gold to make.");
+
+        var known = (await _query(NodeMaking.GoldQuery(userId, [], nodes.Select(node => node.SilverNodeId).ToList(), nodes.SelectMany(node => node.Forms).ToList()), cancellationToken).ConfigureAwait(false))
+            .Select(NodeMaking.Gold).ToList();
+        // A Silver node already in a Gold one stays there, and brings it what has come behind it since; the model is asked about the rest alone.
+        int HeldBy(NodeTiers.SilverNode node) => known.FindIndex(gold => gold.SilverNodeIds.Contains(node.SilverNodeId, StringComparer.Ordinal));
+        var asked = nodes.Where(node => HeldBy(node) < 0).ToList();
+        var held = nodes.Where(node => HeldBy(node) >= 0).ToList();
+        string model = await _modelFor(JobModels.Distill, cancellationToken).ConfigureAwait(false);
+        var prompts = await PromptsAsync(userId, nodes.SelectMany(node => NodeMaking.LastTurns(node.TranscriptIds)).Concat(known.SelectMany(node => NodeMaking.LastTurns(node.TranscriptIds))), cancellationToken).ConfigureAwait(false);
+        var reply = new NodeMaking.GoldReply([], []);
+        // One thing with nothing known beside it has no other name to be joined to.
+        if (asked.Count + known.Count > 1 && asked.Count > 0)
+        {
+            var (text, failure, readTokens, wroteTokens) = await _ask(model, NodeMaking.GoldInstruction, NodeMaking.GoldPrompt(
+                asked.Select(node => (node.Words, node.Forms, node.Type, NodeMaking.Sayings(node.Forms, node.TranscriptIds, prompts))).ToList(),
+                known.Select(node => (node.Words, node.Names, node.Type, NodeMaking.Sayings(node.Names, node.TranscriptIds, prompts))).ToList()), cancellationToken).ConfigureAwait(false);
+            inputTokens += readTokens;
+            outputTokens += wroteTokens;
+            if (failure.Length > 0 || NodeMaking.ReadGold(text, asked, known.Count) is not { } read)
+                return Said($"Nothing was made: {(failure.Length > 0 ? failure : "the answer could not be read")}");
+            reply = read;
+        }
+        else if (asked.Count > 0)
+            reply = new NodeMaking.GoldReply([new NodeMaking.Group(string.Empty, string.Empty, [0], -1)], []);
+
+        // The groups count places in one list, those asked about and then those held, so a known node both joined and already standing makes one row.
+        var all = asked.Concat(held).ToList();
+        var groups = reply.Groups.ToList();
+        foreach (var standing in held.Select((node, index) => (Place: asked.Count + index, Known: HeldBy(node))).GroupBy(each => each.Known))
+        {
+            int at = groups.FindIndex(group => group.Known == standing.Key);
+            var places = standing.Select(each => each.Place).ToList();
+            if (at >= 0)
+                groups[at] = groups[at] with { Places = groups[at].Places.Concat(places).ToList() };
+            else
+                groups.Add(new NodeMaking.Group(string.Empty, string.Empty, places, standing.Key));
+        }
+        var golds = NodeMaking.MakeGold(userId, groups, all, known, model, _now().UtcDateTime);
+
+        string kept = "nothing was written";
+        bool written = false;
+        if (write)
+            (written, kept) = await WriteAsync(golds.Select(gold => SendEvent.Encode(gold, SendEvent.GoldNodeKind)).ToList(), golds.Select(gold => gold.Words), cancellationToken).ConfigureAwait(false);
+        AnswerInvoke.FailureLog?.Info($"{NodeMaking.GoldFunctionName}: {golds.Count} Gold nodes from {nodes.Count} Silver, {reply.Unsure.Count} unsure, {kept}, on {model}", LogTypes.Function);
+        return new JsonObject
+        {
+            ["message"] = $"{golds.Count} Gold nodes from {nodes.Count} Silver, {reply.Unsure.Count} left apart as unsure, {kept}",
+            ["written"] = written,
+            ["nodes"] = new JsonArray(golds.Select(gold => (JsonNode)Shown(gold, prompts)).ToArray()),
+            ["unsure"] = new JsonArray(reply.Unsure.Select(pair => (JsonNode)new JsonObject
+            {
+                ["why"] = pair.Why,
+                ["nodes"] = new JsonArray(pair.Places.Select(at => (JsonNode)new JsonObject { ["words"] = asked[at].Words, ["said"] = NodeMaking.Sayings(asked[at].Forms, asked[at].TranscriptIds, prompts) }).ToArray()),
+            }).ToArray()),
+            ["model"] = model, ["inputTokens"] = inputTokens, ["outputTokens"] = outputTokens,
+        };
+    }
+
+    // MCP tool: a word or a node with its whole line: the Gold and Silver nodes it is in, each Bronze mention behind them, and the chunks and turn each came from.
+    public async Task<JsonNode?> GetNodeLineageAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        if (Person(body) is not { } userId)
+            return Said("No person was named, so no nodes are read.");
+        string word = GraphDrawing.Text(body, NodeMaking.WordField).ToLowerInvariant();
+        string id = GraphDrawing.Text(body, NodeMaking.IdField);
+        if ((word.Length == 0) == (id.Length == 0))
+            return Said("Name either a word or a node's id; nothing was read.");
+
+        IReadOnlyList<string> words = word.Length > 0 ? [word] : [];
+        IReadOnlyList<string> ids = id.Length > 0 ? [id] : [];
+        var gold = (await _query(NodeMaking.GoldQuery(userId, ids, ids, words), cancellationToken).ConfigureAwait(false)).Select(NodeMaking.Gold).ToList();
+        // Asked for a Silver node, its own line alone is wanted, not that of every other one its Gold joined.
+        bool goldAsked = word.Length > 0 || gold.Any(node => node.GoldNodeId == id);
+        var silver = (await _query(NodeMaking.SilverQuery(userId, goldAsked ? ids.Concat(gold.SelectMany(node => node.SilverNodeIds)).ToList() : ids, [], words), cancellationToken).ConfigureAwait(false)).Select(NodeMaking.Silver).ToList();
+        var behind = silver.SelectMany(node => node.BronzeNodeIds).ToHashSet(StringComparer.Ordinal);
+        var turns = silver.SelectMany(node => node.TranscriptIds).Distinct(StringComparer.Ordinal).ToList();
+        if (word.Length > 0)
+            turns = turns.Concat((await _query(NodeMaking.SaidInQuery(userId, word), cancellationToken).ConfigureAwait(false)).Select(row => row.Text("TranscriptId") ?? string.Empty)).Distinct(StringComparer.Ordinal).ToList();
+        if (turns.Count == 0)
+            return Said(word.Length > 0 ? "That word is on no node of yours." : "No current node has that id.");
+
+        var saidIn = (await _query(NodeMaking.SayingsQuery(userId, turns), cancellationToken).ConfigureAwait(false)).Take(NodeMaking.MostShown).ToList();
+        var shown = saidIn.Select(row => row.Text("TranscriptId") ?? string.Empty).ToList();
+        var mentions = shown.Count == 0 ? [] : await _query(NodeMaking.MentionsQuery(userId, shown), cancellationToken).ConfigureAwait(false);
+        var chunks = shown.Count == 0 ? [] : await _query(NodeMaking.ChunksQuery(userId, shown), cancellationToken).ConfigureAwait(false);
+        var prompts = saidIn.ToDictionary(row => row.Text("TranscriptId") ?? string.Empty, row => row.Text("Prompt") ?? string.Empty, StringComparer.Ordinal);
+        var bronze = saidIn.SelectMany(row => mentions.Where(mention => mention.Text("TranscriptId") == row.Text("TranscriptId"))
+            .Select(mention => (Word: mention.Text("NodeId") ?? string.Empty, Turn: row.Text("TranscriptId") ?? string.Empty, Said: row.Time("Timestamp"), Wrong: mention.Text("Wrong") ?? string.Empty)))
+            .Where(mention => mention.Word == word || behind.Contains(NodeTiers.BronzeNodeId(mention.Turn, TranscriptLanes.UserAuthor, mention.Word))).ToList();
+        return new JsonObject
+        {
+            ["message"] = $"{gold.Count} Gold, {silver.Count} Silver and {bronze.Count} Bronze nodes" + (turns.Count > shown.Count ? $", from the newest {shown.Count} of {turns.Count} turns" : string.Empty),
+            ["gold"] = new JsonArray(gold.Select(node => (JsonNode)Shown(node, prompts)).ToArray()),
+            ["silver"] = new JsonArray(silver.Select(node => (JsonNode)Shown(node, prompts)).ToArray()),
+            ["bronze"] = new JsonArray(bronze.Select(mention => (JsonNode)new JsonObject
+            {
+                ["id"] = NodeTiers.BronzeNodeId(mention.Turn, TranscriptLanes.UserAuthor, mention.Word), ["word"] = mention.Word, ["turn"] = mention.Turn, ["when"] = mention.Said?.UtcDateTime.ToString("o"),
+                ["said"] = NodeJudging.Saying(prompts[mention.Turn], mention.Word), ["wrong"] = mention.Wrong,
+                ["chunks"] = new JsonArray(chunks.Where(chunk => chunk.Text("TranscriptId") == mention.Turn && NodeJudging.Saying(chunk.Text("Chunk") ?? string.Empty, mention.Word).Length > 0)
+                    .Select(chunk => (JsonNode)new JsonObject { ["id"] = NodeMaking.ChunkId(chunk), ["chunk"] = chunk.Text("Chunk") }).ToArray()),
+            }).ToArray()),
+        };
+    }
+
+    // What some turns hold for Silver: the turns that are this person's, the mentions still to be made, how many words the graph took from them in all, and how many chunks stand beside them.
+    private sealed record Waiting(IReadOnlyList<NodeMaking.Turn> Turns, IReadOnlyList<NodeMaking.Mention> Mentions, int Words, int Chunks);
+
+    // A turn's words land with it half a minute after it is sent, and its chunks a moment later.
+    public static readonly TimeSpan BetweenLooks = TimeSpan.FromSeconds(5);
+    public static readonly TimeSpan LongestWait = TimeSpan.FromMinutes(2);
+
+    // follow_bronze's nodes for one turn, by the code make_silver_nodes runs, kept as they are made. decision-silver-follows-bronze
+    public async Task<SilverTools.NodesMade> FollowAsync(SilverMaking.Landed turn, Func<TimeSpan, CancellationToken, Task>? wait, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(turn.Prompt))
+            return new("nothing was typed, so there are none");
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        return await SilverTools.TryAsync(async () =>
+        {
+            var read = await LandedAsync(turn, wait, cancellationToken).ConfigureAwait(false);
+            if (read.Turns.Count == 0)
+                return new SilverTools.NodesMade($"the turn was not in {EveTables.Transcripts} after {LongestWait.TotalSeconds:0} s", Failed: true);
+            if (read.Mentions.Count is 0 or > NodeMaking.MostNumbered)
+                return new SilverTools.NodesMade(read.Words == 0 ? "no word of it is on the graph, so there are none"
+                    : read.Mentions.Count == 0 ? "made already" : $"it holds {read.Mentions.Count} words and {NodeMaking.MostNumbered} are read at a time, so none were made");
+            var made = await SilverAsync(turn.UserId, read, cancellationToken).ConfigureAwait(false);
+            var (written, kept) = await KeepAsync(made, cancellationToken).ConfigureAwait(false);
+            return new SilverTools.NodesMade($"{read.Mentions.Count} words judged, {made.Nodes.Count} Silver nodes, {made.Verdicts.Count(verdict => !verdict.IsThing)} words no thing, {made.Problems.Count} parts of a reply not read, {kept}, {clock.ElapsedMilliseconds} ms", !written);
+        }, why => new SilverTools.NodesMade($"failed: {why}", Failed: true), wait, cancellationToken).ConfigureAwait(false);
+    }
+
+    // The turn once it, its words and its chunks have landed, or as far as they had when the wait ran out.
+    private async Task<Waiting> LandedAsync(SilverMaking.Landed turn, Func<TimeSpan, CancellationToken, Task>? wait, CancellationToken cancellationToken)
+    {
+        int chunks = turn.Bronze.Count(chunk => chunk.Key.StartsWith($"{turn.TranscriptId}|{TranscriptLanes.UserSummaryAuthor}|", StringComparison.Ordinal));
+        bool stood = false;
+        for (var waited = TimeSpan.Zero; ; waited += BetweenLooks)
+        {
+            var read = await ReadAsync(turn.UserId, [turn.TranscriptId], cancellationToken).ConfigureAwait(false);
+            bool landed = read.Turns.Count > 0 && read.Chunks >= chunks;
+            // A turn that landed with no words most often holds none, which one more look tells from words a moment behind it.
+            if ((landed && (read.Words > 0 || stood)) || waited + BetweenLooks > LongestWait)
+                return read;
+            stood = landed;
+            await (wait ?? Task.Delay)(BetweenLooks, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private async Task<Waiting> ReadAsync(string userId, IReadOnlyList<string> asked, CancellationToken cancellationToken)
+    {
+        var turns = NodeMaking.Turns(await _query(NodeMaking.TurnsQuery(userId, asked), cancellationToken).ConfigureAwait(false));
+        if (turns.Count == 0)
+            return new Waiting([], [], 0, 0);
+        // Asked by the turns that came back alone, since Nodes holds no person and an id could be somebody else's.
+        var ids = turns.Select(turn => turn.TranscriptId).ToList();
+        var words = await _query(NodeMaking.MentionsQuery(userId, ids), cancellationToken).ConfigureAwait(false);
+        var rows = words.Where(row => (row.Text("Wrong") ?? string.Empty).Length == 0).ToList();
+        var chunks = await _query(NodeMaking.ChunksQuery(userId, ids), cancellationToken).ConfigureAwait(false);
+        // A mention stands in one Silver node, so one already in a node is not read again.
+        var standing = (await _query(NodeMaking.SilverQuery(userId, [], ids, []), cancellationToken).ConfigureAwait(false)).SelectMany(row => NodeMaking.Silver(row).BronzeNodeIds).ToHashSet(StringComparer.Ordinal);
+        var mentions = turns.SelectMany(turn => rows.Where(row => row.Text("TranscriptId") == turn.TranscriptId).Select(row => row.Text("NodeId") ?? string.Empty)
+            .Select(word => new NodeMaking.Mention(turn.TranscriptId, word, NodeJudging.Saying(turn.Prompt, word) is { Length: > 0 } said ? said : NodeJudging.NotAsWritten, NodeMaking.ChunkIds(chunks, turn.TranscriptId, word))))
+            .Where(mention => !standing.Contains(mention.BronzeNodeId)).ToList();
+        return new Waiting(turns, mentions, words.Count, chunks.Count);
+    }
+
+    private async Task<SilverMade> SilverAsync(string userId, IReadOnlyList<string> asked, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await SilverAsync(userId, await ReadAsync(userId, asked, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
+        }
+        catch (SilverTools.StepFailed error)
+        {
+            return new([], [], new Dictionary<string, string>(), string.Empty, 0, 0, [], $"Nothing was made: {error.Message}");
+        }
+    }
+
+    private async Task<SilverMade> SilverAsync(string userId, Waiting read, CancellationToken cancellationToken)
+    {
+        static SilverMade Failed(string failure) => new([], [], new Dictionary<string, string>(), string.Empty, 0, 0, [], failure);
+        var (turns, mentions) = (read.Turns, read.Mentions);
+        if (turns.Count == 0)
+            return Failed("None of those turns is yours with words in it, so no nodes are made.");
+        var prompts = turns.ToDictionary(turn => turn.TranscriptId, turn => turn.Prompt, StringComparer.Ordinal);
+        if (mentions.Count == 0)
+            return Failed("Every word of those turns is in a Silver node, judged no thing, or none was taken from them, so there is nothing to make.");
+        if (mentions.Count > NodeMaking.MostNumbered)
+            return Failed($"Those turns hold {mentions.Count} words and {NodeMaking.MostNumbered} are read at a time, so name fewer turns; nothing was made.");
+
+        string model = await _modelFor(JobModels.SilverNodes, cancellationToken).ConfigureAwait(false);
+        // Read once a making, so both prompts are of one moment.
+        var versions = await _prompts(cancellationToken).ConfigureAwait(false);
+        long inputTokens = 0, outputTokens = 0;
+        async Task<(string Text, string Error)> ask(ModelPrompt instruction, string given, CancellationToken token)
+        {
+            var (text, error, readTokens, wroteTokens) = await _ask(model, instruction, given, token).ConfigureAwait(false);
+            inputTokens += readTokens;
+            outputTokens += wroteTokens;
+            return (text, error);
+        }
+        var steps = new List<PromptSteps.Step>();
+        var reply = await SilverStepsAsync(ask, turns, mentions, prompt => PromptTable.InForce(prompt, versions), steps, cancellationToken).ConfigureAwait(false);
+        DateTime now = _now().UtcDateTime;
+        // A word whose verdict could not be read is kept in its node and given no verdict, so judge_nodes still asks about it.
+        return new SilverMade(NodeMaking.MakeSilver(userId, reply.Groups, mentions, model, now),
+            mentions.Select((mention, at) => (mention, at)).Where(each => !reply.Unread.Contains(each.at))
+                .Select(each => new NodeJudging.NodeVerdict(userId, each.mention.Word, each.mention.TranscriptId, !reply.Wrong.ContainsKey(each.at), reply.Wrong.GetValueOrDefault(each.at, string.Empty), model, now)).ToList(),
+            prompts, model, inputTokens, outputTokens, reply.Problems, string.Empty) { Steps = PromptSteps.Rows(userId, steps, now) };
+    }
+
+    // Judge the words, then group those that name a thing, each prompt's step added as it is read. Nothing is written here, so try_prompts runs these same steps.
+    public static async Task<NodeMaking.SilverReply> SilverStepsAsync(SilverTools.Ask ask, IReadOnlyList<NodeMaking.Turn> turns, IReadOnlyList<NodeMaking.Mention> mentions, Func<ModelPrompt, ModelPrompt> inForce, List<PromptSteps.Step> steps, CancellationToken cancellationToken)
+    {
+        var (judge, group) = (inForce(NodeJudging.Instruction), inForce(NodeMaking.GroupWords));
+        var judged = await SilverTools.AskAsync(ask, judge, NodeMaking.SilverPrompt(turns, mentions), text => NodeJudging.Read(text, mentions.Select(mention => mention.Word).ToList()), cancellationToken).ConfigureAwait(false);
+        steps.AddRange(PromptSteps.Judged(judge, turns, mentions, judged));
+        var places = Enumerable.Range(0, mentions.Count).Where(at => !judged.Wrong.ContainsKey(at)).ToList();
+        if (places.Count == 0)
+            return new NodeMaking.SilverReply([], judged.Wrong, judged.Unread, judged.Problems);
+        var things = places.Select(at => mentions[at]).ToList();
+        var grouped = await SilverTools.AskAsync(ask, group, NodeMaking.SilverPrompt(turns, things), text => NodeMaking.ReadGroups(text, things.Select(thing => thing.Word).ToList()), cancellationToken).ConfigureAwait(false);
+        steps.AddRange(PromptSteps.Grouped(group, turns, things, grouped));
+        // The second prompt counts only the things, so each of its places is put back among all the words.
+        return new NodeMaking.SilverReply(grouped.Groups.Select(each => each with { Places = each.Places.Select(at => places[at]).ToList() }).ToList(), judged.Wrong, judged.Unread, [.. judged.Problems, .. grouped.Problems]);
+    }
+
+    private async Task<IReadOnlyDictionary<string, string>> PromptsAsync(string userId, IEnumerable<string> turns, CancellationToken cancellationToken)
+    {
+        var ids = turns.Distinct(StringComparer.Ordinal).ToList();
+        return ids.Count == 0 ? new Dictionary<string, string>()
+            : (await _query(NodeMaking.SayingsQuery(userId, ids), cancellationToken).ConfigureAwait(false)).ToDictionary(row => row.Text("TranscriptId") ?? string.Empty, row => row.Text("Prompt") ?? string.Empty, StringComparer.Ordinal);
+    }
+
+    // Silver's nodes and the verdicts behind them.
+    private Task<(bool Written, string Kept)> KeepAsync(SilverMade made, CancellationToken cancellationToken)
+        => WriteAsync(made.Verdicts.Select(verdict => SendEvent.Encode(verdict, SendEvent.NodeVerdictKind)).Concat(made.Nodes.Select(node => SendEvent.Encode(node, SendEvent.SilverNodeKind))).ToList(),
+            made.Nodes.Select(node => node.Words), cancellationToken, made.Steps);
+
+    // The rows in one piece or not at all, since a node without its verdicts would be read again, then a vector for each name that has none.
+    private async Task<(bool Written, string Kept)> WriteAsync(IReadOnlyList<byte[]> rows, IEnumerable<string> names, CancellationToken cancellationToken, IReadOnlyList<PromptSteps.Row>? steps = null)
+    {
+        var (sent, unkept) = await SilverTools.SendWithStepsAsync(_sendWhole, rows, steps ?? [], cancellationToken).ConfigureAwait(false);
+        if (!sent)
+            return (false, "too large to be written in one piece, so nothing was written");
+        var (written, said) = await WriteVectorsAsync(names, cancellationToken).ConfigureAwait(false);
+        return (written, said + unkept);
+    }
+
+    private async Task<(bool Written, string Kept)> WriteVectorsAsync(IEnumerable<string> names, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var words = names.Distinct(StringComparer.Ordinal).ToList();
+            if (words.Count == 0)
+                return (true, "written");
+            var has = (await _query(NodeMaking.WithVectorQuery(words), cancellationToken).ConfigureAwait(false)).Select(row => row.Text("Entity") ?? string.Empty).ToHashSet(StringComparer.Ordinal);
+            var missing = words.Where(name => !has.Contains(name)).ToList();
+            if (missing.Count == 0)
+                return (true, "written");
+            var vectors = missing.Zip(await _embed(missing, cancellationToken).ConfigureAwait(false)).Where(pair => pair.Second.Vector is { Count: > 0 })
+                .Select(pair => SendEvent.Encode(MemoryVectors.Record(pair.First, pair.Second.Vector!, _now()), SendEvent.EntityVectorKind)).ToList();
+            if (vectors.Count > 0)
+                await _sendRecords(vectors, cancellationToken).ConfigureAwait(false);
+            return (true, vectors.Count == missing.Count ? "written" : $"written, {missing.Count - vectors.Count} without a vector");
+        }
+        catch (Exception error) when (error is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            // The nodes are kept by now, so this is said and never reads as nothing written.
+            return (true, $"written, and their vectors failed: {ExceptionText.Of(error)}");
+        }
+    }
+
+    private static JsonObject Shown(NodeTiers.SilverNode node, IReadOnlyDictionary<string, string> prompts)
+        => new()
+        {
+            ["id"] = node.SilverNodeId, ["words"] = node.Words, ["forms"] = Listed(node.Forms), ["type"] = node.Type, ["said"] = NodeMaking.Sayings(node.Forms, node.TranscriptIds, prompts),
+            ["bronzeNodeIds"] = Listed(node.BronzeNodeIds), ["chunkIds"] = Listed(node.ChunkIds), ["transcriptIds"] = Listed(node.TranscriptIds), ["made"] = node.Made.ToString("o"),
+        };
+
+    private static JsonObject Shown(NodeTiers.GoldNode node, IReadOnlyDictionary<string, string> prompts)
+        => new()
+        {
+            ["id"] = node.GoldNodeId, ["words"] = node.Words, ["names"] = Listed(node.Names), ["type"] = node.Type, ["said"] = NodeMaking.Sayings(node.Names, node.TranscriptIds, prompts),
+            ["silverNodeIds"] = Listed(node.SilverNodeIds), ["bronzeNodeIds"] = Listed(node.BronzeNodeIds), ["chunkIds"] = Listed(node.ChunkIds), ["transcriptIds"] = Listed(node.TranscriptIds), ["made"] = node.Made.ToString("o"),
+        };
+}

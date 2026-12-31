@@ -573,17 +573,26 @@ public sealed class PolicyExemptionTests
         Assert.True(result.Count == missing, $"{equivalenceClass}: {string.Join(", ", result)}");
     }
 
-    // Locked down: a member neither declared nor deploying is taken out, and the declared and the deployer stay.
+    // Locked down: a member neither declared, nor made for this group by add_user, nor deploying is taken out. The mark names the group, so a person a test
+    // copy made is nobody here, and any other worker type is no mark.
     [Theory]
     [InlineData("""{"value":[{"id":"g1","mail":"alex@contoso.com"},{"id":"me"}]}""", 0, "only the declared and you")]
     [InlineData("""{"value":[{"id":"g1","mail":"alex@contoso.com"},{"id":"x","mail":"someone@example.org"}]}""", 1, "one member nobody declared")]
+    [InlineData("""{"value":[{"id":"x","userPrincipalName":"alex-phone@contoso.com","employeeType":"eveusers"}]}""", 0, "one add_user made for this group")]
+    [InlineData("""{"value":[{"id":"x","userPrincipalName":"alex-phone@contoso.com","employeeType":"evetestusers"}]}""", 1, "one made for a test copy's group")]
+    [InlineData("""{"value":[{"id":"x","mail":"someone@example.org","employeeType":"Employee"}]}""", 1, "one whose worker type somebody else wrote")]
     public void EveUsersTakesOutWhoeverTheManifestDoesNotDeclare(string members, int extras, string equivalenceClass)
-        => Assert.True(DeployEveUsers.UndeclaredMembers(["alex@contoso.com"], Members(members), "me").Count == extras, equivalenceClass);
+        => Assert.True(DeployEveUsers.UndeclaredMembers(["alex@contoso.com"], Members(members), "me", "eveusers").Count == extras, equivalenceClass);
+
+    // Whoever stays in for add_user's mark alone is named at every run, so one nobody remembers is seen; the declared and the person deploying are not.
+    [Fact]
+    public void EveUsersNamesWhoStaysForTheMarkAlone()
+        => Assert.Equal("x", Assert.Single(DeployEveUsers.KeptByMark(["alex@contoso.com"], Members("""{"value":[{"id":"g1","mail":"alex@contoso.com","employeeType":"eveusers"},{"id":"me","employeeType":"eveusers"},{"id":"y","employeeType":"evetestusers"},{"id":"x","employeeType":"eveusers"}]}"""), "me", "eveusers")).Id);
 
     // A clone with no local settings file declares nobody, and that must not empty the group of the people already in it.
     [Fact]
     public void EveUsersTakesNobodyOutWhenNobodyIsDeclared()
-        => Assert.Empty(DeployEveUsers.UndeclaredMembers([], Members("""{"value":[{"id":"g1","mail":"alex@contoso.com"},{"id":"me"}]}"""), "me"));
+        => Assert.Empty(DeployEveUsers.UndeclaredMembers([], Members("""{"value":[{"id":"g1","mail":"alex@contoso.com"},{"id":"me"}]}"""), "me", "eveusers"));
 
     // list_users marks who is asking, gives a person with no name an empty one rather than leaving them out, and carries nothing anybody said.
     [Fact]
@@ -634,14 +643,15 @@ public sealed class PolicyExemptionTests
     {
         using var organization = System.Text.Json.JsonDocument.Parse("""{"value":[{"verifiedDomains":[{"name":"contoso.com","isDefault":false},{"name":"contoso.onmicrosoft.com","isDefault":true}]}]}""");
         string domain = Assert.IsType<string>(maas.Data.AddUser.DefaultDomain(organization.RootElement));
-        var body = maas.Data.AddUser.UserBody("alex-phone", "Alex Doe", domain, maas.Data.AddUser.OneTimePassword());
+        var body = maas.Data.AddUser.UserBody("alex-phone", "Alex Doe", domain, maas.Data.AddUser.OneTimePassword(), "eveusers");
         Assert.Equal("alex-phone@contoso.onmicrosoft.com", body["userPrincipalName"]!.GetValue<string>());
+        Assert.Equal("eveusers", Assert.Single(Members($$"""{"value":[{"id":"x","employeeType":{{body["employeeType"]!.ToJsonString()}}}]}""")).MadeFor);
         Assert.True(body["passwordProfile"]!["forceChangePasswordNextSignIn"]!.GetValue<bool>());
         Assert.Equal(16, body["passwordProfile"]!["password"]!.GetValue<string>().Length);
     }
 
     // add_user asks Entra only to make the account and to put it in the one group, so its identity needs no permission to read the directory; and a
-    // group that refuses it never costs the caller the password of an account already made.
+    // group that refuses it never costs the caller the password of an account already made. Logs say who added which account, and never the password.
     [Theory]
     [InlineData(201, 204, true, true, "both allowed")]
     [InlineData(201, 403, true, false, "the group refuses her, so the account stands outside it")]
@@ -658,20 +668,23 @@ public sealed class PolicyExemptionTests
                 Content = new System.Net.Http.StringContent(making ? """{"id":"new-person"}""" : string.Empty)
             });
         }));
-        var addUser = new maas.Data.AddUser(_ => System.Threading.Tasks.Task.FromResult("token"), http, "evetestfunc", "contoso.onmicrosoft.com", "group-id");
-        var body = new System.Text.Json.Nodes.JsonObject { ["name"] = "alex-phone" };
+        var logged = new List<string>();
+        var addUser = new maas.Data.AddUser(_ => System.Threading.Tasks.Task.FromResult("token"), http, "evetestfunc", "contoso.onmicrosoft.com", "group-id", logged.Add);
+        var body = new System.Text.Json.Nodes.JsonObject { ["name"] = "alex-phone", ["userId"] = "test-person" };
 
         if (!answers)
         {
             var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => addUser.RunAsync(body, default));
             Assert.True(refused.Message == maas.Data.AddUser.NotGranted, equivalenceClass);
             Assert.Equal(["POST /v1.0/users"], asked);
+            Assert.Empty(logged);
             return;
         }
 
         var answer = (await addUser.RunAsync(body, default))!;
         Assert.True(answer["inGroup"]!.GetValue<bool>() == inGroup, equivalenceClass);
         Assert.Equal(16, answer["oneTimePassword"]!.GetValue<string>().Length);
+        Assert.Equal([$"add_user: test-person added the account new-person, {(inGroup ? "in" : "not in")} evetestusers"], logged);
         Assert.Equal(!inGroup, answer["note"]!.GetValue<string>().Contains(maas.Data.AddUser.NotOwner, StringComparison.Ordinal));
         Assert.Equal(["POST /v1.0/users", "POST /v1.0/groups/group-id/members/$ref"], asked);
     }

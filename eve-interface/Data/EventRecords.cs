@@ -65,8 +65,8 @@ public static class PromptPacker
     // v8 packed the recalled turns as one table and chunks as a Chunks block; v9 packs each memory under its place; v10 puts the question last;
     // v11 sets a prompt of several chunks out chunk by chunk, each with its own memories.
     // v12 packs at most Most Packed under each chunk, where v11 shared the places among them all, and only what stands out for that chunk; v13 packs nothing under a chunk that names nothing;
-    // v14 packs up to three times Most Packed for a chunk that asks for a count, an order or a list.
-    public const string Version = "v14";
+    // v14 packs up to three times Most Packed for a chunk that asks for a count, an order or a list; v15 packs Most Packed for every chunk again.
+    public const string Version = "v15";
 }
 
 // TurnConfigurationCapture carries every TurnConfigurations column by name, the retired seats as "": decision-schema-changes-may-only-append.

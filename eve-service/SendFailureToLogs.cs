@@ -1,8 +1,8 @@
 namespace maas.Service;
 
-// A job's failure written to eve's Logs as an ERROR row, Type service, through eve-deploy signed in as the person rows are, so eve and the web
+// A job's failure written to eve's Logs as an ERROR row, Type service, by the way this device logs, so eve and the web
 // read the whole reason; written when it first appears or its reason changes, not on every pass it repeats.
-public sealed class SendFailureToLogs(string deployExecutable, string tenantId, string subscriptionId)
+public sealed class SendFailureToLogs(Func<string, CancellationToken, Task<bool>> send)
 {
     private readonly Dictionary<string, string> _written = new(StringComparer.Ordinal);
 
@@ -18,8 +18,7 @@ public sealed class SendFailureToLogs(string deployExecutable, string tenantId, 
             if (!IsNew(_written.GetValueOrDefault(result.Name), result))
                 continue;
 
-            var finished = await RunDeploy.RunAsync(deployExecutable, tenantId, subscriptionId, ["service-failure", Message(result)], cancellationToken);
-            if (finished.ExitCode == 0)
+            if (await send(Message(result), cancellationToken))
                 _written[result.Name] = result.Detail;
         }
     }

@@ -20,7 +20,7 @@ public static class TranscriptPageQuery
         string channelFilter = string.IsNullOrEmpty(channel) || !TurnTimingAnalysis.Channels.Any(choice => choice.Channel == channel)
             ? string.Empty
             : $"\n| where Channel == {KustoText.Quote(channel)}";
-        return $@"let TranscriptPage = {table}
+        return $@"let TranscriptPage = materialize({table}
 | where Role != '{TranscriptRoles.Feedback}'{userFilter}
 | extend RowPrompt = iif(Role == '{TranscriptRoles.Exchange}', Prompt, '')
 | extend RowResponse = iif(Role == '{TranscriptRoles.Exchange}', Response, '')
@@ -53,7 +53,7 @@ public static class TranscriptPageQuery
 | order by Timestamp desc, ExchangeId asc
 | serialize RowNumber = row_number()
 | where RowNumber > {skip}
-| take {rowCount + 1};
+| take {rowCount + 1});
 TranscriptPage
 | lookup kind=leftouter ({SavedPackedPrompts}) on ExchangeId
 | extend PackedPrompt = iif(isempty(PackedPrompt), coalesce(SavedPackedPrompt, ''), PackedPrompt)

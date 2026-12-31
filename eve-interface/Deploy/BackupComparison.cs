@@ -71,6 +71,10 @@ public static class BackupComparison
             | project {string.Join(", ", schema.Split(',').Select(column => column.Split(':', 2)[0].Trim()))}
             """;
 
+    // Every row from before the export began, for a copy that holds none of them: nothing is compared or sorted, which a large table's vectors make costly.
+    public static string EveryOldQuery(string table, string startCursor)
+        => $"{table} | where isnull(ingestion_time()) or cursor_before_or_at({KustoText.Quote(startCursor)})";
+
     public static Gap Read(string queryResponse)
     {
         var row = KustoTable.Read(queryResponse).First();
@@ -93,17 +97,16 @@ public static class BackupComparison
         return (schema, startCursor);
     }
 
-    // Writes into the copy what it lacks from before its export began, by the command that adds rows to that copy, then compares again, so what is
+    // Writes into the copy what it lacks from before its export began, by add, which is handed how many rows and the query that gives them, then compares again, so what is
     // reported is what the copy now holds. Nothing lacking, nothing is written.
-    public static async Task<Gap> FillAsync(DataExplorerClient kusto, string table, string copy, string addCommand, string? startCursor, TimeSpan settledAfter,
+    public static async Task<Gap> FillAsync(DataExplorerClient kusto, string table, string copy, Func<long, string, Task> add, string? startCursor, TimeSpan settledAfter,
         CancellationToken cancellationToken)
     {
         var gap = await CompareAsync(kusto, table, copy, startCursor, settledAfter, cancellationToken);
         if (gap.MissingOld == 0)
             return gap;
         var (schema, cursor) = await ReadBasisAsync(kusto, table, startCursor, cancellationToken);
-        await kusto.ExecuteAsync($"{table}'s copy is given {gap.MissingOld} rows from before its export began",
-            $"{addCommand} <| {MissingOldQuery(table, copy, schema, cursor, settledAfter)}", cancellationToken);
+        await add(gap.MissingOld, gap.MissingOld == gap.Old ? EveryOldQuery(table, cursor) : MissingOldQuery(table, copy, schema, cursor, settledAfter));
         return await CompareAsync(kusto, table, copy, startCursor, settledAfter, cancellationToken) with { Filled = gap.MissingOld };
     }
 
@@ -156,11 +159,14 @@ public static class BackupComparison
                     return $"The backup check's rehearsal judged {found} wrongly";
             }
 
-            foreach (long filled in new long[] { 1, 0 })
+            // One row short, then none, then a copy holding nothing, which takes every old row at once and leaves the newer one to the export.
+            foreach (var (emptied, expected) in new (bool, Gap)[] { (false, new(5, 4, 0, 0, 1)), (false, new(5, 4, 0, 0)), (true, new(5, 4, 1, 0, 4)) })
             {
-                var whole = await FillAsync(kusto, RehearsalTable, RehearsalCopy, $".append {RehearsalCopy}", cursor, TimeSpan.Zero, cancellationToken);
-                if (whole != new Gap(5, 4, 0, 0, filled))
-                    return $"The backup fill's rehearsal expected {filled} written and nothing missing, and found {whole}";
+                if (emptied)
+                    await Run($".clear table {RehearsalCopy} data");
+                var whole = await FillAsync(kusto, RehearsalTable, RehearsalCopy, (_, query) => Run($".append {RehearsalCopy} <| {query}"), cursor, TimeSpan.Zero, cancellationToken);
+                if (whole != expected)
+                    return $"The backup fill's rehearsal expected {expected} and found {whole}";
             }
 
             return null;

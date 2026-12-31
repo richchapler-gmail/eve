@@ -16,6 +16,10 @@ public sealed record DataExplorerCalls(
 {
     private static readonly TimeSpan KustoTimeout = TimeSpan.FromMinutes(2);
 
+    // Behind QueryRules.WithNothingToRun, for whatever else a plan may run: the cluster gives a plan up by itself, 30 seconds past this.
+    // platform-a-query-plan-runs-what-stands-in-a-toscalar
+    public static readonly TimeSpan PlanLimit = TimeSpan.FromSeconds(5);
+
     // As the function app's identity, a throttled call sent again.
     public static DataExplorerCalls Over(NonRetryingKustoClient kusto, NonRetryingKustoClient ingestion)
     {
@@ -35,14 +39,15 @@ public sealed record DataExplorerCalls(
             {
                 return await Send(call, token).ConfigureAwait(false);
             }
-            catch (TimeoutException) when (!token.IsCancellationRequested)
+            catch (TimeoutException failure) when (failure is not maas.Diagnostics.DataExplorerStoppedException && !token.IsCancellationRequested)
             {
                 return await Send(call, token).ConfigureAwait(false);
             }
         }
 
         return new DataExplorerCalls(
-            (command, token) => Send(attempt => kusto.CommandAsync(command, KustoTimeout, attempt), token),
+            (command, token) => Send(attempt => kusto.PostAsync(NonRetryingKustoClient.CommandPath, command, KustoTimeout, attempt,
+                QueryRules.IsPlan(command) ? PlanLimit : null), token),
             (query, token) => Read(attempt => kusto.QueryV1Async(query, KustoTimeout, attempt), token),
             token => Read(attempt => ingestion.CommandAsync(BulkIngestCommands.IngestionResourcesCommand, KustoTimeout, attempt), token));
     }

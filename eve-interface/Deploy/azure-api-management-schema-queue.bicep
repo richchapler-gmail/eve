@@ -33,7 +33,7 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
               next: {
                 type: 'integer'
-                description: 'How many of What\'s Next to give instead of the list: the open items eve takes up next, with nothing beneath them or waited on still undone, neither recurring nor already in flight, most important first; one name\'s own when owner names a person, a developer, a tester or a manager.'
+                description: 'How many of What\'s Next to give instead of the list: the open items eve takes up next, with nothing beneath them or waited on still undone and not already in flight: what stops eve, then what is due by now, recurring items among it, then the person\'s priorities in their order, then the rest, each saying which in because; one name\'s own when owner names a person, a developer, a tester or a manager.'
               }
               inFlight: {
                 type: 'boolean'
@@ -62,11 +62,11 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
               title: {
                 type: 'string'
-                description: 'What the item is, in a few words; needed for a new item.'
+                description: 'A category, a colon and at most four words in Proper Case, such as Security: Your Press Only; what it does for the person is the description\'s first line. The categories: Error, Cost, Security, DevOps, Documentation, Interface, Server, Testing, Hardware, Governance, Developer, Veracity, Memory, Deploy, Queue, Personal, Money, Health, GitHub. Needed for a new item; the owner\'s own list is worded as he likes.'
               }
               description: {
                 type: 'string'
-                description: 'What it means, in the owner\'s words where they were given.'
+                description: 'Its first line says in one plain sentence what the person gains, and is shown beneath the title; then what it means, in the owner\'s words where they were given. A question of subject approvals whose shown words say "pull request N goes live" goes live with no press when, under "For the workers:", a line quotes what the owner said that asked for it: Asked for: "his exact words", copied from a turn of theirs, or it waits for a press.'
               }
               comment: {
                 type: 'string'
@@ -78,7 +78,7 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
               readAt: {
                 type: 'string'
-                description: 'The savedAt of the item as it was read, sent with comment: if the item was saved again since, nothing is saved and the answer gives the item as it now stands.'
+                description: 'The savedAt of the item as it was read, sent with comment: if the item was saved again since, nothing is saved and the answer gives the item as it now stands. Sent too with a new progress or owner for an item somebody else is at work on, which is saved only when readAt is that work\'s own savedAt.'
               }
               owner: {
                 type: 'string'
@@ -94,7 +94,7 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
               due: {
                 type: 'string'
-                description: 'The day it is due, written yyyy-MM-dd, such as 2026-12-18; empty to clear it.'
+                description: 'The day it is due, written yyyy-MM-dd, such as 2026-12-18; empty to clear it. A recurring item is taken up once this day comes, and one with no day is a job something else runs.'
               }
               position: {
                 type: 'number'
@@ -109,7 +109,7 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                   'Done'
                   'Dropped'
                 ]
-                description: 'Open for a new item when left out. Waiting when the work is done and only proof or someone\'s look is left, so it no longer counts as next, with waitingOn saying for what; Open again when there is work to do.'
+                description: 'Open for a new item when left out. Waiting when the work is done and only proof or someone\'s look is left, so it no longer counts as next, with waitingOn saying for what; Open again when there is work to do. Done on a recurring item with a day due finishes that round alone: it stays Open and its due moves on by itself; Dropped ends it.'
               }
               progress: {
                 type: 'string'
@@ -121,7 +121,7 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
               recurrence: {
                 type: 'string'
-                description: 'When it comes back, such as monthly, for a recurring item.'
+                description: 'When it comes back, such as nightly after 2 AM Central, weekly on Sunday or monthly, for a recurring item; an hour it names is the earliest it is taken up on the day it is due.'
               }
               parentId: {
                 type: 'string'
@@ -134,12 +134,10 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                 }
                 description: 'The ids of the items this one cannot start before, across any branch; replaces the list it had.'
               }
+              // Text and not a list of objects, which a chat leaves out of what it offers the model.
               items: {
-                type: 'array'
-                items: {
-                  type: 'object'
-                }
-                description: 'Many new items at once, up to 500, each with the fields above and no itemId; an item may give itself a key and name another\'s key as parentKey, so a nested list keeps its shape. Nothing is added unless all can be.'
+                type: 'string'
+                description: 'Many at once, up to 500, as a JSON list of objects with the fields above: all changes, each naming its itemId once, or all new, none with an itemId; an item may give itself a key and name another\'s key as parentKey, so a nested list keeps its shape. Nothing is saved unless all can be.'
               }
             }
           }

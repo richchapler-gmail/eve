@@ -10,7 +10,7 @@ public sealed record ChunkRecord(
     string TranscriptId, string UserId, string Author, int Position, string Chunk, IReadOnlyList<double> Embedding, System.DateTimeOffset Created, string Kind);
 
 // One chunk as Transcripts shows it: its place, its words, its kind, its vector's first numbers and its tier, Bronze unless Re-Chunk or Distill made it.
-public sealed record ChunkShown(int Position, string Chunk, string VectorStart, string Kind = ChunkKinds.Fact)
+public sealed record ChunkShown(int Position, string Chunk, string VectorStart, string Kind = ChunkKinds.Statement)
 {
     public string Tier { get; init; } = ChunkTiers.Bronze;
 
@@ -20,7 +20,7 @@ public sealed record ChunkShown(int Position, string Chunk, string VectorStart, 
 // One line of a summary as the summarizer marks it: what kind of chunk it is and what it says.
 public sealed record ChunkLine(string Kind, string Text);
 
-// What a chunk is: something so, something thought, something liked or wanted, something meant to be done, or something asked.
+// What a chunk is: something so, something thought, something liked or wanted, something meant to be done, something asked, or something said to be funny.
 public static class ChunkKinds
 {
     public const string Fact = "fact";
@@ -29,10 +29,37 @@ public static class ChunkKinds
     public const string Plan = "plan";
     // A question asked is neither so nor thought, and filed as an opinion it would answer a later question as if it were one.
     public const string Question = "question";
+    // Not meant word for word, such as a joke, sarcasm or a saying: kept and shown in Bronze, and read by nothing that remembers. decision-a-joke-is-kept-and-never-remembered
+    public const string Figurative = "figurative";
+    // What a joke alone was filed as before the kind took in every figure of speech; a row that says so reads as figurative.
+    public const string Joke = "joke";
     // The whole turn restated in one plain line, so a question asked again reads, and matches, as it did before.
     public const string Summary = "summary";
 
-    public static readonly IReadOnlyList<string> All = [Fact, Opinion, Preference, Plan, Question, Summary];
+    public static readonly IReadOnlyList<string> All = [Fact, Opinion, Preference, Plan, Question, Figurative, Joke, Summary];
+
+    // What a chunk kept as a fact reads as wherever it is shown, since it was only said and nobody checked it. Rows keep the word the chunking prompts write.
+    public const string Statement = "statement";
+
+    // A kept kind as a screen, a tool or the Packed Prompt names it; one never kept is a statement too.
+    public static string Shown(string? kind) => kind is null or "" or Fact ? Statement : kind == Joke ? Figurative : kind;
+
+    // A shown kind as a row keeps it, for one handed back.
+    public static string Kept(string kind) => kind == Statement ? Fact : kind == Joke ? Figurative : kind;
+
+    // Both words a row may hold for what was not meant word for word.
+    public static readonly IReadOnlyList<string> NotMeant = [Figurative, Joke];
+
+    // The kinds that answer nothing, so none of them comes back as a memory.
+    public static readonly IReadOnlyList<string> NeverRecalled = [Question, .. NotMeant];
+
+    // The KQL that leaves out what was not meant, and keeps a question.
+    public static string Meant(string column) => LeavesOut(column, NotMeant);
+
+    // The KQL that leaves those kinds out.
+    public static string Recalled(string column) => LeavesOut(column, NeverRecalled);
+
+    public static string LeavesOut(string column, IEnumerable<string> kinds) => $"{column} !in ({string.Join(", ", kinds.Select(KustoText.Quote))})";
 }
 
 public static class Chunks
@@ -60,7 +87,7 @@ public static class Chunks
                     item["Position"] is System.Text.Json.Nodes.JsonValue position && position.TryGetValue(out int place) ? place : 0,
                     item["Chunk"]?.ToString() ?? string.Empty,
                     item["VectorStart"]?.ToString() ?? string.Empty,
-                    item["Kind"]?.ToString() is { Length: > 0 } kind ? kind : ChunkKinds.Fact)
+                    ChunkKinds.Shown(item["Kind"]?.ToString()))
                 { Tier = item["Tier"]?.ToString() is { Length: > 0 } tier ? tier : ChunkTiers.Bronze })
                 .Where(chunk => chunk.Chunk.Length > 0)
                 .OrderBy(chunk => chunk.Position)
@@ -93,6 +120,20 @@ public static class Chunks
             .DistinctBy(line => ChunkRechunking.Said(line.Text))
             .ToArray();
 
+    // A chunk of an answer as it is kept, which says whose claim it is, "Eve says the ship sails at noon", and the claim alone, which its vector is made
+    // from, since an opening every one of her chunks shares only draws them together. decision-eves-side-is-said-by-eve
+    public static (string Kept, string Claim) SaidByEve(string text)
+    {
+        const System.Text.RegularExpressions.RegexOptions Plain = System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant;
+        string claim = System.Text.RegularExpressions.Regex.Replace(text, @"^(the answer|eve) (says|said)( that)?,?\s+", string.Empty, Plain);
+        // What she did other than say it is hers already.
+        string did = System.Text.RegularExpressions.Regex.Replace(claim, @"^the answer(?= (asks|asked|thinks|suggests|recommends|plans|offers|wants|agrees)\b)", "Eve", Plain);
+        if (System.Text.RegularExpressions.Regex.IsMatch(did, @"^eve\b(?!['\u2019])", Plain))
+            return ("Eve" + did[3..], "Eve" + did[3..]);
+        string joined = System.Text.RegularExpressions.Regex.Replace(claim, @"^(The|A|An|This|That|These|Those|It|There|No|Each|Every|All|Some)(?= )", first => first.Value.ToLowerInvariant());
+        return ("Eve says " + joined, claim);
+    }
+
     // The chunks' words alone, as a one-line summary shows them.
     public static IReadOnlyList<string> Of(string? summary) => Lines(summary).Select(line => line.Text).ToArray();
 
@@ -100,7 +141,7 @@ public static class Chunks
     {
         int colon = line.IndexOf(':');
         if (colon > 0 && ChunkKinds.All.FirstOrDefault(kind => string.Equals(kind, line[..colon].Trim(), System.StringComparison.OrdinalIgnoreCase)) is { } kind)
-            return new ChunkLine(kind, line[(colon + 1)..].Trim());
+            return new ChunkLine(ChunkKinds.Kept(kind), line[(colon + 1)..].Trim());
         return new ChunkLine(ChunkKinds.Fact, line);
     }
 }

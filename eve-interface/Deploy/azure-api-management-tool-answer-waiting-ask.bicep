@@ -39,7 +39,7 @@ resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = 
   name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${answerWaitingAskName}'
   properties: {
     displayName: 'answer_waiting_ask'
-    description: 'Starts or drops one waiting ask. It answers eve\'s web page alone, where the person presses Yes or No, and refuses every chat: never call it from one.'
+    description: 'Starts or drops one waiting ask. It answers eve\'s web page alone, where the person presses Approve or No, and refuses every chat: never call it from one.'
     operationId: resourceId('Microsoft.ApiManagement/service/apis/operations', serviceName, restApiName, answerWaitingAskName)
   }
   dependsOn: [

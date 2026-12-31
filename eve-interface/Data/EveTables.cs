@@ -41,8 +41,21 @@ public static class EveTables
     // What Re-Chunk kept out of Silver, each with the gate it failed.
     public const string SilverQuarantine = "SilverQuarantine";
 
-    // Gold, Distilled Chunks: the atomic facts a person's chunks about one subject support, appended, a subject's newest distillation current.
+    // Gold: a memory married from several that say the same, a version a row and a GoldId's newest current; and, until they are retired, a subject's distilled facts, its newest distillation current.
     public const string GoldChunks = "GoldChunks";
+
+    // Each look back from a memory for others of the same matter, with those it was compared with, so none is paid for twice.
+    public const string GoldComparisons = "GoldComparisons";
+
+    // Silver's verdict on each word of the graph read where it was said: whether it was a thing there, and why not.
+    public const string NodeVerdicts = "NodeVerdicts";
+
+    // The nodes above Bronze, a version a row and an id's newest current: a thing with its duplicates joined, and the thing itself with every name for it.
+    public const string SilverNodes = "SilverNodes";
+    public const string GoldNodes = "GoldNodes";
+
+    // What each prompt did to a turn's memories and words, a step a row in the order they ran, sent with what they made.
+    public const string PromptSteps = "PromptSteps";
 
     // One row per verb occurrence with the nearest noun on either side in its sentence.
     public const string Edges = "Edges";
@@ -62,9 +75,6 @@ public static class EveTables
     public const string Lexicon = "Words";
 
     public const string ExcludedWords = "ExcludedWords";
-
-    // Learn's watermark, left unread with Learnings and HeuristicScores while Learn is buried.
-    public const string LearnState = "LearnState";
 
     // One row per model API call, holding token counts and no money: decision-costs-store-tokens-and-money-is-derived-on-read.
     public const string Costs = "Costs";
@@ -91,15 +101,12 @@ public static class EveTables
     // Position keeps the order the person saved.
     public const string HeuristicEntries = "HeuristicEntries";
 
-    // What Learn scored each turn against each heuristic, left unread while Learn is buried.
-    public const string HeuristicScores = "HeuristicScores";
-
-    // What Learn suggested about each turn it scored, left unread while Learn is buried.
-    public const string Learnings = "Learnings";
-
     // Every saved version of every instruction packed into each prompt, written through set_instruction and seeded by the deploy.
     // decision-instructions-are-packed-into-every-prompt
     public const string Instructions = "Instructions";
+
+    // Every saved version of the words of each prompt a job sends, written through set_prompt and given its first version by the deploy: see PromptTable.
+    public const string Prompts = "Prompts";
 
     // The name each person's assistant goes by, written from the header's pencil and read by enrich_prompt: see AssistantNames.
     public const string AssistantNames = "AssistantNames";
@@ -136,6 +143,10 @@ public static class EveTables
     // decision-eve-keeps-a-journal-of-her-own
     public const string Journal = "Journal";
 
+    // A card for each type and function of eve's own code, with what it calls, written whole by every deploy and holding nothing a person said.
+    // decision-the-code-index-is-made-from-the-code-at-every-deploy
+    public const string Code = "Code";
+
     // Each photo's words and where its picture is kept, append-only and read latest-row-wins, found by the meaning of its words.
     // decision-a-photo-is-one-row-found-by-its-words
     public const string Photos = "Photos";
@@ -168,8 +179,19 @@ public static class EveTables
     // The Event Hub's landing table, named here as well as on DataExplorerTables so the function app's purge can name it without the deploy code.
     public const string EventHubRecords = "EventHubRecords";
 
-    // What a person or eve wrote, the tables a loss would cost most, copied to the backup every hour. A purge empties Transcripts of these and not
-    // its copy, so the purge reads this list to say what stays.
-    public static System.Collections.Generic.IReadOnlyList<string> ExportedTables { get; } =
-        [QueueItems, Journal, Decisions, Transcripts, Evaluations, Runs, Instructions, AssistantNames, DictionaryWords, ContestedQuestions, ExcludedWords, Rates, Thumbs, Photos];
+    // What the backup leaves out, each with why. Every other table is copied, so one made later is backed up with nobody remembering it.
+    // decision-every-table-is-backed-up-unless-it-is-named-with-a-reason
+    public static IReadOnlyDictionary<string, string> NotExported { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        [EventHubRecords] = "kept a day, and only on its way into the other tables",
+        [Code] = "written whole by every deploy",
+        [Logs] = "the record of what ran and nothing that was made, and the one that grows fastest",
+    };
+
+    // Made by the first Import that needs them and so declared by no deploy row; one not made yet has nothing to copy.
+    public static IReadOnlyList<string> MadeByImport { get; } = [Questions, Conversations, QuestionSetVersions];
+
+    // Replaced whole or emptied a set at a time by an Import, so each is copied whole again when it has changed rather than added to every hour.
+    public static IReadOnlyList<string> ReplacedWholeTables { get; } =
+        [LexiconTreebank, LexiconWordNet, LexiconWiktionary, LexiconBrown, LexiconGeoNames, Questions, Conversations, QuestionSetVersions, StagedBenchmarkTurns];
 }
