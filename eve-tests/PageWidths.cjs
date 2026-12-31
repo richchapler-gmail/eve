@@ -266,7 +266,10 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
             await press('Check', 'up'); await press('Check', 'up');
             answer.order = [...document.querySelectorAll('#promptSteps [data-prompt]')].map(each => each.dataset.prompt).join();
             answer.typed = step('Write').querySelector('textarea').value;
-            await press('Listen', 'off'); await press('Listen', 'copy'); await press('Listen', 'off'); answer.sure = one('Listen').inUse;
+            await press('Listen', 'off'); await press('Listen', 'copy');
+            // The clipboard answers in its own time, and what it says takes the warning's place.
+            for (const last = Date.now() + 5000; !/copied/i.test(step('Listen').textContent) && Date.now() < last;) await new Promise(resolve => setTimeout(resolve, 20));
+            await press('Listen', 'off'); answer.sure = one('Listen').inUse;
             document.getElementById('tryWords').value = 'A shed'; await press('Write', 'try');
             answer.tried = sent.filter(([tool]) => tool === 'try_prompts').map(([, given]) => given.unsaved);
             answer.pills = [...gave('Write').querySelectorAll('.tpill > .words')].map(each => each.textContent);
