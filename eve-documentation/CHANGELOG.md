@@ -2,11 +2,12 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-30 · Build 1.2026.1230.2012 · Interface: Prompt-Response, One Word
+### 2026-12-30 · Build 1.2026.1230.2025 · Interface: Split Joins The Prompt
 
-Queue item q-fd7e49e6f1. The tab Prompt Response, the box of the same name that Chunk Creation and Node Creation start from, and the heading its i opens are Prompt-Response, with a hyphen, as the owner typed it.
-Diagram: no box touched.
-Substrate: Azure unchanged; Data Explorer unchanged; page words only.
+Queue item q-fd7e49e6f1. What the owner asked for over the live page. The tab Prompt Response is Prompt-Response. Split stands in User Prompt beneath Spelling Correction, one after another with no set height, and says not applicable where nothing was split. Each box of the flow is as wide as what it holds, 300 pixels at most, and the space between them is the standard large gap, which it wasn't. A tier's box is filled with its own metal, darker, and each prompt inside it is black on white. Each score's bar has a thin line where the threshold stood, read from why the others stayed out, and Scoring gives its number.
+Pressing a word dimmed the prompt it stands in, since the rule that keeps it lit was no stronger than the one that dims; it stays lit now, the word marked.
+Diagram: on the Recall Rule Set, User Prompt holds split into child prompts, and the Split box is gone.
+Substrate: Azure unchanged; Data Explorer unchanged; page script; one browser test extended.
 
 ### 2026-12-30 · Build 1.2026.1230.2001 · Interface: Information Icon Opens Drawings
 

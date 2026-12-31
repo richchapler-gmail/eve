@@ -534,11 +534,11 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   /* The Spike: one turn drawn as the Recall Rule Set is, left to right, how it was answered in one lane and what was kept of it in two, scrolled sideways, its lines behind its boxes. */
   .flow-view { border-radius: var(--corner-radius); background: #0b1622; overflow: auto; cursor: grab; } .flow-view.dragging, .flow-view.dragging * { cursor: grabbing; user-select: none; }
   .flow { --font-pill: var(--font-caption); --font-pill-inside-pill: var(--font-extra-small); position: relative; box-sizing: border-box; width: max-content; min-width: 100%; height: 100%; min-height: 260px; padding: var(--gap-large);
-    display: grid; grid-template-columns: fit-content(320px) fit-content(180px) fit-content(320px) repeat(3, fit-content(400px)) fit-content(460px); grid-template-rows: minmax(0, max-content); place-content: start; --flow-gap: 28px; column-gap: var(--flow-gap); row-gap: 24px; font-size: var(--font-label); color: #fff; }
-  .flow[data-flow=recall] { grid-template-columns: repeat(9, 300px); } .flow[data-flow=recall] .flow-box { width: 100%; } .flow:is([data-flow=chunk], [data-flow=node]) { width: 100%; min-width: calc(960px * var(--magnification, 1)); grid-template-columns: minmax(0, 3fr) minmax(0, 4fr) minmax(0, 8fr) minmax(0, 2fr); grid-template-rows: minmax(0, 1fr); }
+    display: grid; grid-template-columns: fit-content(320px) fit-content(180px) fit-content(320px) repeat(3, fit-content(400px)) fit-content(460px); grid-template-rows: minmax(0, max-content); place-content: start; --flow-gap: var(--gap-large); column-gap: var(--flow-gap); row-gap: var(--gap-large); font-size: var(--font-label); color: #fff; }
+  .flow[data-flow=recall] { grid-template-columns: repeat(8, fit-content(300px)); } .flow[data-flow=recall] .flow-box { width: 100%; } .flow:is([data-flow=chunk], [data-flow=node]) { width: 100%; min-width: calc(960px * var(--magnification, 1)); grid-template-columns: minmax(0, 3fr) minmax(0, 4fr) minmax(0, 8fr) minmax(0, 2fr); grid-template-rows: minmax(0, 1fr); }
   /* In detail every box takes the whole height, so as little as can be is scrolled to. */
   .flow[data-flow=recall] { grid-template-rows: minmax(0, 1fr); } .flow:not([data-flow=all]) { align-content: stretch; } .flow:not([data-flow=all]) .flow-box { align-self: stretch; } .flow:is([data-flow=chunk], [data-flow=node]) .flow-box { width: 100%; }
-  .flow[data-flow=all] { width: 100%; min-width: calc(960px * var(--magnification, 1)); height: auto; min-height: 100%; grid-template-columns: repeat(9, minmax(0, 1fr)); grid-template-rows: repeat(3, max-content); place-content: center stretch; --flow-gap: 12px; column-gap: var(--flow-gap); row-gap: 14px; padding-block: var(--gap-medium); } .flow[data-flow=all] .flow-box { width: 100%; align-self: stretch; cursor: pointer; } .flow[data-flow=all] .flow-box:is(:hover, :focus-visible) { background: #1c3a57; } .flow[data-flow=all] .flow-name { font-size: var(--font-label); font-weight: 600; } .flow[data-flow=all] .flow-text { cursor: inherit; line-height: 1.3; font-size: var(--font-caption); text-transform: lowercase; }
+  .flow[data-flow=all] { width: 100%; min-width: calc(960px * var(--magnification, 1)); height: auto; min-height: 100%; grid-template-columns: repeat(8, minmax(0, 1fr)); grid-template-rows: repeat(3, max-content); place-content: center stretch; padding-block: var(--gap-medium); } .flow[data-flow=all] .flow-box { width: 100%; align-self: stretch; cursor: pointer; } .flow[data-flow=all] .flow-box:is(:hover, :focus-visible) { filter: brightness(1.2); } .flow[data-flow=all] .flow-name { font-size: var(--font-label); font-weight: 600; } .flow[data-flow=all] .flow-text { cursor: inherit; line-height: 1.3; font-size: var(--font-caption); text-transform: lowercase; }
   /* Match Nodes runs to a page of words in a long prompt, so its pills stand closer. */
   .flow .flow-box.of-words[data-box=match] .flow-list { row-gap: 5px; column-gap: var(--gap-small); padding-top: 4px; }
   .flow > svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -548,18 +548,21 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .flow-line.quiet:not(.lit) { opacity: 0 !important; }
   .flow-line { fill: none; stroke: #fff; stroke-width: 1; opacity: .3; } .flow-line.far { opacity: .12; }
   /* A box is as big as what it holds, up to its column's width and its lane's share of the height, and scrolls past that. */
-  .flow-box { position: relative; place-self: start; min-width: 0; max-width: 100%; min-height: 0; max-height: 100%; display: flex; flex-direction: column; border: 1px solid rgba(255, 255, 255, .55); border-radius: var(--corner-radius); background: #13263a; }
-  :is(.flow-box, .flow-tier).tier-line-Bronze { border-color: var(--bronze); } :is(.flow-box, .flow-tier).tier-line-Silver { border-color: var(--silver); } :is(.flow-box, .flow-tier).tier-line-Gold { border-color: var(--gold); }
+  .flow-box { box-sizing: border-box; position: relative; place-self: start; min-width: 0; max-width: 100%; min-height: 0; max-height: 100%; display: flex; flex-direction: column; border: 1px solid rgba(255, 255, 255, .55); border-radius: var(--corner-radius); background: #13263a; }
+  /* A tier is filled with its own metal, darker so white is read on it, and each prompt in it is black on white. */
+  :is(.flow-box, .flow-tier).tier-line-Bronze { border-color: var(--bronze); background: color-mix(in srgb, var(--bronze) 85%, #000); } :is(.flow-box, .flow-tier).tier-line-Silver { border-color: var(--silver); background: color-mix(in srgb, var(--silver) 61%, #000); } :is(.flow-box, .flow-tier).tier-line-Gold { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 65%, #000); }
+  :is(.flow-box, .flow-tier):is(.tier-line-Bronze, .tier-line-Silver, .tier-line-Gold) :is(.flow-says, .flow-side) { color: #fff; }
+  .flow .flow-prompt { background: #fff; color: #111; border-color: #fff; } .flow .flow-prompt :is(.flow-says, .flow-side, .flow-prompt-words, .given) { color: #444; } .flow .flow-prompt .flow-effect { border-left-color: #999; } .flow .flow-prompt .flow-effect .result { color: #1b6b2f; } .flow .flow-prompt .flow-effect:is([data-outcome=Dropped], [data-outcome=Refused], [data-outcome="No Thing"], [data-outcome=Unread]) .result { color: #a3231a; }
   .flow-tier { flex: none; box-sizing: border-box; width: 100%; border: 1px solid; border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium) var(--gap-medium); display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-small); } .of-words .flow-tier { flex-flow: row wrap; align-items: center; row-gap: 5px; padding-block: 5px; } .flow-box.of-words .flow-tier .flow-side { flex-basis: auto; }
-  .flow-name { flex: none; align-self: flex-start; font-size: var(--font-panel-heading); padding: var(--gap-small) var(--gap-medium) 0; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
-  .flow-score { flex: none; width: 48px; height: 6px; border-radius: var(--corner-radius); background: rgba(127, 127, 127, .35); overflow: hidden; } .flow-score i { display: block; height: 100%; background: var(--selected); }
+  .flow-name .std[data-information] { padding: 0; } .flow-name { flex: none; white-space: nowrap; align-self: flex-start; font-size: var(--font-panel-heading); padding: var(--gap-small) var(--gap-medium) 0; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+  .flow-score { flex: none; width: 48px; height: 6px; border-radius: var(--corner-radius); background: rgba(127, 127, 127, .35); position: relative; } .flow-score i { display: block; height: 100%; border-radius: var(--corner-radius); background: var(--selected); } .flow-score b { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: #e53935; }
   .flow-half { flex: 1 1 0; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .4) transparent; box-sizing: border-box; width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-small); } .flow-half > * { flex: none; } .flow-half + .flow-half { border-top: 1px solid rgba(255, 255, 255, .3); padding-top: var(--gap-small); }
   .flow-prompt { flex: none; box-sizing: border-box; width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-small); border: 1px solid rgba(255, 255, 255, .4); border-radius: var(--corner-radius); padding: var(--gap-small); } .flow-then { flex: none; align-self: center; line-height: 1; }
   /* A tier that ran prompts shows them in their order at the left and what they made at the right, each scrolled by itself; in a narrow box, one above the other. */
   .flow-box .flow-list:has(> .flow-run) { overflow: hidden; display: grid; place-items: stretch; place-content: stretch; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: var(--gap-medium); } .flow-box:is([data-box=bronzeChunk], [data-box=bronzeNode]) .flow-list:has(> .flow-run) { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
   :is(.flow-run, .flow-made) { min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .4) transparent; display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-small); } .of-words .flow-made { flex-flow: row wrap; align-content: flex-start; } .of-words .flow-made > .flow-half-name { flex: 0 0 100%; }
   .flow-prompt-words { color: #b9c8d8; font-size: var(--font-caption); line-height: 1.35; white-space: pre-wrap; overflow-wrap: anywhere; cursor: pointer; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; } .flow-prompt-words.whole { display: block; }
-  .flow[data-flow=all] .flow-half { flex: none; }
+  .flow [data-box=prompt] .flow-half { flex: none; overflow: visible; }
   .flow-half-name { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
   .flow-fix s { color: #ff9d8f; } .flow-fix b, .flow-fixed { color: #9be3a5; }
   .flow-list { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .4) transparent; padding: var(--gap-small) var(--gap-medium) var(--gap-medium); display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-small); }
@@ -570,7 +573,7 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .flow-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; user-select: text; cursor: text; } .flow-text.typed { color: #b9c8d8; font-size: var(--font-caption); }
   .flow-word { border-bottom: 1px solid #ffe08a; color: #ffe9b0; } .tpill .flow-word { border-bottom: 2px solid #d99a00; color: inherit; font-weight: 600; } .tpill .flow-fixed { color: #2f9e44; } .tpill .words.flow-text { font-size: var(--font-pill); } .tpill.struck .words { text-decoration: line-through; opacity: .75; }
   .flow .tpill.kind { flex: none; max-width: 100%; white-space: normal; } .flow .tpill .words { overflow: visible; overflow-wrap: anywhere; }
-  .flow .tpill.left-out { border-style: dashed; } .flow.following :is([data-box=split] .tpill, .tpill.said) { opacity: 1; } .flow [data-thing] { cursor: pointer; } .flow [data-thing]:focus-visible { outline: 2px solid #ffe08a; outline-offset: 1px; }
+  .flow .tpill.left-out { border-style: dashed; } .flow.following .flow-box .tpill.said, .flow.following .flow-box .tpill.said .flow-word { opacity: 1; } .flow.following .tpill.said .flow-word.lit { background: #ffe08a; } .flow [data-thing] { cursor: pointer; } .flow [data-thing]:focus-visible { outline: 2px solid #ffe08a; outline-offset: 1px; }
   .flow :is(.tpill, .flow-word, .flow-line) { transition: opacity .15s; }
   /* One thing pointed at or pressed: its whole way through stays, moving the way the words went, and the rest goes dim. */
   .flow.following :is(.tpill, .flow-line):not(.lit) { opacity: .16; } .flow.following .flow-line:not(.lit) { opacity: .05; } .flow.following .flow-word:not(.lit) { opacity: .5; }
@@ -4760,15 +4763,15 @@ async function loadTurn(quiet) {
 // holds every box and how much is in it, and each of the others one way through in full: how the turn was recalled for, its chunks, and its nodes. flowOf says
 // what is in each box and what leads where, from the turn alone; drawFlow lays a drawing out, and flowLines draws the lines where the things stand.
 const FLOW_BOXES = {
-  turn: ["Prompt-Response"], prompt: ["User Prompt"], split: ["Split"], parse: ["Parse Words"],
+  turn: ["Prompt-Response"], prompt: ["User Prompt"], parse: ["Parse Words"],
   match: ["Match Nodes"], pull: ["Pull Associated"],
   score: ["Scoring"], merge: ["Merge"], pack: ["Pack Prompt"], response: ["Response"],
   bronzeChunk: ["Bronze Chunk", "Bronze"], silverChunk: ["Silver Chunk", "Silver"], goldChunk: ["Gold Chunk", "Gold"],
   bronzeNode: ["Bronze Node", "Bronze"], silverNode: ["Silver Node", "Silver"], goldNode: ["Gold Node", "Gold"]
 };
 const FLOWS = Object.fromEntries(Object.entries({
-  all: [["", "", "", "bronzeChunk", "silverChunk", "goldChunk"], ["prompt", "split", "parse", "match", "pull", "score", "merge", "pack", "response"], ["", "", "", "bronzeNode", "silverNode", "goldNode"]],
-  recall: [["prompt", "split", "parse", "match", "pull", "score", "merge", "pack", "response"]],
+  all: [["", "", "bronzeChunk", "silverChunk", "goldChunk"], ["prompt", "parse", "match", "pull", "score", "merge", "pack", "response"], ["", "", "bronzeNode", "silverNode", "goldNode"]],
+  recall: [["prompt", "parse", "match", "pull", "score", "merge", "pack", "response"]],
   chunk: [["turn", "bronzeChunk", "silverChunk", "goldChunk"]],
   node: [["turn", "bronzeNode", "silverNode", "goldNode"]]
 }).map(([drawing, lanes]) => [drawing, lanes.flatMap((lane, row) => lane.map((box, column) => ({ box, lane: row + 1, column: column + 1 })).filter(({ box }) => box))
@@ -4780,7 +4783,7 @@ function flowPrompts(turn) {
   return turn.steps || boxes.sort((a, b) => a.place - b.place);
 }
 // How the boxes of the high level lead to one another, as the Recall Rule Set draws them.
-const FLOW_WAYS = [["prompt", "split"], ["split", "parse"], ["parse", "match"], ["match", "pull"], ["pull", "score"], ["score", "merge"], ["merge", "pack"], ["pack", "response"], ["response", "bronzeChunk"], ["response", "bronzeNode"], ["prompt", "bronzeChunk"], ["bronzeChunk", "silverChunk"], ["silverChunk", "goldChunk"], ["parse", "bronzeNode"], ["bronzeNode", "silverNode"], ["silverNode", "goldNode"]];
+const FLOW_WAYS = [["prompt", "parse"], ["parse", "match"], ["match", "pull"], ["pull", "score"], ["score", "merge"], ["merge", "pack"], ["pack", "response"], ["response", "bronzeChunk"], ["response", "bronzeNode"], ["prompt", "bronzeChunk"], ["bronzeChunk", "silverChunk"], ["silverChunk", "goldChunk"], ["parse", "bronzeNode"], ["bronzeNode", "silverNode"], ["silverNode", "goldNode"]];
 // How many memories of a tier are listed beside those that went on to be matched.
 const FLOW_PULLED = 6;
 // The boxes whose things are a word or two, drawn as lines of text are instead of one beneath another.
@@ -4803,9 +4806,8 @@ function flowOf(turn) {
   const words = turn.prompt.entities.map(entity => entity.entity);
   turn.prompt.entities.forEach(entity => {
     const word = flowWord(entity.entity);
-    ["prompt", "split"].forEach(box => known.add(`${box}:${word}`));
-    link(`prompt:${word}`, `split:${word}`);
-    link(`split:${word}`, add("parse", word, { words: entity.entity, badge: entity.kind }));
+    known.add(`prompt:${word}`);
+    link(`prompt:${word}`, add("parse", word, { words: entity.entity, badge: entity.kind }));
     link(`prompt:${word}`, add("bronzeNode", `prompt|${word}`, { words: entity.entity, side: "Prompt" }));
   });
   turn.response.entities.forEach(entity => link("response:whole", add("bronzeNode", `response|${flowWord(entity.entity)}`, { words: entity.entity, side: "Response" })));
@@ -4840,8 +4842,9 @@ function flowOf(turn) {
   const under = {};
   turn.packed.promptChunks.forEach(chunk => chunk.memories.forEach(memory => { under[flowKey(memory.chunk)] = chunk.text; }));
   const scored = [...packed, ...turn.packed.notPacked.map(whole)];
+  const lines = flowLinesDrawn(turn.packed), lineOf = memory => { const part = /Prompt Chunk (\d+)/.exec(memory.why || ""), at = part ? Number(part[1]) : 1 + turn.packed.promptChunks.findIndex(chunk => chunk.memories.some(each => flowKey(each.chunk) === flowKey(memory.words))); return lines[at] || lines.least; };
   // The closest first, and one that was not included struck through with what kept it out.
-  [...scored].sort((a, b) => (b.score || 0) - (a.score || 0)).forEach(memory => addMemory("score", memory, { score: memory.score, struck: memory.packed ? "" : flowWhy(memory.why) }));
+  [...scored].sort((a, b) => (b.score || 0) - (a.score || 0)).forEach(memory => addMemory("score", memory, { score: memory.score, line: lineOf(memory), struck: memory.packed ? "" : flowWhy(memory.why) }));
 
   path.matched.forEach(word => word.nodes.forEach(node => link(`parse:${flowWord(word.word)}`, add("match", `${node.tier}|${node.node}`, { words: node.node, badge: node.score, tier: node.tier }))));
   // Each memory the nodes led to once, closest first, a few of each tier and any that went on to be matched, with a line from every node that led to it.
@@ -4861,7 +4864,7 @@ function flowOf(turn) {
   // Without nodes the whole prompt is what finds them, so its line goes straight there.
   if (path.state) scored.forEach(memory => link("prompt:whole", memoryAt("score", memory)));
 
-  packed.forEach(memory => { const id = addMemory("pack", memory, { badge: memory.badge, role: "chunk", group: "Memories" }), gathered = addMemory("merge", memory, { score: memory.score, group: under[flowKey(memory.words)] ? `For “${flowCut(under[flowKey(memory.words)], 60)}”` : "" }); link(memoryAt("score", memory), gathered); link(gathered, id); link(id, "response:whole"); });
+  packed.forEach(memory => { const id = addMemory("pack", memory, { badge: memory.badge, role: "chunk", group: "Memories" }), gathered = addMemory("merge", memory, { score: memory.score, line: lineOf(memory), group: under[flowKey(memory.words)] ? `For “${flowCut(under[flowKey(memory.words)], 60)}”` : "" }); link(memoryAt("score", memory), gathered); link(gathered, id); link(id, "response:whole"); });
   turn.packed.memories.filter(memory => memory.kind === "conversation").forEach(memory => link(add("pack", `turn|${memory.chunk}`, { words: memory.chunk, role: "conversation", group: "Past Conversations" }), "response:whole"));
   turn.packed.instructions.forEach((text, index) => add("pack", `instruction|${index}`, { words: text, badge: (turn.packed.instructionsFor[index] === "me" ? queueMe() : turn.packed.instructionsFor[index]) || "instruction", role: "instruction", group: "Instructions" }));
 
@@ -4869,7 +4872,14 @@ function flowOf(turn) {
 }
 
 // What a memory had to reach to be included, from the sentence the turn keeps of it; the sentence itself where it says it another way.
-const flowThreshold = why => { const least = /at least ([\d.]+)/.exec(why || ""), most = /(\d+) at most/.exec(why || ""); return least && most ? `At least ${least[1]}${/two standard deviations/.test(why) ? ", two standard deviations over the average" : ""}, and the closest ${most[1]}` : why || "Not said"; };
+const flowThreshold = (why, line) => { const least = /at least ([\d.]+)/.exec(why || ""), most = /(\d+) at most/.exec(why || ""); return least && most ? `At least ${least[1]}${/two standard deviations/.test(why) ? `, two standard deviations over the average${line ? ` (${line.toFixed(2)})` : ""}` : ""}, and the closest ${most[1]}` : why || "Not said"; };
+
+// Where the threshold stood, by the part of the prompt it was for, 0 for a prompt in one part: the spread's own line where a memory fell under it, and never less than the least.
+function flowLinesDrawn(packed) {
+  const least = Number((/at least ([\d.]+)/.exec(packed.why || "") || [])[1]) || 0, lines = { least };
+  packed.notPacked.forEach(memory => { const line = /(?:Prompt Chunk (\d+)'s )?line of ([\d.]+)/.exec(memory.why || ""); if (line) lines[line[1] || 0] = Math.max(least, Number(line[2])); });
+  return lines;
+}
 
 // Why a memory stayed out, in words a reader needs no rule to follow.
 const flowWhy = why => /^past the (\d+)/.test(why) ? `only the closest ${/\d+/.exec(why)[0]} are kept` : /parent came back/.test(why) ? "the better memory made from it is kept"
@@ -4883,9 +4893,10 @@ function flowText(text, words, box) {
     ? `<span class="flow-word" tabindex="0" role="button" data-thing="${escapeText(`${box}:${flowWord(part)}`)}">${escapeText(part)}</span>` : escapeText(part)).join("");
 }
 
-const flowScore = score => typeof score === "number" ? `<span class="flow-score" title="${score.toFixed(2)} of 1.00"><i style="width:${Math.round(Math.min(1, Math.max(0, score)) * 100)}%"></i></span>${kindBadge(score.toFixed(2))}` : "";
+const flowShare = score => Math.round(Math.min(1, Math.max(0, score)) * 100);
+const flowScore = (score, line) => typeof score === "number" ? `<span class="flow-score" title="${score.toFixed(2)} of 1.00${line ? `, over the line at ${line.toFixed(2)} to be included` : ""}"><i style="width:${flowShare(score)}%"></i>${line ? `<b style="left:${flowShare(line)}%"></b>` : ""}</span>${kindBadge(score.toFixed(2))}` : "";
 const flowThing = thing => thing.says ? `<div class="flow-says">${escapeText(thing.says)}</div>`
-  : `<span class="pill pill-fit tpill kind${thing.role ? " packed-" + thing.role : ""}${thing.out ? " left-out" : ""}${thing.struck ? " struck" : ""}" tabindex="0" role="button" data-thing="${escapeText(thing.id)}"><span class="words">${escapeText(thing.words)}</span>${kindBadge(thing.badge)}${flowScore(thing.score)}${tierBadge(thing.tier)}</span>${thing.through ? `<div class="flow-says">matched by ${escapeText(thing.through)}</div>` : ""}${thing.struck ? `<div class="flow-says">${escapeText(thing.struck)}</div>` : ""}`;
+  : `<span class="pill pill-fit tpill kind${thing.role ? " packed-" + thing.role : ""}${thing.out ? " left-out" : ""}${thing.struck ? " struck" : ""}" tabindex="0" role="button" data-thing="${escapeText(thing.id)}"><span class="words">${escapeText(thing.words)}</span>${kindBadge(thing.badge)}${flowScore(thing.score, thing.line)}${tierBadge(thing.tier)}</span>${thing.through ? `<div class="flow-says">matched by ${escapeText(thing.through)}</div>` : ""}${thing.struck ? `<div class="flow-says">${escapeText(thing.struck)}</div>` : ""}`;
 
 const flowCut = (text, most) => { const line = text.replace(/\s+/g, " ").trim(); return line.length > most ? line.slice(0, most).replace(/[\s.]+$/, "") + "…" : line; };
 
@@ -4895,7 +4906,6 @@ function flowCount(turn, flow, box) {
   const tiers = list => ["Gold", "Silver", "Bronze"].map(tier => [tier, list.filter(thing => thing.tier === tier).length]).filter(([, count]) => count).map(([tier, count]) => `${count.toLocaleString()} ${tier}`).join(", ");
   if (box === "prompt" || box === "response") return cut(turn[box].text);
   if (box === "pull" && !flow.says.pull && turn.path.pulled.length) return many(turn.path.pulled.reduce((sum, pull) => sum + pull.count, 0), "memory", "memories");
-  if (box === "split") return turn.packed.promptChunks.length ? `${turn.packed.promptChunks.length} child prompts` : "One child prompt";
   if (box === "merge" && things.length) return `${many(things.length, "memory", "memories")}, each once`;
   const numbers = things.map(thing => thing.score).filter(score => typeof score === "number");
   if (box === "score" && numbers.length) return `Closest ${Math.max(...numbers).toFixed(2)}: ${things.filter(thing => !thing.struck).length.toLocaleString()} included, ${things.filter(thing => thing.struck).length.toLocaleString()} not`;
@@ -4928,7 +4938,7 @@ function flowEffects(effects) {
 const flowPlain = (words, kind) => `<span class="pill pill-fit tpill kind"><span class="words">${escapeText(words)}</span>${kindBadge(kind)}</span>`;
 
 // The boxes one time is for, first to last, and the name it goes by. One read finds, pulls and scores, so those three share its time and none is guessed.
-const FLOW_TIMES = [["embed", "prompt"], ["words", "split", "parse"], ["query", "match", "pull", "score"], ["pack", "merge", "pack"], ["bronzeChunk", "bronzeChunk"], ["silverChunk", "silverChunk"], ["silverNode", "silverNode"]];
+const FLOW_TIMES = [["embed", "prompt"], ["words", "parse"], ["query", "match", "pull", "score"], ["pack", "merge", "pack"], ["bronzeChunk", "bronzeChunk"], ["silverChunk", "silverChunk"], ["silverNode", "silverNode"]];
 // The time chart's own steps by the names of the boxes each is for, so its legend reads as the drawing does.
 const FLOW_STEP_TIMES = { "embed prompt": "embed", "parse and embed words": "words", "query chunks": "query", "pack prompt": "pack", "chunk and embed": "bronzeChunk" };
 const flowStepName = name => { const boxes = (FLOW_TIMES.find(([time]) => time === FLOW_STEP_TIMES[name]) || []).slice(1).map(box => FLOW_BOXES[box][0]); return boxes.length > 1 ? `${boxes[0]} to ${boxes.at(-1)}` : boxes[0]; };
@@ -4948,7 +4958,7 @@ function flowFoot(turn, box) {
 
 let spikeReadAt = 0, spikePage = 0, spikeNewest = true, spikeMore = false, spikeFlow = "all", spikeTurn = null, flowShown = null, flowPressed = null;
 
-// User Prompt is in two halves in every drawing, since every way through starts from the prompt as the spelling pass left it.
+// User Prompt is in three parts, one after another, in every drawing, since every way through starts from the prompt as the spelling pass left it.
 // The words each prompt goes by, read once and again whenever the Prompts page reads them.
 let flowPromptWords = null;
 const keepPromptWords = prompts => { flowPromptWords = Object.fromEntries(prompts.filter(prompt => prompt.tier).map(prompt => [`${prompt.tier}|${prompt.name}`, { words: prompt.words, version: prompt.saved && prompt.saved.version }])); };
@@ -4977,7 +4987,8 @@ function flowInside(turn, box) {
 // What somebody said, in a pill as a chunk of it is; its words come escaped.
 const flowSaid = words => `<span class="pill pill-fit tpill kind said"><span class="words flow-text">${words}</span></span>`;
 const flowRun = (ran, made) => ran ? `<div class="flow-run">${ran}</div><div class="flow-made"><div class="flow-half-name">What They Made</div>${made}</div>` : made;
-const flowHalves = (typed, spelled) => `<div class="flow-half">${typed}</div><div class="flow-half"><div class="flow-half-name">Spelling Correction</div>${spelled}</div>`;
+const flowParts = (typed, spelled, split) => `<div class="flow-half">${typed}</div>` + [["Spelling Correction", spelled], ["Split", split]].map(([name, says]) => `<div class="flow-half"><div class="flow-half-name">${name}</div>${says}</div>`).join("");
+const FLOW_NOT_SPLIT = "not applicable";
 
 function drawFlow(turn, view, drawing) {
   if (!turn) { view.innerHTML = `<div class="note">No transcripts recorded.</div>`; flowShown = null; return; }
@@ -4990,12 +5001,11 @@ function drawFlow(turn, view, drawing) {
   const texts = {
     turn: ["Prompt", "Response"].map((side, at) => `<div class="flow-half"><div class="flow-half-name" data-thing="turn:${side}">${side}</div>${flowSaid(at ? escapeText(turn.response.text) : flowText(turn.prompt.text, flow.words, "turn"))}</div>`).join(""),
     // What was typed above and what the spelling pass made of it below. What the parse read is what is marked, so a line leaves from the words as they were read.
-    prompt: flowHalves(flowSaid(fixes.length ? escapeText(turn.prompt.text) : flowText(turn.prompt.text, flow.words, "prompt")),
+    prompt: flowParts(flowSaid(fixes.length ? escapeText(turn.prompt.text) : flowText(turn.prompt.text, flow.words, "prompt")),
       fixes.length ? fixes.map(fix => { const [was, is] = fix.split(" → "); return `<div class="flow-fix"><s>${escapeText(was)}</s> → <b>${escapeText(is || "")}</b></div>`; }).join("") + `<div class="flow-side">Read as</div>${flowSaid(corrected.parts.map(part => part.changed ? `<b class="flow-fixed">${flowText(part.text, flow.words, "prompt")}</b>` : flowText(part.text, flow.words, "prompt")).join(""))}`
-        : `<div class="flow-says">${escapeText(corrected && corrected.state && corrected.state !== "no changes" ? corrected.state : FLOW_NO_FIXES)}</div>`),
-    // The parent prompt's children, each on its own; a prompt that says one thing is its own only child.
-    split: (turn.packed.promptChunks.length ? turn.packed.promptChunks.map((chunk, at) => [`child ${at + 1}`, chunk.text]) : [["child 1", corrected && corrected.parts.length ? corrected.parts.map(part => part.text).join("") : turn.prompt.text]])
-      .map(([name, text]) => `<span class="pill pill-fit tpill kind"><span class="words">${flowText(text, flow.words, "split")}</span>${kindBadge(name)}</span>`).join(""),
+        : `<div class="flow-says">${escapeText(corrected && corrected.state && corrected.state !== "no changes" ? corrected.state : FLOW_NO_FIXES)}</div>`,
+      // The parent prompt's children, each on its own; a prompt that says one thing was not split.
+      turn.packed.promptChunks.map((chunk, at) => `<span class="pill pill-fit tpill kind said"><span class="words">${flowText(chunk.text, flow.words, "prompt")}</span>${kindBadge(`child ${at + 1}`)}</span>`).join("") || `<div class="flow-says">${FLOW_NOT_SPLIT}</div>`),
     response: `<div class="flow-text">${escapeText(turn.response.text)}</div>` };
   const listed = box => {
     const things = flow.boxes[box];
@@ -5008,7 +5018,7 @@ function drawFlow(turn, view, drawing) {
       + (box === "bronzeNode" && things.some(thing => thing.side === "Response") ? `<div class="flow-says flow-side">Only your words go on to Silver; the response's stay here, where a search finds them</div>` : "");
   };
   view.innerHTML = `<div class="flow${turn.redrawn ? "" : " opening"}" data-flow="${drawing}"><svg aria-hidden="true"></svg>` + placed.map(({ box, name, lane, column, tier }) =>
-    `<section class="flow-box${tier ? " tier-line-" + tier : ""}${!high && FLOW_WORDS.has(box) ? " of-words" : ""}" data-box="${box}" aria-label="${name}"${high ? ` tabindex="0" title="Press to see it in detail"` : ""} style="grid-row:${lane};grid-column:${column};--column:${column - 1}"><div class="flow-name">${name}${RULE_PICTURES[name] ? informationButton(name) : ""}</div><div class="flow-list">${high && box === "prompt" ? flowHalves(`<div class="flow-text">${escapeText(flowCount(turn, flow, box))}</div>`, `<div class="flow-text">${escapeText(fixes.join(", ") || FLOW_NO_FIXES)}</div>`) : high ? `<div class="flow-text">${escapeText(flowCount(turn, flow, box))}</div>` : (box === "score" && flow.boxes.score.length ? `<div class="flow-side">You said</div><div class="flow-text">“${escapeText(flowCut(turn.prompt.text, 140))}”</div><div class="flow-side">Included</div><div class="flow-text">${escapeText(flowThreshold(turn.packed.why))}</div>` : "") + (texts[box] || flowRun(flowInside(turn, box), listed(box)))}</div>${flowFoot(turn, box)}</section>`).join("") + `<svg class="over" aria-hidden="true"></svg></div>`;
+    `<section class="flow-box${tier ? " tier-line-" + tier : ""}${!high && FLOW_WORDS.has(box) ? " of-words" : ""}" data-box="${box}" aria-label="${name}"${high ? ` tabindex="0" title="Press to see it in detail"` : ""} style="grid-row:${lane};grid-column:${column};--column:${column - 1}"><div class="flow-name">${name}${RULE_PICTURES[name] ? informationButton(name) : ""}</div><div class="flow-list">${high && box === "prompt" ? flowParts(`<div class="flow-text">${escapeText(flowCount(turn, flow, box))}</div>`, `<div class="flow-text">${escapeText(fixes.join(", ") || FLOW_NO_FIXES)}</div>`, `<div class="flow-text">${turn.packed.promptChunks.length ? `${turn.packed.promptChunks.length} child prompts` : FLOW_NOT_SPLIT}</div>`) : high ? `<div class="flow-text">${escapeText(flowCount(turn, flow, box))}</div>` : (box === "score" && flow.boxes.score.length ? `<div class="flow-side">You said</div><div class="flow-text">“${escapeText(flowCut(turn.prompt.text, 140))}”</div><div class="flow-side">Included</div><div class="flow-text">${escapeText(flowThreshold(turn.packed.why, flowLinesDrawn(turn.packed)[0]))}</div>` : "") + (texts[box] || flowRun(flowInside(turn, box), listed(box)))}</div>${flowFoot(turn, box)}</section>`).join("") + `<svg class="over" aria-hidden="true"></svg></div>`;
   const drawn = view.firstElementChild;
   flowShown = flow; flowPressed = null;
   let waiting = false;
