@@ -525,9 +525,9 @@ window.addEventListener("message", event => {
   .flow-view { border-radius: var(--corner-radius); background: #0b1622; overflow: auto; cursor: grab; } .flow-view.dragging, .flow-view.dragging * { cursor: grabbing; user-select: none; }
   .flow { --font-pill: var(--font-caption); --font-pill-inside-pill: var(--font-extra-small); position: relative; box-sizing: border-box; width: max-content; min-width: 100%; height: 100%; min-height: 260px; padding: var(--gap-large);
     display: grid; grid-template-columns: fit-content(320px) fit-content(180px) fit-content(320px) repeat(3, fit-content(400px)) fit-content(460px); grid-template-rows: minmax(0, max-content); place-content: start; --flow-gap: 28px; column-gap: var(--flow-gap); row-gap: 24px; font-size: var(--font-label); color: #fff; }
-  .flow[data-flow=recall] { grid-template-columns: repeat(2, fit-content(300px)) fit-content(280px) fit-content(820px) repeat(5, fit-content(420px)) fit-content(460px); } .flow:is([data-flow=chunk], [data-flow=node]) { width: 100%; min-width: calc(960px * var(--magnification, 1)); grid-template-columns: minmax(0, 3fr) minmax(0, 4fr) minmax(0, 6fr) minmax(0, 2fr); grid-template-rows: minmax(0, 1.3fr) minmax(0, 1fr); row-gap: 14px; }
+  .flow[data-flow=recall] { grid-template-columns: repeat(2, fit-content(300px)) fit-content(280px) fit-content(820px) repeat(5, fit-content(420px)) fit-content(460px); } .flow:is([data-flow=chunk], [data-flow=node]) { width: 100%; min-width: calc(960px * var(--magnification, 1)); grid-template-columns: minmax(0, 3fr) minmax(0, 4fr) minmax(0, 6fr) minmax(0, 2fr); grid-template-rows: minmax(0, 1fr); }
   /* In detail every box takes the whole height, so as little as can be is scrolled to. */
-  .flow[data-flow=recall] { grid-template-rows: minmax(0, 1fr); } .flow:not([data-flow=all]) { align-content: stretch; } .flow:not([data-flow=all]) .flow-box { align-self: stretch; } .flow:is([data-flow=chunk], [data-flow=node]) .flow-box { width: 100%; } .flow:is([data-flow=chunk], [data-flow=node]) .flow-box:not([data-box=prompt], [data-box=response]) { grid-row: 1 / span 2 !important; }
+  .flow[data-flow=recall] { grid-template-rows: minmax(0, 1fr); } .flow:not([data-flow=all]) { align-content: stretch; } .flow:not([data-flow=all]) .flow-box { align-self: stretch; } .flow:is([data-flow=chunk], [data-flow=node]) .flow-box { width: 100%; }
   .flow[data-flow=all] { width: 100%; min-width: calc(1060px * var(--magnification, 1)); height: auto; min-height: 100%; grid-template-columns: repeat(10, minmax(0, 1fr)); grid-template-rows: repeat(3, max-content); place-content: center stretch; --flow-gap: 12px; column-gap: var(--flow-gap); row-gap: 14px; padding-block: var(--gap-medium); } .flow[data-flow=all] .flow-box { width: 100%; align-self: stretch; cursor: pointer; } .flow[data-flow=all] .flow-box:is(:hover, :focus-visible) { background: #1c3a57; } .flow[data-flow=all] .flow-name { font-size: var(--font-label); font-weight: 600; } .flow[data-flow=all] .flow-text { cursor: inherit; line-height: 1.3; font-size: var(--font-caption); text-transform: lowercase; }
   /* Match Nodes runs to a page of words in a long prompt, so its pills stand closer. */
   .flow .flow-box.of-words[data-box=match] .flow-list { row-gap: 5px; column-gap: var(--gap-small); padding-top: 4px; }
@@ -546,7 +546,7 @@ window.addEventListener("message", event => {
   .flow-half { flex: 1 1 0; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .4) transparent; box-sizing: border-box; width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-small); } .flow-half > * { flex: none; } .flow-half + .flow-half { flex: 0 0 auto; max-height: 50%; border-top: 1px solid rgba(255, 255, 255, .3); padding-top: var(--gap-small); }
   .flow-prompt { flex: none; box-sizing: border-box; width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-small); border-top: 1px solid rgba(255, 255, 255, .3); padding-top: var(--gap-small); }
   .flow-prompt-words { color: #b9c8d8; font-size: var(--font-caption); line-height: 1.35; white-space: pre-wrap; overflow-wrap: anywhere; cursor: pointer; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; } .flow-prompt-words.whole { display: block; }
-  .flow[data-flow=all] .flow-half { flex: none; max-height: none; }
+  .flow[data-flow=all] .flow-half { flex: none; max-height: none; } [data-box=turn] .flow-half { flex: 1 1 0; max-height: none; } [data-box=turn] .flow-half:first-child { flex: 0 1 auto; max-height: 50%; }
   .flow-half-name { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
   .flow-fix s { color: #ff9d8f; } .flow-fix b, .flow-fixed { color: #9be3a5; }
   .flow-list { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .4) transparent; padding: var(--gap-small) var(--gap-medium) var(--gap-medium); display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-small); }
@@ -1185,7 +1185,7 @@ __BORROWED__
       <div class="updated" data-updated></div>
     </section>
     <section id="page-memory" class="page" hidden>
-      <div class="tabs" id="memoryTabs"><button class="current" data-tab="rules">Overview</button><button data-tab="recall">Recall</button><button data-tab="chunks">Chunks</button><button data-tab="nodes">Nodes</button><button data-tab="raw">Raw</button><button data-tab="cache">Cache</button></div>
+      <div class="tabs" id="memoryTabs"><button class="current" data-tab="rules">Overview</button><button data-tab="recall">Prompt Response</button><button data-tab="chunks">Chunk Creation</button><button data-tab="nodes">Node Creation</button><button data-tab="raw">Raw</button><button data-tab="cache">Cache</button></div>
       <div class="tier-pills" id="tierPills"></div>
       <div class="page-part fill" id="opTranscripts" hidden>
         <div class="toolbar">
@@ -4521,7 +4521,7 @@ async function loadTurn(quiet) {
 // holds every box and how much is in it, and each of the others one way through in full: how the turn was recalled for, its chunks, and its nodes. flowOf says
 // what is in each box and what leads where, from the turn alone; drawFlow lays a drawing out, and flowLines draws the lines where the things stand.
 const FLOW_BOXES = {
-  prompt: ["User Prompt"], split: ["Split"], parse: ["Parse Words"],
+  turn: ["Prompt Response"], prompt: ["User Prompt"], split: ["Split"], parse: ["Parse Words"],
   match: ["Match Nodes"], pull: ["Pull Associated"],
   score: ["Scoring"], cut: ["Thresholding"], shuffle: ["Shuffle"], pack: ["Pack Prompt"], response: ["Response"],
   bronzeChunk: ["Bronze Chunk", "Bronze"], silverChunk: ["Silver Chunk", "Silver"], goldChunk: ["Gold Chunk", "Gold"],
@@ -4530,8 +4530,8 @@ const FLOW_BOXES = {
 const FLOWS = Object.fromEntries(Object.entries({
   all: [["", "", "", "bronzeChunk", "silverChunk", "goldChunk"], ["prompt", "split", "parse", "match", "pull", "score", "cut", "shuffle", "pack", "response"], ["", "", "", "bronzeNode", "silverNode", "goldNode"]],
   recall: [["prompt", "split", "parse", "match", "pull", "score", "cut", "shuffle", "pack", "response"]],
-  chunk: [["prompt", "bronzeChunk", "silverChunk", "goldChunk"], ["response"]],
-  node: [["prompt", "bronzeNode", "silverNode", "goldNode"], ["response"]]
+  chunk: [["turn", "bronzeChunk", "silverChunk", "goldChunk"]],
+  node: [["turn", "bronzeNode", "silverNode", "goldNode"]]
 }).map(([drawing, lanes]) => [drawing, lanes.flatMap((lane, row) => lane.map((box, column) => ({ box, lane: row + 1, column: column + 1 })).filter(({ box }) => box))
   .map(each => ({ ...each, name: FLOW_BOXES[each.box][0], tier: FLOW_BOXES[each.box][1] }))]));
 // What each prompt of a tier did stands inside that tier's own box. A prompt can run more than once, so it holds every step of it, a memory's together, in the order they ran.
@@ -4697,6 +4697,7 @@ const flowTimeline = timeline => turnTimes({ ...timeline, rows: timeline.rows.ma
 const flowSeconds = ms => ms < 950 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
 // The blue foot of a box, as the Recall Rule Set draws it: the averages until something is tried, then the try's own. Boxes that share a time share one foot, the words in its middle.
 function flowFoot(turn, box) {
+  if (box === "turn") return "";
   const [name, ...boxes] = FLOW_TIMES.find(([, ...boxes]) => boxes.includes(box)) || [""], at = boxes.indexOf(box);
   const times = turn.steps ? turn.times : turn.averages || turn.times || {}, ms = times[name], words = typeof ms === "number" ? `${!turn.steps && turn.averages ? "avg " : ""}${flowSeconds(ms)}` : name && turn.steps && !turn.tried ? "not yet" : "not timed";
   return `<div class="flow-foot${at > 0 ? " joined" : ""}${at < boxes.length - 1 ? " joins" : ""}">${boxes.length < 2 || at === 1 ? words : ""}</div>`;
@@ -4729,10 +4730,11 @@ function drawFlow(turn, view, drawing) {
   const flow = flowOf(turn), placed = FLOWS[drawing], shown = new Set(placed.map(({ box }) => box)), boxOf = id => id.slice(0, id.indexOf(":")), corrected = turn.prompt.corrected, fixes = corrected ? corrected.fixes : [];
   // The high level leads a box to a box; a detail drawing leads a thing to a thing.
   const high = drawing === "all";
+  // Chunks and nodes are made once the answer is given, of what was said on both sides, so there the two are one box and how the answer came about is left out.
+  if (shown.has("turn")) flow.links.forEach(each => { each.from = each.from.replace(/^prompt:whole$/, "turn:Prompt").replace(/^response:whole$/, "turn:Response").replace(/^prompt:/, "turn:"); });
   flow.links = high ? FLOW_WAYS.map(([from, to]) => ({ from: `${from}:whole`, to: `${to}:whole` })) : flow.links.filter(({ from, to }) => shown.has(boxOf(from)) && shown.has(boxOf(to)));
-  // The answer comes of the prompt, and both are kept once it is given, so where the two stand in one column a line leads down from one to the other.
-  if (drawing === "chunk" || drawing === "node") flow.links.unshift({ from: "prompt:whole", to: "response:whole" });
   const texts = {
+    turn: ["Prompt", "Response"].map((side, at) => `<div class="flow-half"><div class="flow-half-name" data-thing="turn:${side}">${side}</div><div class="flow-text">${at ? escapeText(turn.response.text) : flowText(turn.prompt.text, flow.words, "turn")}</div></div>`).join(""),
     // What was typed above and what the spelling pass made of it below. What the parse read is what is marked, so a line leaves from the words as they were read.
     prompt: flowHalves(`<div class="flow-text">${fixes.length ? escapeText(turn.prompt.text) : flowText(turn.prompt.text, flow.words, "prompt")}</div>`,
       fixes.length ? fixes.map(fix => { const [was, is] = fix.split(" → "); return `<div class="flow-fix"><s>${escapeText(was)}</s> → <b>${escapeText(is || "")}</b></div>`; }).join("") + `<div class="flow-side">Read as</div><div class="flow-text">${corrected.parts.map(part => part.changed ? `<b class="flow-fixed">${flowText(part.text, flow.words, "prompt")}</b>` : flowText(part.text, flow.words, "prompt")).join("")}</div>`
@@ -4795,11 +4797,10 @@ function followFlow(drawn, flow, thing, bring) {
   });
 }
 
-// The way of a line that does not go on to the right, ending in an arrow since it could be read either way: straight down to the box beneath it, or back to one
-// further left, over the boxes between them or under. Empty for every other line.
+// The way of a line that does not go on to the right, back to a box further left, over the boxes between them or under,
+// with an arrow at its end since it could be read either way. Empty for every other line.
 function overBoxes(from, to) {
   if (to.left > from.left) return "";
-  if (Math.abs(to.left - from.left) < 1) return `M${from.left + 24} ${from.bottom}V${to.top}m-4 -5l4 5l4 -5`;
   const above = to.top < from.top, start = (from.left + from.right) / 2, end = (to.left + to.right) / 2;
   return above ? `M${start} ${from.top}V${to.top - 7}H${end}V${to.top}m-3 -4l3 4l3 -4` : `M${start} ${from.bottom}V${to.bottom + 7}H${end}V${to.bottom}m-3 4l3 -4l3 4`;
 }

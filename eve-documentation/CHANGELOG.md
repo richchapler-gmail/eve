@@ -2,10 +2,10 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-30 · Build 1.2026.1230.1824 · Interface: Response In Its Order
+### 2026-12-30 · Build 1.2026.1230.1833 · Interface: Three Flows, Three Tabs
 
-Queue item q-67795cb1c8. The owner asked why Response is on Nodes, where everything it led to went no further with nothing said. Bronze Node says so now: only his words go on to Silver, and the response's stay in Bronze, where a search finds them. On Chunks and Nodes a line leads down from User Prompt to Response, since the answer comes of it and Bronze waits for both; and Overview has the two lines from Response to Bronze that the Recall Rule Set has and it left out.
-Diagram: unchanged.
+Queue item q-fd7e49e6f1. A conversation is three flows and each has its tab: Prompt Response, which was Recall, then Chunk Creation and Node Creation. Bronze is made once the answer is given, of both sides at once, so the last two begin with one Prompt Response box, what was said and what was answered and nothing of how; spelling correction stays on the prompt's own flow. Bronze Node says that only his words go on to Silver and the response's stay in Bronze, where a search finds them. Overview has the two lines from Response to Bronze that the Recall Rule Set has and it left out.
+Diagram: unchanged; Response leads to both Bronze boxes there already.
 Substrate: Azure unchanged; Data Explorer unchanged; page script; one browser test extended.
 
 ### 2026-12-30 · Build 1.2026.1230.1749 · Interface: Prompts Inside Their Box
