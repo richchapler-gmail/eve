@@ -176,6 +176,8 @@ public static class WebInterface
   .mxgraph { width: 100%; max-width: 100%; }
   /* In Dark the drawing's light boxes and black ink are turned dark and light, keeping each role's hue, since the file is drawn for a white page. */
   .dark .mxgraph svg { filter: invert(1) hue-rotate(180deg); }
+  /* Turned about, the lines' near black is grey, so in Dark they are drawn in black and come out white. */
+  .dark .mxgraph svg path[stroke="#333333"] { stroke: #000 !important; } .dark .mxgraph svg path[fill="#333333"] { fill: #000 !important; }
 </style></head><body><div id="drawing"></div>
 <script>
 window.addEventListener("message", event => {
@@ -538,7 +540,7 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .flow[data-flow=recall] { grid-template-columns: repeat(8, fit-content(300px)); } .flow[data-flow=recall] .flow-box { width: 100%; } .flow:is([data-flow=chunk], [data-flow=node]) { width: 100%; min-width: calc(960px * var(--magnification, 1)); grid-template-columns: minmax(0, 3fr) minmax(0, 4fr) minmax(0, 8fr) minmax(0, 2fr); grid-template-rows: minmax(0, 1fr); }
   /* In detail every box takes the whole height, so as little as can be is scrolled to. */
   .flow[data-flow=recall] { grid-template-rows: minmax(0, 1fr); } .flow:not([data-flow=all]) { align-content: stretch; } .flow:not([data-flow=all]) .flow-box { align-self: stretch; } .flow:is([data-flow=chunk], [data-flow=node]) .flow-box { width: 100%; }
-  .flow[data-flow=all] { width: 100%; min-width: calc(960px * var(--magnification, 1)); height: auto; min-height: 100%; grid-template-columns: repeat(8, minmax(0, 1fr)); grid-template-rows: repeat(3, max-content); place-content: center stretch; padding-block: var(--gap-medium); } .flow[data-flow=all] .flow-box { width: 100%; align-self: stretch; cursor: pointer; } .flow[data-flow=all] .flow-box:is(:hover, :focus-visible) { filter: brightness(1.2); } .flow[data-flow=all] .flow-name { font-size: var(--font-label); font-weight: 600; } .flow[data-flow=all] .flow-text { cursor: inherit; line-height: 1.3; font-size: var(--font-caption); text-transform: lowercase; }
+  .flow[data-flow=all] { width: 100%; min-width: calc(960px * var(--magnification, 1)); height: auto; min-height: 100%; grid-template-columns: repeat(8, minmax(0, 1fr)); grid-template-rows: repeat(3, max-content); place-content: center stretch; padding-block: var(--gap-medium); } .flow[data-flow=all] .flow-box { width: 100%; align-self: stretch; cursor: pointer; } .flow[data-flow=all] .flow-box:is(:hover, :focus-visible) { filter: brightness(1.2); } :root[data-colours="light"] .flow[data-flow=all] .flow-box:is(:hover, :focus-visible) { filter: brightness(.92); } .flow[data-flow=all] .flow-name { font-size: var(--font-label); font-weight: 600; } .flow[data-flow=all] .flow-text { cursor: inherit; line-height: 1.3; font-size: var(--font-caption); text-transform: lowercase; }
   /* Match Nodes runs to a page of words in a long prompt, so its pills stand closer. */
   .flow .flow-box.of-words[data-box=match] .flow-list { row-gap: 5px; column-gap: var(--gap-small); padding-top: 4px; }
   .flow > svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -546,17 +548,20 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .flow-box.of-words .flow-list { flex-flow: row wrap; align-content: flex-start; align-items: center; column-gap: var(--gap-medium); row-gap: 9px; padding-top: 7px; } .flow-box.of-words .flow-side { margin: 0; flex-basis: 100%; }
   #spikeFoot { flex: none; display: flex; flex-wrap: wrap; gap: var(--gap-small) var(--gap-medium); align-items: center; } #spikeFoot .table-footer { flex: 0 1 auto; flex-wrap: wrap; min-width: 0; margin: 0; padding: 0; } #spikeSaying { flex: 1 1 320px; display: flex; flex-wrap: wrap; gap: var(--gap-small); align-items: center; } #spikeSay { flex: 1 1 220px; min-width: 0; }
   .flow-line.quiet:not(.lit) { opacity: 0 !important; }
-  .flow-line { fill: none; stroke: #fff; stroke-width: 1; opacity: .3; } .flow-line.far { opacity: .12; }
+  .flow-line { fill: none; stroke: #fff; stroke-width: 1; }
   /* A box is as big as what it holds, up to its column's width and its lane's share of the height, and scrolls past that. */
-  .flow-box { box-sizing: border-box; position: relative; place-self: start; min-width: 0; max-width: 100%; min-height: 0; max-height: 100%; display: flex; flex-direction: column; border: 1px solid rgba(255, 255, 255, .55); border-radius: var(--corner-radius); background: #13263a; }
+  .flow-box { --flow-ink: #fff; --flow-quiet: #b9c8d8; --flow-rule: rgba(255, 255, 255, .4); --flow-word: #ffe9b0; --flow-word-line: #ffe08a; --flow-wrong: #ff9d8f; --flow-right: #9be3a5; --flow-trend: #8fd0ff; color: var(--flow-ink); box-sizing: border-box; position: relative; place-self: start; min-width: 0; max-width: 100%; min-height: 0; max-height: 100%; display: flex; flex-direction: column; border: 1px solid rgba(255, 255, 255, .55); border-radius: var(--corner-radius); background: #13263a; }
+  /* In Light a box of no metal is white with dark words, so white and metal alternate, and a line that runs over it to a word is dark. */
+  :root[data-colours="light"] .flow-box:not(.tier-line-Bronze, .tier-line-Silver, .tier-line-Gold) { background: #fff; border-color: #fff; --flow-ink: #1b2738; --flow-quiet: #5b6b80; --flow-rule: var(--control-line); --flow-word: #6b4700; --flow-word-line: #d99a00; --flow-wrong: #a3231a; --flow-right: #1b6b2f; --flow-trend: #0f4c93; }
+  :root[data-colours="light"] .flow-line.tail.plain { stroke: #1b2738; } :root[data-colours="light"] .flow.following .flow-line.tail.plain.lit { stroke: #b07400; } :root[data-colours="light"] .flow-tier { color: #fff; }
   /* A tier is filled with its own metal, darker so white is read on it, and each prompt in it is black on white; on the Prompts page its heading alone is. */
   :is(.flow-box, .flow-tier, .tier-band).tier-line-Bronze { border-color: var(--bronze); background: color-mix(in srgb, var(--bronze) 85%, #000); } :is(.flow-box, .flow-tier, .tier-band).tier-line-Silver { border-color: var(--silver); background: color-mix(in srgb, var(--silver) 61%, #000); } :is(.flow-box, .flow-tier, .tier-band).tier-line-Gold { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 65%, #000); }
   :is(.flow-box, .flow-tier):is(.tier-line-Bronze, .tier-line-Silver, .tier-line-Gold) :is(.flow-says, .flow-side) { color: #fff; }
   .flow .flow-prompt { background: #fff; color: #111; border-color: #fff; } .flow .flow-prompt :is(.flow-says, .flow-side, .flow-prompt-words, .given) { color: #444; } .flow .flow-prompt .flow-effect { border-left-color: #999; } .flow .flow-prompt .flow-effect .result { color: #1b6b2f; } .flow .flow-prompt .flow-effect:is([data-outcome=Dropped], [data-outcome=Refused], [data-outcome="No Thing"], [data-outcome=Unread]) .result { color: #a3231a; }
   .flow-tier { flex: none; box-sizing: border-box; width: 100%; border: 1px solid; border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium) var(--gap-medium); display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-small); } .of-words .flow-tier { flex-flow: row wrap; align-items: center; row-gap: 5px; padding-block: 5px; } .flow-box.of-words .flow-tier .flow-side { flex-basis: auto; }
-  .flow-name .std[data-information] { padding: 0; } .flow-name { flex: none; white-space: nowrap; align-self: flex-start; font-size: var(--font-panel-heading); padding: var(--gap-small) var(--gap-medium) 0; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+  .flow-name { flex: none; white-space: nowrap; align-self: flex-start; font-size: var(--font-panel-heading); padding: var(--gap-small) var(--gap-medium) 0; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
   .flow-score { flex: none; width: 48px; height: 6px; border-radius: var(--corner-radius); background: rgba(127, 127, 127, .35); position: relative; } .flow-score i { display: block; height: 100%; border-radius: var(--corner-radius); background: var(--selected); } .flow-score b { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: #e53935; }
-  .flow-half { flex: 1 1 0; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .4) transparent; box-sizing: border-box; width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-small); } .flow-half > * { flex: none; } .flow-half + .flow-half { border-top: 1px solid rgba(255, 255, 255, .3); padding-top: var(--gap-small); }
+  .flow-half { flex: 1 1 0; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--flow-rule) transparent; box-sizing: border-box; width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-small); } .flow-half > * { flex: none; } .flow-half + .flow-half { border-top: 1px solid var(--flow-rule); padding-top: var(--gap-small); }
   .flow-prompt { flex: none; box-sizing: border-box; width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-small); border: 1px solid rgba(255, 255, 255, .4); border-radius: var(--corner-radius); padding: var(--gap-small); } .flow-then { flex: none; align-self: center; line-height: 1; }
   /* A tier that ran prompts shows them in their order at the left and what they made at the right, each scrolled by itself; in a narrow box, one above the other. */
   .flow-box .flow-list:has(> .flow-run) { overflow: hidden; display: grid; place-items: stretch; place-content: stretch; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: var(--gap-medium); } .flow-box:is([data-box=bronzeChunk], [data-box=bronzeNode]) .flow-list:has(> .flow-run) { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
@@ -565,18 +570,19 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .flow [data-box=prompt] .flow-half { flex: none; overflow: visible; }
   /* A better node and what it was made from: a line down from it with a branch to each. */
   .flow-family { flex: 0 0 100%; min-width: 0; display: flex; align-items: flex-start; } .flow-behind { min-width: 0; display: flex; flex-direction: column; gap: var(--gap-small); padding-left: var(--gap-medium); } .flow .flow-behind .words { overflow-wrap: normal; }
-  .flow-behind > .tpill { position: relative; overflow: visible; } .flow-behind > .tpill::before { content: ""; position: absolute; right: 100%; top: 50%; width: var(--gap-medium); border-top: 1px solid #fff; } .flow-behind > .tpill + .tpill::after { content: ""; position: absolute; right: calc(100% + var(--gap-small)); bottom: 50%; height: calc(100% + var(--gap-small)); border-left: 1px solid #fff; }
+  .flow-behind > .tpill { position: relative; overflow: visible; } .flow-behind > .tpill::before { content: ""; position: absolute; right: 100%; top: 50%; width: var(--gap-medium); border-top: 1px solid var(--flow-ink); } .flow-behind > .tpill + .tpill::after { content: ""; position: absolute; right: calc(100% + var(--gap-small)); bottom: 50%; height: calc(100% + var(--gap-small)); border-left: 1px solid var(--flow-ink); }
   .flow.following .flow-family:has(.lit) .tpill { opacity: 1; }
-  .flow-trend { flex: none; width: 100%; height: 26px; margin-top: auto; color: #8fd0ff; }
+  .flow-trend { flex: none; width: 100%; height: 26px; margin-top: auto; color: var(--flow-trend); }
   .flow-half-name { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
-  .flow-fix s { color: #ff9d8f; } .flow-fix b, .flow-fixed { color: #9be3a5; }
-  .flow-list { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .4) transparent; padding: var(--gap-small) var(--gap-medium) var(--gap-medium); display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-small); }
-  .flow-foot { flex: none; position: relative; min-height: 1.4em; padding: 1px var(--gap-small); background: #534ab7; color: #fff; font-size: var(--font-pill-inside-pill); line-height: 1.4; text-align: center; white-space: nowrap; border-radius: 0 0 var(--corner-radius) var(--corner-radius); }
-  .flow-foot.joined { border-bottom-left-radius: 0; } .flow-foot.joins { border-bottom-right-radius: 0; } .flow-foot.joins::after { content: ""; position: absolute; top: 0; bottom: 0; left: 100%; width: calc(var(--flow-gap) + 2px); background: inherit; }
+  .flow-fix s { color: var(--flow-wrong); } .flow-fix b, .flow-fixed { color: var(--flow-right); }
+  .flow-list { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--flow-rule) transparent; padding: var(--gap-small) var(--gap-medium) var(--gap-medium); display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-small); }
+  .flow-foot { flex: none; position: relative; margin: 0 -1px -1px; min-height: 1.4em; padding: 1px var(--gap-small); background: #534ab7; color: #fff; font-size: var(--font-pill-inside-pill); line-height: 1.4; text-align: center; white-space: nowrap; border-radius: 0 0 var(--corner-radius) var(--corner-radius); }
+  .flow-box:has(> .std[data-information]) > .flow-foot { padding: 1px var(--gap-medium) 1px 0; text-indent: -3px; }
+  .flow-foot.joined { border-bottom-left-radius: 0; } .flow-foot.joins { border-bottom-right-radius: 0; } .flow-foot.joins::after { content: ""; position: absolute; top: 0; bottom: 0; left: 100%; width: var(--flow-gap); background: inherit; }
   .flow-effect { flex: none; box-sizing: border-box; width: 100%; padding: 0 0 0 var(--gap-medium); border-left: 2px solid rgba(255, 255, 255, .45); } .flow-effect:is([data-outcome=Dropped], [data-outcome=Refused], [data-outcome="No Thing"]) { border-left-color: #ff9d8f; } .flow-effect:is([data-outcome=Added], [data-outcome=Written], [data-outcome=Rewritten], [data-outcome=Joined]) { border-left-color: #9be3a5; } .flow-effect .given { color: #b9c8d8; } .flow-effect .result { color: #9be3a5; } .flow-effect:is([data-outcome=Dropped], [data-outcome=Refused], [data-outcome="No Thing"], [data-outcome=Unread]) .result { color: #ff9d8f; } .flow-prompt .flow-text { font-size: var(--font-caption); line-height: 1.35; }
-  .flow-says { color: #b9c8d8; font-size: var(--font-caption); text-transform: lowercase; } .flow-side { color: #b9c8d8; font-size: var(--font-caption); margin-top: 2px; }
-  .flow-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; user-select: text; cursor: text; } .flow-text.typed { color: #b9c8d8; font-size: var(--font-caption); }
-  .flow-word { border-bottom: 1px solid #ffe08a; color: #ffe9b0; } .tpill .flow-word { border-bottom: 2px solid #d99a00; color: inherit; font-weight: 600; } .tpill .flow-fixed { color: #2f9e44; } .tpill .words.flow-text { font-size: var(--font-pill); } .tpill.struck .words { text-decoration: line-through; opacity: .75; }
+  .flow-says { color: var(--flow-quiet); font-size: var(--font-caption); text-transform: lowercase; } .flow-side { color: var(--flow-quiet); font-size: var(--font-caption); margin-top: 2px; }
+  .flow-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; user-select: text; cursor: text; } .flow-text.typed { color: var(--flow-quiet); font-size: var(--font-caption); }
+  .flow-word { border-bottom: 1px solid var(--flow-word-line); color: var(--flow-word); } .tpill .flow-word { border-bottom: 2px solid #d99a00; color: inherit; font-weight: 600; } .tpill .flow-fixed { color: #2f9e44; } .tpill .words.flow-text { font-size: var(--font-pill); } .tpill.struck .words { text-decoration: line-through; opacity: .75; }
   .flow .tpill.kind { flex: none; max-width: 100%; white-space: normal; } .flow .tpill .words { overflow: visible; overflow-wrap: anywhere; }
   .flow .tpill.left-out { border-style: dashed; } .flow.following .flow-box .tpill.said, .flow.following .flow-box .tpill.said .flow-word { opacity: 1; } .flow.following .tpill.said .flow-word.lit { background: #ffe08a; color: #111; } .flow [data-thing] { cursor: pointer; } .flow [data-thing]:focus-visible { outline: 2px solid #ffe08a; outline-offset: 1px; }
   .flow :is(.tpill, .flow-word, .flow-line) { transition: opacity .15s; }
@@ -637,7 +643,9 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .timeline .legend { align-self: center; margin-top: 2px; }
   .turn .lanes .label { height: 16px; padding-top: 3px; box-sizing: border-box; margin-top: 0; }
   .turn .footer { display: flex; flex-wrap: wrap; gap: var(--gap-small); margin: var(--gap-small) 0 0 120px; }
-  .turn .when { position: absolute; right: -5px; bottom: -5px; background: var(--field); border-radius: var(--corner-radius); }
+  /* What hangs, a time, a badge or an i, sits half over the bottom right corner of what it belongs to, so it takes no room inside. */
+  .turn .when, .badge-hang, .std[data-information] { position: absolute; right: -5px; bottom: -9px; z-index: 1; border-radius: var(--corner-radius); } .turn .when, .badge-hang { background: var(--field); }
+  .page, .pill:has(> .std[data-information]) { position: relative; } .page > .std[data-information] { right: -9px; }
   .turn .when span { display: inline-block; font-size: var(--font-label); padding: 0 var(--gap-small) 1px; border-radius: var(--corner-radius); color: var(--panel-quiet); border: var(--outline); }
   .graph-page { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: var(--gap-medium); background: #0b1622; border-radius: var(--corner-radius); padding: var(--gap-medium); }
   .graph-page.collapsed { grid-template-columns: minmax(0, 1fr) 40px; }
@@ -773,7 +781,6 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .set-card.selected { border-color: #fff; }
   .set-card .name { font-size: var(--font-body); font-weight: 400; } .set-card .line { font-size: var(--font-body); color: #d6e2ee; margin-left: 10px; }
   .set-card .facts { font-size: var(--font-label); color: #afc4d8; margin-top: var(--gap-small); }
-  .badge-hang { position: absolute; right: -5px; bottom: -9px; background: var(--field); border-radius: var(--corner-radius); }
   /* An evaluation is a benchmark's blue box and its runs are set cards, as the desktop drew both; a run's account opens inside its card. */
   .evaluation-box > .head .evaluation-buttons { margin-left: auto; display: inline-flex; gap: var(--gap-small); }
   .run-card { flex-direction: column; } .run-card .run-body { min-width: 0; width: 100%; }
@@ -928,8 +935,10 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .alternating > :nth-child(even) { background: var(--alternate); }
   /* The Prompts page: a tier or team is its heading over its prompts in the order they run, each one line on one grid until it is pressed, so every column lines up down the page. */
   #promptSteps, #promptGroups, #tryResult { display: flex; flex-direction: column; gap: var(--gap-medium); container: prompts / inline-size; } #promptSteps:empty, #promptGroups:empty, #tryResult:empty { display: none; }
-  .prompt-tier { flex: none; padding: 0; overflow: hidden; font-size: var(--font-label); }
-  .tier-band { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--gap-medium); padding: 2px var(--gap-medium); background: var(--tint); } .tier-band .tier-name { font-size: var(--font-body); font-weight: 700; } .tier-band .tier-does { flex: 1 1 200px; font-size: var(--font-caption); } .tier-band.tier-line-Bronze, .tier-band.tier-line-Silver, .tier-band.tier-line-Gold { color: #fff; --panel-ink: #fff; }
+  /* Room at the edge of what scrolls for the i that hangs past a tier. */
+  :has(> .prompt-tier > .std[data-information]) { padding: 0 var(--gap-medium) var(--gap-medium) 0; box-sizing: border-box; }
+  .prompt-tier { flex: none; position: relative; padding: 0; font-size: var(--font-label); }
+  .tier-band { border-radius: var(--corner-radius) var(--corner-radius) 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--gap-medium); padding: 2px var(--gap-medium); background: var(--tint); } .tier-band .tier-name { font-size: var(--font-body); font-weight: 700; } .tier-band .tier-does { flex: 1 1 200px; font-size: var(--font-caption); } .tier-band.tier-line-Bronze, .tier-band.tier-line-Silver, .tier-band.tier-line-Gold { color: #fff; --panel-ink: #fff; }
   .prompt-line { display: grid; grid-template-columns: 18px 180px minmax(0, 1fr) 32px 150px 150px 24px; align-items: center; gap: var(--gap-medium); padding: var(--gap-small) var(--gap-medium); cursor: pointer; } .prompt-line:hover { background-image: linear-gradient(var(--lift), var(--lift)); }
   /* The arrow stands over the line between a prompt and the one before it, so the order costs no height. */
   .prompt-place { position: relative; text-align: center; color: var(--panel-quiet); } .prompt + .prompt .prompt-place.runs::before { content: "\2193"; position: absolute; left: 0; right: 0; top: -1.35em; line-height: 1; font-size: var(--font-caption); color: var(--panel-ink); }
@@ -995,9 +1004,8 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .information { box-sizing: border-box; width: min(1280px, 92vw); background: var(--field); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-large); display: flex; flex-direction: column; gap: var(--gap-medium); }
   .information-heading { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-medium); font-size: var(--font-panel-heading); } .information a { color: var(--link); font-size: var(--font-label); }
   #informationDiagram { width: 100%; height: calc(100vh - 260px); min-height: 260px; border: 0; background: var(--surface); }
-  /* The i: a button as quiet as the words it stands beside, in their colour. */
-  .std[data-information] { height: 22px; padding: 0 3px; border: 0; background: none; color: inherit; opacity: .7; vertical-align: middle; } .std[data-information]:is(:hover, :focus-visible) { opacity: 1; }
-  .pill > .std[data-information] { height: 16px; } .tabs > .std[data-information] { position: sticky; right: 0; align-self: center; background: var(--surface); color: var(--panel-quiet); opacity: 1; } .tabs > .std[data-information]:is(:hover, :focus-visible) { color: var(--panel-ink); }
+  /* The i: white in a small round dark badge of its own, so it reads the same on a metal, a white box and the page. */
+  .std[data-information] { width: 18px; height: 18px; padding: 0; justify-content: center; border: 0; border-radius: 50%; background: #0f1b2d; color: #fff; } .std[data-information] > .drawn { width: 16px; height: 16px; } .std[data-information]:is(:hover, :focus-visible) { background: var(--button); }
   .rule-picture { display: grid; grid-template-columns: 215px minmax(0, 1fr); gap: var(--gap-large); align-items: start; font-size: var(--font-body); line-height: 1.4; user-select: text; }
   .rule-box { border: 2px solid; border-radius: var(--corner-radius); padding: var(--gap-medium) var(--gap-large); display: flex; flex-direction: column; gap: var(--gap-medium); } .rule-title { display: flex; align-items: center; gap: var(--gap-small); font-size: var(--font-panel-heading); } .rule-title > .pill { order: -1; }
   :is(.rule-box, .rule-cell).tier-line-Bronze { border-color: var(--bronze); background: color-mix(in srgb, var(--bronze) 16%, transparent); } :is(.rule-box, .rule-cell).tier-line-Silver { border-color: var(--silver); background: color-mix(in srgb, var(--silver) 16%, transparent); } :is(.rule-box, .rule-cell).tier-line-Gold { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 16%, transparent); }
@@ -1054,7 +1062,8 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
     /* The Queue's list, and in its place the item pressed, until it is closed. */
     .queue-split:has(> .queue-detail:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
     .popup:has(.information) { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; background: var(--field); } .information { width: 100%; border: 0; padding: 0 0 var(--gap-medium); }
-    .std[data-information] { min-width: 32px; min-height: 32px; justify-content: center; } .pill > .std[data-information] { min-height: 24px; }
+    /* A finger's reach past the i itself, which stays as small as on a desk. */
+    .std[data-information]::after { content: ""; position: absolute; inset: -8px; } .page > .std[data-information] { right: 0; }
     /* An example reads down a phone: what was said, what is made of it, and what comes of it. */
     .rule-picture { grid-template-columns: minmax(0, 1fr); } .rule-row { grid-template-columns: minmax(0, 1fr); padding-bottom: var(--gap-medium); border-bottom: 1px solid var(--panel-line); } .rule-sides, .rule-way { display: none; }
     .queue-split > .splitter, .queue-split:has(.detail-head) > .panel:first-child, .queue-split > .queue-detail:not(:has(.detail-head)) { display: none; }
@@ -1081,7 +1090,7 @@ __BORROWED__
       <div class="updated" data-updated></div>
     </section>
     <section id="page-queue" class="page" hidden>
-      <div class="toolbar"><span data-cassette="queueStates"></span><span data-information-place="Queue"></span></div>
+      <div class="toolbar"><span data-cassette="queueStates"></span></div>
       <div class="toolbar">
         <span data-button="queueAdd"></span>
         <span data-refresh="queueRefresh" data-what="your queue"></span>
@@ -1090,6 +1099,7 @@ __BORROWED__
       </div>
       <div class="queue-split fill" id="queueSplit"><div class="panel fill scroll"><div id="queueRows" class="queue-list"></div></div><div class="splitter" id="queueSplitter" title="Drag to make the details wider or narrower" hidden></div><div class="panel fill scroll queue-detail" id="queueDetail" hidden></div></div>
       <div class="updated" data-updated></div>
+      <span data-information-place="Queue"></span>
     </section>
     <section id="page-metadata" class="page" hidden>
       <div data-tabs="metadataTabs"></div>
@@ -1155,11 +1165,12 @@ __BORROWED__
       <div class="updated" data-updated></div>
     </section>
     <section id="page-users" class="page" hidden>
-      <div class="toolbar"><span>Everybody who has used eve, the latest first</span><span data-information-place="Users"></span><span data-button="addUserOpen"></span></div>
+      <div class="toolbar"><span>Everybody who has used eve, the latest first</span><span data-button="addUserOpen"></span></div>
       <div class="test-box" id="addUserBox" hidden><div class="test-title">Makes an account for someone new and lets them use eve. The one-time password is shown here once and never kept</div><div class="test-row"><input id="addUserName" placeholder="The account's name before the @, such as alex-phone"><input id="addUserDisplayName" placeholder="The name shown, optional"><span data-button="addUserRun"></span></div><div id="addUserResult" class="test-result"></div></div>
       <div class="panel fill" id="usersTable"></div>
       <div class="table-footer"><span class="status" id="usersStatus"></span></div>
       <div class="updated" data-updated></div>
+      <span data-information-place="Users"></span>
     </section>
     <section id="page-purge" class="page" hidden>
       <div class="page-part fill scroll">
@@ -1289,19 +1300,21 @@ __BORROWED__
       <div class="updated" data-updated></div>
     </section>
     <section id="page-hearth" class="page" hidden>
-      <div class="toolbar"><span data-refresh="hearthRefresh" data-what="how Hearth is"></span><span data-information-place="Hearth"></span><span class="status" id="hearthStatus"></span></div>
+      <div class="toolbar"><span data-refresh="hearthRefresh" data-what="how Hearth is"></span><span class="status" id="hearthStatus"></span></div>
       <div class="blue-box"><div class="box-head"><span class="title">Hearth</span><span data-button="hearthSwitch"></span></div>
         <div class="white-box"><div id="hearthFacts"></div></div></div>
       <div class="panel fill"><div class="panel-title">Files</div><div class="fill" id="hearthFiles"></div></div>
       <div class="table-footer"><span class="status" id="hearthFilesStatus"></span></div>
       <div class="updated" data-updated></div>
+      <span data-information-place="Hearth"></span>
     </section>
     <section id="page-activity" class="page" hidden>
-      <div class="toolbar"><span data-refresh="activityRefresh" data-what="what Data Factory runs"></span><span data-information-place="Activity"></span><span class="status" id="activityStatus"></span></div>
+      <div class="toolbar"><span data-refresh="activityRefresh" data-what="what Data Factory runs"></span><span class="status" id="activityStatus"></span></div>
       <div class="panel activity-chart"><div class="panel-title">Last 24 Hours</div><div class="chart" id="activityChart"></div></div>
       <div class="panel activity-jobs"><div class="panel-title">Data Factory</div><div class="queue-list" id="activityJobs"></div></div>
       <div class="panel fill"><div class="panel-title">What Each Run Did, Last 7 Days</div><div class="fill" id="activityTable"></div></div>
       <div class="updated" data-updated></div>
+      <span data-information-place="Activity"></span>
     </section>
     <section id="page-sources" class="page" hidden>
       <div class="toolbar"><span data-refresh="sourcesRefresh" data-what="every source"></span><span class="status" id="sourcesStatus"></span></div>
@@ -3534,7 +3547,7 @@ function sizeControl(prompt, busy) {
 
 const METALS = ["Bronze", "Silver", "Gold"];
 // A tier or a team as its heading over its rows; a tier's heading is in its own metal, as it is on the conversation pages.
-const tierPanel = (name, does, inner, more = "") => { const metal = METALS.find(each => name.startsWith(each)); return `<div class="panel prompt-tier"><div class="tier-band${metal ? " tier-line-" + metal : ""}"><span class="tier-name">${escapeText(name)}</span>${RULE_PICTURES[name] ? informationButton(name) : ""}<span class="tier-does">${escapeText(does || "")}</span>${more}</div>${inner}</div>`; };
+const tierPanel = (name, does, inner, more = "") => { const metal = METALS.find(each => name.startsWith(each)); return `<div class="panel prompt-tier"><div class="tier-band${metal ? " tier-line-" + metal : ""}"><span class="tier-name">${escapeText(name)}</span><span class="tier-does">${escapeText(does || "")}</span>${more}</div>${inner}${RULE_PICTURES[name] ? informationButton(name) : ""}</div>`; };
 
 function drawPrompts(prompts) {
   keepPromptWords(prompts);
@@ -4210,7 +4223,7 @@ const INFORMATION = {
   "Activity": { heading: "Activity", words: "What eve has been doing by herself, what starts each job, and how a change reaches Azure.", pictures: ["triggers", "deploy"], more: "eve-deploy" },
   "Hearth": { heading: "Hearth", words: "The home computer eve lives on: what she may ask of it, and what stops anybody else.", pictures: ["hearth"], more: "eve-service" }
 };
-// A row of tabs has one i at its end, for the tab that is open; a tab with nothing to explain shows none.
+// A page has one i, for the tab that is open, hanging off its own corner; a tab with nothing to explain shows none.
 const TAB_INFORMATION = {
   memoryTabs: { rules: "Overview", recall: "Prompt-Response", chunks: "Chunk Creation", nodes: "Node Creation", raw: "Raw" },
   configureTabs: { prompts: "Prompts" },
@@ -4219,8 +4232,9 @@ const TAB_INFORMATION = {
 const informationButton = name => INFORMATION[name] ? buttonPrimitive({ drawn: "information", title: `About ${name}`, sends: false, data: { information: name } }) : "";
 function placeTabInformation(barId, tab) {
   if (!TAB_INFORMATION[barId]) return;
-  $(barId).querySelectorAll("[data-information]").forEach(button => button.remove());
-  $(barId).insertAdjacentHTML("beforeend", informationButton(TAB_INFORMATION[barId][tab]));
+  const page = $(barId).closest(".page");
+  page.querySelectorAll(":scope > [data-information]").forEach(button => button.remove());
+  page.insertAdjacentHTML("beforeend", informationButton(TAB_INFORMATION[barId][tab]));
 }
 
 // The rules of one tier: its box, with the prompts it runs, and a row for each example. Prompts not read yet, or that could not be, say so in their place.
@@ -4504,9 +4518,9 @@ function openOperationalTab(tab) {
   $("opCache").hidden = tab !== "cache";
   const overview = tab === "rules";
   $("opSpike").hidden = !FLOW_TABS[tab] && !overview;
-  // What is one turn's own leaves the Overview; what is typed there is tried on Recall.
+  // What is one turn's own leaves the Overview, Try with it.
   $("overviewView").hidden = $("overviewStatus").hidden = !overview;
-  ["spikeView", "spikeTimes", "spikeStatus", "spikePager"].forEach(id => $(id).hidden = overview);
+  ["spikeView", "spikeTimes", "spikeSaying", "spikeStatus", "spikePager"].forEach(id => $(id).hidden = overview);
   // The turn, or the try, in hand is drawn the new way; the newest is read again once what is in hand has had time to be old.
   if (FLOW_TABS[tab] && $("spikeTry").disabled) { spikeFlow = FLOW_TABS[tab]; if (spikeTurn) showFlow(spikeFlow); return; }
   if (FLOW_TABS[tab] && spikeTurn && (flowOpened || (spikePage && !spikeNewest) || spikeTurn.steps || Date.now() - spikeReadAt < AUTO_REFRESH_MILLISECONDS)) return showFlow(FLOW_TABS[tab]);
@@ -4946,7 +4960,7 @@ function flowFoot(box, says) {
   const [name, ...boxes] = FLOW_TIMES.find(([, ...boxes]) => boxes.includes(box)) || [""], at = boxes.indexOf(box);
   return `<div class="flow-foot${at > 0 ? " joined" : ""}${at < boxes.length - 1 ? " joins" : ""}">${boxes.length < 2 || at === 1 ? says(name) : ""}</div>`;
 }
-const averageTime = ms => typeof ms === "number" ? `avg ${flowSeconds(ms)}` : "not timed";
+const averageTime = ms => typeof ms === "number" ? `average: ~${flowSeconds(ms).replace(" ", "")}` : "not timed";
 // The averages until something is tried, then the try's own.
 function turnTime(turn, name) {
   if (!turn.steps && turn.averages) return averageTime(turn.averages[name]);
@@ -5035,7 +5049,7 @@ function drawFlow(turn, view, drawing) {
 function layFlow(view, drawing, flow, inside, says, redrawn) {
   const high = drawing === "all";
   view.innerHTML = `<div class="flow${redrawn ? "" : " opening"}" data-flow="${drawing}"><svg aria-hidden="true"></svg>` + FLOWS[drawing].map(({ box, name, lane, column, tier }) =>
-    `<section class="flow-box${tier ? " tier-line-" + tier : ""}${!high && FLOW_WORDS.has(box) ? " of-words" : ""}" data-box="${box}" aria-label="${name}"${high ? ` tabindex="0" title="Press to see it in detail"` : ""} style="grid-row:${lane};grid-column:${column};--column:${column - 1}"><div class="flow-name">${name}${RULE_PICTURES[name] ? informationButton(name) : ""}</div><div class="flow-list">${inside(box)}</div>${flowFoot(box, says)}</section>`).join("") + `<svg class="over" aria-hidden="true"></svg></div>`;
+    `<section class="flow-box${tier ? " tier-line-" + tier : ""}${!high && FLOW_WORDS.has(box) ? " of-words" : ""}" data-box="${box}" aria-label="${name}"${high ? ` tabindex="0" title="Press to see it in detail"` : ""} style="grid-row:${lane};grid-column:${column};--column:${column - 1}"><div class="flow-name">${name}</div><div class="flow-list">${inside(box)}</div>${flowFoot(box, says)}${RULE_PICTURES[name] ? informationButton(name) : ""}</section>`).join("") + `<svg class="over" aria-hidden="true"></svg></div>`;
   const drawn = view.firstElementChild;
   flowShown = flow; flowPressed = null;
   let waiting = false;
@@ -5052,20 +5066,21 @@ function layFlow(view, drawing, flow, inside, says, redrawn) {
 }
 
 // What each box says on the Overview: the numbers get_turn_averages gives that a line of it needs, then its words. The first number of the first line is the one drawn.
-const some = value => value < 100 ? value.toFixed(1) : Math.round(value).toLocaleString(), percent = value => `${Math.round(value)}%`;
+// A thing is counted whole, and one that happens less than half the time says so rather than 0; the trend beneath draws the exact number.
+const some = (value, one, many = one) => { const rare = value > 0 && value < .5, whole = Math.round(value); return `${rare ? "under 1" : whole.toLocaleString()} ${rare || whole === 1 ? one : many}`; }, percent = value => `${Math.round(value)}%`;
 const OVERVIEW = {
-  prompt: [["prompts", count => `${some(count)} prompts a day`], ["corrected", share => `Spelling corrected in ${percent(share)}`], ["split", count => `${some(count)} child prompts each`]],
-  parse: [["parse", count => `${some(count)} words each`]],
-  match: [["match", count => `${some(count)} nodes each`], ["matchGold", "matchSilver", "matchBronze", (gold, silver, bronze) => `${some(gold)} Gold, ${some(silver)} Silver, ${some(bronze)} Bronze`]],
-  pull: [["pull", count => `${some(count)} memories each`]],
-  score: [["closest", "scored", (closest, average) => `Closest ${closest.toFixed(2)}, average ${average.toFixed(2)}`], ["passed", score => `${score.toFixed(2)} for what is included`], ["kept", "missed", (kept, missed) => `${some(kept)} included, ${some(missed)} just missed`]],
-  merge: [["kept", count => `${some(count)} memories, each once`]],
-  pack: [["memories", "instructions", (memories, instructions) => `${some(memories)} memories, ${some(instructions)} instructions`]],
+  prompt: [["prompts", count => `${some(count, "prompt", "prompts")} a day`], ["corrected", share => `Spelling corrected in ${percent(share)}`], ["split", count => `${some(count, "child prompt", "child prompts")} each`]],
+  parse: [["parse", count => `${some(count, "word", "words")} each`]],
+  match: [["match", count => `${some(count, "node", "nodes")} each`], ["matchGold", "matchSilver", "matchBronze", (gold, silver, bronze) => `${some(gold, "Gold")}, ${some(silver, "Silver")}, ${some(bronze, "Bronze")}`]],
+  pull: [["pull", count => `${some(count, "memory", "memories")} each`]],
+  score: [["closest", "scored", (closest, average) => `Closest ${closest.toFixed(2)}, average ${average.toFixed(2)}`], ["passed", score => `${score.toFixed(2)} for what is included`], ["kept", "missed", (kept, missed) => `${some(kept, "included")}, ${some(missed, "just missed")}`]],
+  merge: [["kept", count => `${some(count, "memory", "memories")}, each once`]],
+  pack: [["memories", "instructions", (memories, instructions) => `${some(memories, "memory", "memories")}, ${some(instructions, "instruction", "instructions")}`]],
   response: [["confidence", share => `${percent(share)} sure`]],
-  bronzeChunk: [["bronzeChunks", count => `${some(count)} statements each`]],
-  silverChunk: [["silverChunks", count => `${some(count)} statements each`], ["silverKept", share => `${percent(share)} of what was found is kept`]],
-  goldChunk: [["goldChunks", count => `${some(count)} statements each`]],
-  bronzeNode: [["bronzeNodes", count => `${some(count)} nodes each`]], silverNode: [["silverNodes", count => `${some(count)} nodes each`]], goldNode: [["goldNodes", count => `${some(count)} nodes each`]]
+  bronzeChunk: [["bronzeChunks", count => `${some(count, "statement", "statements")} each`]],
+  silverChunk: [["silverChunks", count => `${some(count, "statement", "statements")} each`], ["silverKept", share => `${percent(share)} of what was found is kept`]],
+  goldChunk: [["goldChunks", count => `${some(count, "statement", "statements")} each`]],
+  bronzeNode: [["bronzeNodes", count => `${some(count, "node", "nodes")} each`]], silverNode: [["silverNodes", count => `${some(count, "node", "nodes")} each`]], goldNode: [["goldNodes", count => `${some(count, "node", "nodes")} each`]]
 };
 function overviewBox(answer, box) {
   const held = name => (answer.averages[name] || {}).average, lines = OVERVIEW[box].map(line => ({ names: line.slice(0, -1), words: line.at(-1) })).filter(({ names }) => names.every(name => typeof held(name) === "number"));
@@ -5132,7 +5147,7 @@ function overBoxes(from, to) {
 }
 
 // A line leaves the right edge of its box at the height of its thing and enters the next at the height of its own; one scrolled out of sight is held to its
-// box's edge and drawn fainter.
+// box's edge.
 function flowLines(drawn, flow) {
   const high = drawn.dataset.flow === "all";
   const frame = drawn.getBoundingClientRect(), scale = frame.width / drawn.offsetWidth || 1, boxes = {}, things = {};
@@ -5146,16 +5161,16 @@ function flowLines(drawn, flow) {
   const end = (id, leaving) => {
     const name = id.slice(0, id.indexOf(":")), box = boxes[name], thing = things[id], node = thing && FLOW_WORDS.has(name);
     const at = !thing ? (box.top + box.bottom) / 2 : !node ? thing.middle : leaving ? thing.bottom + 3 : thing.top - 3, y = Math.min(box.to - 4, Math.max(box.from + 1, at)), far = y !== at;
-    return { box, y, far, tail: !node || far ? "" : leaving ? `M${thing.left + 10} ${thing.bottom}V${y}H${box.right}` : `M${box.start} ${y}H${thing.left + 10}V${thing.top}` };
+    return { box, y, plain: !FLOW_BOXES[name][1], tail: !node || far ? "" : leaving ? `M${thing.left + 10} ${thing.bottom}V${y}H${box.right}` : `M${box.start} ${y}H${thing.left + 10}V${thing.top}` };
   };
   const lit = new Set([...drawn.querySelectorAll(".flow-line.lit")].map(line => line.dataset.line));
   const tails = [];
   drawn.querySelector("svg").innerHTML = flow.links.map(({ from, to, quiet }, index) => {
     const a = end(from, true), b = end(to, false), bend = Math.max(high ? 8 : 14, (b.box.left - a.box.right) / 2);
     const over = overBoxes(a.box, b.box);
-    const look = `${!over && (a.far || b.far) ? " far" : ""}${quiet ? " quiet" : ""}${lit.has(String(index)) ? " lit" : ""}" data-line="${index}"`;
+    const look = `${quiet ? " quiet" : ""}${lit.has(String(index)) ? " lit" : ""}" data-line="${index}"`;
     if (over) return `<path class="flow-line${look} d="${over}"/>`;
-    tails.push(...[a.tail, b.tail].filter(Boolean).map(tail => `<path class="flow-line tail${look} d="${tail}"/>`));
+    tails.push(...[a, b].filter(({ tail }) => tail).map(({ tail, plain }) => `<path class="flow-line tail${plain ? " plain" : ""}${look} d="${tail}"/>`));
     return `<path class="flow-line${look} d="M${a.box.right} ${a.y}C${a.box.right + bend} ${a.y} ${b.box.left - bend} ${b.y} ${b.box.left} ${b.y}"/>`;
   }).join("");
   drawn.querySelector("svg.over").innerHTML = tails.join("");
@@ -6214,7 +6229,7 @@ function openInterfaceTab(tab) {
       + section("Pill", "a pill that a press acts on", buttonPrimitive({ words: "Example", pill: true }))
       + section("Disabled", "nothing to press yet", buttonPrimitive({ words: "Example", icon: "E710", disabled: true }) + buttonPrimitive({ words: "Example", icon: "E710", main: true, disabled: true }))
       + section("Pressed", "one held down, alone or the one chosen in a row of keys", buttonPrimitive({ words: "Example", pressed: true }) + cassettePrimitive({ data: "key", pressed: "1", keys: [["1", "One"], ["2", "Two"], ["3", "Three"]] }))
-      + section("Information", "the i beside what it explains, pressed to open its drawing over the page", informationButton("Silver Chunk"));
+      + section("Information", "the i hanging off the corner of what it explains, pressed to open its drawing over the page", `<span class="pill">Example${informationButton("Silver Chunk")}</span>`);
     return;
   }
   if (tab === "tabs") {
@@ -7267,7 +7282,7 @@ $("logsAuto").onchange = () => { if ($("logsAuto").checked) loadLogs(); };
 $("logDetailClose").onclick = () => showLogDetail(null);
 $("turnRefresh").onclick = () => loadTurn();
 $("spikeRefresh").onclick = () => operationalTab === "rules" ? loadOverview(true) : loadSpike();
-$("spikeSaying").onsubmit = event => { event.preventDefault(); if (operationalTab === "rules" && $("spikeSay").value.trim()) location.hash = "#memory/recall"; trySpike(); };
+$("spikeSaying").onsubmit = event => { event.preventDefault(); trySpike(); };
 $("spikeBack").onclick = () => loadSpike();
 ["overviewView", "spikeView"].forEach(id => { $(id).addEventListener("wheel", wheelAlong, { passive: false }); letDrag($(id)); });
 function showFlow(drawing) {

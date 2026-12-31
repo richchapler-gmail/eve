@@ -2,6 +2,17 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-31 · Build 1.2026.1231.1300 · Interface: White Boxes, Hanging I
+
+Queue item q-3d4d679f95, all of it but the times that say "not timed". What the owner asked for over a picture of Overview that morning.
+A thing is counted whole there: 2 child prompts and not 2.0, 1 in the singular, and "under 1" where something happens less than half the time. Scores, percents and times keep their decimals, and the small graphs draw the exact numbers. A foot reads "average: ~21ms". Boxes that share a time share one unbroken foot.
+In Light the boxes of no metal are white with dark words, on Overview, Prompt-Response, Chunk Creation and Node Creation alike; in Dark they stay dark. Every line between boxes is plain white, one to a thing scrolled out of sight too, and the stretch that runs over a white box to a word is dark, since white would not be seen on it. In a drawing opened in Dark the lines come out white as well, by the frame's style and not by the file.
+The i is white in a small round dark badge that hangs half over the bottom right corner of what it explains, a box, a tier's pill or its panel on Prompts, and a page's i hangs off the page itself. It takes no room inside and covers no time. The time on a transcript's card and the badge on a benchmark hang by the same rule.
+Try is off Overview; it stays where one message is looked at.
+Not done: times for Response, Bronze Node and Gold, which is data and comes next on the same item. Not seen: a drawing in Dark, since the viewer it opens in can't be reached from where this was built.
+Diagram check: no box's work changed, and the drawing is untouched.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 7 lines more; tests no case more, four checks more in the walk through the pages.
+
 ### 2026-12-31 · Build 1.2026.1231.1109 · Memory: Said Once, Gold
 
 Queue item q-f0569f180b. A thing the owner said once can be Gold, on his word of December 31 that Silver and Gold go by quality and meaning and not by how many times a thing was heard. It takes the place of the two or more of December 29.
