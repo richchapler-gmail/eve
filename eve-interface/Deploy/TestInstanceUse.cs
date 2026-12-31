@@ -662,10 +662,8 @@ public static class TestInstanceUse
         var each = (output?["memories"] as JsonArray ?? []).Select(memory => (Near: (memory?["near"] as JsonArray)?.Count ?? 0, Steps: (memory?["steps"] as JsonArray)?.Count ?? 0, Says: memory?["message"]?.ToString() ?? string.Empty,
             Gold: memory?["gold"] is JsonObject gold ? $"{OneLine(gold["memory"]?.ToString() ?? string.Empty)} [{gold["subject"]}, {gold["topic"]}{((memory["near"] as JsonArray)?.Any(near => near?["id"]?.ToString() == gold["id"]?.ToString()) == true ? ", its next version" : string.Empty)}]" : null)).ToList();
         string told = $"{output?["message"]}: {string.Join(" / ", each.Select(memory => $"{memory.Near} close, {memory.Says}{(memory.Gold is null ? string.Empty : $": {memory.Gold}")}"))}";
-        // What each prompt replied of the first, since a prompt that is not followed shows nowhere else.
-        var first = (output?["memories"] as JsonArray ?? []).Select(memory => memory?["steps"] as JsonArray).FirstOrDefault(steps => steps is { Count: > 0 });
-        if (first is not null)
-            told += $"; of the first, {string.Join("; ", first.Select(step => $"{step?["prompt"]}: {OneLine(step?["reply"]?.ToString())}"))}";
+        // What each prompt replied, since one that is not followed shows nowhere else.
+        told += string.Concat((output?["memories"] as JsonArray ?? []).Select((memory, at) => $"\n    {at + 1}. {string.Join("\n       ", (memory?["steps"] as JsonArray ?? []).Select(step => $"{step?["prompt"]}: {OneLine(step?["reply"]?.ToString())}"))}"));
         return each.Any(memory => memory.Steps > 0) && each.All(memory => !memory.Says.StartsWith(GoldMaking.FailedPrefix, StringComparison.Ordinal)) ? (Outcome.Answered, told) : (Outcome.Failed, $"200, without a memory looked back from: {told}");
     }
 

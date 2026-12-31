@@ -1773,7 +1773,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     [InlineData("Is It a Fact", """{"memories":[{"id":"M1","out":"opinion"}]}""", 1, "Left out: opinion", "M1 opinion", "the new memory is no fact")]
     [InlineData("Is It a Fact", """{"memories":[{"id":"M2","out":"advice"},{"id":"M3","out":"advice"},{"id":"M4","out":"figurative"}]}""", 1, "Nothing close to it is the same matter.", "M2 advice, M3 advice, M4 figurative", "nothing is left beside it")]
     [InlineData("Is It Only Yours", """{"memories":[{"id":"M1","out":"can be looked up"}]}""", 2, "Left out: can be looked up", "M1 can be looked up", "anybody could look it up")]
-    [InlineData("Name Subject and Topic", """{"memories":[{"id":"M1","subject":"the boat","topic":"sale"},{"id":"M2","subject":"the boat"},{"id":"M3","subject":"the boat","topic":"leak"}]}""", 3, "Said once: nothing else close to it is of the boat, sale",
+    [InlineData("Name Subject and Topic", """{"memories":[{"id":"M1","subject":"the boat","topic":"sale"},{"id":"M2","subject":"the boat"},{"id":"M3","subject":"the boat","topic":"leak","out":"another day"}]}""", 3, "Said once: nothing else close to it is of the boat, sale",
         "M1 the boat/sale, M2 it was given no subject and topic, M3 it is of the boat, leak the boat/leak, M4 it was given no subject and topic", "a fact said once")]
     [InlineData("Name Subject and Topic", """{"memories":[{"id":"M2","subject":"the boat","topic":"sale"}]}""", 3, "Left out: it was given no subject and topic", "M1 it was given no subject and topic, M2 the boat/sale", "the new memory was not named")]
     [InlineData("Marry Duplicates", """{"gold":{}}""", 4, "Nothing close to it is the same matter.", "", "nothing was written")]
