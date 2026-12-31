@@ -7,6 +7,14 @@ Every round of work on eve, newest first. Each entry says what the round was and
 Queue item q-d38d7917a1. On Prompt Response a Gold says beneath its pill how many Silver and how many Bronze it took the place of, in Pull Associated, Scoring, Merge and Pack Prompt alike; a Silver says so where it joined several Bronze, and not where it is one Bronze checked. In Scoring, one that was packed also says how many of those matched this prompt too and were left out for it. The counts are read with the memories a prompt's nodes lead to, one column more in the query already asked, and kept with the turn's recall path, so a turn kept before today says nothing. What comes back, its scores and its order are as they were.
 Diagram: no box touched; what Pull Associated and Scoring do is unchanged, and these lines are drawn on a turn and not on the Recall Rule Set.
 Substrate: Azure unchanged; Data Explorer unchanged, one column more in recall's query; code about 70 lines more; tests 2 methods more (7 cases more), three extended.
+### 2026-12-30 · Build 1.2026.1230.2001 · Interface: Information Icon Opens Drawings
+
+Queue item q-4c664ef0a6, its first part. A small i now stands beside what eve can explain, and a press opens the explanation over the page: a few words, its drawing and a link to more in Documentation. It opens in the one popup the photos brought, wide on a desk and the whole window on a phone. The i is the Button Primitive with a drawn icon, shown on Interface, Button.
+Six drawings are new and made by the page: the rules of Bronze, Silver and Gold, each for chunks and for nodes, with the prompts in the box read from what is in use, so one added or turned off changes the drawing. They open from each tier's box on Conversations, its pill on Raw and its heading on Prompts. Gold's say it is not on yet. The people and places in the examples are made up.
+All twelve pages of eveDiagram.drawio open from an i too: the recall rule set, one prompt, enrich and one call from Conversations; prompted from Prompts; mcp from Users; a request's road and the team from Queue; evaluation from Evaluations; triggers and deploy from Activity; hearth from Hearth. A request's road is on Queue and not on Conversations, since it draws how something asked for goes live. The Diagrams page stays until these have been seen live. What a page is for, on every other page's heading, comes next.
+The page is served as one more script file, information. The diagrams.net viewer could not be reached where this was built, so its frame was tried with a stand-in; the real one is to be looked at live.
+Diagram: no box touched.
+Substrate: Azure one more file served by the gateway; Data Explorer unchanged; code about 185 lines more; tests 3 methods more (6 cases) and one count changed.
 
 ### 2026-12-30 · Build 1.2026.1230.1932 · Interface: Three Flows, Three Tabs
 
