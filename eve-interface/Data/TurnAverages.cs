@@ -19,9 +19,8 @@ public static class TurnAverages
     // The names the answer uses, each a number a turn, a memory or a day has one of.
     public const string Prompts = "prompts";
     public const string KeptOfFound = "silverKept";
-    public static readonly IReadOnlyList<string> OfPacking = ["corrected", "split", "parse", "match", "matchGold", "matchSilver", "matchBronze", "pull", "closest", "scored", "passed", "kept", "missed", "memories", "instructions"];
-    public static readonly IReadOnlyList<string> OfMaking = ["bronzeChunks", "silverChunks", KeptOfFound, "goldChunks", "bronzeNodes", "silverNodes", "goldNodes"];
-    public static readonly IReadOnlyList<string> OfTime = BoxTimes.Names.Select(TimeOf).ToList();
+    public static readonly IReadOnlyList<string> Names = ["corrected", "split", "parse", "match", "matchGold", "matchSilver", "matchBronze", "pull", "closest", "scored", "passed", "kept", "missed", "memories", "instructions",
+        Prompts, "confidence", "bronzeChunks", "silverChunks", KeptOfFound, "goldChunks", "bronzeNodes", "silverNodes", "goldNodes", .. BoxTimes.Names.Select(TimeOf)];
 
     public static string TimeOf(string box) => box + "Ms";
 

@@ -453,17 +453,27 @@ public static class TestInstanceUse
         var verdict = Judge(status, body);
         if (verdict.Outcome != Outcome.Answered)
             return verdict;
-        if (OutputOf(body) is not JsonObject told || told["days"] is not JsonArray days || told["averages"] is not JsonObject averages)
+        return JudgeAverages(OutputOf(body), [TurnAverages.Prompts, "parse", "closest", "kept", "instructions", TurnAverages.TimeOf("query"), "bronzeChunks", "bronzeNodes"]);
+    }
+
+    // The same through tomorrow's midnight, so what this try itself said is in it and every number but Gold's, which is off, has something behind it: a turn has kept some of them only lately.
+    public static string AveragesOfTodayQuery(DateTimeOffset now) => TurnAverages.Query(UserId, now.AddDays(1), null);
+
+    public static (Outcome Outcome, string Detail) JudgeAveragesOfToday(IReadOnlyList<KustoRow> rows) => JudgeAverages(TurnAverages.Of(rows), TurnAverages.Names.Where(name => !name.StartsWith("gold", StringComparison.Ordinal)));
+
+    private static (Outcome Outcome, string Detail) JudgeAverages(JsonNode? output, IEnumerable<string> names)
+    {
+        if (output is not JsonObject told || told["days"] is not JsonArray days || told["averages"] is not JsonObject averages)
             return (Outcome.Failed, "the averages came back in no shape the page reads");
         if (days.Count == 0)
             return (Outcome.Answered, "no whole day of turns to average yet");
-        var missing = new[] { TurnAverages.Prompts, "parse", "closest", "kept", "instructions", TurnAverages.TimeOf("query"), "bronzeChunks", "bronzeNodes" }.Where(name => averages[name] is null).ToList();
+        var missing = names.Where(name => averages[name] is null).ToList();
         string said = $"{days.Count} days averaged: {string.Join(", ", averages.Select(each => $"{each.Key} {each.Value?["average"]}"))}";
         return missing.Count > 0 ? (Outcome.Failed, $"{said}; without {string.Join(", ", missing)}") : (Outcome.Answered, said);
     }
 
     // What follow_bronze runs, by file.
-    private static readonly string[] FollowingFiles = ["SilverFunctions.cs", "SilverTools.cs", "SilverMaking.cs", "NodeTools.cs", "NodeMaking.cs", "NodeJudging.cs", "TurnClaims.cs", "PromptSteps.cs", "BoxTimes.cs"];
+    private static readonly string[] FollowingFiles = ["SilverFunctions.cs", "SilverTools.cs", "SilverMaking.cs", "NodeTools.cs", "NodeMaking.cs", "NodeJudging.cs", "TurnClaims.cs", "PromptSteps.cs", "BoxTimes.cs", "TurnAverages.cs"];
 
     // Whether this try follows a turn: for a change to what follows one, or one whose files are not known, since it adds minutes.
     public static bool Follows(string? changedFiles) => string.IsNullOrWhiteSpace(changedFiles) || Touches(changedFiles, FollowingFiles);

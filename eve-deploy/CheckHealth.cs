@@ -195,6 +195,7 @@ public static class CheckHealth
             failed += await FollowATurnAsync(credential, context, token);
             // After it, since its line in Logs is what Silver's times are read from.
             failed += await AskBackAsync(context, TestInstanceUse.DrawTimes(), TestInstanceUse.JudgeTimes, token);
+            failed += await AverageTodayAsync(credential, context);
         }
         // Words from the code would chunk a turn as well, so only its line says the Prompts table was read.
         if (token is not null)
@@ -646,6 +647,25 @@ public static class CheckHealth
         }
         Console.WriteLine($"::error title=Health::the Silver {context.PermanentPrefix} wrote did not read back in {watch.Elapsed.TotalSeconds:0}s: {found}");
         return 1;
+    }
+
+    private static async Task<int> AverageTodayAsync(TokenCredential credential, DeployContext context)
+    {
+        var (outcome, detail) = (TestInstanceUse.Outcome.Failed, "no database was found");
+        try
+        {
+            if (await DataExplorerDatabase.LocateAsync(credential, context, CancellationToken.None) is { } database)
+                (outcome, detail) = TestInstanceUse.JudgeAveragesOfToday(maas.Data.KustoTable.Read(await new DataExplorerClient(database.QueryUri, database.DatabaseName, credential, new SilentLog())
+                    .QueryAsync(TestInstanceUse.AveragesOfTodayQuery(DateTimeOffset.UtcNow), CancellationToken.None)));
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            detail = OneLine(ex.Message);
+        }
+        bool ok = outcome == TestInstanceUse.Outcome.Answered;
+        string said = $"{context.PermanentPrefix}, today among its averages: {detail}";
+        Console.WriteLine(ok ? $"Healthy: {said}" : $"::error title=Health::{said}");
+        return ok ? 0 : 1;
     }
 
     // The app reads the switch once a minute.
