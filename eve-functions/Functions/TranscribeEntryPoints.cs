@@ -56,8 +56,10 @@ public sealed class TranscribeEntryPoints
         Func<string, string, CancellationToken, Task<(string Summary, string Error)>>? restate = null,
         Func<string, CancellationToken, Task<string>>? modelFor = null,
         Func<CancellationToken, Task<IReadOnlyList<ModelPrompt>>>? chunkPrompts = null,
-        Func<CancellationToken, Task<bool>>? silverFollows = null)
+        Func<CancellationToken, Task<bool>>? silverFollows = null,
+        TurnsSaid? turnsSaid = null)
     {
+        _turnsSaid = turnsSaid;
         _chunkPrompts = chunkPrompts ?? (_ => Task.FromResult<IReadOnlyList<ModelPrompt>>([TurnSummary.Instruction]));
         _silverFollows = silverFollows ?? (_ => Task.FromResult(false));
         _modelFor = modelFor ?? ((instruction, _) => Task.FromResult(_settings!.SummaryModelFor(instruction)));
@@ -76,6 +78,9 @@ public sealed class TranscribeEntryPoints
 
     // The chunk prompt as it is in force, whose words are data; the code's where no table is read, as in tests that need none.
     private readonly Func<CancellationToken, Task<IReadOnlyList<ModelPrompt>>> _chunkPrompts;
+
+    // Which turns were just said, so the one before is known before it lands; null where no storage is reached, as in tests that need none.
+    private readonly TurnsSaid? _turnsSaid;
 
     // Whether each turn is handed on to have its Silver made, which is data.
     private readonly Func<CancellationToken, Task<bool>> _silverFollows;
@@ -229,6 +234,7 @@ public sealed class TranscribeEntryPoints
                 parsed["Before"] as JsonArray));
         }
 
+        await NoteAsync(turns.Select(turn => (turn.Turn, turn.Channel)).ToList(), cancellationToken).ConfigureAwait(false);
         var results = new JsonObject[turns.Count];
         using var gate = new SemaphoreSlim(TurnsEmbeddedAtOnce);
         await Task.WhenAll(turns.Select(async (turn, index) =>
@@ -245,6 +251,40 @@ public sealed class TranscribeEntryPoints
         })).ConfigureAwait(false);
         return results;
     }
+
+    // Every turn of a batch noted before any is chunked, so one is never chunked without knowing of another beside it. A benchmark's turn is never padded, so it isn't noted.
+    private async Task NoteAsync(IReadOnlyList<(JsonObject Turn, string? Channel)> turns, CancellationToken cancellationToken)
+    {
+        if (_turnsSaid is null)
+            return;
+        var rows = turns.Select(turn => RowOf(turn.Turn, turn.Channel)).OfType<JsonObject>().Where(row => !SummaryCache.Keeps(ChannelOf(row))).ToList();
+        try
+        {
+            await _turnsSaid.NoteAsync(rows.Select(row => (Of(row, "TranscriptId"), Of(row, "UserId"), Of(row, "ConversationId"), SaidAt(row))).ToList(), cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            await WriteTimingsAsync(rows[0], ChannelOf(rows[0]), $"{rows.Count} turns could not be noted as said, so the next may not wait for them: {exception.GetType().Name}", 0, cancellationToken, maas.Data.LogLevels.Warn).ConfigureAwait(false);
+        }
+    }
+
+    private static JsonObject? RowOf(JsonObject turn, string? channel)
+    {
+        try
+        {
+            return TranscribeTurn.BuildRow(TranscribeTurn.CompleteTurn(turn, channel, null, DateTimeOffset.UtcNow));
+        }
+        catch (TranscribeRecordError)
+        {
+            // Said when the turn itself is recorded.
+            return null;
+        }
+    }
+
+    private static string Of(JsonObject row, string name) => JsonKinds.StringOrNull(row[name]) ?? string.Empty;
+
+    private static DateTimeOffset SaidAt(JsonObject row)
+        => DateTimeOffset.TryParse(Of(row, "Timestamp"), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var said) ? said : DateTimeOffset.UtcNow;
 
     // embed_turn's work for one turn: the row built, its prompt and response embedded with embed_text, then sent as the Transcripts row, with a
     // Logs row timing each step; a live turn's nouns and places are embedded after, without the hub's batch waiting on them.
@@ -282,10 +322,10 @@ public sealed class TranscribeEntryPoints
         long responseEmbedded = clock.ElapsedMilliseconds;
         var promptEmbedding = await TranscribeTurn.EmbedPromptAsync(row, Embed, cancellationToken).ConfigureAwait(false);
         long promptEmbedded = clock.ElapsedMilliseconds;
-        var (summarized, chunks, summarizeMs, chunkedBy) = await summaries.ConfigureAwait(false);
-        foreach (var (column, value) in summarized.Where(column => !column.Column.EndsWith("Error", StringComparison.Ordinal)))
-            row[column] = value;
-        long summariesDone = clock.ElapsedMilliseconds;
+        // A turn is recorded without waiting for its chunks, since the next turn's chunker waits for it to land; a benchmark's question is asked once its history has landed, so there the chunks come first.
+        if (SummaryCache.Keeps(ChannelOf(row)))
+            await summaries.ConfigureAwait(false);
+        long sending = clock.ElapsedMilliseconds;
         byte[] bytes = TranscribeTurn.RowBytes(row);
 
         try
@@ -304,6 +344,9 @@ public sealed class TranscribeEntryPoints
             };
         }
 
+        long rowSent = clock.ElapsedMilliseconds - sending;
+        var (summarized, chunks, summarizeMs, chunkedBy) = await summaries.ConfigureAwait(false);
+        long summariesDone = clock.ElapsedMilliseconds;
         if (await SendChunksAsync(chunks, cancellationToken).ConfigureAwait(false) is { } chunksError)
             summarized.Add(("ChunksError", chunksError));
         else
@@ -314,6 +357,7 @@ public sealed class TranscribeEntryPoints
 
         var steps = TranscribeTurn.StepTimings(built, responseEmbedded, summariesDone, clock.ElapsedMilliseconds);
         steps["embedPromptMs"] = promptEmbedded - responseEmbedded;
+        steps["sendMs"] = rowSent + clock.ElapsedMilliseconds - summariesDone;
         if (_summarize is not null)
             steps["summarizeMs"] = summarizeMs;
         if (chunkedBy.Length > 0)
@@ -421,8 +465,7 @@ public sealed class TranscribeEntryPoints
         string turnId = JsonKinds.StringOrNull(row["TranscriptId"]) ?? string.Empty;
         string userId = JsonKinds.StringOrNull(row["UserId"]) ?? string.Empty;
         // A chunk is dated when it was said, not when it was summarized, so a chunk's history reads in the order it was told.
-        var said = DateTimeOffset.TryParse(JsonKinds.StringOrNull(row["Timestamp"]), System.Globalization.CultureInfo.InvariantCulture,
-            System.Globalization.DateTimeStyles.AssumeUniversal, out var stamped) ? stamped : DateTimeOffset.UtcNow;
+        var said = SaidAt(row);
         // A saying of a call reaches here after later turns may have been refined, and Re-Chunk reads on from the newest date it has read, so its chunks
         // are dated when they were sent; the transcript keeps the time it was said.
         var dated = sent ?? said;
@@ -481,11 +524,22 @@ public sealed class TranscribeEntryPoints
             return [];
         try
         {
-            var rows = await QueryRowsAsync(ChunkPadding.BronzeQuery(userId, JsonKinds.StringOrNull(row["ConversationId"]) ?? string.Empty, turnId, said, SpokenCall.Turns(before)), cancellationToken).ConfigureAwait(false);
+            var sentWith = SpokenCall.Turns(before);
+            var waited = new TurnsSaid.Wait(null, TimeSpan.Zero);
+            if (_turnsSaid is not null)
+            {
+                int padding = await _turnsSaid.CountAsync(RecallRankSetting.BronzePadding, cancellationToken).ConfigureAwait(false);
+                if (padding == 0)
+                    return [];
+                waited = await _turnsSaid.BeforeAsync(userId, Of(row, "ConversationId"), turnId, said, padding, sentWith.Select(turn => new DateTimeOffset(turn.Said)).ToList(), cancellationToken).ConfigureAwait(false);
+                if (waited.Waited > TimeSpan.Zero)
+                    await WriteTimingsAsync(row, ChannelOf(row), $"Waited {waited.Waited.TotalSeconds:0} seconds for what was said before a turn, {(waited.Missing is null ? "and it landed" : "and chunked it without, since it never landed")}", 0, cancellationToken).ConfigureAwait(false);
+            }
+            var rows = await QueryRowsAsync(ChunkPadding.BronzeQuery(userId, Of(row, "ConversationId"), turnId, said, sentWith), cancellationToken).ConfigureAwait(false);
             return rows.Select(found => new ChunkRechunking.PriorTurn(JsonKinds.StringOrNull(found["Prompt"]) ?? string.Empty,
                 JsonKinds.StringOrNull(found["Response"]) ?? string.Empty,
                 DateTime.TryParse(JsonKinds.StringOrNull(found["Timestamp"]), System.Globalization.CultureInfo.InvariantCulture,
-                    System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var at) ? at : DateTime.MinValue)).ToArray();
+                    System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var at) ? at : DateTime.MinValue)).Where(turn => waited.Shows(new DateTimeOffset(turn.Said))).ToArray();
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
@@ -593,9 +647,7 @@ public sealed class TranscribeEntryPoints
         {
             if (chunks.Count == 0 || !await _silverFollows(cancellationToken).ConfigureAwait(false))
                 return;
-            string Of(string name) => JsonKinds.StringOrNull(row[name]) ?? string.Empty;
-            var said = DateTimeOffset.TryParse(Of("Timestamp"), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var stamped) ? stamped : DateTimeOffset.UtcNow;
-            if (SilverMaking.LandedOf(Of("UserId"), Of("TranscriptId"), Of("ConversationId"), said, SaidOf(row), Of("Response"), chunks) is { } landed)
+            if (SilverMaking.LandedOf(Of(row, "UserId"), Of(row, "TranscriptId"), Of(row, "ConversationId"), SaidAt(row), SaidOf(row), Of(row, "Response"), chunks) is { } landed)
                 await _send(SendEvent.Encode(landed, SendEvent.BronzeLandedKind), cancellationToken).ConfigureAwait(false);
         }
         catch (Exception error) when (error is not OperationCanceledException || !cancellationToken.IsCancellationRequested)

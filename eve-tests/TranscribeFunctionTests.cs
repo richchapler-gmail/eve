@@ -634,6 +634,64 @@ public sealed class TranscribeFunctionTests
         Assert.Equal("Chunked a turn without what was said before it, which could not be read: Azure Data Explorer answered 429", warned["Message"]!.GetValue<string>());
     }
 
+    private static readonly DateTimeOffset Noon = new(2026, 12, 5, 12, 0, 0, TimeSpan.Zero);
+
+    // A turn said seconds after another is asked about before that one lands: it waits for it, and an older turn is never shown in its place.
+    [Theory]
+    [InlineData("a", 0, "", 2, "both before are there already")]
+    [InlineData("a", 3, "", 2, "the one before lands while it waits")]
+    [InlineData("a", 99, "b", 0, "the one before never lands, so the older one is not shown either")]
+    [InlineData("other talk", 99, "", 2, "one of another conversation is not waited for")]
+    [InlineData("other person", 99, "", 2, "nor one another person said")]
+    [InlineData("held", 99, "", 2, "nor one handed in with the turn")]
+    [InlineData("old", 99, "", 2, "nor one noted over an hour ago")]
+    public async Task A_turn_waits_for_the_one_before_it_and_never_takes_an_older_one(string kind, int looksToLand, string missing, int shown, string equivalenceClass)
+    {
+        var time = Noon.AddMinutes(kind == "old" ? -61 : 0);
+        int looks = 0;
+        var said = new TurnsSaid(new ManagerJobTests.Shelf(), (query, _) => Task.FromResult(maas.Data.KustoTable.Read(RoutedKustoScript.Frames(["TranscriptId"],
+            looks++ >= looksToLand && query.Contains("\"b\"", StringComparison.Ordinal) ? [["a"], ["b"]] : [["a"]]))), () => time, (pause, _) => { time += pause; return Task.CompletedTask; });
+        await said.NoteAsync([("a", "u1", "c1", Noon.AddSeconds(-40)), ("b", kind == "other person" ? "u2" : "u1", kind == "other talk" ? "c2" : "c1", Noon.AddSeconds(-11)), ("c", "u1", "c1", Noon)], CancellationToken.None);
+        time = Noon;
+
+        var waited = await said.BeforeAsync("u1", "c1", "c", Noon, 2, kind == "held" ? [Noon.AddSeconds(-11)] : [], CancellationToken.None);
+
+        Assert.True((waited.Missing is null) == (missing.Length == 0) && new[] { Noon.AddSeconds(-40), Noon.AddSeconds(-11) }.Count(waited.Shows) == shown
+            && waited.Waited == (missing.Length > 0 ? TurnsSaid.LongestWait : kind == "a" ? looksToLand * TurnsSaid.BetweenLooks : TimeSpan.Zero), $"{equivalenceClass}: {waited}");
+    }
+
+    // The words an older turn left are not shown for a turn that has not landed, and the turn itself is recorded without waiting; a benchmark's is recorded after its chunks, since its question is asked once it lands.
+    [Theory]
+    [InlineData("claude", true, "a chat's turn")]
+    [InlineData(maas.Data.CostChannels.Automated, false, "a benchmark's turn")]
+    public async Task A_turn_is_recorded_before_it_waits_and_chunked_without_an_older_turn(string channel, bool recordedFirst, string equivalenceClass)
+    {
+        var shelf = new ManagerJobTests.Shelf();
+        var said = new TurnsSaid(shelf, (_, _) => Task.FromResult(maas.Data.KustoTable.Read(RoutedKustoScript.Frames(["TranscriptId"], []))), () => Noon, (_, _) => Task.Delay(1));
+        await said.NoteAsync([("b", "u1", "c1", Noon.AddSeconds(-11))], CancellationToken.None);
+        string older = RoutedKustoScript.Frames(["Timestamp", "Prompt", "Response"], [["2026-12-05T11:59:00Z", "What about the waffle?", "It stays."]]);
+        var asked = new List<string>();
+        TranscribeHost? host = null;
+        bool recorded = false;
+        host = Host(kusto: new FunctionHttpScript().Reply(200, older).Reply(200, older).Reply(200, older).Reply(200, older), turnsSaid: said,
+            summarize: async (_, text, _) =>
+            {
+                await Task.Delay(300);
+                lock (asked) { asked.Add(text); recorded = host!.Sent.Any(sent => sent.Contains("\"Can we use the icon?\"", StringComparison.Ordinal)); }
+                return ("NONE", string.Empty);
+            });
+        var turn = new JsonObject { ["TurnId"] = "c", ["UserId"] = "u1", ["ConversationId"] = "c1", ["Timestamp"] = Noon.ToString("o"), ["Prompt"] = "Can we use the icon?", ["Response"] = "Yes.", ["Channel"] = channel };
+
+        // A history load names its channel on the turn alone.
+        var results = await host.EntryPoints.EmbedTurnsAsync([Encoding.UTF8.GetString(TranscribeEntryPoints.TurnRecordBytes(turn, null, false))], CancellationToken.None);
+
+        Assert.True(Assert.Single(results)["ok"]!.GetValue<bool>(), equivalenceClass);
+        Assert.NotEmpty(asked);
+        Assert.All(asked, text => Assert.DoesNotContain("waffle", text, StringComparison.Ordinal));
+        Assert.Equal((recordedFirst, recordedFirst, equivalenceClass), (recorded, shelf.Kept.Values.Single().Contains("\"c\"", StringComparison.Ordinal), equivalenceClass));
+        Assert.Equal(recordedFirst, host.Sent.Any(sent => sent.Contains("chunked it without, since it never landed", StringComparison.Ordinal)));
+    }
+
     // embed_turn reads every record on the hub, so it acts only on a turn record and never on its own Transcripts rows, which would loop.
     [Theory]
     [InlineData("""{"RecordKind":"transcript","TranscriptId":"t1"}""", "a Transcripts row, its own output")]
@@ -1476,7 +1534,8 @@ public sealed class TranscribeFunctionTests
         Func<string, string, CancellationToken, Task<(string Summary, string Error)>>? restate = null,
         maas.Data.ModelPrompt? chunkPrompt = null,
         Action<string>? instructed = null,
-        Func<bool>? silverFollows = null)
+        Func<bool>? silverFollows = null,
+        TurnsSaid? turnsSaid = null)
     {
         kusto ??= new FunctionHttpScript().Reply(200, EmbeddingFrames("[0.25, -0.5, 0.125]", ""));
         hub ??= new FunctionHttpScript();
@@ -1503,7 +1562,8 @@ public sealed class TranscribeFunctionTests
             summarize: summarize is null ? null : (instruction, turnId, text, token) => { instructed?.Invoke(instruction); return summarize(turnId, text, token); },
             restate: restate,
             chunkPrompts: chunkPrompt is null ? null : _ => Task.FromResult<IReadOnlyList<maas.Data.ModelPrompt>>([chunkPrompt]),
-            silverFollows: silverFollows is null ? null : _ => Task.FromResult(silverFollows()));
+            silverFollows: silverFollows is null ? null : _ => Task.FromResult(silverFollows()),
+            turnsSaid: turnsSaid);
 
         host = new TranscribeHost { EntryPoints = entryPoints, Kusto = kusto, Foundry = foundry, Hub = hub, Credential = credential };
         return host;

@@ -605,7 +605,7 @@ public static class TestInstanceUse
     }
 
     // What follow_bronze runs, by file.
-    private static readonly string[] FollowingFiles = ["SilverFunctions.cs", "SilverTools.cs", "SilverMaking.cs", "NodeTools.cs", "NodeMaking.cs", "NodeJudging.cs", "TurnClaims.cs", "PromptSteps.cs", "BoxTimes.cs", "TurnAverages.cs"];
+    private static readonly string[] FollowingFiles = ["SilverFunctions.cs", "SilverTools.cs", "SilverMaking.cs", "NodeTools.cs", "NodeMaking.cs", "NodeJudging.cs", "TurnClaims.cs", "TurnsSaid.cs", "KeptList.cs", "PromptSteps.cs", "BoxTimes.cs", "TurnAverages.cs"];
 
     // Made-up memories again: of those written since the clock was given Gold to make, only the ones in no Gold, not looked back from since and not let go, one that has failed behind the rest.
     public static string PretendDueQuery => PretendMemories + GoldMaking.DueQuery("u1", new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero), new GoldMaking.Failed(["s3"], ["s5"], []));

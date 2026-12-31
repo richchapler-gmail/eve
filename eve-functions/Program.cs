@@ -145,6 +145,10 @@ public static class Program
             provider.GetRequiredService<SendEvent>().ConnectAsync,
             line => provider.GetRequiredService<AppLog>().Info(line, LogTypes.Prepare)));
 
+        // Beside the turns follow_bronze has in hand, in the container it has already.
+        ReadingStorage TurnStorage() => new(FunctionSettings.Required(Environment.GetEnvironmentVariable(FunctionSettings.StorageAccountSetting), FunctionSettings.StorageAccountSetting),
+            StorageContainers.Named(TurnClaims.ContainerName, Environment.GetEnvironmentVariable(StorageContainers.PrefixSetting)), credential);
+        services.AddSingleton(provider => new TurnsSaid(TurnStorage(), DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>())));
         services.AddSingleton(provider =>
         {
             var sender = provider.GetRequiredService<SendEvent>();
@@ -161,6 +165,7 @@ public static class Program
                 // decision-a-turns-memory-is-its-atomic-chunks
                 summarize: SummarizeThrough(provider),
                 silverFollows: Followed(provider),
+                turnsSaid: provider.GetRequiredService<TurnsSaid>(),
                 chunkPrompts: token => provider.GetRequiredService<PromptTools>().InUseAsync(PromptTable.BronzeChunk, token),
                 modelFor: (instruction, token) => SummaryModelAsync(provider, instruction, token));
         });
@@ -377,8 +382,7 @@ public static class Program
                 (prompt, given, token) => ModelThrough(provider, JobModels.HeldModel(prompt.Job, EvaluationTools.EmbeddedCatalog()) ?? model, SilverMaking.MaxTokens, SilverMaking.Caller, ModelThinking.Low)(prompt, given, token),
                 model, new EmbedTexts(embed.EmbedAsync), provider.GetRequiredService<SendEvent>().SendWholeAsync, provider.GetRequiredService<PromptTools>().InForceAsync,
                 nodes: provider.GetRequiredService<NodeTools>().FollowAsync,
-                claims: new TurnClaims(new ReadingStorage(FunctionSettings.Required(Environment.GetEnvironmentVariable(FunctionSettings.StorageAccountSetting), FunctionSettings.StorageAccountSetting),
-                    StorageContainers.Named(TurnClaims.ContainerName, Environment.GetEnvironmentVariable(StorageContainers.PrefixSetting)), credential)));
+                claims: new TurnClaims(TurnStorage()), turnsSaid: provider.GetRequiredService<TurnsSaid>());
         });
         services.AddSingleton(provider => new GoldTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()),
             (prompt, given, token) => ModelThrough(provider, JobModels.HeldModel(prompt.Job, EvaluationTools.EmbeddedCatalog()) ?? throw new InvalidOperationException($"No model is behind {prompt.Job.Name}, so no Gold can be made."),

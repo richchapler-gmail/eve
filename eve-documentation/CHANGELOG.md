@@ -2,6 +2,17 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-31 · Build 1.2026.1231.1007 · Memory: Turn Before, Not Older
+
+Queue item q-d7bc679315, Bronze Padding, point 6. With padding at 1, five of 36 real turns kept something from an earlier turn as if it were said now, and in the four with a likely cause the turn shown was two or more turns back: a turn takes 10 to 35 seconds to land in Data Explorer, and one said sooner than that after another was shown whatever had landed.
+Now embed_turn notes each turn's id and time, none of its words, in the private storage follow_bronze's claims are in. The next turn's chunker waits up to 45 seconds for the one before it to land. If it never does, nothing older is shown in its place. Silver Chunk reads its two turns before the same way. A benchmark's turn is never padded, so it neither notes nor waits.
+A turn is recorded in Transcripts before its chunks are made and no longer after, since otherwise each quick turn would hold up the one behind it. A benchmark's still waits for its chunks, because its question is asked once its history has landed.
+Logs has a line when a turn waited, saying how long and whether what it waited for came. With padding at 0, as it stands on the live eve today, Bronze waits for nothing and reads nothing.
+The loop that put a prose summary on a turn's row had nothing left to put there, and is gone. The list two copies of the app may change at once is one class, KeptList, which TurnClaims uses too.
+Not changed: Silver Node reads its two turns before by a query of its own, once its turn has landed.
+Diagram check: embed_turn's box says it writes the Transcripts row and cuts each side into chunks, in that order, which the code now does. Bronze Chunk says padding 1 prior turn and Silver Chunk 2, and what is read is now that turn.
+Substrate: Azure unchanged, one more small file in a container there already; Data Explorer unchanged; code about 175 lines more; tests 11 cases more.
+
 ### 2026-12-31 · Build 1.2026.1231.904 · Memory: Try Words On Turns
 
 Queue item q-2a93de9e70, Keep What Matters, its first piece: the means to set two wordings of a Silver prompt side by side on real turns, before either is saved.

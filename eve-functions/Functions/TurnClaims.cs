@@ -1,7 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -63,16 +61,6 @@ public sealed class TurnClaims
             return true;
         }, cancellationToken);
 
-    // The list read, changed and written back, again from the start when another wrote it meanwhile.
-    private async Task ChangeAsync(Func<Dictionary<string, Claim>, bool> change, CancellationToken cancellationToken)
-    {
-        while (true)
-        {
-            var kept = await _store.ReadAsync(ListId, cancellationToken).ConfigureAwait(false);
-            var claims = (kept is { } list ? JsonSerializer.Deserialize<Dictionary<string, Claim>>(list.Text) ?? [] : [])
-                .Where(each => _now() - each.Value.At < Remembered).ToDictionary(each => each.Key, each => each.Value, StringComparer.Ordinal);
-            if (!change(claims) || await _store.WriteAsync(ListId, JsonSerializer.Serialize(claims), kept?.Version, cancellationToken).ConfigureAwait(false) is not null)
-                return;
-        }
-    }
+    private Task ChangeAsync(Func<Dictionary<string, Claim>, bool> change, CancellationToken cancellationToken)
+        => KeptList.ChangeAsync(_store, ListId, claim => _now() - claim.At < Remembered, change, cancellationToken);
 }
