@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-31 · Build 1.2026.1231.1000 · Memory: Turn Before, Not Older
+### 2026-12-31 · Build 1.2026.1231.1007 · Memory: Turn Before, Not Older
 
 Queue item q-d7bc679315, Bronze Padding, point 6. With padding at 1, five of 36 real turns kept something from an earlier turn as if it were said now, and in the four with a likely cause the turn shown was two or more turns back: a turn takes 10 to 35 seconds to land in Data Explorer, and one said sooner than that after another was shown whatever had landed.
 Now embed_turn notes each turn's id and time, none of its words, in the private storage follow_bronze's claims are in. The next turn's chunker waits up to 45 seconds for the one before it to land. If it never does, nothing older is shown in its place. Silver Chunk reads its two turns before the same way. A benchmark's turn is never padded, so it neither notes nor waits.
