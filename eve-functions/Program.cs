@@ -331,7 +331,9 @@ public static class Program
             // No stepUp: every job on the clock stays on the model chosen for it, so one a small model cannot do comes back to eve and never moves to a dearer one by itself.
             readCosts: provider.GetRequiredService<GetCost>().ReadAsync,
             readLogs: provider.GetRequiredService<ReadLogs>().ReadAsync,
-            putLive: provider.GetRequiredService<QueueItems>().PutLiveAsync));
+            putLive: provider.GetRequiredService<QueueItems>().PutLiveAsync,
+            findNewModels: async token => NewModels.Find(await NewModels.ListAsync(http, (await provider.GetRequiredService<AnthropicKeyCache>().GetAsync(forceReread: false, token).ConfigureAwait(false)).Key, token).ConfigureAwait(false),
+                EvaluationTools.EmbeddedCatalog())));
         // What a chat asked for waits in the same account for a person's press on the web page, which alone starts these.
         services.AddSingleton(provider => new OwnerPress(
             new WaitingAskStorage(FunctionSettings.Required(Environment.GetEnvironmentVariable(FunctionSettings.StorageAccountSetting), FunctionSettings.StorageAccountSetting), StorageContainers.Named(OwnerPress.ContainerName, Environment.GetEnvironmentVariable(StorageContainers.PrefixSetting)), credential),

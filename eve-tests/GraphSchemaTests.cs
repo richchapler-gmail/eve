@@ -4122,33 +4122,36 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         var spike = seen.RootElement.GetProperty("spike");
         string[] Texts(JsonElement from) => from.EnumerateArray().Select(each => each.GetString()!).ToArray();
         var (all, chunk, node) = (spike.GetProperty("all"), spike.GetProperty("chunk"), spike.GetProperty("node"));
-        string[] recall = ["User Prompt", "Split", "Parse Words", "Match Nodes", "Pull Associated", "Scoring", "Thresholding", "Shuffle", "Pack Prompt", "Response"];
+        string[] recall = ["User Prompt", "Split", "Parse Words", "Match Nodes", "Pull Associated", "Scoring", "Merge", "Pack Prompt", "Response"];
 
         Assert.Equal(["Bronze Chunk", "Silver Chunk", "Gold Chunk", .. recall, "Bronze Node", "Silver Node", "Gold Node"], Texts(all.GetProperty("boxes")));
         Assert.Equal("Spelling Correctionteh → the", all.GetProperty("spelled").GetString()); // the bottom half of User Prompt, in every drawing
-        Assert.Equal(["One child prompt", "2 nodes: 1 Silver, 1 Bronze", "10 memories", "Closest 0.70", "1 kept, 1 just missed", "1 memory, each once", "1 memory, 1 instruction", "1 statement"], Texts(all.GetProperty("counts")));
+        Assert.Equal(["One child prompt", "2 nodes: 1 Silver, 1 Bronze", "10 memories", "Closest 0.70: 1 included, 1 not", "1 memory, each once", "1 memory, 1 instruction", "1 statement"], Texts(all.GetProperty("counts")));
         Assert.Equal(recall, Texts(spike.GetProperty("boxes")));
-        Assert.Equal(["User Prompt", "Bronze Chunk", "Silver Chunk", "Gold Chunk", "Response"], Texts(chunk.GetProperty("boxes")));
-        Assert.Equal(["User Prompt", "Bronze Node", "Silver Node", "Gold Node", "Response"], Texts(node.GetProperty("boxes")));
+        Assert.Equal(["Prompt Response", "Bronze Chunk", "Silver Chunk", "Gold Chunk"], Texts(chunk.GetProperty("boxes")));
+        Assert.Equal(["Prompt Response", "Bronze Node", "Silver Node", "Gold Node"], Texts(node.GetProperty("boxes")));
 
         const string shed = "Silver|the shed has a green door";
-        Assert.All([(spike, new[] { "prompt:shed > split:shed", "split:shed > parse:shed", "parse:shed > match:Silver|shed", $"match:Silver|shed > pull:{shed}", $"pull:{shed} > score:{shed}", $"score:{shed} > cut:{shed}", $"cut:{shed} > shuffle:{shed}", $"shuffle:{shed} > pack:{shed}", $"pack:{shed} > response:whole", "pull:Bronze|the boat is by the dock > score:Bronze|the boat is by the dock" }),
-            (chunk, ["prompt:whole > bronzeChunk:prompt|Alex asked about the shed", "bronzeChunk:prompt|Alex asked about the shed > silverChunk:The shed is green", "silverChunk:The shed is green > goldChunk:The shed stays green"]),
-            (node, ["response:whole > bronzeNode:response|door", "prompt:shed > bronzeNode:prompt|shed", "bronzeNode:prompt|shed > silverNode:s1", "bronzeNode:prompt|oslo > silverNode:s2", "silverNode:s1 > goldNode:g1"])],
+        Assert.All([(spike, new[] { "prompt:shed > split:shed", "split:shed > parse:shed", "parse:shed > match:Silver|shed", $"match:Silver|shed > pull:{shed}", $"pull:{shed} > score:{shed}", $"score:{shed} > merge:{shed}", $"merge:{shed} > pack:{shed}", $"pack:{shed} > response:whole", "pull:Bronze|the boat is by the dock > score:Bronze|the boat is by the dock" }),
+            (all, ["pack:whole > response:whole", "response:whole > bronzeChunk:whole", "response:whole > bronzeNode:whole"]), // as the Recall Rule Set draws them
+            (chunk, ["turn:Prompt > bronzeChunk:prompt|Alex asked about the shed", "bronzeChunk:prompt|Alex asked about the shed > silverChunk:The shed is green", "silverChunk:The shed is green > goldChunk:The shed stays green"]),
+            (node, ["turn:Response > bronzeNode:response|door", "turn:shed > bronzeNode:prompt|shed", "bronzeNode:prompt|shed > silverNode:s1", "bronzeNode:prompt|oslo > silverNode:s2", "silverNode:s1 > goldNode:g1"])],
             each => { Assert.Empty(each.Item2.Except(Texts(each.Item1.GetProperty("lines")))); Assert.Equal(each.Item1.GetProperty("lines").GetArrayLength(), each.Item1.GetProperty("drawn").GetInt32()); });
         Assert.All([spike, all, chunk, node], drawing => Assert.Equal((0, false), (drawing.GetProperty("wrong").GetInt32(), drawing.GetProperty("tall").GetBoolean())));
         Assert.False(all.GetProperty("sideways").GetBoolean());
         // Each box's time in its foot, the averages until something is tried; the boxes one time is for share a foot, its words in the middle one.
-        Assert.Equal(["bronzeChunk: avg 36.2 s", "silverChunk: not timed", "goldChunk: not timed", "prompt: avg 340 ms", "split:  >", "parse: avg 310 ms <", "match:  >", "pull: avg 3.4 s < >", "score:  <", "cut:  >",
-            "shuffle: avg 12 ms < >", "pack:  <", "response: not timed", "bronzeNode: not timed", "silverNode: not timed", "goldNode: not timed"], Texts(all.GetProperty("feet")));
+        Assert.Equal(["bronzeChunk: avg 36.2 s", "silverChunk: not timed", "goldChunk: not timed", "prompt: avg 340 ms", "split:  >", "parse: avg 310 ms <", "match:  >", "pull: avg 3.4 s < >", "score:  <",
+            "merge:  >", "pack: avg 12 ms <", "response: not timed", "bronzeNode: not timed", "silverNode: not timed", "goldNode: not timed"], Texts(all.GetProperty("feet")));
+        Assert.Equal(["Only your words go on to Silver; the response's stay here, where a search finds them"], Texts(node.GetProperty("stays")));
         Assert.Equal(2, node.GetProperty("tails").GetInt32()); // the way from one node to another, drawn to the word itself at both ends
         Assert.Equal("Is teh shed or the boat (old) in Oslo green? Spelling Correction teh → the Read as Is the shed or the boat (old) in Oslo green?", spike.GetProperty("spell").GetString());
+        Assert.InRange(spike.GetProperty("halves")[0].GetInt32() - spike.GetProperty("halves")[1].GetInt32(), -12, 12); // what was typed and its spelling correction have half each
+        Assert.Equal(1, spike.GetProperty("widths").GetInt32()); // every box of the flow is one width
         Assert.Equal(["Is the shed or the boat (old) in Oslo green?child 1"], Texts(spike.GetProperty("split")));
-        Assert.Equal("You said “Is teh shed or the boat (old) in Oslo green?” The shed has a green door 0.70 Silver The boat is by the dock 0.40 Bronze", spike.GetProperty("score").GetString());
-        Assert.Equal("Kept The shed has a green door 0.70 Silver Left out: under 0.5, too far off The boat is by the dock 0.40 Bronze", spike.GetProperty("cut").GetString());
-        Assert.Equal("Gold Chunk none Silver Chunk The shed has a green door Bronze Chunk The boat is by the dock the closest of 10", spike.GetProperty("pull").GetString());
+        Assert.Equal("You said “Is teh shed or the boat (old) in Oslo green?” Included At least 0.50, two standard deviations over the average, and the closest 5 The shed has a green door 0.70 Silver The boat is by the dock 0.40 Bronze under 0.5, too far off", spike.GetProperty("score").GetString());
+        Assert.Equal("Gold Chunk none Silver Chunk The shed has a green door matched by shed 1.00 Bronze Chunk The boat is by the dock matched by boat 1.00 the closest of 10", spike.GetProperty("pull").GetString());
         Assert.Equal(["shed", "boat", "Oslo"], Texts(spike.GetProperty("marked")));
-        Assert.Equal(["shed", "shed", "The shed has a green door", "The shed has a green door", "The shed has a green door", "The shed has a green door", "The shed has a green door"], Texts(spike.GetProperty("lit")));
+        Assert.Equal(["shed", "shed", "The shed has a green door", "The shed has a green door", "The shed has a green door", "The shed has a green door"], Texts(spike.GetProperty("lit")));
         Assert.Equal(["shed", "shed", "the shed"], Texts(node.GetProperty("lit")));
         Assert.All(["sideways", "letGo", "transcriptsLeftAlone"], each => Assert.True(spike.GetProperty(each).GetBoolean(), each));
         Assert.Equal("[350,true,false]", spike.GetProperty("drag").GetProperty("far").GetRawText());
@@ -4158,16 +4161,16 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("Not Used Yet", spike.GetProperty("withoutNodes").GetProperty("says").GetString(), StringComparison.Ordinal);
         Assert.Equal(2, spike.GetProperty("withoutNodes").GetProperty("lines").GetInt32());
         Assert.Equal("No transcripts recorded.", spike.GetProperty("none").GetString());
-        Assert.Equal("Real-Time: 1.0 s: User Prompt 10 msMatch Nodes to Scoring 10 msThresholding to Pack Prompt 10 msBronze Chunk 10 msEverything Else 0.0 s: 6", spike.GetProperty("times").GetString()); // the turn's own times, one after another, beneath every drawing
+        Assert.Equal("Real-Time: 1.0 s: User Prompt 10 msMatch Nodes to Scoring 10 msMerge to Pack Prompt 10 msBronze Chunk 10 msEverything Else 0.0 s: 6", spike.GetProperty("times").GetString()); // the turn's own times, one after another, beneath every drawing
         Assert.Matches("^Transcript 3 .* / Transcript 2 .* / 0,1,2,1$", spike.GetProperty("opens").GetString());
 
         var trial = spike.GetProperty("trial");
-        Assert.Equal(["User Prompt", "Bronze Chunk", "Silver Chunk", "Gold Chunk", "Response"], Texts(trial.GetProperty("boxes")));
+        Assert.Equal(["Prompt Response", "Bronze Chunk", "Silver Chunk", "Gold Chunk"], Texts(trial.GetProperty("boxes")));
         Assert.Equal(["1. Listen: 900 ms"], Texts(trial.GetProperty("inBronze"))); // each prompt inside its tier's box, in the order they run
         Assert.Equal(["1. Find: 900 ms", "2. Write: 900 ms"], Texts(trial.GetProperty("inSilver")));
         Assert.Equal(["1. Judge"], Texts(trial.GetProperty("inNodes")));
-        Assert.Equal(["User Prompt", "Bronze Node", "Silver Node", "Gold Node", "Response"], Texts(trial.GetProperty("nodes")));
-        Assert.Equal(["prompt: 300 ms", "bronzeChunk: 900 ms", "silverChunk: 1.8 s", "goldChunk: not timed", "response: not timed"], Texts(trial.GetProperty("stepFeet")));
+        Assert.Equal(["Prompt Response", "Bronze Node", "Silver Node", "Gold Node"], Texts(trial.GetProperty("nodes")));
+        Assert.Equal(["turn: none", "bronzeChunk: 900 ms", "silverChunk: 1.8 s", "goldChunk: not timed"], Texts(trial.GetProperty("stepFeet")));
         Assert.All(["pull: 3.6 s < >", "bronzeChunk: 900 ms", "silverChunk: 1.8 s", "silverNode: not timed"], foot => Assert.Contains(foot, Texts(trial.GetProperty("feet"))));
         Assert.Contains("the shed", trial.GetProperty("gave").GetString(), StringComparison.Ordinal);
         Assert.Contains("$0.0012", trial.GetProperty("gave").GetString(), StringComparison.Ordinal);
@@ -4178,18 +4181,21 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(["Every shed gets its day", "Dashed: not meant word for word, so it goes no further"], Texts(trial.GetProperty("figurative")));
 
         var kept = trial.GetProperty("kept");
-        Assert.Equal(["User Prompt", "Bronze Chunk", "Silver Chunk", "Gold Chunk", "Response"], Texts(kept.GetProperty("boxes")));
-        Assert.Equal(["User Prompt", "Bronze Node", "Silver Node", "Gold Node", "Response"], Texts(kept.GetProperty("nodes")));
+        Assert.Equal(["Prompt Response", "Bronze Chunk", "Silver Chunk", "Gold Chunk"], Texts(kept.GetProperty("boxes")));
+        Assert.Equal(["Prompt Response", "Bronze Node", "Silver Node", "Gold Node"], Texts(kept.GetProperty("nodes")));
         Assert.Equal(["1. Find: 1.2 s", "2. Check: 3.0 s"], Texts(kept.GetProperty("inside"))); // one answer's steps are one call, and what was asked side by side one stretch
         Assert.Equal(["1. Judge", "2. Group"], Texts(kept.GetProperty("insideNodes"))); // made before calls were timed, so nothing is said of a time
+        Assert.Equal("[true,0]", kept.GetProperty("crossed").GetRawText()); // a line to what the prompts made is never drawn through them, where a heading would look crossed out
         // Its words, what it was given, what it answered and what came of that.
         string[] found = ["Prompt", "Find <b>what</b> matters.", "ran on version 1; these are version 2's words", "Response: the M1: Result: Worth remembering, so it goes on to be written", "Response: the M2\nmomentary: Result: Left out, it goes no further"];
         Assert.Equal(found, Texts(kept.GetProperty("find")));
-        Assert.Equal(["Prompt", "Check it.", "Given: It is <b>green</b>.: Response: which shed: Result: Turned down: it goes to be written again, and is not kept unless that puts it right",
+        Assert.Equal(["2 memories, side by side", "Prompt", "Check it.", "Given: It is <b>green</b>.: Response: which shed: Result: Turned down: it goes to be written again, and is not kept unless that puts it right",
             "Given: It is green.: Response: The shed is green.: Result: These are the memory's words now, in place of the old", "1 found right and passed on as it was"], Texts(kept.GetProperty("check")));
         Assert.Equal(["Given: my: Response: a pointer: Result: Not a node, since it names no thing", "one word had no verdict", "Thing", "shed"], Texts(kept.GetProperty("judge")));
         Assert.Equal(["Given: shed, sheds: Response: shed (place): Result: One node in place of these", "Kept as it was", "oslo (place)"], Texts(kept.GetProperty("group")));
         Assert.Equal([.. found, "$0.0012"], Texts(kept.GetProperty("tried"))); // a try tells it the same way
+        // Drawn as they run: one under another with an arrow between, a prompt's memories side by side, and what they made beside them, in sight.
+        Assert.Equal(["1. Find", "↓", "2. Check", "2 memories, side by side", "True", "True"], kept.GetProperty("runs").EnumerateArray().Select(each => each.ToString()));
         Assert.Equal("[true,true,true]", kept.GetProperty("whole").GetRawText()); // a prompt pressed is read whole, and leads nowhere; Enter makes it short again
         Assert.Equal("[true]", kept.GetProperty("twice").GetRawText()); // a statement said twice hides no other statement's line
         Assert.Equal(["Alex asked about the shed", "The shed is green", "The shed stays green"], Texts(kept.GetProperty("word"))); // a word leads to the statements that hold it
@@ -4473,7 +4479,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.DoesNotContain("viewer.diagrams.net/js", own, StringComparison.Ordinal);
 
         var frames = System.Text.RegularExpressions.Regex.Matches(own, "<iframe[^>]*>").Select(match => match.Value).ToList();
-        Assert.Equal(2, frames.Count);
+        Assert.Equal(3, frames.Count);
         Assert.All(frames, frame => Assert.Contains(" sandbox=\"allow-scripts\">", frame, StringComparison.Ordinal));
         // The hash published for no bytes at all, so what the health check compares is what a browser would.
         Assert.Equal("sha384-OLBgp1GsljhM2TJ+sbHjaiH9txEUvgdDTAzHv2P24donTt6/529l+9Ua0vFImLlb", WebInterface.IntegrityOf([]));
@@ -4728,6 +4734,46 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         Assert.Equal("""{"unfilled":0,"pressless":["spikeTry"],"keys":["Logs","errors"],"pager":["‹ Newer","Older ›"],"copy":["Copied","Copy"],"icon":true,"sent":[true,"back","sent","try"],"save":"std small accent"}""",
             System.Text.RegularExpressions.Regex.Unescape(seen.RootElement.GetProperty("widgets").GetProperty("buttons").GetRawText()));
+    }
+
+    // An i that opens nothing, words no i opens and a drawing nobody can reach are each a dead end, so every one asked for is in the table, every one in
+    // the table is asked for, and every page of eveDiagram.drawio opens from some i. decision-anything-worth-explaining-carries-an-information-icon
+    [Fact]
+    public async Task EveryInformationIconOpensSomethingAndEveryDrawingHasOne()
+    {
+        using var read = JsonDocument.Parse(await RunWebInterfaceAsync(
+            "({ tabs: Object.values(TAB_INFORMATION).flatMap(Object.values), rules: Object.keys(RULE_PICTURES), boxes: Object.values(FLOW_BOXES).map(([name]) => name).filter(name => RULE_PICTURES[name]), entries: Object.keys(INFORMATION), pictures: Object.values(INFORMATION).flatMap(each => each.pictures), more: Object.values(INFORMATION).every(each => DOCUMENTATION.some(([tab]) => tab === each.more)) })"));
+        string[] Named(string list) => [.. read.RootElement.GetProperty(list).EnumerateArray().Select(name => name.GetString()!)];
+        var places = System.Text.RegularExpressions.Regex.Matches(WebInterface.Page("o", "m", "h"), "data-information-place=\"([^\"]+)\"").Select(match => match.Groups[1].Value);
+        var drawings = System.Xml.Linq.XDocument.Load(Path.Combine(RepositoryFolder.FindUpward("eve.slnx")!, "eve-documentation", "eveDiagram.drawio")).Root!.Elements("diagram").Select(page => (string)page.Attribute("name")!);
+
+        Assert.Equal(Named("rules").Order(), Named("boxes").Order());
+        Assert.Equal(Named("entries").Order(), Named("tabs").Concat(places).Concat(Named("boxes")).Order());
+        Assert.Equal(drawings.Concat(Named("rules")).Order(), Named("pictures").Distinct().Order());
+        Assert.True(read.RootElement.GetProperty("more").GetBoolean());
+    }
+
+    // A tier's box lists the prompts in use as they are read, so one added, renamed or turned off changes the drawing with nothing rewritten.
+    [Theory]
+    [InlineData("Silver Chunk", "[{ name: 'Find', tier: 'Silver Chunk', inUse: true }, { name: 'Off', tier: 'Silver Chunk', inUse: false }, { name: '<b>', tier: 'Silver Chunk', inUse: true }, { name: 'Paused', group: 'Silver', paused: true }]", "1. Find|2. <b>", "in their order, one turned off left out, a name's marks as they are")]
+    [InlineData("Gold Node", "[{ name: 'Gold Nodes', group: 'Gold Node', inUse: null }]", "1. Gold Nodes", "one that is not in the table of prompts, known by its group")]
+    [InlineData("Bronze Node", "[]", "None", "a tier that asks no model")]
+    [InlineData("Silver Chunk", "null", "Reading", "not read yet")]
+    public async Task ARulesDrawingListsThePromptsInUse(string tier, string prompts, string expected, string equivalenceClass)
+    {
+        string? drawn = JsonSerializer.Deserialize<string>(await RunWebInterfaceAsync($"ruleDrawing('{tier}', {prompts}).split('<b>Prompts</b>')[1].split('<div class=\"rule-lines\">')[0].replace(/<\\/div>(?=<div>)/g, '|').replace(/<\\/?div>/g, '').replace(/&lt;/g, '<')"));
+
+        Assert.True(expected == drawn, $"{equivalenceClass}: {drawn}");
+    }
+
+    // In a real browser the i opens the popup, Escape closes it and gives the i the keyboard back, and on a phone it is the whole window.
+    [Fact]
+    public async Task AnInformationIconOpensInThePopupAndGivesTheKeyboardBack()
+    {
+        using var seen = JsonDocument.Parse(await PagesWalked.Value);
+
+        Assert.Equal("""{"nothingToExplain":0,"opened":["Node Creation",true],"prompts":"Prompts1. Judge Words","back":["Node Creation","#memory/nodes"],"phone":[true,true,true]}""",
+            seen.RootElement.GetProperty("widgets").GetProperty("information").GetRawText());
     }
 
     // One function draws Markdown on every page, and whatever it does not know stands as it was typed.

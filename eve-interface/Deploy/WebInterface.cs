@@ -188,6 +188,7 @@ window.addEventListener("message", event => {
   document.getElementById("drawing").replaceChildren(holder);
   window.GraphViewer.processElements();
 });
+window.addEventListener("keydown", event => { if (event.key === "Escape") window.parent.postMessage({ diagramEscape: true }, "*"); });
 </script>
 <script src="https://viewer.diagrams.net/js/viewer-static.min.js"></script>
 <script>window.parent.postMessage({ diagramViewer: window.GraphViewer ? "ready" : "missing" }, "*");</script>
@@ -533,10 +534,10 @@ window.addEventListener("message", event => {
   .flow-view { border-radius: var(--corner-radius); background: #0b1622; overflow: auto; cursor: grab; } .flow-view.dragging, .flow-view.dragging * { cursor: grabbing; user-select: none; }
   .flow { --font-pill: var(--font-caption); --font-pill-inside-pill: var(--font-extra-small); position: relative; box-sizing: border-box; width: max-content; min-width: 100%; height: 100%; min-height: 260px; padding: var(--gap-large);
     display: grid; grid-template-columns: fit-content(320px) fit-content(180px) fit-content(320px) repeat(3, fit-content(400px)) fit-content(460px); grid-template-rows: minmax(0, max-content); place-content: start; --flow-gap: 28px; column-gap: var(--flow-gap); row-gap: 24px; font-size: var(--font-label); color: #fff; }
-  .flow[data-flow=recall] { grid-template-columns: repeat(2, fit-content(300px)) fit-content(280px) fit-content(820px) repeat(5, fit-content(420px)) fit-content(460px); } .flow:is([data-flow=chunk], [data-flow=node]) { width: 100%; min-width: calc(960px * var(--magnification, 1)); grid-template-columns: minmax(0, 3fr) minmax(0, 4fr) minmax(0, 6fr) minmax(0, 2fr); grid-template-rows: minmax(0, 1.3fr) minmax(0, 1fr); row-gap: 14px; }
+  .flow[data-flow=recall] { grid-template-columns: repeat(9, 300px); } .flow[data-flow=recall] .flow-box { width: 100%; } .flow:is([data-flow=chunk], [data-flow=node]) { width: 100%; min-width: calc(960px * var(--magnification, 1)); grid-template-columns: minmax(0, 3fr) minmax(0, 4fr) minmax(0, 8fr) minmax(0, 2fr); grid-template-rows: minmax(0, 1fr); }
   /* In detail every box takes the whole height, so as little as can be is scrolled to. */
-  .flow[data-flow=recall] { grid-template-rows: minmax(0, 1fr); } .flow:not([data-flow=all]) { align-content: stretch; } .flow:not([data-flow=all]) .flow-box { align-self: stretch; } .flow:is([data-flow=chunk], [data-flow=node]) .flow-box { width: 100%; } .flow:is([data-flow=chunk], [data-flow=node]) .flow-box:not([data-box=prompt], [data-box=response]) { grid-row: 1 / span 2 !important; }
-  .flow[data-flow=all] { width: 100%; min-width: calc(1060px * var(--magnification, 1)); height: auto; min-height: 100%; grid-template-columns: repeat(10, minmax(0, 1fr)); grid-template-rows: repeat(3, max-content); place-content: center stretch; --flow-gap: 12px; column-gap: var(--flow-gap); row-gap: 14px; padding-block: var(--gap-medium); } .flow[data-flow=all] .flow-box { width: 100%; align-self: stretch; cursor: pointer; } .flow[data-flow=all] .flow-box:is(:hover, :focus-visible) { background: #1c3a57; } .flow[data-flow=all] .flow-name { font-size: var(--font-label); font-weight: 600; } .flow[data-flow=all] .flow-text { cursor: inherit; line-height: 1.3; font-size: var(--font-caption); text-transform: lowercase; }
+  .flow[data-flow=recall] { grid-template-rows: minmax(0, 1fr); } .flow:not([data-flow=all]) { align-content: stretch; } .flow:not([data-flow=all]) .flow-box { align-self: stretch; } .flow:is([data-flow=chunk], [data-flow=node]) .flow-box { width: 100%; }
+  .flow[data-flow=all] { width: 100%; min-width: calc(960px * var(--magnification, 1)); height: auto; min-height: 100%; grid-template-columns: repeat(9, minmax(0, 1fr)); grid-template-rows: repeat(3, max-content); place-content: center stretch; --flow-gap: 12px; column-gap: var(--flow-gap); row-gap: 14px; padding-block: var(--gap-medium); } .flow[data-flow=all] .flow-box { width: 100%; align-self: stretch; cursor: pointer; } .flow[data-flow=all] .flow-box:is(:hover, :focus-visible) { background: #1c3a57; } .flow[data-flow=all] .flow-name { font-size: var(--font-label); font-weight: 600; } .flow[data-flow=all] .flow-text { cursor: inherit; line-height: 1.3; font-size: var(--font-caption); text-transform: lowercase; }
   /* Match Nodes runs to a page of words in a long prompt, so its pills stand closer. */
   .flow .flow-box.of-words[data-box=match] .flow-list { row-gap: 5px; column-gap: var(--gap-small); padding-top: 4px; }
   .flow > svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -551,10 +552,13 @@ window.addEventListener("message", event => {
   .flow-tier { flex: none; box-sizing: border-box; width: 100%; border: 1px solid; border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium) var(--gap-medium); display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-small); } .of-words .flow-tier { flex-flow: row wrap; align-items: center; row-gap: 5px; padding-block: 5px; } .flow-box.of-words .flow-tier .flow-side { flex-basis: auto; }
   .flow-name { flex: none; align-self: flex-start; font-size: var(--font-panel-heading); padding: var(--gap-small) var(--gap-medium) 0; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
   .flow-score { flex: none; width: 48px; height: 6px; border-radius: var(--corner-radius); background: rgba(127, 127, 127, .35); overflow: hidden; } .flow-score i { display: block; height: 100%; background: var(--selected); }
-  .flow-half { flex: 1 1 0; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .4) transparent; box-sizing: border-box; width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-small); } .flow-half > * { flex: none; } .flow-half + .flow-half { flex: 0 0 auto; max-height: 50%; border-top: 1px solid rgba(255, 255, 255, .3); padding-top: var(--gap-small); }
-  .flow-prompt { flex: none; box-sizing: border-box; width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-small); border-top: 1px solid rgba(255, 255, 255, .3); padding-top: var(--gap-small); }
+  .flow-half { flex: 1 1 0; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .4) transparent; box-sizing: border-box; width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-small); } .flow-half > * { flex: none; } .flow-half + .flow-half { border-top: 1px solid rgba(255, 255, 255, .3); padding-top: var(--gap-small); }
+  .flow-prompt { flex: none; box-sizing: border-box; width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-small); border: 1px solid rgba(255, 255, 255, .4); border-radius: var(--corner-radius); padding: var(--gap-small); } .flow-then { flex: none; align-self: center; line-height: 1; }
+  /* A tier that ran prompts shows them in their order at the left and what they made at the right, each scrolled by itself; in a narrow box, one above the other. */
+  .flow-box .flow-list:has(> .flow-run) { overflow: hidden; display: grid; place-items: stretch; place-content: stretch; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: var(--gap-medium); } .flow-box:is([data-box=bronzeChunk], [data-box=bronzeNode]) .flow-list:has(> .flow-run) { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
+  :is(.flow-run, .flow-made) { min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .4) transparent; display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-small); } .of-words .flow-made { flex-flow: row wrap; align-content: flex-start; } .of-words .flow-made > .flow-half-name { flex: 0 0 100%; }
   .flow-prompt-words { color: #b9c8d8; font-size: var(--font-caption); line-height: 1.35; white-space: pre-wrap; overflow-wrap: anywhere; cursor: pointer; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; } .flow-prompt-words.whole { display: block; }
-  .flow[data-flow=all] .flow-half { flex: none; max-height: none; }
+  .flow[data-flow=all] .flow-half { flex: none; }
   .flow-half-name { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
   .flow-fix s { color: #ff9d8f; } .flow-fix b, .flow-fixed { color: #9be3a5; }
   .flow-list { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .4) transparent; padding: var(--gap-small) var(--gap-medium) var(--gap-medium); display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-small); }
@@ -563,9 +567,9 @@ window.addEventListener("message", event => {
   .flow-effect { flex: none; box-sizing: border-box; width: 100%; padding: 0 0 0 var(--gap-medium); border-left: 2px solid rgba(255, 255, 255, .45); } .flow-effect:is([data-outcome=Dropped], [data-outcome=Refused], [data-outcome="No Thing"]) { border-left-color: #ff9d8f; } .flow-effect:is([data-outcome=Added], [data-outcome=Written], [data-outcome=Rewritten], [data-outcome=Joined]) { border-left-color: #9be3a5; } .flow-effect .given { color: #b9c8d8; } .flow-effect .result { color: #9be3a5; } .flow-effect:is([data-outcome=Dropped], [data-outcome=Refused], [data-outcome="No Thing"], [data-outcome=Unread]) .result { color: #ff9d8f; } .flow-prompt .flow-text { font-size: var(--font-caption); line-height: 1.35; }
   .flow-says { color: #b9c8d8; font-size: var(--font-caption); text-transform: lowercase; } .flow-side { color: #b9c8d8; font-size: var(--font-caption); margin-top: 2px; }
   .flow-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; user-select: text; cursor: text; } .flow-text.typed { color: #b9c8d8; font-size: var(--font-caption); }
-  .flow-word { border-bottom: 1px solid #ffe08a; color: #ffe9b0; }
+  .flow-word { border-bottom: 1px solid #ffe08a; color: #ffe9b0; } .tpill .flow-word { border-bottom: 2px solid #d99a00; color: inherit; font-weight: 600; } .tpill .flow-fixed { color: #2f9e44; } .tpill .words.flow-text { font-size: var(--font-pill); } .tpill.struck .words { text-decoration: line-through; opacity: .75; }
   .flow .tpill.kind { flex: none; max-width: 100%; white-space: normal; } .flow .tpill .words { overflow: visible; overflow-wrap: anywhere; }
-  .flow .tpill.left-out { border-style: dashed; } .flow.following [data-box=split] .tpill { opacity: 1; } .flow [data-thing] { cursor: pointer; } .flow [data-thing]:focus-visible { outline: 2px solid #ffe08a; outline-offset: 1px; }
+  .flow .tpill.left-out { border-style: dashed; } .flow.following :is([data-box=split] .tpill, .tpill.said) { opacity: 1; } .flow [data-thing] { cursor: pointer; } .flow [data-thing]:focus-visible { outline: 2px solid #ffe08a; outline-offset: 1px; }
   .flow :is(.tpill, .flow-word, .flow-line) { transition: opacity .15s; }
   /* One thing pointed at or pressed: its whole way through stays, moving the way the words went, and the rest goes dim. */
   .flow.following :is(.tpill, .flow-line):not(.lit) { opacity: .16; } .flow.following .flow-line:not(.lit) { opacity: .05; } .flow.following .flow-word:not(.lit) { opacity: .5; }
@@ -985,6 +989,20 @@ window.addEventListener("message", event => {
   .popover { position: fixed; top: 52px; right: 24px; width: 380px; max-height: 70vh; overflow: auto; z-index: 10; background: var(--field); color: var(--control-ink); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-medium) var(--gap-medium); box-shadow: 0 6px 24px rgba(0,0,0,.35); }
   .popover > .panel-title { display: flex; justify-content: space-between; align-items: center; gap: var(--gap-small); }
   .popover.sources { width: 560px; }
+  /* What an i opens, in the popup: wide over the page on a desk, the whole window on a phone. */
+  .information { box-sizing: border-box; width: min(1280px, 92vw); background: var(--field); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-large); display: flex; flex-direction: column; gap: var(--gap-medium); }
+  .information-heading { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-medium); font-size: var(--font-panel-heading); } .information a { color: var(--link); font-size: var(--font-label); }
+  #informationDiagram { width: 100%; height: calc(100vh - 260px); min-height: 260px; border: 0; background: var(--surface); }
+  /* The i: a button as quiet as the words it stands beside, in their colour. */
+  .std[data-information] { height: 22px; padding: 0 3px; border: 0; background: none; color: inherit; opacity: .7; vertical-align: middle; } .std[data-information]:is(:hover, :focus-visible) { opacity: 1; }
+  .pill > .std[data-information] { height: 16px; } .tabs > .std[data-information] { position: sticky; right: 0; align-self: center; background: var(--surface); color: var(--panel-quiet); opacity: 1; } .tabs > .std[data-information]:is(:hover, :focus-visible) { color: var(--panel-ink); }
+  .rule-picture { display: grid; grid-template-columns: 215px minmax(0, 1fr); gap: var(--gap-large); align-items: start; font-size: var(--font-body); line-height: 1.4; user-select: text; }
+  .rule-box { border: 2px solid; border-radius: var(--corner-radius); padding: var(--gap-medium) var(--gap-large); display: flex; flex-direction: column; gap: var(--gap-medium); } .rule-title { display: flex; align-items: center; gap: var(--gap-small); font-size: var(--font-panel-heading); } .rule-title > .pill { order: -1; }
+  :is(.rule-box, .rule-cell).tier-line-Bronze { border-color: var(--bronze); background: color-mix(in srgb, var(--bronze) 16%, transparent); } :is(.rule-box, .rule-cell).tier-line-Silver { border-color: var(--silver); background: color-mix(in srgb, var(--silver) 16%, transparent); } :is(.rule-box, .rule-cell).tier-line-Gold { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 16%, transparent); }
+  .rule-rows { display: flex; flex-direction: column; gap: var(--gap-medium); min-width: 0; } .rule-says { font-size: var(--font-panel-heading); } .rule-said { border-left: 3px solid var(--link); background: var(--tint); padding: var(--gap-small) var(--gap-medium); }
+  .rule-row { display: grid; grid-template-columns: minmax(0, 5fr) 20px minmax(0, 5fr) 20px minmax(0, 6fr); gap: var(--gap-small); align-items: center; } .rule-sides { color: var(--panel-quiet); font-size: var(--font-label); } .rule-way { text-align: center; color: var(--panel-quiet); }
+  .rule-cell { border: 1px solid var(--panel-quiet); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); white-space: pre-line; overflow-wrap: anywhere; } .rule-cell.left-out { border-style: dashed; color: var(--panel-quiet); }
+  .rule-ends { border-top: 1px solid var(--panel-line); padding-top: var(--gap-medium); }
   .popover.sources .dim { color: var(--panel-quiet); }
   .popover.sources .source { padding: var(--gap-small) 0; border-top: 1px solid var(--panel-line); white-space: pre-wrap; }
   /* A table: AG Grid Community, every table on the web drawn through dataTable, its headings its filters as the desktop's HeaderFilter is. */
@@ -1032,6 +1050,10 @@ window.addEventListener("message", event => {
     .graph-page.collapsed { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; } .graph-side-name { writing-mode: horizontal-tb; }
     /* The Queue's list, and in its place the item pressed, until it is closed. */
     .queue-split:has(> .queue-detail:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
+    .popup:has(.information) { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; background: var(--field); } .information { width: 100%; border: 0; padding: 0 0 var(--gap-medium); }
+    .std[data-information] { min-width: 32px; min-height: 32px; justify-content: center; } .pill > .std[data-information] { min-height: 24px; }
+    /* An example reads down a phone: what was said, what is made of it, and what comes of it. */
+    .rule-picture { grid-template-columns: minmax(0, 1fr); } .rule-row { grid-template-columns: minmax(0, 1fr); padding-bottom: var(--gap-medium); border-bottom: 1px solid var(--panel-line); } .rule-sides, .rule-way { display: none; }
     .queue-split > .splitter, .queue-split:has(.detail-head) > .panel:first-child, .queue-split > .queue-detail:not(:has(.detail-head)) { display: none; }
   }
 </style>
@@ -1056,7 +1078,7 @@ __BORROWED__
       <div class="updated" data-updated></div>
     </section>
     <section id="page-queue" class="page" hidden>
-      <div class="toolbar"><span data-cassette="queueStates"></span></div>
+      <div class="toolbar"><span data-cassette="queueStates"></span><span data-information-place="Queue"></span></div>
       <div class="toolbar">
         <span data-button="queueAdd"></span>
         <span data-refresh="queueRefresh" data-what="your queue"></span>
@@ -1266,7 +1288,7 @@ __BORROWED__
       <div class="updated" data-updated></div>
     </section>
     <section id="page-hearth" class="page" hidden>
-      <div class="toolbar"><span data-refresh="hearthRefresh" data-what="how Hearth is"></span><span class="status" id="hearthStatus"></span></div>
+      <div class="toolbar"><span data-refresh="hearthRefresh" data-what="how Hearth is"></span><span data-information-place="Hearth"></span><span class="status" id="hearthStatus"></span></div>
       <div class="blue-box"><div class="box-head"><span class="title">Hearth</span><span data-button="hearthSwitch"></span></div>
         <div class="white-box"><div id="hearthFacts"></div></div></div>
       <div class="panel fill"><div class="panel-title">Files</div><div class="fill" id="hearthFiles"></div></div>
@@ -1274,7 +1296,7 @@ __BORROWED__
       <div class="updated" data-updated></div>
     </section>
     <section id="page-activity" class="page" hidden>
-      <div class="toolbar"><span data-refresh="activityRefresh" data-what="what Data Factory runs"></span><span class="status" id="activityStatus"></span></div>
+      <div class="toolbar"><span data-refresh="activityRefresh" data-what="what Data Factory runs"></span><span data-information-place="Activity"></span><span class="status" id="activityStatus"></span></div>
       <div class="panel activity-chart"><div class="panel-title">Last 24 Hours</div><div class="chart" id="activityChart"></div></div>
       <div class="panel activity-jobs"><div class="panel-title">Data Factory</div><div class="queue-list" id="activityJobs"></div></div>
       <div class="panel fill"><div class="panel-title">What Each Run Did, Last 7 Days</div><div class="fill" id="activityTable"></div></div>
@@ -1359,7 +1381,7 @@ __BORROWED__
 <dialog id="popup" class="popup"><div class="popup-bar"><span data-button="popupClose"></span></div><div id="popupInside"></div></dialog>
 <footer class="page-foot"><span data-cassette="colourSteps"></span><span data-slider="magnification"></span></footer>
 <script data-file="contents">
-// What the page holds beside its own code: the Graph tab's and the Diagrams page's frames, each a whole page, and What's New, the releases of the
+// What the page holds beside its own code: the Graph tab's frame and the one a drawing opens in, each a whole page, and What's New, the releases of the
 // build that deployed this page, newest first.
 const GRAPH_PAGE = __GRAPHPAGE__;
 const DIAGRAM_PAGE = __DIAGRAMPAGE__;
@@ -1945,12 +1967,13 @@ async function loadCost() {
 // Storage, how much each table holds and was written, read through get_data_size.
 // Every tab bar works one way: the pressed tab is marked current and only the panel named for it shows; each page adds only what is its own.
 function showTab(barId, tab, panels) {
-  $(barId).querySelectorAll("button").forEach(button => button.classList.toggle("current", button.dataset.tab === tab));
+  $(barId).querySelectorAll("[data-tab]").forEach(button => button.classList.toggle("current", button.dataset.tab === tab));
+  placeTabInformation(barId, tab);
   Object.entries(panels).forEach(([name, panelId]) => $(panelId).hidden = name !== tab);
 }
 
 function wireTabs(barId, open) {
-  $(barId).querySelectorAll("button").forEach(button => button.onclick = () => open(button.dataset.tab));
+  $(barId).querySelectorAll("[data-tab]").forEach(button => button.onclick = () => open(button.dataset.tab));
 }
 
 let costTab = "spend";
@@ -2890,41 +2913,49 @@ async function loadJournal() {
 
 // eveDiagram.drawio as committed on main, read from GitHub and drawn by the diagrams.net viewer, every page of it, so the diagram is never packaged.
 const DIAGRAM_URL = "__DIAGRAM__";
-let diagramViewer = null;
-// The viewer's frame, loaded once and told each drawing; one that did not load is loaded again the next time the page is opened.
-function openDiagramViewer() {
-  if (!diagramViewer) diagramViewer = new Promise((resolve, reject) => {
+const diagramViewers = new Map();
+// A frame's viewer, loaded once and told each drawing; one that did not load is loaded again the next time it is asked for.
+function openDiagramViewer(frame) {
+  if (!diagramViewers.has(frame)) diagramViewers.set(frame, new Promise((resolve, reject) => {
     const answered = event => {
-      if (event.source !== $("diagramView").contentWindow || !event.data || !event.data.diagramViewer) return;
+      if (event.source !== frame.contentWindow || !event.data || !event.data.diagramViewer) return;
       window.removeEventListener("message", answered);
       if (event.data.diagramViewer === "ready") resolve();
-      else { diagramViewer = null; reject(new Error("the diagrams.net viewer did not load")); }
+      else { diagramViewers.delete(frame); reject(new Error("the diagrams.net viewer did not load")); }
     };
     window.addEventListener("message", answered);
-    $("diagramView").srcdoc = DIAGRAM_PAGE;
-  });
-  return diagramViewer;
+    frame.srcdoc = DIAGRAM_PAGE;
+  }));
+  return diagramViewers.get(frame);
 }
-function colourDiagram() {
-  if (diagramViewer) $("diagramView").contentWindow.postMessage({ background: roleColour("surface"), dark: document.documentElement.dataset.colours !== "light" }, "*");
+function colourDiagrams() {
+  // A frame that closed with the popup is forgotten.
+  for (const frame of [...diagramViewers.keys()]) if (!frame.isConnected) diagramViewers.delete(frame); else frame.contentWindow.postMessage({ background: roleColour("surface"), dark: document.documentElement.dataset.colours !== "light" }, "*");
+}
+async function readDiagrams() {
+  if (!DIAGRAM_URL) throw new Error("No repository named at deploy, so there is no diagram to read");
+  const response = await fetch(DIAGRAM_URL, { cache: "no-store" });
+  if (!response.ok) throw new Error(`GitHub answered ${response.status}`);
+  return [...new DOMParser().parseFromString(await response.text(), "text/xml").getElementsByTagName("diagram")];
+}
+// One page of the file drawn alone, unless another was asked for while the viewer loaded.
+async function drawDiagram(frame, page, wanted = () => true) {
+  await openDiagramViewer(frame);
+  colourDiagrams();
+  if (wanted()) frame.contentWindow.postMessage({ drawing: `<mxfile>${new XMLSerializer().serializeToString(page)}</mxfile>` }, "*");
 }
 async function loadDiagram() {
   if (!DIAGRAM_URL) { $("diagramStatus").textContent = "No repository named at deploy, so there is no diagram to read"; return; }
   await readPage($("diagramStatus"), "the diagrams", async () => {
-    const response = await fetch(DIAGRAM_URL, { cache: "no-store" });
-    if (!response.ok) throw new Error(`GitHub answered ${response.status}`);
-    const xml = await response.text();
-    await openDiagramViewer();
-    colourDiagram();
     // One tab a diagram, each drawn alone and fitted to the box's width.
-    const pages = [...new DOMParser().parseFromString(xml, "text/xml").getElementsByTagName("diagram")];
+    const pages = await readDiagrams();
     const show = index => {
       showTab("diagramTabs", String(index), {});
-      $("diagramView").contentWindow.postMessage({ drawing: `<mxfile>${new XMLSerializer().serializeToString(pages[index])}</mxfile>` }, "*");
+      return drawDiagram($("diagramView"), pages[index]);
     };
     $("diagramTabs").innerHTML = tabsInside(pages.map((page, index) => [index, page.getAttribute("name") || "Page " + (index + 1)]));
     wireTabs("diagramTabs", tab => show(Number(tab)));
-    if (pages.length) show(0);
+    if (pages.length) await show(0);
     return "eveDiagram.drawio from main";
   });
 }
@@ -3548,7 +3579,7 @@ function drawPromptList() {
 const METALS = ["Bronze", "Silver", "Gold"];
 function groupTitle(group) {
   const metal = METALS.find(each => group.startsWith(each));
-  return (group === metal ? "" : `<span>${escapeText(group)}</span>`) + tierBadge(metal);
+  return (group === metal ? "" : `<span>${escapeText(group)}</span>`) + tierBadge(metal) + (RULE_PICTURES[group] ? informationButton(group) : "");
 }
 
 function drawPrompts(prompts) {
@@ -4099,6 +4130,158 @@ async function newQuestionSetVersion() {
 }
 
 </script>
+<script data-file="information">
+// What the i beside a thing opens: its heading, a few words, its drawings and where in Documentation there is more. The one table of them; a test holds every
+// i to a name here and every drawing in eveDiagram.drawio to an i. decision-anything-worth-explaining-carries-an-information-icon
+// A tier's rules, drawn by the page. The prompts in its box are read from what is in use; the rows are examples, about people and places that are made up.
+const RULE_PICTURES = {
+  "Bronze Chunk": {
+    says: "One message, cut into single things.", facts: [["Type", "event-driven"], ["Padding", "0 prior turns"]], columns: ["transcript id"],
+    said: "Juniper loves to chase squirrels. She ran a million miles an hour, so I'm fixing the fence Saturday. Popcorn is good. Is the vet open Friday? Okay, thanks.",
+    sides: ["What was said", "What the prompts say", "Bronze"], from: "", rows: [
+      ["Juniper loves to chase squirrels.", "a **fact**", "Alex says Juniper loves to chase squirrels.", true],
+      ["She ran a million miles an hour,", "**figurative**, with something true in it, so both are kept", "Alex says Juniper ran very fast.\nBeside it, marked figurative: the words as they were said.", true],
+      ["so I'm fixing the fence Saturday.", "a **plan**", "Alex plans to fix the fence on Saturday.", true],
+      ["Popcorn is good.", "an **opinion**", "Alex says popcorn is good.", true],
+      ["Is the vet open Friday?", "a **question**: kept, never recalled", "Alex asked if the vet is open on Friday.", true],
+      ["Okay, thanks.", "filler", "nothing kept", false]],
+    ends: ["Fast, and it may be wrong", "One who, one verb, one what. Nothing is looked up and nothing is checked: that is Silver's job."] },
+  "Silver Chunk": {
+    says: "What is worth a month, told so it stands alone.", facts: [["Type", "event-driven"], ["Padding", "2 prior turns"]], columns: ["bronze chunk id", "transcript id"],
+    sides: ["Bronze, or a first try", "What the prompts say", "Silver"], from: "Bronze", rows: [
+      ["Alex says she is afraid of thunder.", "**Find** it, then **Write** it: the turn before says \"she\" is Juniper", "Alex said on December 30, 2026 that Juniper is afraid of thunder.", true],
+      ["Alex plans to fix the fence on Saturday.", "**Write**: Saturday becomes its date", "Alex said on December 30, 2026 that he plans to fix the fence on January 2, 2027.", true],
+      ["A first try: Alex fixed the fence.", "**Is It Really So** refuses it, he only planned to; **Rewrite** puts it right", "the same memory as the one above", true],
+      ["A first try: Eve plans to fix the fence.", "**Who, What, When** refuses it, the name is wrong; **Rewrite** puts it right", "the same memory again", true],
+      ["Alex says popcorn is good.", "an opinion, and it says whose", "Alex said on December 30, 2026 that popcorn is good.", true],
+      ["Alex asked if the vet is open on Friday.", "a question waiting on an answer", "stays Bronze", false],
+      ["Alex says Juniper ran a million miles an hour.", "figurative", "stays Bronze", false]],
+    ends: ["Right, but it may be said twice", "Who said it, what it was and when, one speaker at a time. Nothing older is looked up: joining is Gold's job."] },
+  "Gold Chunk": {
+    says: "What gets in, and what joins.", facts: [["Type", "schedule, not on yet"], ["Lookback", "similar Silver and Gold, same speaker"]],
+    columns: ["subject", "topic", "gold chunk id", "silver chunk id", "bronze chunk id", "transcript id"],
+    sides: ["Silver", "What the rules say", "Gold"], from: "Silver", rows: [
+      ["Juniper is a collie.\nJuniper is black and white.", "two facts only you could know, about one thing: **Juniper, appearance**", "Juniper is a black and white collie.", true],
+      ["Juniper loves to chase squirrels.", "a fact, and yours: **Juniper, behavior**, said once", "stays Silver until it is said again", false],
+      ["Popcorn is good.", "an opinion", "stays Silver", false],
+      ["Collies shed.", "a fact, but anybody can look it up", "stays Silver", false],
+      ["Juniper ran a million miles an hour.", "hyperbole", "stays Silver", false]],
+    ends: ["The subject is the node, the topic is its attribute", "Juniper, appearance: a black and white collie. These are the rules as they are settled; nothing is kept as Gold yet."] },
+  "Bronze Node": {
+    says: "A program picks out the nouns and places.", facts: [["Type", "event-driven"], ["Padding", "0 prior turns"]], columns: ["chunk id", "transcript id"],
+    said: "By the way, Juniper chased squirrels around Maple Ridge until one squirrel let an acorn fall.",
+    sides: ["What was said", "What the program does", "Bronze"], from: "", rows: [
+      ["Juniper", "a name: a capital, and in no dictionary", "juniper", true],
+      ["squirrels, squirrel", "nouns, each time one is said", "squirrels\nsquirrel", true],
+      ["Maple Ridge", "a place, and the noun inside it", "maple ridge\nmaple", true],
+      ["acorn", "a noun", "acorn", true],
+      ["way, fall", "the dictionary says they can be nouns", "way\nfall", true],
+      ["chased, around, until, let", "not nouns", "no node", false]],
+    ends: ["Fast, and it may be wrong", "No model is asked. \"Way\" and \"fall\" are no things here, and that is Silver's to catch."] },
+  "Silver Node": {
+    says: "Each word read where it was said.", facts: [["Type", "event-driven"], ["Padding", "2 prior turns"]], columns: ["bronze node id", "chunk id", "transcript id"],
+    said: "By the way, Juniper chased squirrels around Maple Ridge until one squirrel let an acorn fall.",
+    sides: ["Bronze", "What the prompts say", "Silver"], from: "Bronze", rows: [
+      ["juniper", "a thing", "juniper, an animal", true],
+      ["squirrels, squirrel", "**Group Words**: forms of one word, one thing", "squirrel, an animal", true],
+      ["maple ridge", "a thing", "maple ridge, a place", true],
+      ["acorn", "a thing", "acorn, an object", true],
+      ["maple", "**Judge Words**: only a piece of a longer name", "no node, and the reason is kept", false],
+      ["way", "**Judge Words**: filler, \"by the way\"", "no node, and the reason is kept", false],
+      ["fall", "**Judge Words**: something done", "no node, and the reason is kept", false]],
+    ends: ["Right, but it may be there twice", "One thing said in one turn. Whether it is the same Juniper as last week is Gold's to say."] },
+  "Gold Node": {
+    says: "Every name for one thing, in one node.", facts: [["Type", "schedule, not on yet"], ["Lookback", "similar Silver and Gold"]],
+    columns: ["gold node id", "silver node id", "bronze node id", "chunk id", "transcript id"],
+    sides: ["Silver", "What the prompts say", "Gold"], from: "Silver", rows: [
+      ["juniper, last week\njuniper, today", "the same name for the same dog", "**Juniper**", true],
+      ["mit\nmassachusetts institute of technology", "one is the short form of the other", "**Massachusetts Institute of Technology**", true],
+      ["biscuit\nbig goof", "you said so: \"Biscuit, the big goof\"", "**Biscuit**", true],
+      ["juniper\ncollie", "a collie is a kind of dog, not her name", "stay apart", false],
+      ["alex\nalexander", "close, but two people", "stay apart", false],
+      ["vet\ndr. moss", "likely, and never said outright", "stay apart, and listed for you to say", false]],
+    ends: ["The thing itself", "A wrong join mixes two people's memories and nobody sees it, so it joins only what was plainly said. This is where Gold chunks land: the subject is the node, and each topic is one of its attributes."] }
+};
+// A drawing is one of the rules above by its tier's name, or a page of eveDiagram.drawio by its own.
+const INFORMATION = {
+  ...Object.fromEntries(Object.keys(RULE_PICTURES).map(name => [name, { heading: `${name} Rules`, pictures: [name], more: "Read Me" }])),
+  "Overview": { heading: "Overview", words: "One turn, start to end: how your prompt was answered across the middle, the memories made of it above, and the things it named below. Press a box on the page to see it in detail.", pictures: ["recall rule set"], more: "Read Me" },
+  "Prompt Response": { heading: "Prompt Response", words: "How the turn was answered: what was found in memory, how each piece scored, and what was packed for the model that answered.", pictures: ["one prompt", "enrich"], more: "eve-functions" },
+  "Chunk Creation": { heading: "Chunk Creation", words: "A chunk is one memory in a sentence or two. Bronze cuts what was said into pieces, Silver keeps what is worth a month and puts it right, and Gold joins what was said more than once.", pictures: ["Bronze Chunk", "Silver Chunk", "Gold Chunk"], more: "Read Me" },
+  "Node Creation": { heading: "Node Creation", words: "A node is one thing you talk about: a person, a place, a pet. Bronze picks out the words, Silver leaves out what names no thing, and Gold puts every name for one thing together.", pictures: ["Bronze Node", "Silver Node", "Gold Node"], more: "Read Me" },
+  "Raw": { heading: "Raw", words: "Each turn as it is kept, and every memory by its tier. The drawing is one message on its way from your chat to eve and back.", pictures: ["one call"], more: "eve-functions" },
+  "Prompts": { heading: "Prompts", words: "Every prompt eve sends to a model, and where each one runs as a turn is answered and remembered.", pictures: ["prompted"], more: "eve-functions" },
+  "Users": { heading: "Who May Use eve", words: "Which parts of eve are on the internet, which are private, and what checks each call.", pictures: ["mcp"], more: "Read Me" },
+  "Queue": { heading: "Queue", words: "What eve is working on and what waits, most important first. The drawings are how something you ask for goes live, and who does the work.", pictures: ["a request's road", "the team"], more: "Rules" },
+  "Evaluations": { heading: "Evaluations", words: "A test of eve's memory: questions with known answers, asked again under each setting, and each answer graded.", pictures: ["evaluation"], more: "Read Me" },
+  "Activity": { heading: "Activity", words: "What eve has been doing by herself, what starts each job, and how a change reaches Azure.", pictures: ["triggers", "deploy"], more: "eve-deploy" },
+  "Hearth": { heading: "Hearth", words: "The home computer eve lives on: what she may ask of it, and what stops anybody else.", pictures: ["hearth"], more: "eve-service" }
+};
+// A row of tabs has one i at its end, for the tab that is open; a tab with nothing to explain shows none.
+const TAB_INFORMATION = {
+  memoryTabs: { rules: "Overview", recall: "Prompt Response", chunks: "Chunk Creation", nodes: "Node Creation", raw: "Raw" },
+  configureTabs: { prompts: "Prompts", users: "Users" },
+  evaluationTabs: { list: "Evaluations" }
+};
+const informationButton = name => INFORMATION[name] ? buttonPrimitive({ drawn: "information", title: `About ${name}`, sends: false, data: { information: name } }) : "";
+function placeTabInformation(barId, tab) {
+  if (!TAB_INFORMATION[barId]) return;
+  $(barId).querySelectorAll("[data-information]").forEach(button => button.remove());
+  $(barId).insertAdjacentHTML("beforeend", informationButton(TAB_INFORMATION[barId][tab]));
+}
+
+// The rules of one tier: its box, with the prompts it runs, and a row for each example. Prompts not read yet, or that could not be, say so in their place.
+function ruleDrawing(name, prompts, waits) {
+  const picture = RULE_PICTURES[name], tier = name.split(" ")[0];
+  const own = (prompts || []).filter(prompt => (prompt.tier || prompt.group) === name && prompt.inUse !== false && !prompt.paused).map(prompt => prompt.name);
+  const lines = (heading, all) => `<div class="rule-lines"><b>${heading}</b>${all.map(line => `<div>${escapeText(line)}</div>`).join("")}</div>`;
+  const cell = (words, metal) => `<div class="rule-cell${metal ? " tier-line-" + metal : ""}">${boldMarkdown(words)}</div>`;
+  return `<div class="rule-picture"><div class="rule-box tier-line-${tier}"><div class="rule-title"><span>${name.split(" ")[1]}</span>${tierBadge(tier)}</div>`
+    + picture.facts.map(([fact, value]) => lines(fact, [value])).join("")
+    + lines("Prompts", !prompts ? [waits || "Reading"] : own.length ? own.map((prompt, at) => `${at + 1}. ${prompt}`) : ["None"]) + lines("Columns", picture.columns.map(column => "+ " + column)) + `</div>`
+    + `<div class="rule-rows"><div class="rule-says">${escapeText(picture.says)}</div>${picture.said ? `<div class="rule-said">“${escapeText(picture.said)}”</div>` : ""}`
+    + `<div class="rule-row rule-sides">${picture.sides.map(side => `<div>${escapeText(side)}</div>`).join("<span></span>")}</div>`
+    + picture.rows.map(([from, says, to, kept]) => `<div class="rule-row">${cell(from, picture.from)}<span class="rule-way">→</span><div>${boldMarkdown(says)}</div><span class="rule-way">→</span>`
+      + (kept ? cell(to, tier) : `<div class="rule-cell left-out">${boldMarkdown(to)}</div>`) + `</div>`).join("")
+    + `<div class="rule-ends"><b>${escapeText(picture.ends[0])}</b><div>${escapeText(picture.ends[1])}</div></div></div></div>`;
+}
+
+let informationShown = "";
+const properCase = words => words.replace(/(^|\s)[a-z]/g, letter => letter.toUpperCase());
+// Opens in the popup at the first of its drawings, and a row of keys shows the others.
+function openInformation(name) {
+  const { heading, words, pictures, more } = INFORMATION[name];
+  const inside = openPopup(heading, `<section class="information"><div class="information-heading"><span id="informationHeading">${escapeText(heading)}</span>`
+    + (pictures.length > 1 ? cassettePrimitive({ data: "picture", pressed: pictures[0], keys: pictures.map(picture => [picture, properCase(picture)]) }) : "") + `</div>`
+    + (words ? `<div class="lead">${escapeText(words)}</div>` : "") + `<div id="informationPicture"></div><iframe id="informationDiagram" title="Diagram" hidden sandbox="allow-scripts"></iframe>`
+    + `<div class="lead" id="informationStatus" role="status"></div><a id="informationMore" href="#documentation">More in Documentation, ${escapeText(more)}</a></section>`);
+  inside.querySelectorAll("[data-picture]").forEach(key => key.onclick = () => showInformationPicture(key.dataset.picture));
+  $("informationMore").onclick = () => { documentationTab = DOCUMENTATION.findIndex(([tab]) => tab === more); };
+  return showInformationPicture(pictures[0]);
+}
+async function showInformationPicture(picture) {
+  const rules = !!RULE_PICTURES[picture], status = $("informationStatus"), drawing = $("informationPicture"), frame = $("informationDiagram");
+  // What answers once another drawing is asked for, or the popup has closed, is let go.
+  const wanted = () => informationShown === picture && status.isConnected;
+  informationShown = picture;
+  $("popup").querySelectorAll("[data-picture]").forEach(key => key.classList.toggle("down", key.dataset.picture === picture));
+  drawing.hidden = !rules; frame.hidden = rules;
+  $("popup").scrollTop = 0;
+  if (rules) drawing.innerHTML = ruleDrawing(picture);
+  status.textContent = rules ? "" : "Reading the drawing";
+  try {
+    if (rules) { const { prompts } = await callTool("get_prompts", {}); if (wanted()) drawing.innerHTML = ruleDrawing(picture, prompts || []); return; }
+    const drawn = (await readDiagrams()).find(page => page.getAttribute("name") === picture);
+    if (!drawn) throw new Error(`eveDiagram.drawio has no page ${picture}`);
+    if (wanted()) await drawDiagram(frame, drawn, wanted);
+    if (wanted()) status.textContent = "";
+  } catch (error) {
+    if (!wanted()) return;
+    if (rules) drawing.innerHTML = ruleDrawing(picture, null, "Could not be read");
+    else sayFailed(status, "The drawing could not be read, close this and press the i again", error);
+  }
+}
+</script>
 <script data-file="later-pages">
 // The script's second file, sharing every name with the first; the first runs before this one is read, so nothing it does while loading may call here.
 // The side bar has two levels and never a third: only a page of no group has children there, and a page in a group holds tabs of its own.
@@ -4576,17 +4759,17 @@ async function loadTurn(quiet) {
 // holds every box and how much is in it, and each of the others one way through in full: how the turn was recalled for, its chunks, and its nodes. flowOf says
 // what is in each box and what leads where, from the turn alone; drawFlow lays a drawing out, and flowLines draws the lines where the things stand.
 const FLOW_BOXES = {
-  prompt: ["User Prompt"], split: ["Split"], parse: ["Parse Words"],
+  turn: ["Prompt Response"], prompt: ["User Prompt"], split: ["Split"], parse: ["Parse Words"],
   match: ["Match Nodes"], pull: ["Pull Associated"],
-  score: ["Scoring"], cut: ["Thresholding"], shuffle: ["Shuffle"], pack: ["Pack Prompt"], response: ["Response"],
+  score: ["Scoring"], merge: ["Merge"], pack: ["Pack Prompt"], response: ["Response"],
   bronzeChunk: ["Bronze Chunk", "Bronze"], silverChunk: ["Silver Chunk", "Silver"], goldChunk: ["Gold Chunk", "Gold"],
   bronzeNode: ["Bronze Node", "Bronze"], silverNode: ["Silver Node", "Silver"], goldNode: ["Gold Node", "Gold"]
 };
 const FLOWS = Object.fromEntries(Object.entries({
-  all: [["", "", "", "bronzeChunk", "silverChunk", "goldChunk"], ["prompt", "split", "parse", "match", "pull", "score", "cut", "shuffle", "pack", "response"], ["", "", "", "bronzeNode", "silverNode", "goldNode"]],
-  recall: [["prompt", "split", "parse", "match", "pull", "score", "cut", "shuffle", "pack", "response"]],
-  chunk: [["prompt", "bronzeChunk", "silverChunk", "goldChunk"], ["response"]],
-  node: [["prompt", "bronzeNode", "silverNode", "goldNode"], ["response"]]
+  all: [["", "", "", "bronzeChunk", "silverChunk", "goldChunk"], ["prompt", "split", "parse", "match", "pull", "score", "merge", "pack", "response"], ["", "", "", "bronzeNode", "silverNode", "goldNode"]],
+  recall: [["prompt", "split", "parse", "match", "pull", "score", "merge", "pack", "response"]],
+  chunk: [["turn", "bronzeChunk", "silverChunk", "goldChunk"]],
+  node: [["turn", "bronzeNode", "silverNode", "goldNode"]]
 }).map(([drawing, lanes]) => [drawing, lanes.flatMap((lane, row) => lane.map((box, column) => ({ box, lane: row + 1, column: column + 1 })).filter(({ box }) => box))
   .map(each => ({ ...each, name: FLOW_BOXES[each.box][0], tier: FLOW_BOXES[each.box][1] }))]));
 // What each prompt of a tier did stands inside that tier's own box. A prompt can run more than once, so it holds every step of it, a memory's together, in the order they ran.
@@ -4596,13 +4779,13 @@ function flowPrompts(turn) {
   return turn.steps || boxes.sort((a, b) => a.place - b.place);
 }
 // How the boxes of the high level lead to one another, as the Recall Rule Set draws them.
-const FLOW_WAYS = [["prompt", "split"], ["split", "parse"], ["parse", "match"], ["match", "pull"], ["pull", "score"], ["score", "cut"], ["cut", "shuffle"], ["shuffle", "pack"], ["pack", "response"], ["prompt", "bronzeChunk"], ["bronzeChunk", "silverChunk"], ["silverChunk", "goldChunk"], ["parse", "bronzeNode"], ["bronzeNode", "silverNode"], ["silverNode", "goldNode"]];
+const FLOW_WAYS = [["prompt", "split"], ["split", "parse"], ["parse", "match"], ["match", "pull"], ["pull", "score"], ["score", "merge"], ["merge", "pack"], ["pack", "response"], ["response", "bronzeChunk"], ["response", "bronzeNode"], ["prompt", "bronzeChunk"], ["bronzeChunk", "silverChunk"], ["silverChunk", "goldChunk"], ["parse", "bronzeNode"], ["bronzeNode", "silverNode"], ["silverNode", "goldNode"]];
 // How many memories of a tier are listed beside those that went on to be matched.
 const FLOW_PULLED = 6;
 // The boxes whose things are a word or two, drawn as lines of text are instead of one beneath another.
 const FLOW_WORDS = new Set(["parse", "match", "bronzeNode", "silverNode", "goldNode"]);
 const FLOW_NO_FIXES = "no corrections required";
-const FLOW_EMPTY = { parse: "No nouns or locations found", match: "No nouns or locations to match", pull: "No node to pull from", score: "Nothing was scored", cut: "Nothing to let in or keep out", shuffle: "Nothing was let in", pack: "Nothing was packed", bronzeChunk: "None yet", silverChunk: "None yet", goldChunk: "None yet", bronzeNode: "None", silverNode: "None yet", goldNode: "None yet" };
+const FLOW_EMPTY = { parse: "No nouns or locations found", match: "No nouns or locations to match", pull: "No node to pull from", score: "Nothing was scored", merge: "Nothing was included", pack: "Nothing was packed", bronzeChunk: "None yet", silverChunk: "None yet", goldChunk: "None yet", bronzeNode: "None", silverNode: "None yet", goldNode: "None yet" };
 
 // Memories go by their words here, since a pulled one is kept without its key and cut at two hundred letters.
 const flowKey = words => String(words).trim().toLowerCase().replace(/…$/, "").slice(0, 180).trim();
@@ -4656,31 +4839,36 @@ function flowOf(turn) {
   const under = {};
   turn.packed.promptChunks.forEach(chunk => chunk.memories.forEach(memory => { under[flowKey(memory.chunk)] = chunk.text; }));
   const scored = [...packed, ...turn.packed.notPacked.map(whole)];
-  // Scoring makes the number and no more, the closest first; Thresholding says what each number was let in or kept out by.
-  [...scored].sort((a, b) => (b.score || 0) - (a.score || 0)).forEach(memory => addMemory("score", memory, { score: memory.score }));
-  scored.forEach(memory => link(memoryAt("score", memory), addMemory("cut", memory, { score: memory.score, out: !memory.packed, group: memory.packed ? "Kept" : `Left out: ${flowWhy(memory.why)}` })));
-  boxes.cut = [...new Set(boxes.cut.map(thing => thing.group))].flatMap(group => boxes.cut.filter(thing => thing.group === group));
+  // The closest first, and one that was not included struck through with what kept it out.
+  [...scored].sort((a, b) => (b.score || 0) - (a.score || 0)).forEach(memory => addMemory("score", memory, { score: memory.score, struck: memory.packed ? "" : flowWhy(memory.why) }));
 
   path.matched.forEach(word => word.nodes.forEach(node => link(`parse:${flowWord(word.word)}`, add("match", `${node.tier}|${node.node}`, { words: node.node, badge: node.score, tier: node.tier }))));
   // Each memory the nodes led to once, closest first, a few of each tier and any that went on to be matched, with a line from every node that led to it.
   const led = new Map(), listed = {};
+  // What led to it is a node a word was close to, so it says which and how close.
+  const close = {};
+  path.matched.forEach(word => word.nodes.forEach(node => { const at = `match:${node.tier}|${node.node}`; close[at] = Math.max(close[at] || 0, Number(node.score) || 0); }));
+  const through = nodes => { const best = new Map(); nodes.forEach(at => { const name = at.slice(at.indexOf("|") + 1); best.set(name, Math.max(best.get(name) || 0, close[at] || 0)); }); const all = [...best].sort((a, b) => b[1] - a[1]); return all.slice(0, 3).map(([name, score]) => `${name} ${score.toFixed(2)}`).join(", ") + (all.length > 3 ? ` and ${all.length - 3} more` : ""); };
   path.pulled.forEach(pull => pull.chunks.forEach(chunk => { const id = memoryAt("pull", chunk); if (!led.has(id)) led.set(id, { chunk, nodes: [] }); led.get(id).nodes.push(`match:${pull.tier}|${pull.node}`); }));
   [...led.values()].sort((a, b) => Number(b.chunk.score) - Number(a.chunk.score)).forEach(({ chunk, nodes }) => {
     listed[chunk.tier] = (listed[chunk.tier] || 0) + 1;
     if (listed[chunk.tier] > FLOW_PULLED && !known.has(memoryAt("score", chunk))) return;
-    const id = addMemory("pull", chunk);
+    const id = addMemory("pull", chunk, { through: through(nodes) });
     nodes.forEach(node => link(node, id));
     link(id, memoryAt("score", chunk));
   });
   // Without nodes the whole prompt is what finds them, so its line goes straight there.
   if (path.state) scored.forEach(memory => link("prompt:whole", memoryAt("score", memory)));
 
-  packed.forEach(memory => { const id = addMemory("pack", memory, { badge: memory.badge, role: "chunk", group: "Memories" }), gathered = addMemory("shuffle", memory, { group: under[flowKey(memory.words)] ? `For “${flowCut(under[flowKey(memory.words)], 60)}”` : "" }); link(memoryAt("cut", memory), gathered); link(gathered, id); link(id, "response:whole"); });
+  packed.forEach(memory => { const id = addMemory("pack", memory, { badge: memory.badge, role: "chunk", group: "Memories" }), gathered = addMemory("merge", memory, { score: memory.score, group: under[flowKey(memory.words)] ? `For “${flowCut(under[flowKey(memory.words)], 60)}”` : "" }); link(memoryAt("score", memory), gathered); link(gathered, id); link(id, "response:whole"); });
   turn.packed.memories.filter(memory => memory.kind === "conversation").forEach(memory => link(add("pack", `turn|${memory.chunk}`, { words: memory.chunk, role: "conversation", group: "Past Conversations" }), "response:whole"));
   turn.packed.instructions.forEach((text, index) => add("pack", `instruction|${index}`, { words: text, badge: (turn.packed.instructionsFor[index] === "me" ? queueMe() : turn.packed.instructionsFor[index]) || "instruction", role: "instruction", group: "Instructions" }));
 
   return { boxes, links, words, says: { match: path.state, pull: path.state, pack: turn.packed.has ? "" : turn.packed.text, ...turn.says, ...(made.unread ? Object.fromEntries(["silverChunk", "goldChunk", "silverNode", "goldNode"].map(box => [box, "Could not be read, press Refresh"])) : {}) } };
 }
+
+// What a memory had to reach to be included, from the sentence the turn keeps of it; the sentence itself where it says it another way.
+const flowThreshold = why => { const least = /at least ([\d.]+)/.exec(why || ""), most = /(\d+) at most/.exec(why || ""); return least && most ? `At least ${least[1]}${/two standard deviations/.test(why) ? ", two standard deviations over the average" : ""}, and the closest ${most[1]}` : why || "Not said"; };
 
 // Why a memory stayed out, in words a reader needs no rule to follow.
 const flowWhy = why => /^past the (\d+)/.test(why) ? `only the closest ${/\d+/.exec(why)[0]} are kept` : /parent came back/.test(why) ? "the better memory made from it is kept"
@@ -4696,7 +4884,7 @@ function flowText(text, words, box) {
 
 const flowScore = score => typeof score === "number" ? `<span class="flow-score" title="${score.toFixed(2)} of 1.00"><i style="width:${Math.round(Math.min(1, Math.max(0, score)) * 100)}%"></i></span>${kindBadge(score.toFixed(2))}` : "";
 const flowThing = thing => thing.says ? `<div class="flow-says">${escapeText(thing.says)}</div>`
-  : `<span class="pill pill-fit tpill kind${thing.role ? " packed-" + thing.role : ""}${thing.out ? " left-out" : ""}" tabindex="0" role="button" data-thing="${escapeText(thing.id)}"><span class="words">${escapeText(thing.words)}</span>${kindBadge(thing.badge)}${flowScore(thing.score)}${tierBadge(thing.tier)}</span>`;
+  : `<span class="pill pill-fit tpill kind${thing.role ? " packed-" + thing.role : ""}${thing.out ? " left-out" : ""}${thing.struck ? " struck" : ""}" tabindex="0" role="button" data-thing="${escapeText(thing.id)}"><span class="words">${escapeText(thing.words)}</span>${kindBadge(thing.badge)}${flowScore(thing.score)}${tierBadge(thing.tier)}</span>${thing.through ? `<div class="flow-says">matched by ${escapeText(thing.through)}</div>` : ""}${thing.struck ? `<div class="flow-says">${escapeText(thing.struck)}</div>` : ""}`;
 
 const flowCut = (text, most) => { const line = text.replace(/\s+/g, " ").trim(); return line.length > most ? line.slice(0, most).replace(/[\s.]+$/, "") + "…" : line; };
 
@@ -4707,10 +4895,9 @@ function flowCount(turn, flow, box) {
   if (box === "prompt" || box === "response") return cut(turn[box].text);
   if (box === "pull" && !flow.says.pull && turn.path.pulled.length) return many(turn.path.pulled.reduce((sum, pull) => sum + pull.count, 0), "memory", "memories");
   if (box === "split") return turn.packed.promptChunks.length ? `${turn.packed.promptChunks.length} child prompts` : "One child prompt";
-  if (box === "shuffle" && things.length) return `${many(things.length, "memory", "memories")}, each once`;
+  if (box === "merge" && things.length) return `${many(things.length, "memory", "memories")}, each once`;
   const numbers = things.map(thing => thing.score).filter(score => typeof score === "number");
-  if (box === "score" && numbers.length) return `Closest ${Math.max(...numbers).toFixed(2)}`;
-  if (box === "cut" && things.length) return `${things.filter(thing => !thing.out).length.toLocaleString()} kept, ${things.filter(thing => thing.out).length.toLocaleString()} just missed`;
+  if (box === "score" && numbers.length) return `Closest ${Math.max(...numbers).toFixed(2)}: ${things.filter(thing => !thing.struck).length.toLocaleString()} included, ${things.filter(thing => thing.struck).length.toLocaleString()} not`;
   if (box === "pack" && things.length) return `${many(things.filter(thing => thing.role !== "instruction").length, "memory", "memories")}, ${many(things.filter(thing => thing.role === "instruction").length, "instruction")}`;
   if (!things.length) return flow.says[box] || FLOW_EMPTY[box];
   if (box === "match") return `${many(things.length, "node")}: ${tiers(things)}`;
@@ -4740,7 +4927,7 @@ function flowEffects(effects) {
 const flowPlain = (words, kind) => `<span class="pill pill-fit tpill kind"><span class="words">${escapeText(words)}</span>${kindBadge(kind)}</span>`;
 
 // The boxes one time is for, first to last, and the name it goes by. One read finds, pulls and scores, so those three share its time and none is guessed.
-const FLOW_TIMES = [["embed", "prompt"], ["words", "split", "parse"], ["query", "match", "pull", "score"], ["pack", "cut", "shuffle", "pack"], ["bronzeChunk", "bronzeChunk"], ["silverChunk", "silverChunk"], ["silverNode", "silverNode"]];
+const FLOW_TIMES = [["embed", "prompt"], ["words", "split", "parse"], ["query", "match", "pull", "score"], ["pack", "merge", "pack"], ["bronzeChunk", "bronzeChunk"], ["silverChunk", "silverChunk"], ["silverNode", "silverNode"]];
 // The time chart's own steps by the names of the boxes each is for, so its legend reads as the drawing does.
 const FLOW_STEP_TIMES = { "embed prompt": "embed", "parse and embed words": "words", "query chunks": "query", "pack prompt": "pack", "chunk and embed": "bronzeChunk" };
 const flowStepName = name => { const boxes = (FLOW_TIMES.find(([time]) => time === FLOW_STEP_TIMES[name]) || []).slice(1).map(box => FLOW_BOXES[box][0]); return boxes.length > 1 ? `${boxes[0]} to ${boxes.at(-1)}` : boxes[0]; };
@@ -4752,6 +4939,7 @@ const flowTimeline = timeline => turnTimes({ ...timeline, rows: timeline.rows.ma
 const flowSeconds = ms => ms < 950 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
 // The blue foot of a box, as the Recall Rule Set draws it: the averages until something is tried, then the try's own. Boxes that share a time share one foot, the words in its middle.
 function flowFoot(turn, box) {
+  if (box === "turn") return "";
   const [name, ...boxes] = FLOW_TIMES.find(([, ...boxes]) => boxes.includes(box)) || [""], at = boxes.indexOf(box);
   const times = turn.steps ? turn.times : turn.averages || turn.times || {}, ms = times[name], words = typeof ms === "number" ? `${!turn.steps && turn.averages ? "avg " : ""}${flowSeconds(ms)}` : name && turn.steps && !turn.tried ? "not yet" : "not timed";
   return `<div class="flow-foot${at > 0 ? " joined" : ""}${at < boxes.length - 1 ? " joins" : ""}">${boxes.length < 2 || at === 1 ? words : ""}</div>`;
@@ -4775,15 +4963,19 @@ function flowTook(asked) {
   timed.forEach(([from, ms]) => { took += Math.max(0, from + ms - Math.max(from, until)); until = Math.max(until, from + ms); });
   return timed.length ? took : null;
 }
-// The prompts of a tier in the order they run, each with how long it took, its words, small and cut to a few lines until pressed, and what it did beneath.
+// The prompts of a tier as they run, down the left, each waiting for the one above it and the memories within it asked side by side, and what they made beside them; each with how long it took, its words, small and cut to a few lines until pressed, and what it did beneath.
 function flowInside(turn, box) {
   const steps = flowPrompts(turn).filter(step => step.tier === FLOW_BOXES[box][0]);
-  return steps.map((step, at) => {
+  return !steps.length ? "" : steps.map((step, at) => {
     const now = flowPromptWords && flowPromptWords[`${step.tier}|${step.name}`], ran = step.effects.map(effect => effect.version).find(version => version), took = flowTook(step.calls.length ? step.calls : step.effects);
-    return `<div class="flow-prompt"><div class="flow-half-name">${at + 1}. ${escapeText(step.name)}${took === null ? "" : `: ${flowSeconds(took)}`}</div>${now ? `<div class="flow-side">Prompt</div><div class="flow-prompt-words" tabindex="0" role="button" title="Press to read all of it">${escapeText(now.words)}</div>${ran && now.version && ran !== now.version ? `<div class="flow-says">ran on version ${ran}; these are version ${now.version}'s words</div>` : ""}` : ""}${flowStep(step)}</div>`;
+    const sides = step.tier === "Silver Chunk" && at ? new Set(step.effects.map(effect => effect.memoryId)).size : 0, again = step.effects.some(effect => effect.outcome === "Rewritten") ? steps.slice(2, at).map(each => each.name) : [];
+    return `${at ? `<div class="flow-then">↓</div>` : ""}<div class="flow-prompt"><div class="flow-half-name">${at + 1}. ${escapeText(step.name)}${took === null ? "" : `: ${flowSeconds(took)}`}</div>${sides > 1 ? `<div class="flow-says">${sides.toLocaleString()} memories, side by side</div>` : ""}${now ? `<div class="flow-side">Prompt</div><div class="flow-prompt-words" tabindex="0" role="button" title="Press to read all of it">${escapeText(now.words)}</div>${ran && now.version && ran !== now.version ? `<div class="flow-says">ran on version ${ran}; these are version ${now.version}'s words</div>` : ""}` : ""}${flowStep(step)}${again.length ? `<div class="flow-says">↑ what was rewritten goes through ${escapeText(again.join(" and "))} again</div>` : ""}</div>`;
   }).join("");
 }
 
+// What somebody said, in a pill as a chunk of it is; its words come escaped.
+const flowSaid = words => `<span class="pill pill-fit tpill kind said"><span class="words flow-text">${words}</span></span>`;
+const flowRun = (ran, made) => ran ? `<div class="flow-run">${ran}</div><div class="flow-made"><div class="flow-half-name">What They Made</div>${made}</div>` : made;
 const flowHalves = (typed, spelled) => `<div class="flow-half">${typed}</div><div class="flow-half"><div class="flow-half-name">Spelling Correction</div>${spelled}</div>`;
 
 function drawFlow(turn, view, drawing) {
@@ -4791,11 +4983,14 @@ function drawFlow(turn, view, drawing) {
   const flow = flowOf(turn), placed = FLOWS[drawing], shown = new Set(placed.map(({ box }) => box)), boxOf = id => id.slice(0, id.indexOf(":")), corrected = turn.prompt.corrected, fixes = corrected ? corrected.fixes : [];
   // The high level leads a box to a box; a detail drawing leads a thing to a thing.
   const high = drawing === "all";
+  // Chunks and nodes are made once the answer is given, of what was said on both sides, so there the two are one box and how the answer came about is left out.
+  if (shown.has("turn")) flow.links.forEach(each => { each.from = each.from.replace(/^prompt:whole$/, "turn:Prompt").replace(/^response:whole$/, "turn:Response").replace(/^prompt:/, "turn:"); });
   flow.links = high ? FLOW_WAYS.map(([from, to]) => ({ from: `${from}:whole`, to: `${to}:whole` })) : flow.links.filter(({ from, to }) => shown.has(boxOf(from)) && shown.has(boxOf(to)));
   const texts = {
+    turn: ["Prompt", "Response"].map((side, at) => `<div class="flow-half"><div class="flow-half-name" data-thing="turn:${side}">${side}</div>${flowSaid(at ? escapeText(turn.response.text) : flowText(turn.prompt.text, flow.words, "turn"))}</div>`).join(""),
     // What was typed above and what the spelling pass made of it below. What the parse read is what is marked, so a line leaves from the words as they were read.
-    prompt: flowHalves(`<div class="flow-text">${fixes.length ? escapeText(turn.prompt.text) : flowText(turn.prompt.text, flow.words, "prompt")}</div>`,
-      fixes.length ? fixes.map(fix => { const [was, is] = fix.split(" → "); return `<div class="flow-fix"><s>${escapeText(was)}</s> → <b>${escapeText(is || "")}</b></div>`; }).join("") + `<div class="flow-side">Read as</div><div class="flow-text">${corrected.parts.map(part => part.changed ? `<b class="flow-fixed">${flowText(part.text, flow.words, "prompt")}</b>` : flowText(part.text, flow.words, "prompt")).join("")}</div>`
+    prompt: flowHalves(flowSaid(fixes.length ? escapeText(turn.prompt.text) : flowText(turn.prompt.text, flow.words, "prompt")),
+      fixes.length ? fixes.map(fix => { const [was, is] = fix.split(" → "); return `<div class="flow-fix"><s>${escapeText(was)}</s> → <b>${escapeText(is || "")}</b></div>`; }).join("") + `<div class="flow-side">Read as</div>${flowSaid(corrected.parts.map(part => part.changed ? `<b class="flow-fixed">${flowText(part.text, flow.words, "prompt")}</b>` : flowText(part.text, flow.words, "prompt")).join(""))}`
         : `<div class="flow-says">${escapeText(corrected && corrected.state && corrected.state !== "no changes" ? corrected.state : FLOW_NO_FIXES)}</div>`),
     // The parent prompt's children, each on its own; a prompt that says one thing is its own only child.
     split: (turn.packed.promptChunks.length ? turn.packed.promptChunks.map((chunk, at) => [`child ${at + 1}`, chunk.text]) : [["child 1", corrected && corrected.parts.length ? corrected.parts.map(part => part.text).join("") : turn.prompt.text]])
@@ -4808,15 +5003,16 @@ function drawFlow(turn, view, drawing) {
     if (box === "match" || box === "pull") return ["Gold", "Silver", "Bronze"].map(tier => { const own = things.filter(thing => thing.tier === tier); return `<div class="flow-tier tier-line-${tier}"><div class="flow-side">${tier} ${box === "match" ? "Node" : "Chunk"}</div>${own.length ? own.map(thing => flowThing({ ...thing, tier: "" })).join("") : `<div class="flow-says">None</div>`}</div>`; }).join("")
       + (box === "pull" ? `<div class="flow-says">The closest of ${turn.path.pulled.reduce((sum, pull) => sum + pull.count, 0).toLocaleString()}</div>` : "");
     return things.map((thing, index) => { const heading = thing.group || thing.side, last = index && (things[index - 1].group || things[index - 1].side); return (heading && heading !== last ? `<div class="flow-side">${escapeText(heading)}</div>` : "") + flowThing(thing); }).join("")
-      + (box === "bronzeChunk" && things.some(thing => thing.out) ? `<div class="flow-says">Dashed: not meant word for word, so it goes no further</div>` : "");
+      + (box === "bronzeChunk" && things.some(thing => thing.out) ? `<div class="flow-says">Dashed: not meant word for word, so it goes no further</div>` : "")
+      + (box === "bronzeNode" && things.some(thing => thing.side === "Response") ? `<div class="flow-says flow-side">Only your words go on to Silver; the response's stay here, where a search finds them</div>` : "");
   };
   view.innerHTML = `<div class="flow${turn.redrawn ? "" : " opening"}" data-flow="${drawing}"><svg aria-hidden="true"></svg>` + placed.map(({ box, name, lane, column, tier }) =>
-    `<section class="flow-box${tier ? " tier-line-" + tier : ""}${!high && FLOW_WORDS.has(box) ? " of-words" : ""}" data-box="${box}" aria-label="${name}"${high ? ` tabindex="0" title="Press to see it in detail"` : ""} style="grid-row:${lane};grid-column:${column};--column:${column - 1}"><div class="flow-name">${name}</div><div class="flow-list">${high && box === "prompt" ? flowHalves(`<div class="flow-text">${escapeText(flowCount(turn, flow, box))}</div>`, `<div class="flow-text">${escapeText(fixes.join(", ") || FLOW_NO_FIXES)}</div>`) : high ? `<div class="flow-text">${escapeText(flowCount(turn, flow, box))}</div>` : (box === "score" && flow.boxes.score.length ? `<div class="flow-side">You said</div><div class="flow-text">“${escapeText(flowCut(turn.prompt.text, 140))}”</div>` : "") + (texts[box] || listed(box) + flowInside(turn, box))}</div>${flowFoot(turn, box)}</section>`).join("") + `<svg class="over" aria-hidden="true"></svg></div>`;
+    `<section class="flow-box${tier ? " tier-line-" + tier : ""}${!high && FLOW_WORDS.has(box) ? " of-words" : ""}" data-box="${box}" aria-label="${name}"${high ? ` tabindex="0" title="Press to see it in detail"` : ""} style="grid-row:${lane};grid-column:${column};--column:${column - 1}"><div class="flow-name">${name}${RULE_PICTURES[name] ? informationButton(name) : ""}</div><div class="flow-list">${high && box === "prompt" ? flowHalves(`<div class="flow-text">${escapeText(flowCount(turn, flow, box))}</div>`, `<div class="flow-text">${escapeText(fixes.join(", ") || FLOW_NO_FIXES)}</div>`) : high ? `<div class="flow-text">${escapeText(flowCount(turn, flow, box))}</div>` : (box === "score" && flow.boxes.score.length ? `<div class="flow-side">You said</div><div class="flow-text">“${escapeText(flowCut(turn.prompt.text, 140))}”</div><div class="flow-side">Included</div><div class="flow-text">${escapeText(flowThreshold(turn.packed.why))}</div>` : "") + (texts[box] || flowRun(flowInside(turn, box), listed(box)))}</div>${flowFoot(turn, box)}</section>`).join("") + `<svg class="over" aria-hidden="true"></svg></div>`;
   const drawn = view.firstElementChild;
   flowShown = flow; flowPressed = null;
   let waiting = false;
   const again = () => { if (waiting) return; waiting = true; requestAnimationFrame(() => { waiting = false; if (drawn.isConnected) flowLines(drawn, flow); }); };
-  drawn.querySelectorAll(".flow-list, .flow-half").forEach(list => list.addEventListener("scroll", again, { passive: true }));
+  drawn.querySelectorAll(".flow-list, .flow-half, .flow-made").forEach(list => list.addEventListener("scroll", again, { passive: true }));
   new ResizeObserver(again).observe(drawn);
   const thingAt = event => { const thing = event.target.closest("[data-thing]"); return thing && thing.dataset.thing; };
   drawn.addEventListener("pointerover", event => { if (event.pointerType === "mouse" && !flowPressed) followFlow(drawn, flow, thingAt(event)); });
@@ -4846,12 +5042,20 @@ function followFlow(drawn, flow, thing, bring) {
   drawn.querySelectorAll(".flow-line").forEach(line => line.classList.toggle("lit", !!path && path.lines.has(Number(line.dataset.line))));
   if (!path || !bring) return;
   // What it led to may stand past its box's edge, so each box goes to the first of it, and the page stays where it is.
-  drawn.querySelectorAll(".flow-list").forEach(list => {
+  drawn.querySelectorAll(".flow-list, .flow-made").forEach(list => {
     const first = list.querySelector(".lit"), own = first && list.querySelector(`[data-thing="${CSS.escape(thing)}"]`);
     if (!first || own) return;
     const at = first.getBoundingClientRect(), box = list.getBoundingClientRect();
     if (at.top < box.top || at.bottom > box.bottom) list.scrollTop += at.top - box.top - 4;
   });
+}
+
+// The way of a line that does not go on to the right, back to a box further left, over the boxes between them or under,
+// with an arrow at its end since it could be read either way. Empty for every other line.
+function overBoxes(from, to) {
+  if (to.left > from.left) return "";
+  const above = to.top < from.top, start = (from.left + from.right) / 2, end = (to.left + to.right) / 2;
+  return above ? `M${start} ${from.top}V${to.top - 7}H${end}V${to.top}m-3 -4l3 4l3 -4` : `M${start} ${from.bottom}V${to.bottom + 7}H${end}V${to.bottom}m-3 4l3 -4l3 4`;
 }
 
 // A line leaves the right edge of its box at the height of its thing and enters the next at the height of its own; one scrolled out of sight is held to its
@@ -4860,21 +5064,24 @@ function flowLines(drawn, flow) {
   const high = drawn.dataset.flow === "all";
   const frame = drawn.getBoundingClientRect(), scale = frame.width / drawn.offsetWidth || 1, boxes = {}, things = {};
   drawn.querySelectorAll(".flow-box").forEach(box => {
-    const at = box.getBoundingClientRect(), list = box.querySelector(".flow-list").getBoundingClientRect();
-    boxes[box.dataset.box] = { left: (at.left - frame.left) / scale, right: (at.right - frame.left) / scale, top: (at.top - frame.top) / scale, bottom: (at.bottom - frame.top) / scale, from: (list.top - frame.top) / scale, to: (list.bottom - frame.top) / scale };
+    const at = box.getBoundingClientRect(), made = box.querySelector(".flow-made"), list = (made || box.querySelector(".flow-list")).getBoundingClientRect(), beside = made && list.left > made.previousElementSibling.getBoundingClientRect().right;
+    boxes[box.dataset.box] = { left: (at.left - frame.left) / scale, right: (at.right - frame.left) / scale, top: (at.top - frame.top) / scale, bottom: (at.bottom - frame.top) / scale, from: (list.top - frame.top) / scale, to: (list.bottom - frame.top) / scale, start: ((beside ? list.left : at.left) - frame.left) / scale };
   });
   drawn.querySelectorAll("[data-thing]").forEach(each => { if (!things[each.dataset.thing]) { const at = each.getBoundingClientRect(); things[each.dataset.thing] = { middle: ((at.top + at.bottom) / 2 - frame.top) / scale, top: (at.top - frame.top) / scale, bottom: (at.bottom - frame.top) / scale, left: (at.left - frame.left) / scale }; } });
   // Where a line meets a box: at the height of its thing, or, among nodes, in the space over a word it goes to and under one it leaves, with the rest of the way to the word itself.
+  // Past prompts that stand before what they made, it goes on from where they end, since a line through a heading reads as crossed out.
   const end = (id, leaving) => {
     const name = id.slice(0, id.indexOf(":")), box = boxes[name], thing = things[id], node = thing && FLOW_WORDS.has(name);
     const at = !thing ? (box.top + box.bottom) / 2 : !node ? thing.middle : leaving ? thing.bottom + 3 : thing.top - 3, y = Math.min(box.to - 4, Math.max(box.from + 1, at)), far = y !== at;
-    return { box, y, far, tail: !node || far ? "" : leaving ? `M${thing.left + 10} ${thing.bottom}V${y}H${box.right}` : `M${box.left} ${y}H${thing.left + 10}V${thing.top}` };
+    return { box, y, far, tail: !node || far ? "" : leaving ? `M${thing.left + 10} ${thing.bottom}V${y}H${box.right}` : `M${box.start} ${y}H${thing.left + 10}V${thing.top}` };
   };
   const lit = new Set([...drawn.querySelectorAll(".flow-line.lit")].map(line => line.dataset.line));
   const tails = [];
   drawn.querySelector("svg").innerHTML = flow.links.map(({ from, to, quiet }, index) => {
     const a = end(from, true), b = end(to, false), bend = Math.max(high ? 8 : 14, (b.box.left - a.box.right) / 2);
-    const look = `${a.far || b.far ? " far" : ""}${quiet ? " quiet" : ""}${lit.has(String(index)) ? " lit" : ""}" data-line="${index}"`;
+    const over = overBoxes(a.box, b.box);
+    const look = `${!over && (a.far || b.far) ? " far" : ""}${quiet ? " quiet" : ""}${lit.has(String(index)) ? " lit" : ""}" data-line="${index}"`;
+    if (over) return `<path class="flow-line${look} d="${over}"/>`;
     tails.push(...[a.tail, b.tail].filter(Boolean).map(tail => `<path class="flow-line tail${look} d="${tail}"/>`));
     return `<path class="flow-line${look} d="M${a.box.right} ${a.y}C${a.box.right + bend} ${a.y} ${b.box.left - bend} ${b.y} ${b.box.left} ${b.y}"/>`;
   }).join("");
@@ -5189,8 +5396,8 @@ function drawTierPills() {
   CHUNK_STAGES.forEach(stage => {
     const pill = document.createElement("span");
     pill.className = `pill tier-${stage}` + (chunksTier === stage ? " chosen" : "");
-    pill.innerHTML = `<span>${stage}</span><span class="pill">${Number(chunkCounts[stage] || 0).toLocaleString()}</span>`;
-    pill.onclick = () => { if (chunksTier === stage) return; chunksTier = stage; chunksPage = 0; chunksSearch = ""; chunksSort = ""; openOperationalTab("raw"); };
+    pill.innerHTML = `<span>${stage}</span><span class="pill">${Number(chunkCounts[stage] || 0).toLocaleString()}</span>${informationButton(`${stage} Chunk`)}`;
+    pill.onclick = event => { if (chunksTier === stage || event.target.closest("[data-information]")) return; chunksTier = stage; chunksPage = 0; chunksSearch = ""; chunksSort = ""; openOperationalTab("raw"); };
     holder.appendChild(pill);
   });
 }
@@ -5916,7 +6123,8 @@ function openInterfaceTab(tab) {
       + section("Icon", "no words, its name on hover", buttonPrimitive({ icon: "E710", title: "Example" }) + buttonPrimitive({ icon: "E710", title: "Example", main: true }))
       + section("Drawn", "an icon alone that shows on a phone too", Object.keys(BUTTON_ICONS).map(drawn => buttonPrimitive({ drawn: drawn, title: "Example" })).join(""))
       + section("Disabled", "nothing to press yet", buttonPrimitive({ words: "Example", icon: "E710", disabled: true }) + buttonPrimitive({ words: "Example", icon: "E710", main: true, disabled: true }))
-      + section("Pressed", "the one chosen in a row of keys", cassettePrimitive({ data: "key", pressed: "1", keys: [["1", "One"], ["2", "Two"], ["3", "Three"]] }));
+      + section("Pressed", "the one chosen in a row of keys", cassettePrimitive({ data: "key", pressed: "1", keys: [["1", "One"], ["2", "Two"], ["3", "Three"]] }))
+      + section("Information", "the i beside what it explains, pressed to open its drawing over the page", informationButton("Silver Chunk"));
     return;
   }
   if (tab === "tabs") {
@@ -5955,7 +6163,7 @@ function applyColours(choice) {
   const kept = choice === "light" ? "light" : "dark";
   document.documentElement.dataset.colours = kept;
   document.querySelectorAll("#colourSteps button").forEach(button => button.classList.toggle("down", button.dataset.colours === kept));
-  colourDiagram();
+  colourDiagrams();
   return kept;
 }
 
@@ -6732,6 +6940,7 @@ const BUTTON_ICONS = {
   tabs: "M0 2.75C0 1.784.784 1 1.75 1h12.5c.966 0 1.75.784 1.75 1.75v10.5A1.75 1.75 0 0 1 14.25 15H1.75A1.75 1.75 0 0 1 0 13.25ZM14.5 6h-13v7.25c0 .138.112.25.25.25h12.5a.25.25 0 0 0 .25-.25Zm-6-3.5v2h6V2.75a.25.25 0 0 0-.25-.25ZM5 2.5v2h2v-2Zm-3.25 0a.25.25 0 0 0-.25.25V4.5h2v-2Z",
   up: "M3.47 7.78a.75.75 0 0 1 0-1.06l4.25-4.25a.75.75 0 0 1 1.06 0l4.25 4.25a.751.751 0 0 1-.018 1.042.751.751 0 0 1-1.042.018L9 4.81v7.44a.75.75 0 0 1-1.5 0V4.81L4.53 7.78a.75.75 0 0 1-1.06 0Z",
   down: "M13.03 8.22a.75.75 0 0 1 0 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0L3.47 9.28a.751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018l2.97 2.97V3.75a.75.75 0 0 1 1.5 0v7.44l2.97-2.97a.75.75 0 0 1 1.06 0Z",
+  information: "M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm8-6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM6.5 7.75A.75.75 0 0 1 7.25 7h1a.75.75 0 0 1 .75.75v2.75h.25a.75.75 0 0 1 0 1.5h-2a.75.75 0 0 1 0-1.5h.25v-2h-.25a.75.75 0 0 1-.75-.75ZM8 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z",
   widget: "M2.25 1.25h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1Zm.5 1.5v3h3v-3ZM9.75 1.25h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1Zm.5 1.5v3h3v-3ZM2.25 8.75h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1Zm.5 1.5v3h3v-3ZM11 8.75h1.5V11h2.25v1.5H12.5v2.25H11V12.5H8.75V11H11Z",
   off: "M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0ZM3.965 13.096a6.5 6.5 0 0 0 9.131-9.131ZM1.5 8a6.474 6.474 0 0 0 1.404 4.035l9.131-9.131A6.499 6.499 0 0 0 1.5 8Z",
   on: "M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm1.5 0a6.5 6.5 0 1 0 13 0 6.5 6.5 0 0 0-13 0Zm10.28-1.72-4.5 4.5a.75.75 0 0 1-1.06 0l-2-2a.751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018l1.47 1.47 3.97-3.97a.751.751 0 0 1 1.042.018.751.751 0 0 1 .018 1.042Z"
@@ -6812,7 +7021,7 @@ const TABS = {
   configureTabs: [["packing", "Packing", "box"], ["models", "Models", "chip"], ["prompts", "Prompts", "speech"], ["instructions", "Instructions", "checks"], ["purge", "Purge", "trash"], ["users", "Users", "people"]],
   benchmarkTabs: [["sets", "Benchmarks", "flask"], ["questions", "Questions", "question"], ["questionSets", "Question Sets", "stack"]],
   evaluationTabs: [["list", "Evaluations", "tasks"], ["run", "Run", "graph"]],
-  memoryTabs: [["rules", "Overview", "road"], ["recall", "Recall", "search"], ["chunks", "Chunks", "note"], ["nodes", "Nodes", "nodes"], ["raw", "Raw", "file"], ["cache", "Cache", "database"]],
+  memoryTabs: [["rules", "Overview", "road"], ["recall", "Prompt Response", "search"], ["chunks", "Chunk Creation", "note"], ["nodes", "Node Creation", "nodes"], ["raw", "Raw", "file"], ["cache", "Cache", "database"]],
   documentsTabs: [["directories", "Directories", "folder"], ["rules", "Rules", "law"]],
   documentationTabs: [],
   interfaceTabs: [["spacing", "Spacing", "arrows"], ["pill", "Pill", "tag"], ["gap", "Gap", "columns"], ["filter", "Filter", "filter"], ["button", "Button", "press"], ["tabs", "Tabs", "tabs"], ["photo", "Photo", "picture"], ["font", "Fonts", "letters"], ["colour", "Colours", "brush"]],
@@ -6829,6 +7038,8 @@ const CASSETTES = {
 };
 document.querySelectorAll("[data-tabs]").forEach(slot => { slot.outerHTML = tabsPrimitive({ id: slot.dataset.tabs, tabs: TABS[slot.dataset.tabs] }); });
 document.querySelectorAll("[data-button]").forEach(slot => { slot.outerHTML = buttonPrimitive({ id: slot.dataset.button, ...BUTTONS[slot.dataset.button] }); });
+document.querySelectorAll("[data-information-place]").forEach(slot => { slot.outerHTML = informationButton(slot.dataset.informationPlace); });
+Object.keys(TAB_INFORMATION).forEach(barId => placeTabInformation(barId, ($(barId).querySelector(".current") || { dataset: {} }).dataset.tab));
 document.querySelectorAll("[data-cassette]").forEach(slot => { slot.outerHTML = cassettePrimitive({ id: slot.dataset.cassette, ...CASSETTES[slot.dataset.cassette] }); });
 document.querySelectorAll("[data-pager]").forEach(slot => {
   const { pager, back = "Newer", on = "Older" } = slot.dataset;
@@ -6952,7 +7163,7 @@ function showFlow(drawing) {
 let flowOpened = null;
 function openFlowBox(event) {
   const box = event.target.closest(".flow[data-flow=all] .flow-box");
-  if (!box || (event.type === "keydown" && event.key !== "Enter")) return;
+  if (!box || event.target.closest("[data-information]") || (event.type === "keydown" && event.key !== "Enter")) return;
   flowOpened = box.dataset.box;
   location.hash = "#memory/" + (flowOpened.endsWith("Chunk") ? "chunks" : flowOpened.endsWith("Node") ? "nodes" : "recall");
 }
@@ -7024,6 +7235,9 @@ $("exclusionsEvery").onclick = async () => {
 };
 $("buildLink").onclick = () => { drawQueueWidget($("whatsNewList"), whatsNewWidget); $("whatsNewPopover").hidden = false; };
 $("chunkSourcesClose").onclick = () => { $("chunkSourcesPopover").hidden = true; };
+document.addEventListener("click", event => { const pressed = event.target.closest && event.target.closest("[data-information]"); if (pressed) openInformation(pressed.dataset.information); });
+// The drawing's frame is sealed, so Escape pressed inside it is told by message.
+window.addEventListener("message", event => { const frame = $("informationDiagram"); if (frame && event.source === frame.contentWindow && event.data && event.data.diagramEscape) $("popup").close(); });
 $("whyClose").onclick = () => { $("whyPopover").hidden = true; };
 $("tryRun").onclick = () => runTry();
 $("whatsNewClose").onclick = () => { $("whatsNewPopover").hidden = true; };

@@ -169,6 +169,26 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
         Object.defineProperty(navigator, 'clipboard', { configurable: true, value: kept });
         return answer;
     })()`);
+    // An i on the Node Creation tab, pressed: it opens in the popup, which at a phone's width is the whole window and scrolls no way but down, another key shows another tier, a prompt
+    // turned off is left out, and Escape closes it and gives the i the keyboard back; how else the popup closes is the photos' to show.
+    widgets.information = await evaluate(`(async () => {
+        const answer = {}, panel = $('popup'), answers = callTool, wait = () => new Promise(resolve => setTimeout(resolve, 50));
+        callTool = async name => name === 'get_prompts' ? { prompts: [{ name: 'Judge Words', tier: 'Silver Node', inUse: true }, { name: 'Old Words', tier: 'Silver Node', inUse: false }] } : answers(name, {});
+        location.hash = 'memory/cache'; await wait(); answer.nothingToExplain = $('memoryTabs').querySelectorAll('[data-information]').length;
+        location.hash = 'memory/nodes'; await wait();
+        const pressed = $('memoryTabs').querySelector('[data-information]'); pressed.focus(); pressed.click(); await wait();
+        answer.opened = [$('informationHeading').textContent, panel.open];
+        panel.querySelector('[data-picture="Silver Node"]').click(); await wait();
+        answer.prompts = [...panel.querySelectorAll('.rule-box .rule-lines')][2].textContent;
+        callTool = answers;
+        return answer;
+    })()`);
+    for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await until("!$('popup').open && !$('popupInside').innerHTML");
+    widgets.information.back = await evaluate("[document.activeElement.dataset.information, location.hash]");
+    await size(390);
+    widgets.information.phone = await evaluate(`(() => { openInformation('Gold Chunk'); const panel = $('popup'), at = panel.getBoundingClientRect();
+        const answer = [at.width === innerWidth, at.height === innerHeight, panel.scrollWidth <= panel.clientWidth]; panel.close(); return answer; })()`);
     // A long turn on the Transcripts page in a window of 1322 by 793 at 90%: each box three lines and no more, the rest scrolled to, Packed's legend still
     // in view, and a box scrolled partway left there when the same turn is read again.
     await send('Emulation.setDeviceMetricsOverride', { width: 1322, height: 793, deviceScaleFactor: 1, mobile: false });
@@ -247,7 +267,10 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
             await press('Check', 'up'); await press('Check', 'up');
             answer.order = [...document.querySelectorAll('#promptSteps [data-prompt]')].map(each => each.dataset.prompt).join();
             answer.typed = step('Write').querySelector('textarea').value;
-            await press('Listen', 'off'); await press('Listen', 'copy'); await press('Listen', 'off'); answer.sure = one('Listen').inUse;
+            await press('Listen', 'off'); await press('Listen', 'copy');
+            // The clipboard answers in its own time, and what it says takes the warning's place.
+            for (const last = Date.now() + 5000; !/copied/i.test(step('Listen').textContent) && Date.now() < last;) await new Promise(resolve => setTimeout(resolve, 20));
+            await press('Listen', 'off'); answer.sure = one('Listen').inUse;
             document.getElementById('tryWords').value = 'A shed'; await press('Write', 'try');
             answer.tried = sent.filter(([tool]) => tool === 'try_prompts').map(([, given]) => given.unsaved);
             answer.pills = [...gave('Write').querySelectorAll('.tpill > .words')].map(each => each.textContent);
@@ -385,7 +408,7 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
         const turn = { timestamp: '2026-12-24T12:00:00Z', headline: '', times: { embed: 300, words: 280, query: 3600, pack: 9 }, averages: { embed: 340, words: 310, query: 3400, pack: 12, bronzeChunk: 36200 }, prompt: { ...side('Is teh shed or the boat (old) in Oslo green?', ['shed', 'boat', 'Oslo'], [['Alex asked about the shed', 'U|1']]), corrected: { state: '', fixes: ['teh → the'], parts: [{ text: 'Is ', changed: false }, { text: 'the', changed: true }, { text: ' shed or the boat (old) in Oslo green?', changed: false }] } }, response: side('The shed is.', ['door'], [['Eve says the shed is green', 'E|1']]),
             path: { state: '', matched: [{ word: 'shed', nodes: [{ node: 'shed', tier: 'Silver', score: '1.00' }] }, { word: 'boat', nodes: [{ node: 'boat', tier: 'Bronze', score: '1.00' }] }],
                 pulled: [{ node: 'shed', tier: 'Silver', count: 9, words: [0], chunks: [{ words: shed, tier: 'Silver', score: '0.70' }] }, { node: 'boat', tier: 'Bronze', count: 1, words: [1], chunks: [{ words: boat, tier: 'Bronze', score: '0.40' }] }] },
-            packed: { has: true, text: '', why: '', promptChunks: [], instructions: ['Be brief'], instructionsFor: ['all'], memories: [{ chunk: shed, kind: 'statement', why: why(0.7) }], notPacked: [{ text: 'The boat is by…', score: 0.4, why: 'under the 0.5 bar', tier: 'Bronze' }] },
+            packed: { has: true, text: '', why: 'One was packed when it scored at least 0.50 and well over the rest, two standard deviations above their average, 5 at most.', promptChunks: [], instructions: ['Be brief'], instructionsFor: ['all'], memories: [{ chunk: shed, kind: 'statement', why: why(0.7) }], notPacked: [{ text: 'The boat is by…', score: 0.4, why: 'under the 0.5 bar', tier: 'Bronze' }] },
             made: { memories: [{ tier: 'Silver', chunk: 'The shed is green', kind: 'statement', from: ['U|1', 'E|1'] }, { tier: 'Gold', chunk: 'The shed stays green', kind: 'statement', from: ['E|1'] }],
                 nodes: [{ tier: 'Silver', id: 's1', node: 'shed', from: ['shed', 'sheds'] }, { tier: 'Silver', id: 's2', node: 'oslo', from: ['oslo'] }, { tier: 'Gold', id: 'g1', node: 'the shed', from: ['s1'] }] } };
         const before = $('turnView').innerHTML, host = document.createElement('div');
@@ -397,11 +420,11 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
         const feet = () => [...host.querySelectorAll('.flow-box')].map(box => { const foot = box.querySelector('.flow-foot'); return box.dataset.box + ': ' + (!foot ? 'none' : foot.textContent + (foot.classList.contains('joined') ? ' <' : '') + (foot.classList.contains('joins') ? ' >' : '')); });
         // The high level, then the chunks, the nodes and the recall in detail, and a word's line stays in its own drawing.
         drawFlow(turn, host, 'all'); await settled();
-        const all = { boxes: names(), drawn: drawn(), wrong: wrong(), tall: host.scrollHeight > host.clientHeight + 1, sideways: host.scrollWidth > host.clientWidth, counts: ['split', 'match', 'pull', 'score', 'cut', 'shuffle', 'pack', 'goldChunk'].map(box => host.querySelector('[data-box=' + box + '] .flow-text').textContent), feet: feet(), spelled: host.querySelector('[data-box=prompt] .flow-half + .flow-half').textContent };
+        const all = { boxes: names(), lines: lines(), drawn: drawn(), wrong: wrong(), tall: host.scrollHeight > host.clientHeight + 1, sideways: host.scrollWidth > host.clientWidth, counts: ['split', 'match', 'pull', 'score', 'merge', 'pack', 'goldChunk'].map(box => host.querySelector('[data-box=' + box + '] .flow-text').textContent), feet: feet(), spelled: host.querySelector('[data-box=prompt] .flow-half + .flow-half').textContent };
         drawFlow(turn, host, 'chunk'); await settled();
         const chunk = { boxes: names(), lines: lines(), drawn: drawn(), wrong: wrong(), tall: host.scrollHeight > host.clientHeight + 1 };
         drawFlow(turn, host, 'node'); await settled();
-        const node = { boxes: names(), lines: lines(), drawn: drawn(), wrong: wrong(), tall: host.scrollHeight > host.clientHeight + 1, tails: [...host.querySelectorAll('.flow-line.tail')].filter(tail => tail.dataset.line === String(flowShown.links.findIndex(link => link.to === 'silverNode:s2'))).length };
+        const node = { boxes: names(), lines: lines(), drawn: drawn(), wrong: wrong(), tall: host.scrollHeight > host.clientHeight + 1, stays: [...host.querySelectorAll('[data-box=bronzeNode] .flow-says')].map(says => says.textContent), tails: [...host.querySelectorAll('.flow-line.tail')].filter(tail => tail.dataset.line === String(flowShown.links.findIndex(link => link.to === 'silverNode:s2'))).length };
         host.querySelector('.flow-word').click(); node.lit = pills();
         // A try: each prompt between what it was given and what came of it, and a memory pressed is lit back to the words it came from.
         const askedAt = ms => new Date(Date.UTC(2026, 11, 24, 12) + ms).toISOString(); let asks = 0;
@@ -411,8 +434,8 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
             silver: [{ memory: 'Alex wonders if the shed is green', kind: 'fact', bronze: [said], words: [] }], graph: { nodes: [{ words: 'shed', forms: ['shed'], type: 'place', bronze: [] }], wrong: [], unread: [], message: '' } });
         drawFlow(tried, host, 'chunk'); await settled();
         const inside = (box, at) => host.querySelectorAll('[data-box=' + box + '] .flow-prompt')[at], prompts = box => [...host.querySelectorAll('[data-box=' + box + '] .flow-prompt > .flow-half-name')].map(each => each.textContent);
-        const trial = { stepFeet: feet(), boxes: names(), inBronze: prompts('bronzeChunk'), inSilver: prompts('silverChunk'), wrong: wrong(), gave: inside('silverChunk', 0).textContent, figurative: [host.querySelector('[data-box=bronzeChunk] .left-out .words').textContent, [...host.querySelectorAll('[data-box=bronzeChunk] .flow-list > .flow-says')].at(-1).textContent] };
-        host.querySelector('[data-box=silverChunk] .tpill').click(); trial.lit = pills();
+        const trial = { stepFeet: feet(), boxes: names(), inBronze: prompts('bronzeChunk'), inSilver: prompts('silverChunk'), wrong: wrong(), gave: inside('silverChunk', 0).textContent, figurative: [host.querySelector('[data-box=bronzeChunk] .left-out .words').textContent, [...host.querySelectorAll('[data-box=bronzeChunk] .flow-made > .flow-says')].at(-1).textContent] };
+        host.querySelector('[data-box=silverChunk] .tpill[data-thing]').click(); trial.lit = pills();
         drawFlow(tried, host, 'node'); await settled(); trial.nodes = names(); trial.inNodes = prompts('silverNode');
         drawFlow(tried, host, 'all'); await settled(); trial.feet = feet(); trial.all = [host.querySelector('[data-box=response] .flow-text').textContent, host.querySelector('[data-box=silverChunk] .flow-text').textContent];
         // A kept turn's prompts, each with what it did: what it changed or turned down told with why, and what it let pass only counted; one that ran twice has one box.
@@ -426,12 +449,12 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
         flowPromptWords = { 'Silver Chunk|Find': { words: 'Find <b>what</b> matters.', version: 2 }, 'Silver Chunk|Check': { words: 'Check it.', version: 1 } };
         drawFlow({ ...turn, made: { ...turn.made, steps } }, host, 'chunk'); await settled(); trial.kept = { boxes: names(), feet: feet(), wrong: wrong(), find: told('silverChunk', 0), check: told('silverChunk', 1), inside: prompts('silverChunk') };
         const read = host.querySelector('.flow-prompt-words'), enter = () => read.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); read.click(); trial.kept.whole = [read.classList.contains('whole'), !host.querySelector('.following')]; enter(); trial.kept.whole.push(!read.classList.contains('whole'));
-        const stated = turn.prompt.chunks.find(chunk => chunk.tier === 'Bronze'); trial.kept.twice = flowOf({ ...turn, prompt: { ...turn.prompt, chunks: [stated, { ...stated, chunk: 'It was late', key: 'late' }, stated] } }).links.filter(each => each.to.endsWith('It was late')).map(each => !each.quiet); const quiet = host.querySelector('.flow-word'); quiet.click(); trial.kept.word = pills(); quiet.click(); const nowhere = host.querySelectorAll('.flow-word')[1]; nowhere.click(); trial.kept.nowhere = !host.querySelector('.following'); nowhere.click();
-        drawFlow({ ...turn, made: { ...turn.made, steps } }, host, 'node'); await settled(); trial.kept.nodes = names(); trial.kept.insideNodes = prompts('silverNode'); trial.kept.judge = told('silverNode', 0); trial.kept.group = told('silverNode', 1);
+        const stated = turn.prompt.chunks.find(chunk => chunk.tier === 'Bronze'); trial.kept.twice = flowOf({ ...turn, prompt: { ...turn.prompt, chunks: [stated, { ...stated, chunk: 'It was late', key: 'late' }, stated] } }).links.filter(each => each.to.endsWith('It was late')).map(each => !each.quiet); trial.kept.runs = [...host.querySelectorAll('[data-box=silverChunk] .flow-run > *')].map(each => each.className === 'flow-then' ? '↓' : each.querySelector('.flow-half-name').textContent.split(':')[0]).concat([...host.querySelectorAll('[data-box=silverChunk] .flow-says')].map(says => says.textContent).filter(says => /side by side|again/.test(says)), host.querySelector('[data-box=silverChunk] .flow-made').getBoundingClientRect().left > host.querySelector('[data-box=silverChunk] .flow-run').getBoundingClientRect().right, host.querySelector('.flow-made .tpill').getBoundingClientRect().top < host.querySelector('.flow-made').getBoundingClientRect().bottom); const quiet = host.querySelector('.flow-word'); quiet.click(); trial.kept.word = pills(); quiet.click(); const nowhere = host.querySelectorAll('.flow-word')[1]; nowhere.click(); trial.kept.nowhere = !host.querySelector('.following'); nowhere.click();
+        drawFlow({ ...turn, made: { ...turn.made, steps } }, host, 'node'); await settled(); trial.kept.nodes = names(); { const ran = host.querySelector('[data-box=silverNode] .flow-run').getBoundingClientRect(), into = [...host.querySelectorAll('.flow-line.tail')].map(tail => tail.getBoundingClientRect()).filter(at => at.left < ran.right && at.right > ran.right); trial.kept.crossed = [host.querySelectorAll('.flow-line.tail').length > 0, into.length]; } trial.kept.insideNodes = prompts('silverNode'); trial.kept.judge = told('silverNode', 0); trial.kept.group = told('silverNode', 1);
         drawFlow(triedTurn(turn, { done: true, message: '', prompts: [{ tierName: 'Silver Chunk', name: 'Find' }], calls: [asked('Find', [], '{"matters":[]}')], silver: [], graph: { nodes: [], wrong: [], unread: [], message: '' }, steps }), host, 'chunk'); await settled(); trial.kept.tried = told('silverChunk', 0); flowPromptWords = null;
         drawFlow(turn, host, 'recall'); await settled();
         const reads = box => host.querySelector('[data-box=' + box + '] .flow-list').innerText.split('\\n').join(' ').split(' ').filter(word => word).join(' ');
-        const answer = { trial, all, chunk, node, lines: lines(), drawn: drawn(), wrong: wrong(), spell: reads('prompt'), split: [...host.querySelectorAll('[data-box=split] .tpill')].map(pill => pill.textContent), score: reads('score'), cut: reads('cut'), pull: reads('pull'),
+        const answer = { trial, all, chunk, node, lines: lines(), drawn: drawn(), wrong: wrong(), spell: reads('prompt'), halves: [...host.querySelectorAll('[data-box=prompt] .flow-half')].map(half => Math.round(half.getBoundingClientRect().height)), widths: new Set([...host.querySelectorAll('.flow-box')].map(box => Math.round(box.getBoundingClientRect().width))).size, split: [...host.querySelectorAll('[data-box=split] .tpill')].map(pill => pill.textContent), score: reads('score'), pull: reads('pull'),
             boxes: names(), marked: [...host.querySelectorAll('[data-box=prompt] .flow-word')].map(word => word.textContent),
             sideways: host.scrollWidth > host.clientWidth, tall: host.scrollHeight > host.clientHeight + 1 };
         const word = host.querySelector('.flow-word');

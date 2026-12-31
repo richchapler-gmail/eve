@@ -9,6 +9,46 @@ What it covers of the questions is still only a finished change going live. Left
 A question that says it cannot be undone now takes a second press by itself too.
 Diagram: no box touched.
 Substrate: Azure unchanged; Data Explorer unchanged; code about 30 lines more; tests 13 cases more.
+
+### 2026-12-30 · Build 1.2026.1230.2036 · Testing: Prompt Walk Waits Right
+
+Queue item q-5374e63e8e. The walk through the Prompts page in a real browser pressed Copy and gave the clipboard 20 milliseconds to answer. On GitHub's machine that was too few four times in one evening, so main's build and finished changes failed over nothing. It waits now until the step says Copied or Not copied, five seconds at most. A clipboard slowed on purpose failed it the same way before and not after.
+Diagram: no box touched.
+Substrate: Azure unchanged; Data Explorer unchanged; code unchanged; no test more, one made to wait.
+
+### 2026-12-30 · Build 1.2026.1230.2020 · Interface: Lines Miss The Headings
+
+Queue item q-3ccf388f18. On Node Creation the line to a word that Silver made is no longer drawn through the prompts that stand before it, where it ran across "1. Judge" and read as crossed out. It stops at the box's edge and goes on where the prompts end. In Bronze Chunk a memory scrolled out of sight holds its line to the edge of its own half, and not to the prompts above it. Found while Three Flows, Three Tabs was read.
+Diagram: no box touched.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 1 line more; one browser test extended, and an answer it worked out twice is worked out once.
+
+### 2026-12-30 · Build 1.2026.1230.2001 · Interface: Information Icon Opens Drawings
+
+Queue item q-4c664ef0a6, its first part. A small i now stands beside what eve can explain, and a press opens the explanation over the page: a few words, its drawing and a link to more in Documentation. It opens in the one popup the photos brought, wide on a desk and the whole window on a phone. The i is the Button Primitive with a drawn icon, shown on Interface, Button.
+Six drawings are new and made by the page: the rules of Bronze, Silver and Gold, each for chunks and for nodes, with the prompts in the box read from what is in use, so one added or turned off changes the drawing. They open from each tier's box on Conversations, its pill on Raw and its heading on Prompts. Gold's say it is not on yet. The people and places in the examples are made up.
+All twelve pages of eveDiagram.drawio open from an i too: the recall rule set, one prompt, enrich and one call from Conversations; prompted from Prompts; mcp from Users; a request's road and the team from Queue; evaluation from Evaluations; triggers and deploy from Activity; hearth from Hearth. A request's road is on Queue and not on Conversations, since it draws how something asked for goes live. The Diagrams page stays until these have been seen live. What a page is for, on every other page's heading, comes next.
+The page is served as one more script file, information. The diagrams.net viewer could not be reached where this was built, so its frame was tried with a stand-in; the real one is to be looked at live.
+Diagram: no box touched.
+Substrate: Azure one more file served by the gateway; Data Explorer unchanged; code about 185 lines more; tests 3 methods more (6 cases) and one count changed.
+
+### 2026-12-30 · Build 1.2026.1230.1932 · Interface: Three Flows, Three Tabs
+
+Queue item q-fd7e49e6f1. A conversation is three flows and each has its tab: Prompt Response, which was Recall, then Chunk Creation and Node Creation. Bronze is made once the answer is given, of both sides at once, so the last two begin with one Prompt Response box, what was said and what was answered and nothing of how; spelling correction stays on the prompt's own flow. A tier's prompts are drawn as they run: one under another with an arrow between, since each waits for the one before; how many memories a prompt read side by side; what goes back through the checks once it is rewritten; and what they made beside them. What somebody said stands in a pill as a chunk does, its marked words dark enough to read in Light; what was typed and its spelling correction have half of their box each; and every box of Prompt Response is one width. Thresholding is no box of its own: Scoring says at its top what a memory must reach, and one that did not is struck through with why beneath it. Shuffle is Merge, what each part of a prompt found, each memory once by its best score, which it shows; and Pull Associated says of each memory which nodes led to it and how close each was to a word. Bronze Node says that only his words go on to Silver and the response's stay in Bronze, where a search finds them. Overview has the two lines from Response to Bronze that the Recall Rule Set has and it left out.
+Diagram: on the Recall Rule Set, Scoring holds what Thresholding said and Thresholding is gone; Merge, which was Shuffle, Pack Prompt and Response stand one place to the left; Pull Associated says it shows each node's score. On the owner's words.
+Substrate: Azure unchanged; Data Explorer unchanged; page script; one browser test extended.
+
+### 2026-12-30 · Build 1.2026.1230.1908 · Memory: Newer Models Found
+
+Queue item q-4671298bbc. Each of eve's jobs asks for a size, Small, Medium or Large, and runs the newest Haiku, Sonnet or Opus; but the newest was only the newest in deploy-manifest.json, so a new one waited until somebody noticed it. Once a day run_waiting_jobs now reads Anthropic's own list of models, which costs nothing and asks no model (NewModels, find_new_models). A newer one of a kind in use is put on eve's queue once, due that day, with what to do: read its price, add it, try it on a test copy, say so in What's New. It isn't switched to by itself, since a new model goes on a test copy first and a price is never guessed. A list that can't be read, or that holds none of a kind, is an error in Logs and never read as nothing new. On December 30 the three in use, Haiku 5.5, Sonnet 5.6 and Opus 5.6, are the newest on Anthropic's own page. The judge stays held where it is.
+Diagram: no box touched; run_waiting_jobs is drawn, and what it looks at once a day is not.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 110 lines more; tests 2 more (8 cases), one extended.
+
+### 2026-12-30 · Build 1.2026.1230.1913 · Deploy: Failed Script Names Itself
+
+Queue item q-891a7d2024, what 1.2026.1230.1835 left of it. When Data Explorer refuses the schema script, the failure now leads with the command that failed, where Data Explorer's own words used to fill the line and cut the table's name off, and the whole message is in the deploy's log. Five tries were turned back on December 30 before anybody could read which table it was.
+Diagram: no box touched.
+Substrate: Azure unchanged; Data Explorer unchanged; code 5 lines more; tests 1 case more.
+
 ### 2026-12-30 · Build 1.2026.1230.1900 · Interface: One Tabs Primitive
 
 Queue item q-0f2230ab98. Every row of tabs is drawn by one function, tabsPrimitive, beside the Button Primitive, and a tab wears an icon from the same set the buttons use. The ten rows that were written by hand are places filled from one table, TABS; Documentation's thirteen tabs have icons too. The Diagrams page's have none, since they are whatever pages the file holds. Interface has a tab, Tabs, that shows it. A tab's words no longer break in two: a row too wide for a desk goes on to a second line, and on a phone it scrolls sideways as before. A test lets no row be written by hand, and finds a tab with no icon or two in a row that wear the same.

@@ -150,6 +150,7 @@ public sealed class DeployDataExplorerSchema : IDeployStep
         catch (Exception ex) when (!FailureChain.IsConnectionFailure(ex))
         {
             log.Error($"The schema script failed: {FailureChain.Describe(ex)}");
+            log.Detail($"The whole of it: {ex.Message}");
             return DeployStepResult.Failed(FailureChain.Describe(ex));
         }
     }
