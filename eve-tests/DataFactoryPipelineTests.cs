@@ -1813,6 +1813,14 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Equal(columns.Append(SendEvent.RecordKindField), row.Select(field => field.Key));
         var read = PromptSteps.Read(KustoTable.Read(Rows(row.ToJsonString())).Single());
         Assert.Equal(("Silver Chunk", 20, plans, "plan", "t2|UserSummary|0"), (read.Tier, read.Place, read.After, read.Kind, Assert.Single(read.BronzeKeys)));
+        // The steps of one answer carry one call, so its time is counted once; one read before calls were timed carries none.
+        var calls = sent.Where(each => each[SendEvent.RecordKindField]!.GetValue<string>() == SendEvent.PromptStepKind).Select(each => PromptSteps.Read(KustoTable.Read(Rows(each.ToJsonString())).Single()).Asked).ToList();
+        Assert.All(calls, Assert.NotNull);
+        Assert.Single(calls.Take(3).Distinct());
+        Assert.NotEqual(calls[2], calls[3]);
+        row.Remove("AskedAt");
+        row.Remove("Milliseconds");
+        Assert.Null(PromptSteps.Read(KustoTable.Read(Rows(row.ToJsonString())).Single()).Asked);
         Assert.Empty(KustoReservedWords.ReservedNamesBound(PromptSteps.Query("u1", "t2")));
     }
 
@@ -1835,7 +1843,8 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
 
         await NodeMaker(NodeRows(), (instruction, _) => SilverOfRexAndTwoDogs(instruction), sent).MakeSilverNodesAsync(NodesAsked(NodeMaking.TurnsField, ["t1", "t2"], write: true), CancellationToken.None);
 
-        var steps = sent.Where(row => row[SendEvent.RecordKindField]!.GetValue<string>() == SendEvent.PromptStepKind).Select(row => PromptSteps.Read(KustoTable.Read(Rows(row.ToJsonString())).Single()));
+        var steps = sent.Where(row => row[SendEvent.RecordKindField]!.GetValue<string>() == SendEvent.PromptStepKind).Select(row => PromptSteps.Read(KustoTable.Read(Rows(row.ToJsonString())).Single())).ToList();
+        Assert.All(steps, step => Assert.NotNull(step.Asked));
         Assert.Equal(["Judge Words 10 Dropped t1: dog Thing, fall No Thing action, rex Thing", "Judge Words 10 Passed t2: dog Thing, rex Thing", "Group Words 20 Passed t1: rex Passed animal, dog Passed animal", "Group Words 20 Passed t2: rex Passed animal, dog Passed animal"],
             steps.Select(step => $"{step.Prompt} {step.Place} {step.Outcome} {string.Join("+", step.TranscriptIds)}: {string.Join(", ", step.Words.Select(word => $"{word.Text} {word.Outcome} {word.Why}{word.Type}".Trim()))}"));
     }
