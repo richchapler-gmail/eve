@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-31 · Build 1.2026.1231.1205 · Cost: Memory Names Its Turns
+### 2026-12-31 · Build 1.2026.1231.1209 · Cost: Memory Names Its Turns
 
 Queue item q-8aa7df58ff, A Whole Turn, its first piece: what was spent making a turn's memory can be tied to that turn. A row written without its turn can never be tied later, so this goes ahead of the pages that will show it.
 Costs has one more column, TranscriptIds: every turn a call was made for. A Bronze call named its turn already; every Silver, Silver Node, Gold and Gold Node call now does too. TranscriptId still names the turn when it was for one alone, and is empty when it was for several, since none of them cost that alone.
