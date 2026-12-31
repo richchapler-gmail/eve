@@ -110,6 +110,9 @@ public sealed class PromptTools
         // The press that let it through was asked to add one, and not to change this.
         if (JsonKinds.StringOrNull(body[PromptTable.TierField]) is { Length: > 0 })
             return Refused($"Not saved: eve already has a prompt named {kept.Prompt.Name}. Leave {PromptTable.TierField} out to change it, or give the new one a name of its own.");
+        string newName = (JsonKinds.StringOrNull(body[PromptTable.NewNameField]) ?? string.Empty).Trim();
+        if (ModelPrompts.Listed(all).Any(each => each.Kept is null && string.Equals(each.Prompt.Name, newName, StringComparison.OrdinalIgnoreCase)))
+            return Refused($"Not saved: another prompt is named {newName}.");
         var versions = await HistoryAsync(kept, cancellationToken).ConfigureAwait(false);
         if (versions.Count == 0)
         {
@@ -119,7 +122,7 @@ public sealed class PromptTools
         }
         if (versions.Count == 0)
             return Refused($"Not saved: {kept.Prompt.Name} has no first version, and one could not be written.");
-        var (version, refusal) = PromptTable.Change(body, kept, versions, _now());
+        var (version, refusal) = PromptTable.Change(body, kept, versions, _now(), all);
         if (version is null)
             return Refused(refusal!);
         return await SaveAsync(version, versions, all, cancellationToken).ConfigureAwait(false);

@@ -32,7 +32,7 @@ public static class ApprovedWording
     // New words for a prompt that is there, and nothing else: that is all he was asked, q-05a3cb18ef.
     public static bool Covers(JsonObject body)
         => body[PromptTable.WordsField] is not null
-            && new[] { PromptTable.VersionField, PromptTable.TierField, PromptTable.PositionField, PromptTable.ReadsField, PromptTable.SizeField, PromptTable.InUseField }.All(field => body[field] is null);
+            && new[] { PromptTable.NewNameField, PromptTable.VersionField, PromptTable.TierField, PromptTable.PositionField, PromptTable.ReadsField, PromptTable.SizeField, PromptTable.InUseField }.All(field => body[field] is null);
 
     public const string NotCovered = "A yes in a chat covers new words for a prompt eve has saved, and nothing else about it.";
     public const string NotFound = "The words quoted as the person's are not in anything they said in the last hour.";

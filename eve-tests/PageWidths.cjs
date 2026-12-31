@@ -236,31 +236,36 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
         callTool = kept; host.remove(); own.forEach(([element, id]) => element.id = id);
         return { ...answer, pressed };
     })()`);
-    // The prompts a try runs, pressed: what is typed in one outlives another being moved, is tried beside the saved words, and each step's two boxes are one size.
+    // The Prompts page pressed: each prompt is one line until it is opened, what is typed in one outlives another being moved and is tried beside the saved words, and one called something else keeps its key.
     widgets.prompts = {};
     for (const [name, width] of [['desk', 1600], ['phone', 390]]) {
         await size(width);
         widgets.prompts[name] = await evaluate(`(async () => {
             const host = document.createElement('div'), page = document.getElementById('configurePrompts'), home = page.parentNode, kept = callTool, sent = [];
             host.style.cssText = 'position: fixed; inset: 0; overflow: auto'; document.body.appendChild(host); host.appendChild(page); page.hidden = false;
-            const prompt = (name, tier, position, more) => ({ name, group: tier.split(' ')[0], tier, position, does: 'Does a thing.', also: [], size: 'Small', length: 2, words: name + ' words', adds: '', cost: null, changeable: true, inUse: true, job: tier === 'Bronze Chunk' ? 'chunk' : null, tierDoes: 'Does ' + tier + '.',
+            const prompt = (name, tier, position, more) => ({ name, group: tier.split(' ')[0], tier, position, does: 'Does a thing.', also: [], size: 'Small', length: 2, words: name + ' words', adds: '', cost: null, changeable: true, inUse: true, tried: true, key: name, job: tier === 'Bronze Chunk' ? 'chunk' : null, tierDoes: 'Does ' + tier + '.',
                 movable: true, sized: tier === 'Silver Chunk', saved: { version: 1, savedAt: '2026-12-29T06:00:00Z', savedBy: 'deploy', because: '' }, ...more });
-            const rows = [prompt('Listen', 'Bronze Chunk', 10), prompt('Find', 'Silver Chunk', 10), prompt('Write', 'Silver Chunk', 20), prompt('Check', 'Silver Chunk', 30, { inUse: false }), prompt('Judge', 'Team', 0, { changeable: false }), prompt('Listen Again', 'Team', 0, { changeable: false, job: 'chunk' }), prompt('Gone', 'Team', 0, { changeable: false, paused: true })];
+            const rows = [prompt('Listen', 'Bronze Chunk', 10), prompt('Find', 'Silver Chunk', 10), prompt('Write', 'Silver Chunk', 20), prompt('Check', 'Silver Chunk', 30, { inUse: false, tried: false }), prompt('Judge', 'Team', 0, { changeable: false }), prompt('Listen Again', 'Team', 0, { changeable: false, job: 'chunk' }), prompt('Gone', 'Team', 0, { changeable: false, paused: true })];
             const one = name => rows.find(each => each.name === name);
             callTool = async (tool, given) => {
                 sent.push([tool, given]);
-                if (tool === 'set_prompt') { Object.assign(one(given.name), given); return { saved: true, message: 'Saved', prompts: [{ ...one(given.name) }] }; }
+                if (tool === 'set_prompt') { const { name, newName, ...more } = given, row = one(name); if (newName === 'Listen') return { saved: false, message: 'Another prompt is named Listen' }; Object.assign(row, more, newName ? { name: newName } : {}); return { saved: true, message: 'Saved', prompts: [{ ...row }] }; }
                 if (tool === 'set_model') { rows.filter(each => each.job === given.job).forEach(each => each.size = given.size); return { message: 'Saved' }; }
                 if (tool === 'get_prompts') return { prompts: rows };
                 const unsaved = JSON.parse(given.unsaved).Write;
                 return { done: true, message: 'One', silver: [], graph: { nodes: [], wrong: [], unread: [], message: '' }, prompts: [], calls: ['Listen', 'Write'].map(name => ({ key: name + (name === 'Write' && unsaved || ''), prompt: name, given: 'given', gave: 'gave', error: '', cost: 0.001, milliseconds: 1000,
                     chunks: name === 'Write' ? [{ kind: 'plan', words: unsaved || 'A <b>shed</b>' }] : [], rest: name === 'Write' ? '' : 'missing key fact' })) };
             };
-            const step = name => stepElement(name), press = async (name, key) => { step(name).querySelector('[data-press=' + key + ']').click(); await new Promise(resolve => setTimeout(resolve, 20)); };
+            const step = name => stepElement(name), wait = () => new Promise(resolve => setTimeout(resolve, 20)), seen = element => !!element && element.offsetHeight > 0;
+            const press = async (name, key) => { if (!step(name).querySelector('[data-press]')) step(name).querySelector('.prompt-name').click(); step(name).querySelector('[data-press=' + key + ']').click(); await wait(); };
             const gave = name => step(name).querySelector('[data-side=gave]'), box = element => element.getBoundingClientRect();
             Object.keys(stepStates).forEach(name => delete stepStates[name]); tryLanes = [];
             drawPrompts(rows.map(each => ({ ...each })));
-            const answer = { before: gave('Write').textContent, off: gave('Check').textContent, listed: document.getElementById('promptGroups').textContent.includes('Judge') && !document.getElementById('promptGroups').textContent.includes('Find') };
+            // Folded, nothing of a prompt is seen but its line, every line is as tall as the next and its columns stand under one another, and every second one is shaded.
+            const lines = [...page.querySelectorAll('.prompt-line')], shade = name => getComputedStyle(step(name)).backgroundColor;
+            const answer = { folded: [lines.length, lines.every(line => !seen(line.nextElementSibling)), new Set(lines.map(line => Math.round(box(line).height))).size, new Set(lines.map(line => Math.round(box(line.querySelector('.prompt-cost')).right))).size, shade('Find') !== shade('Write') && shade('Find') === shade('Check')], listed: document.getElementById('promptGroups').textContent.includes('Judge') && !document.getElementById('promptGroups').textContent.includes('Find') };
+            await press('Write', 'versions'); await press('Write', 'cancel');
+            const alone = step('Write').querySelector('[data-side=words]'); answer.alone = [Math.round(box(alone).width) === Math.round(box(alone.parentElement).width), page.textContent.includes('What it gave') && [...page.querySelectorAll('[data-side=answer]')].some(seen)];
             await press('Write', 'edit');
             const field = step('Write').querySelector('textarea');
             field.value = 'New words'; field.dispatchEvent(new Event('input', { bubbles: true }));
@@ -276,7 +281,7 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
             answer.pills = [...gave('Write').querySelectorAll('.tpill > .words')].map(each => each.textContent);
             answer.plain = gave('Listen').textContent.includes('missing key fact') && gave('Listen').textContent.includes('The same for both') && !gave('Listen').querySelector('.tpill');
             await press('Write', 'save');
-            answer.saved = [sent.at(-1)[1].words, sent.at(-1)[1].readVersion, step('Write').querySelector('textarea') === null];
+            answer.saved = [sent.at(-1)[1].words, sent.at(-1)[1].readVersion, 'because' in sent.at(-1)[1], step('Write').querySelector('textarea') === null];
             // Words with every mark that could be tidied, drawn, run or fetched: what is saved is what was typed, and what is shown holds each character.
             const typed = '# Rules  \\n\\n1. <turn> \u2014 "a"\\n   - [the person\\'s name]\\n<img src=x onerror="window.ran = 1"><scr' + 'ipt>window.ran = 1</scr' + 'ipt>[a](https://example.com) ![b](https://example.com/b.png)\\n\\n| a | b |\\n| --- | --- |\\n| <examples> | 2 |\\n';
             await press('Write', 'edit');
@@ -285,19 +290,19 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
             const side = name => step('Write').querySelector('[data-side=' + name + ']'), shown = side('preview').querySelector('.as-read');
             answer.preview = [!side('preview').hidden, box(side('preview')).left > box(side('words')).left, box(side('preview')).top > box(side('words')).top];
             await press('Write', 'save');
-            const read = side('words').querySelector('.as-read'), whole = side('words').querySelector('.as-sent'), seen = element => element.offsetHeight > 0;
-            answer.exact = [sent.at(-1)[1].words === typed, whole.textContent === typed, shown.innerHTML === read.innerHTML];
+            const read = side('words').querySelector('.as-read');
+            answer.exact = [sent.at(-1)[1].words === typed, shown.innerHTML === read.innerHTML];
             answer.safe = [['<turn>', "[the person's name]", '<img src=x', '<script>', '[a](https://example.com)', '![b]', '<examples>'].every(each => read.textContent.includes(each)), read.querySelectorAll('img, script, a').length, window.ran === undefined, read.querySelectorAll('td').length];
-            answer.shown = [seen(read), seen(whole)];
-            step('Write').querySelector('[data-sent]').click(); answer.shown.push(seen(read), seen(whole));
+            // Called something else, it sends that alone, is still the same prompt with what a try said of it, and a name that is taken leaves what was typed.
+            const rename = async name => { await press('Write', 'edit'); const called = step('Write').querySelector('[data-typed=name]'); called.value = name; called.dispatchEvent(new Event('input', { bubbles: true })); await press('Write', 'save'); };
+            await rename('Listen'); answer.taken = [step('Write').querySelector('[data-typed=name]').value, step('Write').querySelector('.says').textContent]; await press('Write', 'cancel');
+            await rename('Write Memory'); answer.renamed = [Object.keys(sent.at(-1)[1]).join(), step('Write').querySelector('.prompt-name').textContent, gave('Write').querySelectorAll('.tpill').length, promptCalled('Silver Chunk', 'Write')];
             // A size of a job's is its every prompt's, wherever each is shown.
-            const choose = step('Listen').querySelector('[data-size]'); choose.value = 'Large'; choose.dispatchEvent(new Event('change', { bubbles: true })); await new Promise(resolve => setTimeout(resolve, 20));
+            const choose = step('Listen').querySelector('[data-size]'); choose.value = 'Large'; choose.dispatchEvent(new Event('change', { bubbles: true })); await wait();
             answer.sized = [sent.filter(([tool]) => tool === 'set_model').map(([, given]) => given.job + ' ' + given.size).join(), [...page.querySelectorAll('[data-size]')].filter(each => each.value === 'Large').map(each => each.dataset.size).join()];
-            const list = document.getElementById('promptGroups'), pills = [...list.querySelectorAll('.prompt-pill')];
-            list.querySelector('[data-caret]').click();
-            answer.list = [pills.length, list.textContent.includes('Gone'), new Set(pills.map(pill => Math.round(box(pill.querySelector('.length')).right))).size, seen(list.querySelector('.words-frame'))];
-            const pairs = [...document.querySelectorAll('#promptSteps .step-sides')].map(sides => [...sides.querySelectorAll('.step-box')].filter(seen).map(box));
-            answer.sizes = new Set(pairs.flat().map(each => Math.round(each.height))).size; answer.beside = pairs.every(([left, right]) => left.top === right.top); answer.beneath = pairs.every(([left, right]) => right.top > left.bottom);
+            const list = document.getElementById('promptGroups'); list.querySelector('[data-open]').click();
+            answer.list = [list.querySelectorAll('.prompt-line').length, list.textContent.includes('Gone'), seen(list.querySelector('.prompt-box')), !list.querySelector('[data-press=edit]')];
+            const [left, right] = ['words', 'answer'].map(name => box(side(name))); answer.beside = left.top === right.top && left.height === right.height; answer.beneath = right.top > left.bottom;
             answer.past = [...page.querySelectorAll('button, select, input, textarea')].filter(each => box(each).right > innerWidth + 1).length;
             callTool = kept; page.hidden = true; home.appendChild(page); host.remove();
             return answer;
@@ -456,7 +461,7 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
         const steps = [timed(did('Find', 'Added', 'M1', '', ''), 0, 1200), timed(did('Find', 'Dropped', 'M2', '', '', 'momentary'), 0, 1200), timed(did('Check', 'Refused', 'M1', 'It is <b>green</b>.', 'It is <b>green</b>.', 'which shed'), 2000, 2000), timed(did('Check', 'Passed', 'M3', 'A', 'A'), 2500, 2000), timed(did('Check', 'Rewritten', 'M1', 'It is green.', 'The shed is green.'), 9000, 500),
             { tier: 'Silver Node', prompt: 'Judge', place: 10, version: 1, outcome: 'Dropped', why: 'one word had no verdict', words: [judged('my', 'No Thing', 'a pointer', []), judged('shed', 'Thing', '', [])] }, { tier: 'Silver Node', prompt: 'Group', place: 20, version: 1, outcome: 'Joined', why: '', words: [judged('shed', 'Joined', '', ['shed', 'sheds']), judged('oslo', 'Passed', '', ['oslo'])] }];
         const told = (box, at) => [...inside(box, at).children].slice(1).map(each => [...(each.children.length ? each.children : [each])].map(part => part.textContent).join(': '));
-        flowPromptWords = { 'Silver Chunk|Find': { words: 'Find <b>what</b> matters.', version: 2 }, 'Silver Chunk|Check': { words: 'Check it.', version: 1 } };
+        flowPromptWords = { 'Silver Chunk|find': { words: 'Find <b>what</b> matters.', version: 2 }, 'Silver Chunk|check': { words: 'Check it.', version: 1 } };
         drawFlow({ ...turn, made: { ...turn.made, steps } }, host, 'chunk'); await settled(); trial.kept = { boxes: names(), feet: feet(), wrong: wrong(), find: told('silverChunk', 0), check: told('silverChunk', 1), inside: prompts('silverChunk') };
         const read = host.querySelector('.flow-prompt-words'), enter = () => read.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); read.click(); trial.kept.whole = [read.classList.contains('whole'), !host.querySelector('.following')]; enter(); trial.kept.whole.push(!read.classList.contains('whole'));
         const stated = turn.prompt.chunks.find(chunk => chunk.tier === 'Bronze'); trial.kept.twice = flowOf({ ...turn, prompt: { ...turn.prompt, chunks: [stated, { ...stated, chunk: 'It was late', key: 'late' }, stated] } }).links.filter(each => each.to.endsWith('It was late')).map(each => !each.quiet); trial.kept.runs = [...host.querySelectorAll('[data-box=silverChunk] .flow-run > *')].map(each => each.className === 'flow-then' ? '↓' : each.querySelector('.flow-half-name').textContent.split(':')[0]).concat([...host.querySelectorAll('[data-box=silverChunk] .flow-says')].map(says => says.textContent).filter(says => /side by side|again/.test(says)), host.querySelector('[data-box=silverChunk] .flow-made').getBoundingClientRect().left > host.querySelector('[data-box=silverChunk] .flow-run').getBoundingClientRect().right, host.querySelector('.flow-made .tpill').getBoundingClientRect().top < host.querySelector('.flow-made').getBoundingClientRect().bottom); const quiet = host.querySelector('.flow-word'); quiet.click(); trial.kept.word = pills(); quiet.click(); const nowhere = host.querySelectorAll('.flow-word')[1]; nowhere.click(); trial.kept.nowhere = !host.querySelector('.following'); nowhere.click();
@@ -521,7 +526,7 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
         localStorage.removeItem('maas.graph.collapsed'); openGraph(); answer.arrow = [arrow()];
         collapse.click(); answer.arrow.push(arrow()); openGraph(); answer.arrow.push(arrow()); collapse.click(); answer.arrow.push(arrow());
         // One held down alone has the look of a key held down in a row, and a thumb keeps its own.
-        const host = document.createElement('div'); host.innerHTML = cassettePrimitive({ data: 'key', pressed: 'a', keys: [['a', 'A']] }) + sentKey(true) + sentKey(false) + '<div class="answer-card"><span class="thumbs">' + buttonPrimitive({ drawn: 'thumbUp', title: 'Thumb up', pressed: true }) + '</span></div>';
+        const host = document.createElement('div'); host.innerHTML = cassettePrimitive({ data: 'key', pressed: 'a', keys: [['a', 'A']] }) + buttonPrimitive({ words: 'Down', pressed: true }) + buttonPrimitive({ words: 'Up' }) + '<div class="answer-card"><span class="thumbs">' + buttonPrimitive({ drawn: 'thumbUp', title: 'Thumb up', pressed: true }) + '</span></div>';
         document.body.append(host);
         const [key, alone, up, thumb] = [...host.querySelectorAll('button')].map(each => getComputedStyle(each)).map(look => [look.backgroundColor, look.color].join()); host.remove();
         answer.pressed = [alone === key, up === key, thumb === up];

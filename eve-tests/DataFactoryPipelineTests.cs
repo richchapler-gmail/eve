@@ -2414,7 +2414,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     [InlineData("""{"name":"Say Less","tier":"Silver Chunk","words":"Shorter.","position":35,"reads":"Refused Memories","inUse":false}""", "35 Refused Memories off", "its place and its use given")]
     [InlineData("""{"name":"Say Less","tier":"Silver Node","words":"Shorter."}""", "tier is one of", "a tier that doesn't run from the table")]
     [InlineData("""{"name":"Say Less","tier":"Silver Node","words":"Shorter."}""", "tier is one of", "a tier whose steps the code still names")]
-    [InlineData("""{"name":"find","tier":"Silver Chunk","words":"Shorter."}""", "a short name of its own", "a name taken")]
+    [InlineData("""{"name":"find","tier":"Silver Chunk","words":"Shorter."}""", "another prompt is named Find", "a name taken")]
     [InlineData("""{"name":"Say Less","tier":"Silver Chunk"}""", "there are no words", "no words")]
     [InlineData("""{"name":"Say Less","tier":"Bronze Chunk","words":"Shorter.","size":"Large"}""", "size chosen for Real-Time Chunk", "a size where the tier has one")]
     public void APromptIsAddedToATier(string body, string expected, string equivalenceClass)

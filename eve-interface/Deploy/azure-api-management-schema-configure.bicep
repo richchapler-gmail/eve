@@ -69,6 +69,10 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                 type: 'string'
                 description: 'The prompt to change, as get_prompts names it, such as Find.'
               }
+              newName: {
+                type: 'string'
+                description: 'What it is to be called from now on, a verb and a noun as a guide; refused when another prompt has the name. What was kept under the old name still belongs to it.'
+              }
               words: {
                 type: 'string'
                 description: 'Its new words, whole. Left out when version is given.'

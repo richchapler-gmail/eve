@@ -39,7 +39,7 @@ public static class PromptTrial
 
     // What tells one call from another: the words sent and what they were given, so a reply is used again only where nothing that made it has changed.
     public static string KeyOf(ModelPrompt prompt, string given)
-        => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{prompt.Name}\n{prompt.Sent}\n\n{given}"))).ToLowerInvariant()[..32];
+        => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{prompt.Key}\n{prompt.Sent}\n\n{given}"))).ToLowerInvariant()[..32];
 
     public static JsonObject Json(Call call) => new()
     {

@@ -7,6 +7,9 @@ namespace maas.Data;
 // It stands wherever its words are wanted, so what is shown is what is sent. decision-a-prompt-says-what-it-does-in-one-line
 public sealed record ModelPrompt(string Name, string Does, ModelJob Job, string Words)
 {
+    // The name it was first given, which its rows, its effects and its cost are kept by; a new Name is a new thing shown and changes no key.
+    public string Key { get; init; } = Name;
+
     // What else it is asked for in the same call, a line each; a prompt with one here does more than one job.
     public IReadOnlyList<string> Also { get; init; } = [];
 

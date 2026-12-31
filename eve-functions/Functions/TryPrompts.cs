@@ -118,7 +118,7 @@ public sealed class TryPrompts
         JsonObject Answer(bool done, string message) => new()
         {
             ["done"] = done, ["message"] = message, [PromptTrial.SaidAtField] = saidAt.ToString("O", CultureInfo.InvariantCulture),
-            ["prompts"] = new JsonArray(PromptTrial.Prompts(versions).Select(kept => (JsonNode?)new JsonObject { ["tier"] = kept.Tier.Group, ["tierName"] = kept.Tier.Name, ["name"] = kept.Prompt.Name, ["unsaved"] = unsaved.Any(version => version.PromptId == PromptTable.IdOf(kept.Prompt)) }).ToArray()),
+            ["prompts"] = new JsonArray(PromptTrial.Prompts(versions).Select(kept => (JsonNode?)new JsonObject { ["tier"] = kept.Tier.Group, ["tierName"] = kept.Tier.Name, ["name"] = kept.Prompt.Name, ["key"] = kept.Prompt.Key, ["unsaved"] = unsaved.Any(version => version.PromptId == PromptTable.IdOf(kept.Prompt)) }).ToArray()),
             ["calls"] = new JsonArray(steps.Calls.Select(call => (JsonNode?)PromptTrial.Shown(call, PromptTable.Named(call.Prompt, versions)?.Tier)).ToArray()),
             ["silver"] = silver, ["gold"] = gold, ["graph"] = nodes, ["steps"] = new JsonArray(effects.Select(step => (JsonNode?)PromptSteps.Json(step with { Asked = null }, PromptTrial.TranscriptId)).ToArray()),
         };

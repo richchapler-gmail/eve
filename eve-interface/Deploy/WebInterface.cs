@@ -274,7 +274,7 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
           /* A badge inside a pill sits this far from the pill's top, bottom and right edge alike, on every pill. */
           --pill-inset: 3px; --drop-mark: #2f6fb4; --slider-track: #8296b0; --slider-knob: #4d8fd6;
           /* Every box, control and pill on a panel is outlined by this one thin line in the Foreground colour, so outlines change together. */
-          --foreground: #c8d6e8; --outline-weight: .5px; --outline: var(--outline-weight) solid var(--foreground);
+          --foreground: #c8d6e8; --outline-weight: .5px; --outline: var(--outline-weight) solid var(--foreground); --alternate: var(--tint);
           /* Every gap between elements is one of three, small the default, each a multiple of Spacing: Tight 0.75, Normal 1, Roomy 1.25. */
           --spacing: 1; --gap-small: calc(4px * var(--spacing)); --gap-medium: calc(8px * var(--spacing)); --gap-large: calc(16px * var(--spacing)); }
   /* The frame, the header, the side bar, the foot and the words before signing in, is dark blue in Dark and Light alike; it holds these inks itself, so Light changes the pages alone. */
@@ -337,7 +337,7 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .scroll { overflow: auto; }
   /* The page bar: the desktop's light rounded bar of standard buttons, each a glyph and a word, with the page's status at its right. */
   /* The Filter Primitive, drawn by filterPrimitive alone: its name beside its control on the bar's one line, so it lines up with the buttons
-     next to it. A dropdown that chooses rather than narrows takes the same look. */
+     next to it. The Menu Primitive, one that chooses rather than narrows, takes the same look. */
   label.filter, label.dropdown { display: inline-flex; align-items: center; gap: var(--gap-small); } label.filter > span, label.dropdown > span { font-size: var(--font-body); color: var(--panel-quiet); }
   /* The Slider Primitive, drawn by sliderPrimitive alone: its name, a thin track with a small round knob, and what it is set to. The track and knob are
      drawn here for Chromium and Firefox alike, and the slider is as tall as a control though they are thin, so a finger finds it. */
@@ -408,6 +408,7 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   table.tree tr.open-able { cursor: pointer; }
   table.tree .chevron { display: inline-block; width: 14px; color: var(--panel-quiet); }
   /* Tabs: what sits beneath a navigation item, a strip of words above the page bar, the open one underlined, as the desktop's are. */
+  .tabs-name { align-self: center; font-size: var(--font-body); font-weight: 700; color: var(--panel-ink); }
   .tabs { display: flex; flex-wrap: wrap; column-gap: var(--gap-large); border-bottom: 1px solid var(--panel-line); padding: 0 var(--gap-small); }
   /* A filter sits at the page bar's right, after its buttons and status, as on the desktop. */
   .filter-control, .hf-pop input.filter-control, .hf-pop select.filter-control { background: var(--field); color: var(--control-ink); border: var(--outline); border-radius: var(--corner-radius); padding: 3px var(--gap-small); font-size: var(--font-compact-control); }
@@ -548,8 +549,8 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .flow-line { fill: none; stroke: #fff; stroke-width: 1; opacity: .3; } .flow-line.far { opacity: .12; }
   /* A box is as big as what it holds, up to its column's width and its lane's share of the height, and scrolls past that. */
   .flow-box { box-sizing: border-box; position: relative; place-self: start; min-width: 0; max-width: 100%; min-height: 0; max-height: 100%; display: flex; flex-direction: column; border: 1px solid rgba(255, 255, 255, .55); border-radius: var(--corner-radius); background: #13263a; }
-  /* A tier is filled with its own metal, darker so white is read on it, and each prompt in it is black on white. */
-  :is(.flow-box, .flow-tier).tier-line-Bronze { border-color: var(--bronze); background: color-mix(in srgb, var(--bronze) 85%, #000); } :is(.flow-box, .flow-tier).tier-line-Silver { border-color: var(--silver); background: color-mix(in srgb, var(--silver) 61%, #000); } :is(.flow-box, .flow-tier).tier-line-Gold { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 65%, #000); }
+  /* A tier is filled with its own metal, darker so white is read on it, and each prompt in it is black on white; on the Prompts page its heading alone is. */
+  :is(.flow-box, .flow-tier, .tier-band).tier-line-Bronze { border-color: var(--bronze); background: color-mix(in srgb, var(--bronze) 85%, #000); } :is(.flow-box, .flow-tier, .tier-band).tier-line-Silver { border-color: var(--silver); background: color-mix(in srgb, var(--silver) 61%, #000); } :is(.flow-box, .flow-tier, .tier-band).tier-line-Gold { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 65%, #000); }
   :is(.flow-box, .flow-tier):is(.tier-line-Bronze, .tier-line-Silver, .tier-line-Gold) :is(.flow-says, .flow-side) { color: #fff; }
   .flow .flow-prompt { background: #fff; color: #111; border-color: #fff; } .flow .flow-prompt :is(.flow-says, .flow-side, .flow-prompt-words, .given) { color: #444; } .flow .flow-prompt .flow-effect { border-left-color: #999; } .flow .flow-prompt .flow-effect .result { color: #1b6b2f; } .flow .flow-prompt .flow-effect:is([data-outcome=Dropped], [data-outcome=Refused], [data-outcome="No Thing"], [data-outcome=Unread]) .result { color: #a3231a; }
   .flow-tier { flex: none; box-sizing: border-box; width: 100%; border: 1px solid; border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium) var(--gap-medium); display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-small); } .of-words .flow-tier { flex-flow: row wrap; align-items: center; row-gap: 5px; padding-block: 5px; } .flow-box.of-words .flow-tier .flow-side { flex-basis: auto; }
@@ -715,7 +716,8 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
 
   /* What a run failed by, whole beneath its pill, since a quiet line would cut it off. */
   .queue-node:has(> .run-error) { flex-wrap: wrap; } .run-error { flex: 1 0 100%; box-sizing: border-box; color: #fff; background: #b42318; border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); font-size: var(--font-body); }
-  .developers-part { margin: var(--gap-small) 0 0; color: var(--panel-quiet); cursor: auto; } .developers-part summary { cursor: pointer; }
+  /* The Expand Primitive, drawn by expandPrimitive alone: a line of words that shows what is beneath it, with the caret every other box has. */
+  .expand-part { margin: var(--gap-small) 0 0; color: var(--panel-quiet); cursor: auto; } .expand-part > summary { cursor: pointer; display: flex; align-items: center; gap: var(--gap-small); list-style: none; } .expand-part > summary::-webkit-details-marker { display: none; } .expand-part > summary .drawn { width: 1em; height: 1em; flex: none; } .expand-part[open] > summary .drawn { transform: rotate(180deg); }
   .description-view { padding: var(--gap-small) var(--gap-small); font-size: var(--font-body); line-height: 1.45; cursor: text; min-height: 40px; border: var(--outline); border-radius: var(--corner-radius); }
   /* Each document's summary, read before the wall of text below it. */
   .rules .summary { margin: 0 0 var(--gap-large); padding: var(--gap-medium); background: var(--tint); border-left: 3px solid var(--link); color: var(--panel-ink); }
@@ -911,10 +913,7 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .callout .name { width: 190px; flex: none; font-size: var(--font-body); font-weight: 400; color: #000; }
   .callout label.slider { flex: none; } .callout label.slider > span:first-child { width: 190px; color: #000; }
   .callout .meaning { font-size: var(--font-label); color: #000; opacity: .65; max-width: 560px; }
-  .callout .model { width: 270px; flex: none; font-size: var(--font-body); color: #000; }
-  #modelSizes, #jobModels, #heldModels { display: flex; flex-direction: column; gap: var(--gap-medium); } #jobModels, #heldModels { margin-top: var(--gap-medium); }
-  .callout select { width: 270px; max-width: none; flex: none; }
-  @media (max-width: 700px) { .callout select { flex: 0 1 270px; min-width: 0; max-width: 100%; } .callout { flex-wrap: wrap; } .callout .meaning { flex-basis: 100%; } }
+  @media (max-width: 700px) { .callout { flex-wrap: wrap; } .callout .meaning { flex-basis: 100%; } }
   /* The rules recall goes by: cosine similarity large over the rest, each with whose word it stands on, and the decision behind it expanded by a press. */
   #recallRules { display: flex; flex-direction: column; gap: var(--gap-small); }
   .callout.rule { flex-wrap: wrap; } .callout.rule .does { flex: 1 1 320px; min-width: 0; font-size: var(--font-body); color: #000; } .callout.rule .word { flex: none; width: 190px; font-size: var(--font-label); color: #000; }
@@ -925,39 +924,33 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .body-line { font-size: var(--font-body); color: var(--panel-ink); }
   .add-box { background: var(--tint); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); display: flex; gap: var(--gap-medium); align-items: flex-start; }
   .add-box input, .instruction-card textarea { flex: 1; font: inherit; font-size: var(--font-control); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-small); }
-  /* The prompts no try runs: a widget for each tier or team, and in it a pill for each prompt on one grid, so every column lines up from pill to pill. */
-  #promptGroups { display: flex; flex-direction: column; gap: var(--gap-medium); container: prompts / inline-size; } #promptGroups .panel-title { justify-content: flex-start; align-items: center; gap: var(--gap-medium); } #promptGroups .prompt-row + .prompt-row { margin-top: var(--gap-small); }
-  .prompt-pill { display: grid; grid-template-columns: minmax(0, 1fr) 210px 80px 190px 24px; align-items: center; } .prompt-pill .pill-sentence { white-space: normal; } .prompt-pill .length { white-space: nowrap; }
-  .prompt-pill .length, .prompt-cost { text-align: right; font-size: var(--font-label); font-weight: 400; } .prompt-pill label.dropdown > span { display: none; } .prompt-pill select { width: 100%; min-width: 0; }
-  .prompt-pill [data-caret] { justify-self: end; }
-  @container prompts (max-width: 800px) { .prompt-pill { grid-template-columns: minmax(0, 1fr) 70px 145px; } .prompt-pill .pill-text { grid-column: 1 / 3; } .prompt-pill [data-caret] { grid-area: 1 / 3; } .prompt-pill .prompt-cost { grid-column: 3; } }
-  .prompt-cost > span { display: block; }
-  /* What a prompt says, drawn from its Markdown, or as the model is sent it once that is pressed. */
-  .as-sent, .show-sent .as-read { display: none; } .show-sent .as-sent { display: block; white-space: pre-wrap; } .as-read, .as-sent { user-select: text; overflow-wrap: anywhere; }
-  .as-read.rules { padding: 0; font-size: var(--font-label); line-height: inherit; } .as-read.rules > :first-child { margin-top: 0; } .as-read.rules .rule-heading { margin-top: var(--gap-medium); font-weight: 700; } .as-read.rules .rule-heading.level-1 { font-size: var(--font-panel-heading); } .as-read.rules .rule-heading.level-2 { font-size: var(--font-body); } .as-read.rules .rule-heading.level-3 { font-size: var(--font-label); }
-  .words-frame { box-sizing: border-box; margin-top: var(--gap-small); padding: var(--gap-small) var(--gap-medium); max-height: min(420px, 50vh); overflow: auto; overscroll-behavior: contain; border: var(--outline); border-radius: var(--corner-radius); background: var(--field); font-size: var(--font-label); line-height: 1.4; } .words-frame > .step-keys { margin-bottom: var(--gap-small); }
-  .prompt-step .version { position: relative; padding-right: 34px; } .prompt-step .version > .words-frame { width: 100%; } .prompt-step .version > [data-caret] { position: absolute; top: var(--gap-small); right: var(--gap-small); }
-  #configurePrompts textarea, .prompt-step input { box-sizing: border-box; width: 100%; font: inherit; font-size: var(--font-control); color: var(--control-ink); background: var(--field); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small); }
-  .prompt-foot { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: var(--gap-small); align-items: center; } .prompt-foot > span:first-child { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
-  #tryStatus { font-size: var(--font-label); color: #000; } #promptTry { margin-bottom: var(--gap-medium); } #promptTry .callout { flex-wrap: wrap; } #promptSteps, #tryResult { display: flex; flex-direction: column; gap: var(--gap-medium); margin-bottom: var(--gap-medium); } #promptSteps:empty, #tryResult:empty { display: none; }
-  /* A step of a try: a widget's heading, then the prompt's own words beside what they gave, or above it where the step is too narrow for both. Every box is
-     one height and scrolls inside itself, so the page behind stands still. */
-  .prompt-step { container: step / inline-size; font-size: var(--font-label); } .prompt-step > .panel-title { justify-content: flex-start; align-items: center; gap: var(--gap-small) var(--gap-medium); }
-  .prompt-step > .panel-title .prompt-cost { margin-left: auto; } .step-spend { margin-left: auto; }
-  .tier-heading { background: none; border: 0; padding: 0; } .tier-heading > .panel-title { justify-content: flex-start; align-items: center; gap: var(--gap-small) var(--gap-medium); margin-bottom: 0; }
-  /* Three rows the two sides share, so their boxes stand level however tall the keys above them are. */
-  .step-sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap-small) var(--gap-medium); } .step-sides > div { display: grid; grid-row: span 3; grid-template-rows: subgrid; min-width: 0; } .step-sides > [hidden] { display: none; }
-  /* While it is edited, how the words will read stands beside them, and what they gave beside both, or beneath where there isn't room for three. */
-  .step-sides.editing { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  @container step (max-width: 1100px) { .step-sides.editing { grid-template-columns: repeat(2, minmax(0, 1fr)); } .step-sides.editing > [data-side=answer] { grid-column: 1 / -1; } }
-  .step-below { display: flex; flex-direction: column; gap: var(--gap-small); min-width: 0; }
-  .step-keys { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-small); min-height: 24px; }
-  .prompt-step .step-box { box-sizing: border-box; height: 260px; overflow: auto; overscroll-behavior: contain; resize: none; border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); background: var(--field); font-size: var(--font-label); line-height: 1.4; }
-  @container step (max-width: 700px) { .step-sides, .step-sides.editing { grid-template-columns: minmax(0, 1fr); } }
+  /* A list whose every second row is shaded, so a long one is followed across. */
+  .alternating > :nth-child(even) { background: var(--alternate); }
+  /* The Prompts page: a tier or team is its heading over its prompts in the order they run, each one line on one grid until it is pressed, so every column lines up down the page. */
+  #promptSteps, #promptGroups, #tryResult { display: flex; flex-direction: column; gap: var(--gap-medium); container: prompts / inline-size; } #promptSteps:empty, #promptGroups:empty, #tryResult:empty { display: none; }
+  .prompt-tier { flex: none; padding: 0; overflow: hidden; font-size: var(--font-label); }
+  .tier-band { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--gap-medium); padding: 2px var(--gap-medium); background: var(--tint); } .tier-band .tier-name { font-size: var(--font-body); font-weight: 700; } .tier-band .tier-does { flex: 1 1 200px; font-size: var(--font-caption); } .tier-band.tier-line-Bronze, .tier-band.tier-line-Silver, .tier-band.tier-line-Gold { color: #fff; --panel-ink: #fff; }
+  .prompt-line { display: grid; grid-template-columns: 18px 180px minmax(0, 1fr) 32px 150px 150px 24px; align-items: center; gap: var(--gap-medium); padding: 2px var(--gap-medium); cursor: pointer; } .prompt-line:hover { background-image: linear-gradient(var(--lift), var(--lift)); }
+  /* The arrow stands over the line between a prompt and the one before it, so the order costs no height. */
+  .prompt-place { position: relative; text-align: center; color: var(--panel-quiet); } .prompt + .prompt .prompt-place.runs::before { content: "\2193"; position: absolute; left: 0; right: 0; top: -1.35em; line-height: 1; font-size: var(--font-caption); color: var(--panel-ink); }
+  .prompt-name { font-weight: 700; overflow-wrap: anywhere; } .prompt-does { font-size: var(--font-caption); } .prompt.off :is(.prompt-name, .prompt-does) { color: var(--panel-quiet); }
+  .prompt-line label.dropdown > span { display: none; } .prompt-line select { width: 100%; min-width: 0; padding-block: 0; } .prompt-state { justify-self: center; color: var(--mark-good); } .prompt.off .prompt-state { color: var(--panel-quiet); } .prompt-held { font-size: var(--font-caption); } .prompt-cost { text-align: right; font-size: var(--font-caption); }
+  @container prompts (max-width: 800px) { .tier-band .tier-does { order: 1; flex-basis: 100%; } .tier-band > [data-tier] { margin-left: auto; } .prompt-state { justify-self: end; } .prompt-line { grid-template: "place name state caret" auto "none does does does" auto "none size cost cost" auto / 18px minmax(0, 1fr) auto 24px; row-gap: 2px; } .prompt-place { grid-area: place; } .prompt-name { grid-area: name; } .prompt-does { grid-area: does; } .prompt-state { grid-area: state; } .prompt-size { grid-area: size; } .prompt-cost { grid-area: cost; } .prompt-line [data-open] { grid-area: caret; } }
+  .prompt-inside { display: flex; flex-direction: column; gap: var(--gap-small); padding: 0 var(--gap-medium) var(--gap-small) calc(18px + 2 * var(--gap-medium)); } .prompt-inside:not(:has(> .prompt-keys, > .says:not(:empty), [data-side=answer]:not([hidden]))) { display: none; }
+  .prompt-keys { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-small); min-height: 24px; } .prompt-keys > .prompt-facts { margin-left: auto; font-size: var(--font-caption); color: var(--panel-quiet); }
+  /* The words alone take the whole width; how they will read while edited, and what they gave once tried, stand beside them where there is room. */
+  .prompt-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: var(--gap-small) var(--gap-medium); } .prompt-sides:not(:has(> :not([hidden]))) { display: none; } .prompt-sides > div { display: flex; min-width: 0; }
+  .prompt-box, .words-frame { box-sizing: border-box; overflow: auto; overscroll-behavior: contain; max-height: min(420px, 50vh); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); background: var(--field); font-size: var(--font-label); line-height: 1.4; } .prompt-box { flex: 1; min-width: 0; resize: none; } textarea.prompt-box { height: min(420px, 50vh); } .words-frame { width: 100%; margin-top: var(--gap-small); }
+  .as-read { user-select: text; overflow-wrap: anywhere; } .as-read.rules { padding: 0; font-size: var(--font-label); line-height: inherit; } .as-read.rules > :first-child { margin-top: 0; } .as-read.rules .rule-heading { margin-top: var(--gap-medium); font-weight: 700; } .as-read.rules .rule-heading.level-1 { font-size: var(--font-panel-heading); } .as-read.rules .rule-heading.level-2 { font-size: var(--font-body); } .as-read.rules .rule-heading.level-3 { font-size: var(--font-label); }
+  #configurePrompts :is(textarea, input) { font: inherit; font-size: var(--font-control); color: var(--control-ink); background: var(--field); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small); box-sizing: border-box; min-width: 0; } #configurePrompts [data-typed=name] { flex: 0 1 260px; } #configurePrompts [data-typed=because] { width: 100%; margin-top: var(--gap-small); }
+  #promptTry { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-small); } #tryWords { flex: 1 1 260px; resize: vertical; } #tryStatus { flex: 0 0 100%; font-size: var(--font-label); } #tryStatus:empty { display: none; }
+  #modelSizes { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-small); }
+  .prompt-gave-heading { display: flex; justify-content: space-between; gap: var(--gap-medium); font-weight: 700; } .step-spend { font-weight: 400; }
   .step-lanes.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap-medium); }
   .step-pills { display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-small); }
-  .prompt-step .version { overflow-wrap: anywhere; display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-small); min-height: 24px; } .prompt-step .version + .version { border-top: var(--outline); padding-top: var(--gap-small); margin-top: var(--gap-small); }
-  .prompt-step .gave, .prompt-step .step-adds { white-space: pre-wrap; user-select: text; overflow-wrap: anywhere; } .prompt-step .version .out { color: var(--mark-bad); } .prompt-step .version .in { color: var(--mark-good); }
+  .prompt-tier .version { position: relative; padding-right: 34px; overflow-wrap: anywhere; display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-small); min-height: 24px; } .prompt-tier .version + .version { border-top: var(--outline); padding-top: var(--gap-small); margin-top: var(--gap-small); } .prompt-tier .version > [data-caret] { position: absolute; top: var(--gap-small); right: var(--gap-small); }
+  .prompt-foot { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: var(--gap-small); align-items: center; } .prompt-foot > span:first-child { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; } .try-result { padding: var(--gap-small) var(--gap-medium); }
+  .prompt-tier :is(.gave, .step-adds) { white-space: pre-wrap; user-select: text; overflow-wrap: anywhere; } .prompt-tier .version .out { color: var(--mark-bad); } .prompt-tier .version .in { color: var(--mark-good); }
   .instruction-card { margin: 2px 0; padding: var(--gap-small) var(--gap-medium); background: #e8f1fa; border: var(--outline); border-radius: var(--corner-radius); display: flex; flex-direction: column; gap: var(--gap-small); }
   .instruction-card .row { display: flex; gap: var(--gap-medium); align-items: flex-start; }
   .instruction-card .text { flex: 1; font-size: var(--font-body); color: var(--panel-ink); white-space: pre-wrap; user-select: text; }
@@ -1022,7 +1015,7 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   #nav .motto { font-size: var(--font-body); color: var(--ink-strong); text-align: center; white-space: normal; max-width: 140px; margin: 0 auto var(--gap-medium); }
   /* A box on Surface takes Surface's ink, even inside a blue box whose words are white, so its words follow Dark or Light. */
   .test-box, .turn .value, .tpill, .pill, .timeline, .turn .when, .hf-pop, tr.chosen td, .log-detail, .badge-hang, .qs-row, .widget-picker,
-  .subject-head, .white-box, .step-box, .add-box, .set-detail .qs-row, .answer-card .bubble {
+  .subject-head, .white-box, .prompt-box, .words-frame, .add-box, .set-detail .qs-row, .answer-card .bubble {
     --panel-ink: var(--surface-ink); --panel-quiet: var(--surface-quiet); --panel-line: var(--control-line); color: var(--panel-ink);
   }
   /* A pale box keeps the dark ink in Dark and Light alike, since its own colour does not change with them. */
@@ -1137,45 +1130,42 @@ __BORROWED__
       <div class="updated" data-updated></div>
     </section>
     <section id="page-settings" class="page" hidden>
-      <div data-tabs="configureTabs"></div>
-      <div class="page-part fill" id="configureUsers" hidden>
-        <div class="toolbar"><span>Everybody who has used eve, the latest first</span><span data-button="addUserOpen"></span></div>
-        <div class="test-box" id="addUserBox" hidden><div class="test-title">Makes an account for someone new and lets them use eve. The one-time password is shown here once and never kept</div><div class="test-row"><input id="addUserName" placeholder="The account's name before the @, such as alex-phone"><input id="addUserDisplayName" placeholder="The name shown, optional"><span data-button="addUserRun"></span></div><div id="addUserResult" class="test-result"></div></div>
-        <div class="panel fill" id="usersTable"></div>
-        <div class="table-footer"><span class="status" id="usersStatus"></span></div>
-      </div>
-      <div class="page-part fill scroll" id="configurePurge" hidden>
-        <div class="lead">Empties your own recorded rows, one kind at a time, and nobody else's. The tables, functions and what a deploy seeds all stay. This cannot be undone.</div>
-        <div class="blue-box"><div class="box-head"><span class="title">Purge</span><span data-button="purgeRun"></span></div>
-          <div class="white-box"><div id="purgeKinds"></div>
-            <div class="body-line" id="purgeStatus"></div></div></div>
-      </div>
-      <div class="page-part fill scroll" id="configurePacking">
+      <div data-tabs="configureTabs" data-name="Recall"></div>
+      <div class="page-part fill scroll" id="configurePacking" hidden>
         <div class="lead">How Enrich chooses the memories packed into every prompt after your words. Changes apply on the next transcript once saved.</div>
         <div class="blue-box"><div class="box-head"><span class="title">Packing</span><span data-button="packingSave"></span></div>
           <div class="white-box"><div id="packingSettings"></div><div class="hint-line" id="packingHistory"></div><div class="body-line" id="packingStatus"></div></div></div>
         <div class="blue-box"><div class="box-head"><span class="title">Rules</span></div>
           <div class="white-box"><div class="hint-line">Everything that decides which memories come back, read from what runs. A rule taken off this list stops acting.</div><div id="recallRules"></div></div></div>
       </div>
-      <div class="page-part fill scroll" id="configureModels" hidden>
-        <div class="lead">How big a model each of eve's own jobs runs on: Small, unless there is a reason not to. Choose a size and it is saved, and in use within a minute. The first three lines say which model each size is.</div>
-        <div class="blue-box"><div class="box-head"><span class="title">Models</span></div>
-          <div class="white-box"><div id="modelSizes"></div><div id="jobModels"></div><div id="heldModels"></div><div class="hint-line">Prices are the maker's list prices for a million tokens, about 750,000 words.</div><div class="hint-line" id="modelsHistory"></div><div class="body-line" id="modelsStatus"></div></div></div>
-      </div>
       <div class="page-part fill scroll" id="configurePrompts" hidden>
-        <div class="lead">Every prompt eve sends to a model. First the ones that make a memory, in their order: each one's words on the left, to read or change, and what they gave on the right once you try something. A change is in use within a minute. The rest are beneath, each with a caret that shows its words. A prompt reads as a page; As It Is Sent shows it character for character, as a model gets it.</div>
-        <div class="blue-box" id="promptTry"><div class="box-head"><span class="title">Try</span></div><div class="white-box">
-          <div class="callout"><textarea id="tryWords" rows="3" maxlength="20000" placeholder="Type something, as you would say it to eve" aria-label="Words to try"></textarea>
-            <div class="prompt-foot"><span id="tryStatus" role="status">Each prompt below is asked in turn. Words you are editing are tried beside the saved ones. Nothing is kept.</span><span data-button="tryRun"></span></div></div></div></div>
+        <div id="modelSizes" title="What each size of model is now, at its maker's list price for a million tokens, about 750,000 words"></div>
+        <div id="promptTry"><textarea id="tryWords" rows="1" maxlength="20000" placeholder="Type something, as you would say it to eve, to see what each prompt does with it. Nothing is kept." aria-label="Words to try"></textarea><span data-button="tryRun"></span><span id="tryStatus" role="status"></span></div>
         <div id="promptSteps"></div>
         <div id="tryResult"></div>
         <div id="promptGroups"></div>
         <div class="body-line" id="promptsStatus"></div>
       </div>
-      <div class="page-part fill scroll" id="configureInstructions" hidden>
+      <div class="page-part fill scroll" id="configureInstructions">
         <div class="lead" id="instructionsStatus" hidden></div>
-        <div class="add-box"><input id="newInstruction" placeholder="A new instruction, said as you would say it to her"><label class="dropdown"><span>For</span><select id="newInstructionFor" class="filter-control"></select></label><span data-button="addInstruction"></span></div>
+        <div class="add-box"><input id="newInstruction" placeholder="A new instruction, said as you would say it to her"><span data-menu="newInstructionFor"></span><span data-button="addInstruction"></span></div>
         <div id="instructionList"></div>
+      </div>
+      <div class="updated" data-updated></div>
+    </section>
+    <section id="page-users" class="page" hidden>
+      <div class="toolbar"><span>Everybody who has used eve, the latest first</span><span data-information-place="Users"></span><span data-button="addUserOpen"></span></div>
+      <div class="test-box" id="addUserBox" hidden><div class="test-title">Makes an account for someone new and lets them use eve. The one-time password is shown here once and never kept</div><div class="test-row"><input id="addUserName" placeholder="The account's name before the @, such as alex-phone"><input id="addUserDisplayName" placeholder="The name shown, optional"><span data-button="addUserRun"></span></div><div id="addUserResult" class="test-result"></div></div>
+      <div class="panel fill" id="usersTable"></div>
+      <div class="table-footer"><span class="status" id="usersStatus"></span></div>
+      <div class="updated" data-updated></div>
+    </section>
+    <section id="page-purge" class="page" hidden>
+      <div class="page-part fill scroll">
+        <div class="lead">Empties your own recorded rows, one kind at a time, and nobody else's. The tables, functions and what a deploy seeds all stay. This cannot be undone.</div>
+        <div class="blue-box"><div class="box-head"><span class="title">Purge</span><span data-button="purgeRun"></span></div>
+          <div class="white-box"><div id="purgeKinds"></div>
+            <div class="body-line" id="purgeStatus"></div></div></div>
       </div>
       <div class="updated" data-updated></div>
     </section>
@@ -1195,7 +1185,7 @@ __BORROWED__
         <div class="table-footer"><span class="status" id="questionsStatus"></span><span data-pager="questions" data-back="Previous" data-on="Next"></span></div>
       </div>
       <div class="page-part fill" id="benchmarkQuestionSets" hidden>
-        <div class="set-line">Sets of <select id="questionSetsFlavor"></select> version <select id="questionSetsVersion" title="Each version is its own shuffle; an evaluation keeps the questions it drew, and scores are compared within one version"></select>
+        <div class="set-line"><span data-menu="questionSetsFlavor"></span><span data-menu="questionSetsVersion"></span>
           <span data-button="questionSetsNew"></span>
           <span data-refresh="questionSetsRefresh" data-what="the question sets"></span></div>
         <div class="question-sets fill"><div class="scroll" id="questionSetsTable"></div><div class="question-sets-right"><div id="questionSetsBars"></div><div class="question-set-detail scroll" id="questionSetDetail"></div></div></div>
@@ -2290,7 +2280,7 @@ function ownersPart(text) {
 // Drawn with the developers' part collapsed; text that is all for the developers is still one collapsed box, never an empty pane.
 function descriptionHtml(text) {
   const { owner, developers } = ownersPart(text);
-  return markdownHtml(owner) + (developers ? `<details class="developers-part" title="Press to expand or collapse"><summary>For the Developers</summary>${markdownHtml(developers)}</details>` : "");
+  return markdownHtml(owner) + (developers ? expandPrimitive("For the Developers", markdownHtml(developers)) : "");
 }
 
 function drawDocumentation() {
@@ -2717,7 +2707,7 @@ function choosePortrait(image, photo) {
   const you = String(tokenClaims().name || "").trim().toLowerCase().split(/\s+/)[0];
   const words = [...new Set(photo.people.concat(photo.pets).flatMap(name => name.toLowerCase().match(/\p{L}{2,}/gu) || []))].filter(word => word !== you);
   row.innerHTML = `<span class="portrait-hint">Press the face</span>${sliderPrimitive({ label: "Circle", least: 8, most: 100, step: 1, value: 35, width: 120, title: "How much of the photo the circle takes" })}
-    <select title="Which node on the graph it is">${you ? `<option value="${escapeText(you)}">You</option>` : ""}${words.map(word => `<option value="${escapeText(word)}">${escapeText(word)}</option>`).join("")}</select>
+    ${menuPrimitive({ title: "Which node on the graph it is", choices: (you ? [[you, "You"]] : []).concat(words) })}
     ${buttonPrimitive({ words: "Save", data: { save: "" } })}${buttonPrimitive({ words: "Show its icon", data: { off: "" }, title: "Take the picture off that node" })}${buttonPrimitive({ words: "Cancel", data: { cancel: "" } })}`;
   const circle = document.createElement("div"), size = row.querySelector("input"), hint = row.querySelector(".portrait-hint");
   circle.className = "portrait-circle";
@@ -3389,14 +3379,15 @@ async function setExclusions(words, excluded, because) {
 }
 
 
-// Configure as the desktop drew it: Packing, Enrich's two settings and the chunkers' padding each a callout with its slider, through get_enrich_settings and
-// set_enrich_settings; Models, the model each of eve's own jobs runs on, through get_models and set_model; and Instructions, a card per instruction in force with Edit and Delete under an add box, through get_instructions and
-// set_instruction; each change a new version as the desktop saved it.
-let configureTab = "packing";
+// Settings, everything that decides what is remembered and brought back: Instructions, a card per instruction in force with Edit and Delete under an add box, through get_instructions and set_instruction;
+// Prompts, each with the size of model it runs on, through get_prompts, set_prompt, get_models and set_model; and Packing, Enrich's settings each a callout with its slider, through get_enrich_settings and
+// set_enrich_settings. Each change is a new version.
+let configureTab = "instructions";
+const CONFIGURE_TABS = { instructions: "configureInstructions", prompts: "configurePrompts", packing: "configurePacking" };
 
 function openConfigureTab(tab) {
-  configureTab = tab;
-  showTab("configureTabs", tab, { packing: "configurePacking", models: "configureModels", prompts: "configurePrompts", instructions: "configureInstructions", purge: "configurePurge", users: "configureUsers" });
+  configureTab = CONFIGURE_TABS[tab] ? tab : "instructions";
+  showTab("configureTabs", configureTab, CONFIGURE_TABS);
   loadConfigure();
 }
 
@@ -3430,7 +3421,7 @@ async function runPurge() {
   $("purgeStatus").innerHTML = said.join(" | ");
 }
 
-function loadConfigure() { return configureTab === "packing" ? loadEnrichSettings() : configureTab === "models" ? loadModels() : configureTab === "prompts" ? loadPrompts() : configureTab === "purge" ? drawPurge() : configureTab === "users" ? loadUsers() : loadInstructions(); }
+function loadConfigure() { return configureTab === "packing" ? loadEnrichSettings() : configureTab === "prompts" ? loadPrompts() : loadInstructions(); }
 
 const savedStamp = iso => stamp(iso);
 let instructionsShown = [], instructionEditing = null, instructionAgents = [];
@@ -3440,7 +3431,7 @@ function forOptions(chosen, savedBy) {
   const options = [["all", "Everyone"], ["me", "Only me"], ...instructionAgents.map(name => [name, name])];
   const selected = chosen === tokenClaims().oid ? "me" : chosen;
   if (!options.some(([value]) => value === selected)) options.push([selected, selected === savedBy ? "Only its saver" : /^[0-9a-f-]{36}$/.test(selected) ? "One person" : selected]);
-  return options.map(([value, words]) => `<option value="${escapeText(value)}"${value === selected ? " selected" : ""}>${escapeText(words)}</option>`).join("");
+  return { choices: options, value: selected };
 }
 
 function drawInstructions() {
@@ -3449,7 +3440,7 @@ function drawInstructions() {
     return `<div class="instruction-card" data-id="${escapeText(instruction.id)}"><div class="row">`
       + (editing ? `<textarea rows="2">${escapeText(instruction.text)}</textarea>` : `<div class="text">${escapeText(instruction.text)}</div>`)
       + `<div class="actions">${editing ? buttonPrimitive({ words: "Save", icon: "E74E", main: true, data: { save: "" } }) + buttonPrimitive({ words: "Cancel", icon: "E711", data: { cancel: "" } })
-        : `<label class="dropdown"><span>For</span><select class="filter-control" data-for>${forOptions(instruction.for, instruction.savedBy)}</select></label>${buttonPrimitive({ words: "Delete", icon: "E74D", data: { delete: "" } })}${buttonPrimitive({ words: "Edit", icon: "E70F", data: { edit: "" } })}`}</div></div>`
+        : `${menuPrimitive({ label: "For", data: { for: "" }, ...forOptions(instruction.for, instruction.savedBy) })}${buttonPrimitive({ words: "Delete", icon: "E74D", data: { delete: "" } })}${buttonPrimitive({ words: "Edit", icon: "E70F", data: { edit: "" } })}`}</div></div>`
       + `<div class="footer">Saved ${escapeText(savedStamp(instruction.savedAt))} by ${escapeText(whoName(instruction.savedBy))}</div></div>`;
   }).join("");
   $("instructionList").querySelectorAll(".instruction-card").forEach(card => {
@@ -3469,7 +3460,7 @@ function instructionsLine(text, error) { $("instructionsStatus").hidden = !text;
 async function loadInstructions() {
   instructionsLine("Reading the instructions");
   try { const answer = await callTool("get_instructions", {}); await knowPeople((answer.instructions || []).map(instruction => instruction.savedBy)); instructionsShown = answer.instructions || []; instructionAgents = answer.agents || [];
-    const adding = $("newInstructionFor"); adding.innerHTML = forOptions(adding.value || "all"); drawInstructions(); instructionsLine(""); markUpdated($("instructionList")); }
+    const adding = $("newInstructionFor"); adding.innerHTML = menuChoices(forOptions(adding.value || "all")); drawInstructions(); instructionsLine(""); markUpdated($("instructionList")); }
   catch (error) { instructionsLine(notRead($("instructionList"), "the instructions"), error); }
 }
 
@@ -3508,97 +3499,50 @@ function drawEnrichSettings(answer) {
 function drawRecallRules(rules) {
   $("recallRules").innerHTML = rules.map(rule => `<div class="callout rule${rule.first ? " first" : ""}"><span class="name">${escapeText(rule.name)}</span><span class="does">${escapeText(rule.does)}</span>`
     + `<span class="word${/^(Waiting|Nobody)/.test(rule.word) ? " open" : ""}">${escapeText(rule.word)}<span class="since">${rule.since ? "Since " + escapeText(rule.since) : "Day Not Known"}</span></span>`
-    + (rule.decision ? `<details class="developers-part" title="Press to expand or collapse"><summary>${escapeText(rule.decision.title)}</summary><div>${escapeText(rule.decision.decided + (rule.decision.why ? "\n\nWhy: " + rule.decision.why : ""))}</div></details>` : "") + `</div>`).join("");
+    + (rule.decision ? expandPrimitive(rule.decision.title, `<div>${escapeText(rule.decision.decided + (rule.decision.why ? "\n\nWhy: " + rule.decision.why : ""))}</div>`) : "") + `</div>`).join("");
 }
 
-function drawModels(answer) {
-  const price = choice => `$${choice.inputPerMillion.toFixed(2)} in, $${choice.outputPerMillion.toFixed(2)} out`;
-  const jobs = answer.jobs || [], sizes = answer.sizes || [], shortName = name => escapeText(name.replace("Claude ", ""));
-  $("modelSizes").innerHTML = sizes.map(size => `<div class="callout"><span class="name">${escapeText(size.size)}</span>`
-    + `<span class="model">${shortName(size.name)}</span><span class="meaning">${price(size)}</span></div>`).join("");
-  $("jobModels").innerHTML = jobs.map(job => `<div class="callout"><span class="name">${escapeText(job.name)}</span>`
-    + `<select class="filter-control" data-job="${escapeText(job.job)}" aria-label="${escapeText(job.name)} size">${(sizes.some(size => size.size === job.size) ? "" : `<option value="" selected disabled>${escapeText(job.model)}</option>`)
-      + sizes.map(size => `<option${size.size === job.size ? " selected" : ""}>${escapeText(size.size)}</option>`).join("")}</select>`
-    + `<span class="meaning">${escapeText(job.meaning)}</span></div>`).join("");
-  $("heldModels").innerHTML = (answer.held || []).map(held => `<div class="callout"><span class="name">${escapeText(held.name)}</span>`
-    + `<span class="model">${shortName(held.displayName)}</span><span class="meaning">${escapeText(held.meaning)}</span></div>`).join("");
-  $("modelsHistory").textContent = "Last saved: " + jobs.map(job => job.savedAt
-    ? `${job.name} ${savedStamp(job.savedAt)} by ${job.source ? whoName(job.source) : "nobody named"}` : `${job.name} not saved, its default in force`).join(" · ");
-  $("jobModels").querySelectorAll("select").forEach(select => select.onchange = () => saveModel(select.dataset.job, select.value));
-}
-
-async function loadModels() {
-  await readPage($("modelsStatus"), "the models", async () => { const answer = await callTool("get_models", {}); await knowPeople((answer.jobs || []).map(job => job.source)); drawModels(answer); });
-}
-
-// The caret of a prompt's pill, of one of its versions or of one call of it, which shows and hides the frame of words in the same row.
+// The caret of one of a prompt's versions or of one call of it, which shows and hides the frame of words in the same row.
 const caretButton = name => buttonPrimitive({ drawn: "expand", title: "Press to expand or collapse", label: `The words of ${name}`, expanded: false, data: { caret: "" } });
 const wordsFrame = inner => `<div class="words-frame" tabindex="0" hidden>${inner}</div>`;
-// A prompt's words both ways, as its Markdown reads and as they are sent; show-sent on what is around them says which is seen.
-const promptWords = words => `<div class="as-read rules">${markdownHtml(words)}</div><div class="as-sent">${escapeText(words)}</div>`;
-const sentKey = sent => buttonPrimitive({ words: "As It Is Sent", title: "Every character as a model gets it", pressed: sent, data: { sent: "" } });
+// A prompt's words as its Markdown reads; Edit and Copy give every character as a model is sent it.
+const promptWords = words => `<div class="as-read rules">${markdownHtml(words)}</div>`;
 $("configurePrompts").addEventListener("click", pressed => {
-  const key = pressed.target.closest("[data-sent]");
-  if (key) {
-    const around = key.closest('[data-side="words"], .words-frame'), step = key.closest("[data-prompt]"), sent = around.classList.toggle("show-sent");
-    key.classList.toggle("down", sent);
-    key.setAttribute("aria-pressed", String(sent));
-    if (step && around.dataset.side) stepState(step.dataset.prompt).sent = sent;
-    return;
-  }
   const caret = pressed.target.closest("[data-caret]");
   if (!caret) return;
-  const words = caret.closest(".prompt-row, .version").querySelector(":scope > .words-frame");
+  const words = caret.closest(".version").querySelector(":scope > .words-frame");
   words.hidden = !words.hidden;
   caret.setAttribute("aria-expanded", String(!words.hidden));
   caret.innerHTML = drawnIcon(words.hidden ? "expand" : "collapse");
 });
 
-// A prompt as it is sent: its own words, then what the code adds beneath every prompt of its tier.
-const sentPrompt = prompt => prompt.words + (prompt.adds ? `\n\nAdded by eve to every one of these:\n\n${prompt.adds}` : "");
-
 // The sizes of model and what each is now, as get_models gives them; without them a size is shown by its name alone.
 let modelSizes = [], modelsHeld = [];
 const shortModel = name => name.replace("Claude ", "");
 const lengthWords = prompt => `${Number(prompt.length).toLocaleString()} words`;
+const sizePills = () => modelSizes.map(size => `<span class="pill sub-pill"><b>${escapeText(size.size)}</b> ${escapeText(`${shortModel(size.name)}, $${size.inputPerMillion} in, $${size.outputPerMillion} out`)}</span>`).join("");
 // Where a prompt's size is chosen: its own, or its job's, which every prompt of that job runs on. One that is held says what it is and offers nothing.
 function sizeControl(prompt, busy) {
   const named = size => { const model = modelSizes.find(each => each.size === size); return size + (model ? `, ${shortModel(model.name)}` : ""); };
   if (!prompt.sized && !prompt.job) {
     const model = modelSizes.find(each => each.model === prompt.model), held = modelsHeld.find(each => each.model === prompt.model);
-    return `<span class="pill sub-pill">${escapeText(prompt.size + (model ? `, ${shortModel(model.name)}` : held ? `, ${shortModel(held.displayName)}` : ""))}</span>`;
+    return `<span class="prompt-held"${held ? ` title="${escapeText(held.meaning)}"` : ""}>${escapeText(prompt.size + (model ? `, ${shortModel(model.name)}` : held ? `, ${shortModel(held.displayName)}` : ""))}</span>`;
   }
-  const sharing = prompt.sized ? [] : [...promptSteps, ...promptList].filter(each => each.job === prompt.job && each.name !== prompt.name).map(each => each.name);
-  return `<label class="dropdown"${sharing.length ? ` title="${escapeText(`The same size for ${sharing.join(" and ")}`)}"` : ""}><span>Size</span><select class="filter-control" data-size="${escapeText(prompt.name)}" aria-label="Size of model for ${escapeText(prompt.name)}"${busy ? " disabled" : ""}>`
-    + [...new Set(["Small", "Medium", "Large", prompt.size])].map(size => `<option value="${escapeText(size)}"${size === prompt.size ? " selected" : ""}>${escapeText(named(size))}</option>`).join("") + `</select></label>`;
-}
-// What a call costs above the last day's calls, whole on hover.
-const promptCost = prompt => `<span class="prompt-cost" title="${escapeText(prompt.cost ? prompt.cost.says : "")}">${prompt.cost ? `<span>${escapeText(prompt.cost.call)}</span><span>${escapeText(prompt.cost.day)}</span>` : ""}</span>`;
-
-// The prompts no try runs, each as get_prompts gives it, which is the one eve sends, under the tier or team it works for.
-let promptList = [];
-function drawPromptList() {
-  const groups = [...new Set(promptList.map(prompt => prompt.group))];
-  $("promptGroups").innerHTML = groups.map(group => `<div class="panel widget"><div class="panel-title">${groupTitle(group)}</div>`
-    + promptList.filter(prompt => prompt.group === group).map(prompt => `<div class="prompt-row"><div class="pill pill-full queue-pill prompt-pill"><span class="pill-text"><span class="pill-title">${escapeText(prompt.name)}</span><span class="pill-sentence">${escapeText(prompt.does)}</span></span>`
-      + sizeControl(prompt) + `<span class="length">${lengthWords(prompt)}</span>` + promptCost(prompt) + caretButton(prompt.name) + `</div>`
-      + wordsFrame(`<div class="step-keys">${sentKey(false)}</div>${prompt.also.length ? `<div>Also: ${escapeText(prompt.also.join(" "))}</div>` : ""}${promptWords(sentPrompt(prompt))}`) + `</div>`).join("") + `</div>`).join("");
+  const sharing = prompt.sized ? [] : [...promptSteps, ...promptList].filter(each => each.job === prompt.job && each.key !== prompt.key).map(each => each.name);
+  return menuPrimitive({ label: "Size", aria: `Size of model for ${prompt.name}`, title: sharing.length ? `The same size for ${sharing.join(" and ")}` : "", data: { size: prompt.key }, disabled: busy, value: prompt.size, choices: [...new Set(["Small", "Medium", "Large", prompt.size])].map(size => [size, named(size)]) });
 }
 
-// A tier or team by its name, with its metal's badge; one that is only a metal is its badge.
 const METALS = ["Bronze", "Silver", "Gold"];
-function groupTitle(group) {
-  const metal = METALS.find(each => group.startsWith(each));
-  return (group === metal ? "" : `<span>${escapeText(group)}</span>`) + tierBadge(metal) + (RULE_PICTURES[group] ? informationButton(group) : "");
-}
+// A tier or a team as its heading over its rows; a tier's heading is in its own metal, as it is on the conversation pages.
+const tierPanel = (name, does, inner, more = "") => { const metal = METALS.find(each => name.startsWith(each)); return `<div class="panel prompt-tier"><div class="tier-band${metal ? " tier-line-" + metal : ""}"><span class="tier-name">${escapeText(name)}</span>${RULE_PICTURES[name] ? informationButton(name) : ""}<span class="tier-does">${escapeText(does || "")}</span>${more}</div>${inner}</div>`; };
 
 function drawPrompts(prompts) {
   keepPromptWords(prompts);
-  const shown = prompts.filter(prompt => !prompt.paused);
+  // A prompt is told from the others by the name it was first given, which stays when it is called something else.
+  const shown = prompts.filter(prompt => !prompt.paused).map(prompt => ({ ...prompt, key: prompt.key || prompt.name }));
   promptSteps = shown.filter(prompt => prompt.changeable);
   promptList = shown.filter(prompt => !prompt.changeable);
   drawPromptSteps();
-  drawPromptList();
 }
 
 // A size chosen for a job is every one of its prompts', so each is drawn again with what it now runs on and costs; what is typed in one stays.
@@ -3609,133 +3553,146 @@ async function saveJobSize(prompt, size) {
     const answer = await callTool("set_model", { job: prompt.job, size: size });
     const now = (await callTool("get_prompts", {})).prompts || [];
     [...promptSteps, ...promptList].filter(each => each.job === prompt.job).forEach(each => {
-      const { size, model, cost } = now.find(one => one.name === each.name) || each;
+      const { size, model, cost } = now.find(one => (one.key || one.name) === each.key) || each;
       Object.assign(each, { size, model, cost });
     });
     $("promptsStatus").textContent = answer.message || "";
   } catch (error) { sayFailed($("promptsStatus"), "The size may not be saved, choose it again", error); }
   drawPromptSteps();
-  drawPromptList();
 }
 
 const promptSaver = by => by === "deploy" ? "the deploy" : by === "eve" ? "eve, with your press" : whoName(by);
 const promptVersion = version => `v${version.version}, ${savedStamp(version.savedAt)}, ${promptSaver(version.savedBy)}`;
 
-// The prompts a try runs, in the order they are asked, those turned off among them. What is being done to each is kept here by its name and never read off
-// the page, so a step drawn again loses nothing that was typed.
-let promptSteps = [], tryLanes = [];
+// The prompts that can be changed, in the order they are asked, those turned off among them, and those whose words are in the code. What is being done to each is kept here by its key and never read off
+// the page, so one drawn again loses nothing that was typed.
+let promptSteps = [], promptList = [], tryLanes = [];
 const stepStates = {};
-const stepState = name => stepStates[name] || (stepStates[name] = {});
+const stepState = key => stepStates[key] || (stepStates[key] = {});
 const addState = tier => stepState(`Add ${tier}`);
-const stepElement = name => [...$("promptSteps").querySelectorAll("[data-prompt]")].find(step => step.dataset.prompt === name);
+const promptOf = key => promptSteps.find(each => each.key === key) || promptList.find(each => each.key === key);
+const stepElement = key => [...$("configurePrompts").querySelectorAll("[data-prompt]")].find(step => step.dataset.prompt === key);
 const tierSteps = tier => promptSteps.filter(prompt => prompt.tier === tier);
 
-// The left of a step: its keys, its words in their box, to read, to change or as every version, and what is so of it beneath.
-function stepWords(prompt) {
-  const state = stepState(prompt.name), beside = tierSteps(prompt.tier), at = beside.indexOf(prompt);
+// The one line a prompt is until it is pressed: its place, its name, what it does, on or off, its size and what a call costs, with the last day's on hover.
+const promptLine = (prompt, state, at) => `<div class="prompt-line"><span class="prompt-place${prompt.changeable ? " runs" : ""}">${prompt.changeable ? at + 1 : ""}</span><span class="prompt-name">${escapeText(prompt.name)}</span><span class="prompt-does">${escapeText(prompt.does)}</span>`
+  + `<span class="prompt-state">${prompt.changeable ? prompt.inUse ? "On" : "Off" : ""}</span><span class="prompt-size">${sizeControl(prompt, state.busy)}</span>`
+  + `<span class="prompt-cost" title="${escapeText(prompt.cost ? prompt.cost.says : "")}">${escapeText(prompt.cost ? prompt.cost.call : "")}</span>`
+  + buttonPrimitive({ drawn: state.open ? "collapse" : "expand", title: "Press to expand or collapse", label: `The words of ${prompt.name}`, expanded: !!state.open, data: { open: "" } }) + `</div>`;
+
+// An opened prompt's keys, and at their right what is so of it.
+function promptKeys(prompt, state) {
+  const beside = tierSteps(prompt.tier), at = beside.indexOf(prompt);
   const key = (press, drawn, title, more) => buttonPrimitive({ drawn: drawn, title: title, data: { press: press }, disabled: state.busy, ...more });
-  const sentences = (kind, lines) => lines.map(line => `<div class="${kind}">${kind === "out" ? "Out" : "In"}: ${escapeText(line)}</div>`).join("");
-  const keys = state.mode === "edit" ? key("save", "save", "Save", { main: true }) + key("cancel", "cancel", "Cancel") + (prompt.inUse ? key("try", "tryIt", "Try These Words") : "")
+  const facts = [prompt.saved ? promptVersion(prompt.saved) : "The words in the code", lengthWords(prompt), prompt.cost ? prompt.cost.day : ""].filter(Boolean);
+  return `<div class="prompt-keys">` + (state.mode === "edit" ? `<input data-typed="name" maxlength="40" aria-label="Its name" title="Its name" value="${escapeText(state.name)}"${state.busy ? " readonly" : ""}>` + key("save", "save", "Save", { main: true }) + key("cancel", "cancel", "Cancel") + (prompt.inUse ? key("try", "tryIt", "Try These Words") : "")
     : state.mode === "versions" ? key("cancel", "cancel", "Close Versions")
-    : key("edit", "edit", "Edit") + key("versions", "versions", "Versions") + key("copy", "copy", "Copy")
+    : (prompt.changeable ? key("edit", "edit", "Edit") + key("versions", "versions", "Versions") : "") + key("copy", "copy", "Copy")
       + (prompt.movable ? key("up", "up", "Move Up", { disabled: state.busy || at === 0 }) + key("down", "down", "Move Down", { disabled: state.busy || at === beside.length - 1 })
-        + (prompt.inUse ? key("off", "off", "Turn Off") : key("on", "on", "Turn On")) : "") + sizeControl(prompt, state.busy);
-  const sent = state.mode === "edit" ? "" : sentKey(state.sent);
-  const words = state.mode === "edit" ? `<textarea class="step-box" data-typed="words" aria-label="${escapeText(prompt.name)} words"${state.busy ? " readonly" : ""}>${escapeText(state.words)}</textarea>`
-    : `<div class="step-box" tabindex="0" role="region" aria-label="${escapeText(prompt.name)} ${state.mode === "versions" ? "versions" : "words"}">` + (state.mode !== "versions" ? promptWords(prompt.words)
+        + (prompt.inUse ? key("off", "off", "Turn Off") : key("on", "on", "Turn On")) : ""))
+    + `<span class="prompt-facts">${escapeText(facts.join(" | "))}</span></div>`;
+}
+
+// An opened prompt's words in their box, to read, to change or as every version.
+function promptBox(prompt, state) {
+  const sentences = (kind, lines) => lines.map(line => `<div class="${kind}">${kind === "out" ? "Out" : "In"}: ${escapeText(line)}</div>`).join("");
+  return state.mode === "edit" ? `<textarea class="prompt-box" data-typed="words" aria-label="${escapeText(prompt.name)} words"${state.busy ? " readonly" : ""}>${escapeText(state.words)}</textarea>`
+    : `<div class="prompt-box" tabindex="0" role="region" aria-label="${escapeText(prompt.name)} ${state.mode === "versions" ? "versions" : "words"}">` + (state.mode !== "versions" ? promptWords(prompt.words)
       : state.versions.map((version, index) => `<div class="version"><div class="prompt-foot"><span>${escapeText(promptVersion(version))}</span>`
         + (index ? buttonPrimitive({ words: "Put Back", data: { press: "back", version: version.version }, disabled: state.busy }) : "<b>In use</b>") + `</div>`
         + (version.because ? `<div>${escapeText(version.because)}</div>` : "") + sentences("out", version.out) + sentences("in", version.in)
         + (index ? caretButton(`${prompt.name}, version ${version.version}`) + wordsFrame(promptWords(version.words)) : "") + `</div>`).join("")) + `</div>`;
-  const facts = [prompt.saved ? promptVersion(prompt.saved) : "The words in the code", lengthWords(prompt)];
-  const why = state.mode !== "edit" ? "" : `<input data-typed="because" placeholder="Why, in a few words" maxlength="300" aria-label="Why" value="${escapeText(state.because || "")}"${state.busy ? " readonly" : ""}>` + (prompt.beforeSaving ? `<div>${escapeText(prompt.beforeSaving)}</div>` : "");
-  return `<div class="step-keys">${keys}${sent}</div>${words}<div class="step-below">${why}`
-    + (prompt.adds ? `<details class="developers-part" title="Press to expand or collapse"><summary>Added by eve beneath these words</summary><div class="step-adds">${escapeText(prompt.adds)}</div></details>` : "")
-    + `<div>${escapeText(facts.join(" | "))}</div><div class="says" role="status">${state.says || ""}</div></div>`;
 }
 
-// A widget as the Dashboard draws one, its tier in its metal beside its name; a tier of nodes wears the metal its name opens with.
-const stepPanel = (tier, name, inner, more = {}) => `<div class="panel widget prompt-step"${more.prompt ? ` data-prompt="${escapeText(more.prompt)}"` : ""}><div class="panel-title"><span>${escapeText(name)}</span>${tierBadge(tier.split(" ")[0])}`
-  + (more.off ? `<span class="state-badge none">Off</span>` : "") + `${more.cost || ""}${more.does ? `<span class="heading-status">${escapeText(more.does)}</span>` : ""}</div>${inner}</div>`;
+// Beneath an opened prompt's words: a comment for who wants to leave one, and what eve sends besides.
+const promptBelow = (prompt, state) => (state.mode !== "edit" ? "" : expandPrimitive("Add a comment", `<input data-typed="because" maxlength="300" aria-label="A comment" value="${escapeText(state.because || "")}"${state.busy ? " readonly" : ""}>`, { open: !!state.because })
+    + (prompt.beforeSaving ? `<div>${escapeText(prompt.beforeSaving)}</div>` : ""))
+  + (prompt.also.length ? `<div>Also: ${escapeText(prompt.also.join(" "))}</div>` : "") + (prompt.adds ? expandPrimitive("Added by eve beneath these words", `<div class="step-adds">${escapeText(prompt.adds)}</div>`) : "");
 
+// A prompt whole: its line, and beneath it what is open of it. What it gave has a place only once something was tried.
+function promptRow(prompt, at) {
+  const state = stepState(prompt.key);
+  return `<div class="prompt${prompt.inUse === false ? " off" : ""}" data-prompt="${escapeText(prompt.key)}">${promptLine(prompt, state, at)}<div class="prompt-inside">${state.open ? promptKeys(prompt, state) : ""}`
+    + `<div class="prompt-sides"><div data-side="words"${state.open ? "" : " hidden"}>${state.open ? promptBox(prompt, state) : ""}</div><div data-side="preview"${state.mode === "edit" ? "" : " hidden"}><div class="prompt-box" tabindex="0" role="region" aria-label="How ${escapeText(prompt.name)} reads"><div class="as-read rules">${state.mode === "edit" ? markdownHtml(state.words) : ""}</div></div></div>`
+    + `<div data-side="answer" hidden><div class="prompt-box" tabindex="0" role="region" aria-label="What ${escapeText(prompt.name)} gave"><div class="prompt-gave-heading"><span>What it gave</span><span class="step-spend"></span></div><div data-side="gave"></div></div></div></div>`
+    + `<div class="says" role="status">${state.says || ""}</div>${state.open ? `<div class="prompt-below">${promptBelow(prompt, state)}</div>` : ""}</div></div>`;
+}
+
+const addButton = tier => stepState(`Add ${tier}`).mode ? "" : `<span data-tier="${escapeText(tier)}">${buttonPrimitive({ words: "Add", title: `Add a ${tier} prompt`, data: { press: "add" } })}</span>`;
 function addingStep(tier) {
   const state = addState(tier);
   const typed = (field, tag, more) => `<${tag} data-typed="${field}" ${more}${state.busy ? " readonly" : ""}`;
-  return `<div data-tier="${escapeText(tier)}">` + (!state.mode ? buttonPrimitive({ words: `Add a ${tier} Prompt`, icon: "E710", data: { press: "add" } })
-    : stepPanel(tier, `New ${tier} Prompt`, `<div class="step-keys">${buttonPrimitive({ drawn: "save", title: "Save", main: true, data: { press: "saveNew" }, disabled: state.busy })}${buttonPrimitive({ drawn: "cancel", title: "Cancel", data: { press: "cancelNew" }, disabled: state.busy })}</div>`
-      + typed("name", "input", `placeholder="Its name, two words as a guide" maxlength="40" aria-label="Its name" value="${escapeText(state.name || "")}"`) + ">"
-      + typed("words", "textarea", `class="step-box" placeholder="What it is to do. It goes last, and is in use within a minute of saving." aria-label="Its words"`) + `>${escapeText(state.words || "")}</textarea>`
-      + `<div class="says" role="status">${state.says || ""}</div>`)) + `</div>`;
+  return !state.mode ? "" : `<div class="prompt" data-tier="${escapeText(tier)}"><div class="prompt-inside"><div class="prompt-keys">` + typed("name", "input", `placeholder="Its name, a verb and a noun" maxlength="40" aria-label="Its name" value="${escapeText(state.name || "")}"`) + ">"
+    + buttonPrimitive({ drawn: "save", title: "Save", main: true, data: { press: "saveNew" }, disabled: state.busy }) + buttonPrimitive({ drawn: "cancel", title: "Cancel", data: { press: "cancelNew" }, disabled: state.busy }) + `</div>`
+    + `<div class="prompt-sides"><div>` + typed("words", "textarea", `class="prompt-box" placeholder="What it is to do. It goes last, and is in use within a minute of saving." aria-label="Its words"`) + `>${escapeText(state.words || "")}</textarea></div></div><div class="says" role="status">${state.says || ""}</div></div></div>`;
 }
 
-// The three sides of a step: its words, how they will read while they are edited, and what they gave.
-const stepSides = prompt => `<div class="step-sides"><div data-side="words"></div><div data-side="preview" hidden><div class="step-keys">As it reads</div><div class="step-box" tabindex="0" role="region" aria-label="How ${escapeText(prompt.name)} reads"><div class="as-read rules"></div></div></div>`
-  + `<div data-side="answer"><div class="step-keys">What it gave<span class="step-spend"></span></div><div class="step-box" data-side="gave" tabindex="0" role="region" aria-label="What ${escapeText(prompt.name)} gave"></div></div></div>`;
-// A tier's heading over its steps, which says once what they do between them.
-const tierHeading = (tier, does) => `<div class="widget tier-heading"><div class="panel-title">${groupTitle(tier)}<span class="heading-status">${escapeText(does || "")}</span></div></div>`;
-
-// Every step again, and the button pressed last still the one a keyboard is on.
+// Every prompt again, and the button pressed last still the one a keyboard is on.
 function drawPromptSteps() {
-  const focused = document.activeElement && document.activeElement.closest && document.activeElement.closest("#promptSteps [data-press]");
-  const [on, press] = focused ? [(focused.closest("[data-prompt]") || { dataset: {} }).dataset.prompt, focused.dataset.press] : [];
-  $("promptSteps").innerHTML = [...new Set(promptSteps.map(prompt => prompt.tier))].map(tier => tierHeading(tier, tierSteps(tier)[0].tierDoes) + tierSteps(tier).map(prompt =>
-    stepPanel(prompt.tier, prompt.name, stepSides(prompt), { prompt: prompt.name, does: prompt.does, off: !prompt.inUse, cost: promptCost(prompt) })).join("") + (tierSteps(tier).some(prompt => prompt.movable) ? addingStep(tier) : "")).join("");
-  promptSteps.forEach(prompt => drawStepWords(prompt.name));
+  const kept = keyboardAt();
+  const rows = prompts => `<div class="alternating">${prompts.map(promptRow).join("")}`;
+  $("promptSteps").innerHTML = [...new Set(promptSteps.map(prompt => prompt.tier))].map(tier => { const own = tierSteps(tier), grows = own.some(prompt => prompt.movable); return tierPanel(tier, own[0].tierDoes, rows(own) + (grows ? addingStep(tier) : "") + `</div>`, grows ? addButton(tier) : ""); }).join("");
+  $("promptGroups").innerHTML = [...new Set(promptList.map(prompt => prompt.group))].map(group => tierPanel(group, "", rows(promptList.filter(prompt => prompt.group === group)) + `</div>`)).join("");
   drawTry();
-  const again = on && stepElement(on) && stepElement(on).querySelector(`[data-press="${press}"]`);
-  if (again) again.focus({ preventScroll: true });
+  kept();
 }
-
-function drawStepWords(name) {
-  const step = stepElement(name), prompt = promptSteps.find(each => each.name === name);
+function drawStep(key) {
+  const step = stepElement(key), prompt = promptOf(key);
   if (!step || !prompt) return;
-  const state = stepState(name), side = step.querySelector('[data-side="words"]'), editing = state.mode === "edit";
-  side.innerHTML = stepWords(prompt);
-  side.classList.toggle("show-sent", state.sent === true && !editing);
-  step.querySelector(".step-sides").classList.toggle("editing", editing);
-  step.querySelector('[data-side="preview"]').hidden = !editing;
-  if (editing) drawStepPreview(step, state.words);
+  const kept = keyboardAt();
+  step.outerHTML = promptRow(prompt, prompt.changeable ? tierSteps(prompt.tier).indexOf(prompt) : 0);
+  drawTry();
+  kept();
 }
-const drawStepPreview = (step, words) => { step.querySelector('[data-side="preview"] .as-read').innerHTML = markdownHtml(words); };
+// Where a keyboard is, given back once what it was on is drawn again.
+function keyboardAt() {
+  const focused = document.activeElement && document.activeElement.closest && document.activeElement.closest("#configurePrompts [data-prompt] button");
+  if (!focused) return () => { };
+  const key = focused.closest("[data-prompt]").dataset.prompt, find = focused.dataset.press ? `[data-press="${focused.dataset.press}"]` : focused.dataset.open === "" ? "[data-open]" : null;
+  return () => { const again = find && stepElement(key) && stepElement(key).querySelector(find); if (again) again.focus({ preventScroll: true }); };
+}
 
 // One that is refused or fails leaves what was typed where it is; true when it was saved.
-async function savePrompt(name, change, again) {
-  const prompt = promptSteps.find(each => each.name === name), state = stepState(name);
+async function savePrompt(key, change, again) {
+  const prompt = promptOf(key), state = stepState(key);
   Object.assign(state, { busy: true, says: "Saving" });
-  drawStepWords(name);
+  drawStep(key);
   let saved = false;
   try {
-    const answer = await callTool("set_prompt", { name: name, readVersion: prompt.saved ? prompt.saved.version : undefined, ...change });
+    const answer = await callTool("set_prompt", { name: prompt.name, readVersion: prompt.saved ? prompt.saved.version : undefined, ...change });
     saved = answer.saved === true;
     state.says = escapeText(answer.message || "Not saved");
     if (saved) {
-      if (change.words !== undefined || change.version !== undefined) stepStates[name] = { says: state.says, sent: state.sent };
+      if (change.words !== undefined || change.version !== undefined || change.newName !== undefined) stepStates[key] = { says: state.says, open: true };
       takePrompt(answer.prompts[0]);
-      sayOnce(name);
+      sayOnce(key);
     }
   } catch (error) { state.says = failedWords(`The prompt may not be saved, press ${again} again`, error); }
-  stepState(name).busy = false;
-  if (saved) drawPromptSteps(); else drawStepWords(name);
+  stepState(key).busy = false;
+  if (saved) drawPromptSteps(); else drawStep(key);
   return saved;
 }
 
 // What a save said goes after a while, unless something else has been said there since.
 const SAID_MILLISECONDS = 8000;
-function sayOnce(name) {
-  const said = stepState(name).says;
+function sayOnce(key) {
+  const said = stepState(key).says;
   setTimeout(() => {
-    const state = stepState(name), step = stepElement(name);
+    const state = stepState(key), step = stepElement(key);
     if (state.says !== said || state.busy) return;
     state.says = "";
-    if (step) step.querySelector('[data-side="words"] .says').textContent = "";
+    if (step) step.querySelector(".says").textContent = "";
   }, SAID_MILLISECONDS);
 }
 
-// A prompt as it now stands, in its place among its tier's.
+// A prompt as it now stands, in its place among its tier's; one called something else keeps what a try said of it, and is so called wherever it is shown.
 function takePrompt(now) {
-  const tiers = [...new Set(promptSteps.map(prompt => prompt.tier))];
-  promptSteps = [...promptSteps.filter(prompt => prompt.name !== now.name), now]
+  now = { ...now, key: now.key || now.name };
+  const was = promptOf(now.key), tiers = [...new Set(promptSteps.map(prompt => prompt.tier))];
+  if (was) tryLanes.filter(lane => lane.answer).forEach(lane => lane.answer.calls.filter(call => call.prompt === was.name).forEach(call => call.prompt = now.name));
+  promptSteps = [...promptSteps.filter(prompt => prompt.key !== now.key), now]
     .sort((a, b) => tiers.indexOf(a.tier) - tiers.indexOf(b.tier) || a.position - b.position || (a.name < b.name ? -1 : 1));
+  keepPromptWords([...promptSteps, ...promptList]);
 }
 
 // The place that puts the prompt at one place of a tier's a step up or down: a number between its new neighbors, or null when none is left between them.
@@ -3749,46 +3706,54 @@ function placeBetween(places, at, up) {
 async function movePrompt(prompt, up) {
   const beside = tierSteps(prompt.tier), at = beside.indexOf(prompt), other = beside[at + (up ? -1 : 1)], place = placeBetween(beside.map(each => each.position), at, up);
   const again = up ? "Move Up" : "Move Down", from = prompt.position;
-  if (place !== null) return savePrompt(prompt.name, { position: place }, again);
+  if (place !== null) return savePrompt(prompt.key, { position: place }, again);
   // With no number left between, the two trade theirs.
-  return await savePrompt(prompt.name, { position: other.position }, again) && savePrompt(other.name, { position: from }, again);
+  return await savePrompt(prompt.key, { position: other.position }, again) && savePrompt(other.key, { position: from }, again);
 }
 
 const STEP_PRESSES = {
-  edit: prompt => { Object.assign(stepState(prompt.name), { mode: "edit", words: prompt.words, because: "", says: "" }); drawStepWords(prompt.name); stepElement(prompt.name).querySelector("textarea").focus(); },
-  cancel: prompt => { stepStates[prompt.name] = { sent: stepState(prompt.name).sent }; drawStepWords(prompt.name); },
-  save: prompt => savePrompt(prompt.name, { words: stepState(prompt.name).words, because: stepState(prompt.name).because }, "Save"),
-  try: prompt => runTry(prompt.name),
-  back: (prompt, button) => savePrompt(prompt.name, { version: Number(button.dataset.version) }, "Put Back"),
+  edit: prompt => { Object.assign(stepState(prompt.key), { mode: "edit", words: prompt.words, name: prompt.name, because: "", says: "" }); drawStep(prompt.key); stepElement(prompt.key).querySelector("textarea").focus(); },
+  cancel: prompt => { stepStates[prompt.key] = { open: true }; drawStep(prompt.key); },
+  // Only what was changed is sent, so a new name alone leaves the words' version as it was read, and a press with nothing changed closes the box.
+  save: prompt => {
+    const { words, name, because } = stepState(prompt.key), change = {};
+    if (words !== prompt.words) change.words = words;
+    if (name.trim() !== prompt.name) change.newName = name.trim();
+    if (!Object.keys(change).length) return STEP_PRESSES.cancel(prompt);
+    if (change.newName === "") { stepState(prompt.key).says = "Not saved: it needs a name"; return drawStep(prompt.key); }
+    return savePrompt(prompt.key, { ...change, ...(because && because.trim() ? { because: because.trim() } : {}) }, "Save");
+  },
+  try: prompt => runTry(prompt.key),
+  back: (prompt, button) => savePrompt(prompt.key, { version: Number(button.dataset.version) }, "Put Back"),
   up: prompt => movePrompt(prompt, true),
   down: prompt => movePrompt(prompt, false),
-  on: prompt => savePrompt(prompt.name, { inUse: true }, "Turn On"),
+  on: prompt => savePrompt(prompt.key, { inUse: true }, "Turn On"),
   off: prompt => {
-    const state = stepState(prompt.name);
+    const state = stepState(prompt.key);
     // The only one left does all its tier's work, so that takes a second press, made while the warning still stands there.
     const warning = escapeText(`This is the only ${prompt.tier} prompt in use. With it off, nothing is remembered. Press Turn Off again to do it.`);
     if (state.says !== warning && tierSteps(prompt.tier).every(each => each === prompt || !each.inUse)) {
       state.says = warning;
-      return drawStepWords(prompt.name);
+      return drawStep(prompt.key);
     }
-    return savePrompt(prompt.name, { inUse: false }, "Turn Off");
+    return savePrompt(prompt.key, { inUse: false }, "Turn Off");
   },
   copy: async prompt => {
-    try { await navigator.clipboard.writeText(prompt.words); stepState(prompt.name).says = "Copied"; } catch (error) { stepState(prompt.name).says = "Not copied"; }
-    drawStepWords(prompt.name);
+    try { await navigator.clipboard.writeText(prompt.words); stepState(prompt.key).says = "Copied"; } catch (error) { stepState(prompt.key).says = "Not copied"; }
+    drawStep(prompt.key);
   },
   versions: async prompt => {
-    const state = stepState(prompt.name);
+    const state = stepState(prompt.key);
     Object.assign(state, { busy: true, says: "Reading the versions" });
-    drawStepWords(prompt.name);
+    drawStep(prompt.key);
     try { Object.assign(state, { versions: (await callTool("get_prompts", { name: prompt.name, history: true })).history || [], mode: "versions", says: "" }); }
     catch (error) { state.says = failedWords("The versions could not be read, press Versions again", error); }
     state.busy = false;
-    drawStepWords(prompt.name);
+    drawStep(prompt.key);
   }
 };
 const ADD_PRESSES = {
-  add: tier => { addState(tier).mode = "edit"; drawPromptSteps(); [...$("promptSteps").querySelectorAll("[data-tier]")].find(box => box.dataset.tier === tier).querySelector("input").focus(); },
+  add: tier => { addState(tier).mode = "edit"; drawPromptSteps(); [...$("promptSteps").querySelectorAll(".prompt[data-tier]")].find(box => box.dataset.tier === tier).querySelector("input").focus(); },
   cancelNew: tier => { delete stepStates[`Add ${tier}`]; drawPromptSteps(); },
   saveNew: async tier => {
     const state = addState(tier);
@@ -3796,27 +3761,34 @@ const ADD_PRESSES = {
     drawPromptSteps();
     try {
       const answer = await callTool("set_prompt", { name: state.name || "", tier: tier, words: state.words || "" });
-      if (answer.saved) { takePrompt(answer.prompts[0]); stepState(answer.prompts[0].name).says = escapeText(answer.message); delete stepStates[`Add ${tier}`]; }
+      if (answer.saved) { const added = answer.prompts[0]; takePrompt(added); stepState(added.key || added.name).says = escapeText(answer.message); delete stepStates[`Add ${tier}`]; }
       else state.says = escapeText(answer.message || "Not saved");
     } catch (error) { state.says = failedWords("The prompt may not be saved, press Save again", error); }
     state.busy = false;
     drawPromptSteps();
   }
 };
-$("promptSteps").addEventListener("click", event => {
-  const button = event.target.closest("[data-press]"), step = button && button.closest("[data-prompt]");
-  if (!button) return;
-  if (step) STEP_PRESSES[button.dataset.press](promptSteps.find(prompt => prompt.name === step.dataset.prompt), button);
-  else ADD_PRESSES[button.dataset.press](button.closest("[data-tier]").dataset.tier);
+$("configurePrompts").addEventListener("click", event => {
+  const button = event.target.closest("[data-press]"), step = event.target.closest("[data-prompt]");
+  if (button && step) return void STEP_PRESSES[button.dataset.press](promptOf(step.dataset.prompt), button);
+  if (button) return void ADD_PRESSES[button.dataset.press](button.closest("[data-tier]").dataset.tier);
+  // The whole line opens and closes a prompt; one being edited stays open, so nothing typed is hidden.
+  const line = event.target.closest(".prompt-line");
+  if (!line || event.target.closest("select, label")) return;
+  const state = stepState(step.dataset.prompt);
+  if (state.mode === "edit") return;
+  state.open = !state.open;
+  if (!state.open) delete state.mode;
+  drawStep(step.dataset.prompt);
 });
-$("promptSteps").addEventListener("input", event => {
+$("configurePrompts").addEventListener("input", event => {
   const field = event.target.dataset.typed, step = event.target.closest("[data-prompt]");
   if (field) (step ? stepState(step.dataset.prompt) : addState(event.target.closest("[data-tier]").dataset.tier))[field] = event.target.value;
-  if (step && field === "words") drawStepPreview(step, event.target.value);
+  if (step && field === "words") step.querySelector('[data-side="preview"] .as-read').innerHTML = markdownHtml(event.target.value);
 });
 $("configurePrompts").addEventListener("change", event => {
-  const name = event.target.dataset.size, prompt = name && [...promptSteps, ...promptList].find(each => each.name === name);
-  if (prompt) prompt.sized ? savePrompt(name, { size: event.target.value }, "the size") : saveJobSize(prompt, event.target.value);
+  const prompt = event.target.dataset.size && promptOf(event.target.dataset.size);
+  if (prompt) prompt.sized ? savePrompt(prompt.key, { size: event.target.value }, "the size") : saveJobSize(prompt, event.target.value);
 });
 
 // A model's reply as a person reads it: its JSON as named lines, and anything else as it came.
@@ -3861,22 +3833,24 @@ function drawTry() {
   const sides = (drawn, same) => same || started.length < 2 ? (tryLanes.length > 1 ? `<div><b>${same ? "The same for both" : started[0].title}</b></div>` : "") + drawn(started[0])
     : `<div class="step-lanes two">${started.map(lane => `<div><b>${lane.title}</b>${drawn(lane)}</div>`).join("")}</div>`;
   promptSteps.forEach(prompt => {
-    const step = stepElement(prompt.name), asked = lane => lane.answer.calls.filter(one => one.prompt === prompt.name), keys = lane => asked(lane).map(one => one.key).join();
+    const step = stepElement(prompt.key), asked = lane => lane.answer.calls.filter(one => one.prompt === prompt.name), keys = lane => asked(lane).map(one => one.key).join();
     if (!step) return;
     const same = started.length > 1 && started.every(lane => asked(lane).length && keys(lane) === keys(started[0]));
     const alone = same || started.length === 1;
-    step.querySelector(".step-spend").textContent = alone ? trySpend(asked(started[0])) : "";
-    step.querySelector('[data-side="gave"]').innerHTML = !prompt.inUse ? "Off, so a try leaves it out" : !tryLanes.length ? "Nothing tried yet" : !started.length ? "Not asked yet"
+    step.querySelector(".step-spend").textContent = alone && started.length ? trySpend(asked(started[0])) : "";
+    const answered = started.some(lane => asked(lane).length || (prompt.tried && lane.answer.done));
+    step.querySelector('[data-side="answer"]').hidden = !answered;
+    step.querySelector('[data-side="gave"]').innerHTML = !answered ? ""
       : sides(lane => (alone ? "" : `<div>${escapeText(trySpend(asked(lane)))}</div>`) + (asked(lane).map(tryCall).join("") || `<div>${lane.answer.done ? "Not asked" : "Not asked yet"}</div>`), same);
   });
-  $("tryResult").innerHTML = !started.some(lane => lane.answer.done) ? "" : stepPanel("Silver", "What would be remembered", sides(lane => lane.answer.silver.map(memory).join("") || `<div>${escapeText(lane.answer.done ? lane.answer.message : "Not made yet")}</div>`, false))
-    + stepPanel("Gold", "What would be joined", sides(lane => lane.answer.done && lane.answer.gold ? goldTried(lane.answer.gold) : "<div>Not made yet</div>", false))
-    + stepPanel("Silver", "What would be on the graph", sides(lane => lane.answer.done ? graphTried(lane.answer.graph) : "<div>Not made yet</div>", false));
+  $("tryResult").innerHTML = !started.some(lane => lane.answer.done) ? "" : tierPanel("Silver Chunk", "What would be remembered", `<div class="try-result">` + sides(lane => lane.answer.silver.map(memory).join("") || `<div>${escapeText(lane.answer.done ? lane.answer.message : "Not made yet")}</div>`, false) + `</div>`)
+    + tierPanel("Gold Chunk", "What would be joined", `<div class="try-result">` + sides(lane => lane.answer.done && lane.answer.gold ? goldTried(lane.answer.gold) : "<div>Not made yet</div>", false) + `</div>`)
+    + tierPanel("Silver Node", "What would be on the graph", `<div class="try-result">` + sides(lane => lane.answer.done ? graphTried(lane.answer.graph) : "<div>Not made yet</div>", false) + `</div>`);
 }
 
 // The words being edited that differ from the saved ones, by their prompt; one that is off is in no try.
-const unsavedPrompts = () => Object.fromEntries(promptSteps.filter(prompt => prompt.inUse && stepState(prompt.name).mode === "edit" && stepState(prompt.name).words.trim() !== prompt.words.trim())
-  .map(prompt => [prompt.name, stepState(prompt.name).words]));
+const unsavedPrompts = () => Object.fromEntries(promptSteps.filter(prompt => prompt.inUse && stepState(prompt.key).mode === "edit" && stepState(prompt.key).words.trim() !== prompt.words.trim())
+  .map(prompt => [prompt.name, stepState(prompt.key).words]));
 
 // Every reply so far goes back with each ask, so no call is made twice and the unsaved words are held against the very same replies up to where they differ.
 const MOST_TRY_STEPS = 30;
@@ -3897,7 +3871,7 @@ async function runTry(from) {
     $("tryStatus").innerHTML = html;
     if (!from) return;
     stepState(from).says = html;
-    const says = stepElement(from) && stepElement(from).querySelector('[data-side="words"] .says');
+    const says = stepElement(from) && stepElement(from).querySelector(".says");
     if (says) says.innerHTML = html;
   };
   if ($("tryRun").disabled) return;
@@ -3930,20 +3904,9 @@ async function loadPrompts() {
     // The models' names are a help and not needed, so the prompts are shown without them when they can't be read.
     const [answer, models] = await Promise.all([callTool("get_prompts", {}), callTool("get_models", {}).catch(() => ({}))]);
     modelSizes = models.sizes || []; modelsHeld = models.held || [];
+    $("modelSizes").innerHTML = sizePills();
     drawPrompts(answer.prompts || []);
   });
-}
-
-// A choice is one press, so nothing else is chosen while it saves; one that fails is drawn again as it stands, never as it was asked.
-async function saveModel(job, size) {
-  $("jobModels").querySelectorAll("select").forEach(select => select.disabled = true);
-  $("modelsStatus").textContent = "Saving";
-  try {
-    const answer = await callTool("set_model", { job: job, size: size });
-    drawModels(answer);
-    $("modelsStatus").textContent = answer.message || "";
-    markUpdated($("modelsStatus"));
-  } catch (error) { await loadModels(); sayFailed($("modelsStatus"), "The size was not saved, choose it again", error); }
 }
 
 async function loadEnrichSettings() {
@@ -3989,7 +3952,7 @@ async function loadBenchmarks() {
     const loaded = benchmarkList.filter(set => set.loaded > 0);
     ["questionsFlavor", "questionSetsFlavor"].forEach(id => {
       const chosen = $(id).value;
-      $(id).innerHTML = (loaded.length ? loaded : benchmarkList).map(set => `<option value="${escapeText(set.id)}">${escapeText(set.title)}</option>`).join("");
+      $(id).innerHTML = menuChoices({ choices: (loaded.length ? loaded : benchmarkList).map(set => [set.id, set.title]) });
       if (chosen) $(id).value = chosen;
     });
   }
@@ -4129,7 +4092,7 @@ async function loadQuestionSets() {
     const answer = await callTool("get_question_sets", args);
     if (answer.message) return answer.message;
     questionSetsAnswer = answer;
-    $("questionSetsVersion").innerHTML = (answer.versions || []).map(version => `<option${version === answer.version ? " selected" : ""}>${escapeText(version)}</option>`).join("");
+    $("questionSetsVersion").innerHTML = menuChoices({ choices: answer.versions || [], value: answer.version });
     if (!(answer.strata || []).length) { $("questionSetsTable").innerHTML = $("questionSetsBars").innerHTML = $("questionSetDetail").innerHTML = ""; return "This set is not loaded; import it on Benchmarks."; }
     drawQuestionSets();
     return `${answer.total} (read ${formatClock(new Date())}).`;
@@ -4140,7 +4103,7 @@ async function newQuestionSetVersion() {
   $("questionSetsNew").disabled = true;
   try {
     const answer = await callTool("add_question_set_version", {});
-    $("questionSetsVersion").innerHTML = `<option selected>${escapeText(answer.version)}</option>`;
+    $("questionSetsVersion").innerHTML = menuChoices({ choices: [answer.version], value: answer.version });
     await loadQuestionSets();
   } catch (error) { sayFailed($("questionSetsStatus"), "No new version was saved, press New version again", error); }
   finally { $("questionSetsNew").disabled = false; }
@@ -4150,7 +4113,7 @@ async function newQuestionSetVersion() {
 <script data-file="information">
 // What the i beside a thing opens, the one table of them; a test holds every i to a name here and every drawing in eveDiagram.drawio to an i.
 // decision-anything-worth-explaining-carries-an-information-icon
-// A tier's rules, drawn by the page. The prompts in its box are read from what is in use; the rows are examples, about people and places that are made up.
+// A tier's rules, drawn by the page. The prompts in its box are read from what is in use, and one named in a row stands in braces by its key, so it is called what it is called now; the rows are examples, about people and places that are made up.
 const RULE_PICTURES = {
   "Bronze Chunk": {
     says: "One message, cut into single things.", facts: [["Type", "event-driven"], ["Padding", "0 prior turns"]], columns: ["transcript id"],
@@ -4166,10 +4129,10 @@ const RULE_PICTURES = {
   "Silver Chunk": {
     says: "What is worth a month, told so it stands alone.", facts: [["Type", "event-driven"], ["Padding", "2 prior turns"]], columns: ["bronze chunk id", "transcript id"],
     sides: ["Bronze, or a first try", "What the prompts say", "Silver"], from: "Bronze", rows: [
-      ["Alex says she is afraid of thunder.", "**Find** it, then **Write** it: the turn before says \"she\" is Juniper", "Alex said on December 30, 2026 that Juniper is afraid of thunder.", true],
-      ["Alex plans to fix the fence on Saturday.", "**Write**: Saturday becomes its date", "Alex said on December 30, 2026 that he plans to fix the fence on January 2, 2027.", true],
-      ["A first try: Alex fixed the fence.", "**Is It Really So** refuses it, he only planned to; **Rewrite** puts it right", "the same memory as the one above", true],
-      ["A first try: Eve plans to fix the fence.", "**Who, What, When** refuses it, the name is wrong; **Rewrite** puts it right", "the same memory again", true],
+      ["Alex says she is afraid of thunder.", "**{Find}** it, then **{Write}** it: the turn before says \"she\" is Juniper", "Alex said on December 30, 2026 that Juniper is afraid of thunder.", true],
+      ["Alex plans to fix the fence on Saturday.", "**{Write}**: Saturday becomes its date", "Alex said on December 30, 2026 that he plans to fix the fence on January 2, 2027.", true],
+      ["A first try: Alex fixed the fence.", "**{Is It Really So}** refuses it, he only planned to; **{Rewrite}** puts it right", "the same memory as the one above", true],
+      ["A first try: Eve plans to fix the fence.", "**{Who, What, When}** refuses it, the name is wrong; **{Rewrite}** puts it right", "the same memory again", true],
       ["Alex says popcorn is good.", "an opinion, and it says whose", "Alex said on December 30, 2026 that popcorn is good.", true],
       ["Alex asked if the vet is open on Friday.", "a question waiting on an answer", "stays Bronze", false],
       ["Alex says Juniper ran a million miles an hour.", "figurative", "stays Bronze", false]],
@@ -4200,12 +4163,12 @@ const RULE_PICTURES = {
     said: "By the way, Juniper chased squirrels around Maple Ridge until one squirrel let an acorn fall.",
     sides: ["Bronze", "What the prompts say", "Silver"], from: "Bronze", rows: [
       ["juniper", "a thing", "juniper, an animal", true],
-      ["squirrels, squirrel", "**Group Words**: forms of one word, one thing", "squirrel, an animal", true],
+      ["squirrels, squirrel", "**{Group Words}**: forms of one word, one thing", "squirrel, an animal", true],
       ["maple ridge", "a thing", "maple ridge, a place", true],
       ["acorn", "a thing", "acorn, an object", true],
-      ["maple", "**Judge Words**: only a piece of a longer name", "no node, and the reason is kept", false],
-      ["way", "**Judge Words**: filler, \"by the way\"", "no node, and the reason is kept", false],
-      ["fall", "**Judge Words**: something done", "no node, and the reason is kept", false]],
+      ["maple", "**{Judge Words}**: only a piece of a longer name", "no node, and the reason is kept", false],
+      ["way", "**{Judge Words}**: filler, \"by the way\"", "no node, and the reason is kept", false],
+      ["fall", "**{Judge Words}**: something done", "no node, and the reason is kept", false]],
     ends: ["Right, but it may be there twice", "One thing said in one turn. Whether it is the same Juniper as last week is Gold's to say."] },
   "Gold Node": {
     says: "Every name for one thing, in one node.", facts: [["Type", "schedule, not on yet"], ["Lookback", "similar Silver and Gold"]],
@@ -4237,7 +4200,7 @@ const INFORMATION = {
 // A row of tabs has one i at its end, for the tab that is open; a tab with nothing to explain shows none.
 const TAB_INFORMATION = {
   memoryTabs: { rules: "Overview", recall: "Prompt-Response", chunks: "Chunk Creation", nodes: "Node Creation", raw: "Raw" },
-  configureTabs: { prompts: "Prompts", users: "Users" },
+  configureTabs: { prompts: "Prompts" },
   evaluationTabs: { list: "Evaluations" }
 };
 const informationButton = name => INFORMATION[name] ? buttonPrimitive({ drawn: "information", title: `About ${name}`, sends: false, data: { information: name } }) : "";
@@ -4249,7 +4212,7 @@ function placeTabInformation(barId, tab) {
 
 // The rules of one tier: its box, with the prompts it runs, and a row for each example. Prompts not read yet, or that could not be, say so in their place.
 function ruleDrawing(name, prompts, waits) {
-  const picture = RULE_PICTURES[name], tier = name.split(" ")[0];
+  const picture = RULE_PICTURES[name], tier = name.split(" ")[0], called = words => words.replace(/\{([^}]+)\}/g, (_, key) => ((prompts || []).find(prompt => prompt.key === key) || { name: key }).name);
   const own = (prompts || []).filter(prompt => (prompt.tier || prompt.group) === name && prompt.inUse !== false && !prompt.paused).map(prompt => prompt.name);
   const lines = (heading, all) => `<div class="rule-lines"><b>${heading}</b>${all.map(line => `<div>${escapeText(line)}</div>`).join("")}</div>`;
   const cell = (words, metal) => `<div class="rule-cell${metal ? " tier-line-" + metal : ""}">${boldMarkdown(words)}</div>`;
@@ -4258,7 +4221,7 @@ function ruleDrawing(name, prompts, waits) {
     + lines("Prompts", !prompts ? [waits || "Reading"] : own.length ? own.map((prompt, at) => `${at + 1}. ${prompt}`) : ["None"]) + lines("Columns", picture.columns.map(column => "+ " + column)) + `</div>`
     + `<div class="rule-rows"><div class="rule-says">${escapeText(picture.says)}</div>${picture.said ? `<div class="rule-said">“${escapeText(picture.said)}”</div>` : ""}`
     + `<div class="rule-row rule-sides">${picture.sides.map(side => `<div>${escapeText(side)}</div>`).join("<span></span>")}</div>`
-    + picture.rows.map(([from, says, to, kept]) => `<div class="rule-row">${cell(from, picture.from)}<span class="rule-way">→</span><div>${boldMarkdown(says)}</div><span class="rule-way">→</span>`
+    + picture.rows.map(([from, says, to, kept]) => `<div class="rule-row">${cell(from, picture.from)}<span class="rule-way">→</span><div>${boldMarkdown(called(says))}</div><span class="rule-way">→</span>`
       + (kept ? cell(to, tier) : `<div class="rule-cell left-out">${boldMarkdown(to)}</div>`) + `</div>`).join("")
     + `<div class="rule-ends"><b>${escapeText(picture.ends[0])}</b><div>${escapeText(picture.ends[1])}</div></div></div></div>`;
 }
@@ -4312,7 +4275,9 @@ const PAGES = [
   { group: "Hardware", name: "Hearth", id: "hearth", load: loadHearth, shown: () => hearthKnown },
   { group: "", name: "Queue", id: "queue", load: loadQueue, open: (child, part) => openQueue(child, part),
     children: () => queueNames() },
-  { group: "Manage", name: "Settings", id: "settings", load: loadConfigure },
+  { group: "Manage", name: "Settings", id: "settings", load: loadConfigure, open: child => openConfigureTab(child || configureTab) },
+  { group: "Manage", name: "Users", id: "users", load: loadUsers },
+  { group: "Manage", name: "Purge", id: "purge", load: drawPurge },
   { group: "Manage", name: "Interface", id: "interface", load: () => openInterfaceTab(keptInterfaceTab()), open: child => openInterfaceTab(child || keptInterfaceTab()) },
   { group: "Self", name: "Activity", id: "activity", load: loadActivity },
   { group: "Self", name: "Journal", id: "journal", load: loadJournal },
@@ -4635,8 +4600,8 @@ function turnPulled(path) {
     const more = pull.count - PATH_CHUNKS_SHOWN, unkept = pull.count - pull.chunks.length;
     return pathLine(pull.words, kindPill(pull.node, "", { tier: pull.tier, tip: "A matched node" }),
       (pull.chunks.length ? pull.chunks.slice(0, PATH_CHUNKS_SHOWN).map(pill).join("") : `<div class="text missing">No chunks</div>`)
-      + (more > 0 && pull.chunks.length ? `<details class="developers-part not-packed" title="Press to expand or collapse"><summary>More (${more.toLocaleString()})</summary><div class="pills">${pull.chunks.slice(PATH_CHUNKS_SHOWN).map(pill).join("")}</div>`
-        + (unkept > 0 ? `<div class="text missing">${unkept.toLocaleString()} further off, counted and not kept</div>` : "") + `</details>` : ""));
+      + (more > 0 && pull.chunks.length ? expandPrimitive(`More (${more.toLocaleString()})`, `<div class="pills">${pull.chunks.slice(PATH_CHUNKS_SHOWN).map(pill).join("")}</div>`
+        + (unkept > 0 ? `<div class="text missing">${unkept.toLocaleString()} further off, counted and not kept</div>` : ""), { className: "not-packed" }) : ""));
   }).join("")}</div>`;
 }
 
@@ -4683,8 +4648,7 @@ function turnScores(scores) {
 }
 
 // The memories that just missed the Packed Prompt, collapsed until pressed; nothing when none did.
-const notPackedHtml = missed => !(missed || []).length ? "" : `<details class="developers-part not-packed" title="Press to expand or collapse"><summary>Not Packed (${missed.length})</summary>`
-  + missed.map(memory => `<div class="text">${memory.score.toFixed(2)} ${escapeText(memory.text)}: ${escapeText(memory.why)}</div>`).join("") + `</details>`;
+const notPackedHtml = missed => !(missed || []).length ? "" : expandPrimitive(`Not Packed (${missed.length})`, missed.map(memory => `<div class="text">${memory.score.toFixed(2)} ${escapeText(memory.text)}: ${escapeText(memory.why)}</div>`).join(""), { className: "not-packed" });
 
 const packedIndex = (memory, memories) => memories.findIndex(packed => packed.chunk === memory.chunk);
 
@@ -4801,7 +4765,7 @@ const FLOWS = Object.fromEntries(Object.entries({
 // What each prompt of a tier did stands inside that tier's own box. A prompt can run more than once, so it holds every step of it, a memory's together, in the order they ran.
 function flowPrompts(turn) {
   const kept = !turn.steps && turn.made && turn.made.steps || [], boxes = [];
-  kept.forEach(step => { let box = boxes.find(each => each.tier === step.tier && each.name === step.prompt); if (!box) boxes.push(box = { tier: step.tier, name: step.prompt, place: step.place, calls: [], effects: [] }); box.effects.push(step); });
+  kept.forEach(step => { let box = boxes.find(each => each.tier === step.tier && promptId(each.key) === promptId(step.prompt)); if (!box) boxes.push(box = { tier: step.tier, name: promptCalled(step.tier, step.prompt), key: step.prompt, place: step.place, calls: [], effects: [] }); box.effects.push(step); });
   return turn.steps || boxes.sort((a, b) => a.place - b.place);
 }
 // How the boxes of the high level lead to one another, as the Recall Rule Set draws them.
@@ -4981,7 +4945,11 @@ let spikeReadAt = 0, spikePage = 0, spikeNewest = true, spikeMore = false, spike
 // User Prompt is in three parts, one after another, in every drawing, since every way through starts from the prompt as the spelling pass left it.
 // The words each prompt goes by, read once and again whenever the Prompts page reads them.
 let flowPromptWords = null;
-const keepPromptWords = prompts => { flowPromptWords = Object.fromEntries(prompts.filter(prompt => prompt.tier).map(prompt => [`${prompt.tier}|${prompt.name}`, { words: prompt.words, version: prompt.saved && prompt.saved.version }])); };
+// A name as its row's id is made from it, so one kept under the name or under the id is the same prompt.
+const promptId = name => (name.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).join("-");
+const keepPromptWords = prompts => { flowPromptWords = Object.fromEntries(prompts.filter(prompt => prompt.tier).map(prompt => [`${prompt.tier}|${promptId(prompt.key || prompt.name)}`, { name: prompt.name, words: prompt.words, version: prompt.saved && prompt.saved.version }])); };
+// What a step was kept under is the name its prompt was first given; this is what the prompt is called now.
+const promptCalled = (tier, key) => { const now = flowPromptWords && flowPromptWords[`${tier}|${promptId(key)}`]; return now && now.name || key; };
 async function readPromptWords() {
   if (flowPromptWords) return;
   try { keepPromptWords((await callTool("get_prompts", {})).prompts || []); } catch (error) { return; } // a person who may not read them sees the names and what they did
@@ -4998,7 +4966,7 @@ function flowTook(asked) {
 function flowInside(turn, box) {
   const steps = flowPrompts(turn).filter(step => step.tier === FLOW_BOXES[box][0]);
   return !steps.length ? "" : steps.map((step, at) => {
-    const now = flowPromptWords && flowPromptWords[`${step.tier}|${step.name}`], ran = step.effects.map(effect => effect.version).find(version => version), took = flowTook(step.calls.length ? step.calls : step.effects);
+    const now = flowPromptWords && flowPromptWords[`${step.tier}|${promptId(step.key || step.name)}`], ran = step.effects.map(effect => effect.version).find(version => version), took = flowTook(step.calls.length ? step.calls : step.effects);
     const sides = step.tier === "Silver Chunk" && at ? new Set(step.effects.map(effect => effect.memoryId)).size : 0, again = step.effects.some(effect => effect.outcome === "Rewritten") ? steps.slice(2, at).map(each => each.name) : [];
     return `${at ? `<div class="flow-then">↓</div>` : ""}<div class="flow-prompt"><div class="flow-half-name">${at + 1}. ${escapeText(step.name)}${took === null ? "" : `: ${flowSeconds(took)}`}</div>${sides > 1 ? `<div class="flow-says">${sides.toLocaleString()} memories, side by side</div>` : ""}${now ? `<div class="flow-side">Prompt</div><div class="flow-prompt-words" tabindex="0" role="button" title="Press to read all of it">${escapeText(now.words)}</div>${ran && now.version && ran !== now.version ? `<div class="flow-says">ran on version ${ran}; these are version ${now.version}'s words</div>` : ""}` : ""}${flowStep(step)}${again.length ? `<div class="flow-says">↑ what was rewritten goes through ${escapeText(again.join(" and "))} again</div>` : ""}</div>`;
   }).join("");
@@ -5215,7 +5183,7 @@ const letDrag = view => { view.addEventListener("pointerdown", dragAlong); view.
 const SPIKE_TRIED = { response: "A try stops here, at what the answer would be made from", goldNode: "A try stops at Silver" };
 function triedTurn(turn, tried, failed) {
   const waits = failed || (!tried ? "Not asked yet" : tried.done ? tried.message || "None" : "Not made yet"), calls = tried ? tried.calls : [], prompts = tried ? tried.prompts : [];
-  const steps = prompts.map((prompt, at) => { const own = calls.filter(one => one.prompt === prompt.name); return { tier: prompt.tierName, name: prompt.name, calls: own, effects: (tried.steps || []).filter(effect => effect.tier === prompt.tierName && effect.prompt === prompt.name), waits: failed || (tried.done ? "Not asked" : "Not asked yet") }; });
+  const steps = prompts.map((prompt, at) => { const own = calls.filter(one => one.prompt === prompt.name); return { tier: prompt.tierName, name: prompt.name, key: prompt.key || prompt.name, calls: own, effects: (tried.steps || []).filter(effect => effect.tier === prompt.tierName && effect.prompt === (prompt.key || prompt.name)), waits: failed || (tried.done ? "Not asked" : "Not asked yet") }; });
   const cutting = steps.filter(step => step.tier === "Bronze Chunk" && step.calls.some(one => one.chunks.length)).at(-1), bronze = cutting ? cutting.calls.flatMap(one => one.chunks).map((chunk, at) => ({ chunk: chunk.words, kind: chunk.kind, tier: "Bronze", key: `try|${at}` })) : [];
   const from = words => bronze.filter(chunk => words.includes(chunk.chunk)).map(chunk => chunk.key), graph = tried ? tried.graph : { nodes: [], message: "" }, joined = tried && tried.gold ? tried.gold.memories : [];
   // What each tier's prompts took, one after another; nothing answered yet has no time.
@@ -5467,7 +5435,7 @@ function openHeaderFilter(anchor, spec, redraw) {
     pop.querySelectorAll("input").forEach(box => box.onchange = () => { if (box.checked) chosen.add(box.value); else chosen.delete(box.value); spec.apply([...chosen]); redraw(); });
     document.body.appendChild(pop);
   } else {
-    pop.innerHTML = spec.choices ? `<select class="filter-control">${spec.choices.map(choice => `<option${choice === (spec.value() || spec.choices[0]) ? " selected" : ""}>${escapeText(choice)}</option>`).join("")}</select>`
+    pop.innerHTML = spec.choices ? menuPrimitive({ choices: spec.choices, value: spec.value() || spec.choices[0] })
       : searchField({ value: spec.value() });
     const field = pop.querySelector(".filter-control");
     // A choice made closes the box; a search narrows as it is typed and stays open until Enter, Escape or a press elsewhere.
@@ -6148,7 +6116,7 @@ const FONT_ROLES = [["page-heading", "Extra Large", "a page's heading and a figu
   ["pill", "Small", "a pill"], ["pill-inside-pill", "Extra Small", "a pill inside a pill, on every page"], ["control", "Small", "a button or a field"],
   ["compact-control", "Small", "a toolbar's or a row's button"], ["key", "Extra Small", "a key in a row of keys"], ["table", "Medium", "a table"], ["code", "Medium", "code and raw text"]];
 // Interface's parts are tabs on its page, never a level of the side bar; the last tab opened is kept in this browser and opens next time.
-const INTERFACE_TABS = ["spacing", "pill", "gap", "filter", "button", "tabs", "photo", "font", "colour"];
+const INTERFACE_TABS = ["spacing", "pill", "gap", "filter", "menu", "button", "tabs", "photo", "font", "colour"];
 function keptInterfaceTab() {
   try { const kept = localStorage.getItem("eve.interfaceTab"); return INTERFACE_TABS.includes(kept) ? kept : "spacing"; } catch (error) { return "spacing"; }
 }
@@ -6213,6 +6181,13 @@ function openInterfaceTab(tab) {
     let headerValue = "";
     const Header = headerFilter({ title: "Example", choices: ["all", "one", "another"], value: () => headerValue, apply: value => { headerValue = value === "all" ? "" : value; $("primitivesFilterSet").textContent = `Heading: ${headerValue || "all"}`; } });
     const header = new Header(); header.init(); $("primitivesHeader").appendChild(header.getGui());
+    return;
+  }
+  if (tab === "menu") {
+    $("interfaceView").innerHTML = section("Menu", "one of a list is chosen, its name beside it", menuPrimitive({ label: "Example", choices: ["One", "Two", "Three"], value: "Two" }))
+      + section("Menu, Alone", "where what it chooses is said already beside it", menuPrimitive({ title: "Example", choices: ["One", "Two", "Three"] }))
+      + section("Menu, Disabled", "nothing to choose yet", menuPrimitive({ label: "Example", choices: ["One"], disabled: true }))
+      + section("Expand", "a line of words that shows what is beneath it once pressed, and hides it pressed again", expandPrimitive("Example", "What is beneath it"));
     return;
   }
   if (tab === "button") {
@@ -6333,8 +6308,7 @@ function showQueueEmpty() {
 // Who an item can be passed to, the one given chosen; one of eve's own is a choice only while it holds the item, so a save never takes it away unasked.
 function queueOwnerChoices(chosen) {
   const agent = QUEUE_AGENT.test(chosen || ""), held = agent || chosen === "Eve" ? chosen : queueYou || "Owner";
-  return [[queueYou || "Owner", queueMe()], ["Eve", "Eve"]].concat(agent ? [[chosen, chosen]] : [])
-    .map(([value, words]) => `<option value="${escapeText(value)}"${value === held ? " selected" : ""}>${escapeText(words)}</option>`).join("");
+  return { value: held, choices: [[queueYou || "Owner", queueMe()], ["Eve", "Eve"]].concat(agent ? [[chosen, chosen]] : []) };
 }
 const queueNewOwner = () => queueWhose === QUEUE_EVE ? "Eve" : "Owner";
 
@@ -6349,8 +6323,8 @@ async function openQueueDetail(itemId) {
   $("queueDetail").innerHTML = `<div class="detail-head"><input id="queueTitle" class="detail-title" title="Title" value="${escapeText(item.title)}">${buttonPrimitive({ drawn: "cancel", id: "queueDetailClose", title: "Close the details" })}</div>`
     + `<input id="queueSubject" type="hidden" value="${escapeText(item.subject || "")}">`
     + `<div class="detail-pair">` + field("Due", `<input id="queueDue" type="date" value="${escapeText(item.due || "")}">`)
-    + field("Owner", `<select id="queueOwner">${queueOwnerChoices(item.owner)}</select>`) + `</div>`
-    + field("Status", `<select id="queueStatusPick">${["Open", "Waiting", "Blocked", "Done", "Dropped"].map(status => `<option${status === item.status ? " selected" : ""}>${status}</option>`).join("")}</select>`)
+    + field("Owner", menuPrimitive({ id: "queueOwner", ...queueOwnerChoices(item.owner) })) + `</div>`
+    + field("Status", menuPrimitive({ id: "queueStatusPick", value: item.status, choices: ["Open", "Waiting", "Blocked", "Done", "Dropped"] }))
     + `<div id="queueWaitingField">` + field("Waiting On", `<input id="queueWaitingOn" value="${escapeText(item.waitingOn || "")}" placeholder="Why it waits and on whom">`) + `</div>`
     + field("Description", `<div id="queueDescriptionView" class="rules description-view" title="Press to edit; written in Markdown"></div><textarea id="queueDescription" rows="8" hidden>${escapeText(item.description || "")}</textarea>`)
     + `<div class="dim" id="queueDetailStatus"></div>`
@@ -6386,7 +6360,7 @@ async function openQueueDetail(itemId) {
   ["queueTitle", "queueSubject", "queueDue", "queueOwner", "queueWaitingOn", "queueDescription"].forEach(id => $(id).onchange = saveFields);
   // The description reads formatted, from its Markdown; pressed, it opens as text, and leaving it shows it formatted again.
   const showDescription = () => { $("queueDescriptionView").innerHTML = descriptionHtml($("queueDescription").value) || `<div class="dim">No description; press to write one.</div>`; $("queueDescriptionView").hidden = false; $("queueDescription").hidden = true; };
-  $("queueDescriptionView").onclick = pressed => { if (pressed.target.closest(".developers-part")) return; $("queueDescriptionView").hidden = true; $("queueDescription").hidden = false; $("queueDescription").focus(); };
+  $("queueDescriptionView").onclick = pressed => { if (pressed.target.closest(".expand-part")) return; $("queueDescriptionView").hidden = true; $("queueDescription").hidden = false; $("queueDescription").focus(); };
   $("queueDescription").addEventListener("blur", showDescription);
   showDescription();
   $("queueCommentSave").onclick = () => { const comment = $("queueComment").value.trim(); if (comment) saveQueueItem(queueCommentChange(itemId, comment), true, true); };
@@ -6685,7 +6659,7 @@ function addQueueItem(prefill) {
     + (group ? `<div class="dim">Inside ${escapeText(group.title)}</div>` : "")
     + `<input id="queueSubject" type="hidden" value="${escapeText(prefill ? prefill.subject || "" : "")}">`
     + `<div class="detail-pair">` + field("Due", `<input id="queueDue" type="date">`)
-    + field("Owner", `<select id="queueOwner">${queueOwnerChoices(queueNewOwner())}</select>`) + `</div>`
+    + field("Owner", menuPrimitive({ id: "queueOwner", ...queueOwnerChoices(queueNewOwner()) })) + `</div>`
     + field("Description", `<textarea id="queueDescription" rows="5"></textarea>`)
     + `<div class="detail-buttons">${buttonPrimitive({ words: "Add", icon: "E710", main: true, id: "queueSave" })}<span class="dim" id="queueDetailStatus"></span></div>`;
   $("queueTitle").focus();
@@ -6901,6 +6875,8 @@ function openPage() {
   if (others.test(location.hash)) history.replaceState(null, "", location.hash.replace(others, `#queue/${QUEUE_EVE}`));
   // Storage's folders and rules live on Documents now, so a saved link to Storage opens them there.
   if (location.hash === "#managers") history.replaceState(null, "", "#activity"); // the managers are on Activity now
+  const moved = { "#settings/models": "#settings/prompts", "#settings/users": "#users", "#settings/purge": "#purge" }[location.hash]; // tabs of Settings before they had places of their own
+  if (moved) history.replaceState(null, "", moved);
   if (location.hash === "#memory/graph") history.replaceState(null, "", "#graph"); // the graph is a page of its own now
   if (location.hash.startsWith("#storage")) history.replaceState(null, "", location.hash.replace("#storage", "#documents"));
   showMenu(false);
@@ -6931,10 +6907,18 @@ function filterPrimitive(spec) {
   if (spec.kind === "check") return checkboxPrimitive(spec);
   if (spec.kind === "search")
     return `<label class="filter${place}"${title}><span>${escapeText(spec.label || "Search")}</span>${searchField(spec)}</label>`;
-  const options = (spec.choices || []).map(choice => { const [value, words] = Array.isArray(choice) ? choice : [choice, choice];
-    return `<option value="${escapeText(value)}"${value === spec.value ? " selected" : ""}>${escapeText(words)}</option>`; }).join("");
-  return `<label class="filter${place}"${title}><span>${escapeText(spec.label)}</span><select${id} class="filter-control">${options}</select></label>`;
+  return menuPrimitive({ ...spec, look: `filter${place}` });
 }
+// The Menu Primitive: every menu on the web that one of a list is chosen from, its name beside it where it has one. A choice is a value or [value, words].
+const menuChoices = spec => (spec.choices || []).map(choice => { const [value, words] = Array.isArray(choice) ? choice : [choice, choice];
+  return `<option value="${escapeText(value)}"${value === spec.value ? " selected" : ""}>${escapeText(words)}</option>`; }).join("");
+function menuPrimitive(spec) {
+  const title = spec.title ? ` title="${escapeText(spec.title)}"` : "", own = Object.entries(spec.data || {}).map(([name, value]) => ` data-${name}="${escapeText(value)}"`).join("");
+  const menu = `<select${spec.id ? ` id="${escapeText(spec.id)}"` : ""} class="filter-control"${own}${spec.aria ? ` aria-label="${escapeText(spec.aria)}"` : ""}${spec.label ? "" : title}${spec.disabled ? " disabled" : ""}>${menuChoices(spec)}</select>`;
+  return spec.label ? `<label class="${spec.look || "dropdown"}"${title}><span>${escapeText(spec.label)}</span>${menu}</label>` : menu;
+}
+// The Expand Primitive: a line of words that shows what is beneath it once pressed and hides it again, with the caret every other box has.
+const expandPrimitive = (words, inner, more = {}) => `<details class="expand-part${more.className ? " " + more.className : ""}"${more.open ? " open" : ""}><summary title="Press to expand or collapse">${drawnIcon("expand")}${escapeText(words)}</summary>${inner}</details>`;
 // The box of every search, on a bar or in a heading's popover. It narrows by its change event alone, sent once typing pauses, so whoever wires
 // its onchange narrows as the person types; the browser's own change on Enter or on leaving the box is let through only when it says something new.
 const SEARCH_PAUSE_MILLISECONDS = 350;
@@ -7095,7 +7079,7 @@ const BUTTONS = {
   addUserRun: { words: "▶ Add", main: true },
   purgeRun: { words: "Purge", icon: "E74D", main: true, tall: true },
   packingSave: { words: "Save", icon: "E74E", main: true, tall: true },
-  tryRun: { words: "Try", icon: "E768", main: true },
+  tryRun: { words: "Try", drawn: "tryIt", main: true },
   addInstruction: { words: "Add", icon: "E710", main: true },
   benchmarkDownload: { words: "Download", icon: "E896", data: { step: "download_benchmark" }, disabled: true },
   benchmarkImport: { words: "Import", icon: "E8B5", data: { step: "import_benchmark" }, disabled: true },
@@ -7128,17 +7112,17 @@ const BUTTONS = {
 };
 // The Tabs Primitive: a row of tabs, each the page's name for it, its words and its icon from the buttons' own set; the first is open until another is.
 const tabsInside = (tabs, open = 0) => tabs.map(([tab, words, icon], index) => `<button${index === open ? ` class="current"` : ""} data-tab="${escapeText(tab)}">${drawnIcon(icon)}${escapeText(words)}</button>`).join("");
-const tabsPrimitive = spec => `<div class="tabs"${spec.id ? ` id="${escapeText(spec.id)}"` : ""}>${tabsInside(spec.tabs, spec.open)}</div>`;
+const tabsPrimitive = spec => `<div class="tabs"${spec.id ? ` id="${escapeText(spec.id)}"` : ""}>${spec.name ? `<span class="tabs-name">${escapeText(spec.name)}</span>` : ""}${tabsInside(spec.tabs, spec.open)}</div>`;
 // Every row of tabs; Documentation's and Diagrams' are filled from what they list as their page opens.
 const TABS = {
   metadataTabs: [["words", "Words", "letters"], ["locations", "Locations", "location"], ["names", "Names", "person"], ["exclusions", "Exclusions", "off"], ["dictionary", "Dictionary", "book"]],
-  configureTabs: [["packing", "Packing", "box"], ["models", "Models", "chip"], ["prompts", "Prompts", "speech"], ["instructions", "Instructions", "checks"], ["purge", "Purge", "trash"], ["users", "Users", "people"]],
+  configureTabs: [["instructions", "Instructions", "checks"], ["prompts", "Prompts", "speech"], ["packing", "Packing", "box"]],
   benchmarkTabs: [["sets", "Benchmarks", "flask"], ["questions", "Questions", "question"], ["questionSets", "Question Sets", "stack"]],
   evaluationTabs: [["list", "Evaluations", "tasks"], ["run", "Run", "graph"]],
   memoryTabs: [["rules", "Overview", "road"], ["recall", "Prompt-Response", "search"], ["chunks", "Chunk Creation", "note"], ["nodes", "Node Creation", "nodes"], ["raw", "Raw", "file"], ["cache", "Cache", "database"]],
   documentsTabs: [["directories", "Directories", "folder"], ["rules", "Rules", "law"]],
   documentationTabs: [],
-  interfaceTabs: [["spacing", "Spacing", "arrows"], ["pill", "Pill", "tag"], ["gap", "Gap", "columns"], ["filter", "Filter", "filter"], ["button", "Button", "press"], ["tabs", "Tabs", "tabs"], ["photo", "Photo", "picture"], ["font", "Fonts", "letters"], ["colour", "Colours", "brush"]],
+  interfaceTabs: [["spacing", "Spacing", "arrows"], ["pill", "Pill", "tag"], ["gap", "Gap", "columns"], ["filter", "Filter", "filter"], ["menu", "Menu", "expand"], ["button", "Button", "press"], ["tabs", "Tabs", "tabs"], ["photo", "Photo", "picture"], ["font", "Fonts", "letters"], ["colour", "Colours", "brush"]],
   diagramTabs: [],
   costTabs: [["spend", "Spend", "card"], ["prices", "Prices", "tag"], ["storage", "Storage", "database"]]
 };
@@ -7150,7 +7134,7 @@ const CASSETTES = {
   outlineSteps: { data: "step", keys: [["-1", "Thin"], ["0", "Fine"], ["1", "Bold"]] },
   colourSteps: { data: "colours", keys: [["dark", "Dark"], ["light", "Light"]] }
 };
-document.querySelectorAll("[data-tabs]").forEach(slot => { slot.outerHTML = tabsPrimitive({ id: slot.dataset.tabs, tabs: TABS[slot.dataset.tabs] }); });
+document.querySelectorAll("[data-tabs]").forEach(slot => { slot.outerHTML = tabsPrimitive({ id: slot.dataset.tabs, name: slot.dataset.name, tabs: TABS[slot.dataset.tabs] }); });
 document.querySelectorAll("[data-button]").forEach(slot => { slot.outerHTML = buttonPrimitive({ id: slot.dataset.button, ...BUTTONS[slot.dataset.button] }); });
 document.querySelectorAll("[data-information-place]").forEach(slot => { slot.outerHTML = informationButton(slot.dataset.informationPlace); });
 Object.keys(TAB_INFORMATION).forEach(barId => placeTabInformation(barId, ($(barId).querySelector(".current") || { dataset: {} }).dataset.tab));
@@ -7191,6 +7175,12 @@ const CHECKBOXES = {
   logsAuto: { label: "Auto Refresh", checked: true }
 };
 document.querySelectorAll("[data-checkbox]").forEach(slot => { slot.outerHTML = checkboxPrimitive(Object.assign({ id: slot.dataset.checkbox }, CHECKBOXES[slot.dataset.checkbox])); });
+const MENUS = {
+  newInstructionFor: { label: "For" },
+  questionSetsFlavor: { label: "Sets of" },
+  questionSetsVersion: { label: "Version", title: "Each version is its own shuffle; an evaluation keeps the questions it drew, and scores are compared within one version" }
+};
+document.querySelectorAll("[data-menu]").forEach(slot => { slot.outerHTML = menuPrimitive({ id: slot.dataset.menu, ...MENUS[slot.dataset.menu] }); });
 document.querySelectorAll("[data-filter]").forEach(slot => { slot.outerHTML = filterPrimitive(Object.assign({ id: slot.dataset.filter }, FILTERS[slot.dataset.filter])); });
 settleCheckboxes(document);
 
@@ -7327,7 +7317,7 @@ $("questionSetsFlavor").onchange = () => { $("questionSetsVersion").innerHTML = 
 $("questionSetsVersion").onchange = () => loadQuestionSets();
 $("questionSetsRefresh").onclick = () => loadQuestionSets();
 $("questionSetsNew").onclick = newQuestionSetVersion;
-wireTabs("configureTabs", openConfigureTab);
+wireTabs("configureTabs", tab => { location.hash = "#settings/" + tab; });
 $("addInstruction").onclick = () => { const text = $("newInstruction").value.trim(); if (!text) return; $("newInstruction").value = ""; saveInstruction({ text: text, for: $("newInstructionFor").value }); };
 $("newInstruction").onkeydown = event => { if (event.key === "Enter") $("addInstruction").click(); };
 $("packingSave").onclick = saveEnrichSettings;
@@ -7335,7 +7325,7 @@ wireTabs("metadataTabs", openMetadataTab);
 wireTabs("interfaceTabs", tab => { location.hash = "#interface/" + tab; });
 wireTabs("memoryTabs", tab => { location.hash = "#memory/" + tab; });
 wireTabs("documentsTabs", tab => { location.hash = "#documents/" + tab; });
-$("lexiconChoice").innerHTML = LEXICONS.map(name => `<option value="${name}">${name}</option>`).join("");
+$("lexiconChoice").innerHTML = menuChoices({ choices: LEXICONS });
 document.querySelectorAll("[data-lexicon-step]").forEach(button => button.onclick = () => runLexiconStep(button.dataset.lexiconStep));
 $("wordsPrevious").onclick = () => { if (wordsPage > 0) { wordsPage--; loadWords(); } };
 $("wordsNext").onclick = () => { if (wordsPage + 1 < wordsPages) { wordsPage++; loadWords(); } };

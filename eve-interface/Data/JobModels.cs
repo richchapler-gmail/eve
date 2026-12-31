@@ -9,7 +9,7 @@ namespace maas.Data;
 // One of eve's own jobs that calls a model, by the id its choice is kept under in Heuristics.
 public sealed record ModelJob(string Id, string Name, string Meaning);
 
-// Which size of model each of eve's own jobs runs on, chosen on Settings' Models tab and kept as a Heuristics row a choice, its Text the size;
+// Which size of model each of eve's own jobs runs on, chosen beside a prompt of that job on Settings, Prompts and kept as a Heuristics row a choice, its Text the size;
 // what the catalog holds for that size is what runs, so a new model needs no choice made again. decision-a-job-asks-for-a-size-of-model
 public static class JobModels
 {

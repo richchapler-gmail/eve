@@ -667,6 +667,10 @@ public sealed class InstructionsTabTests
     [InlineData("{\"position\":0}", "a number from 1", "no place")]
     [InlineData("{\"size\":\"Huge\"}", "size is one of", "no such size")]
     [InlineData("{\"reads\":\"some\"}", "reads is one of", "nothing a prompt can read")]
+    [InlineData("{\"newName\":\"Select Memories\"}", "3 by a1b2: Named Select Memories", "a new name alone")]
+    [InlineData("{\"newName\":\"Find\"}", "already says this", "the name it has")]
+    [InlineData("{\"newName\":\"write\"}", "another prompt is named Write", "a name another has, in any case")]
+    [InlineData("{\"newName\":\"...\"}", "needs a short name", "a name with no letter in it")]
     public void A_prompt_changes_by_a_version(string body, string expected, string equivalenceClass)
     {
         var given = System.Text.Json.Nodes.JsonNode.Parse(body)!.AsObject();
@@ -677,6 +681,26 @@ public sealed class InstructionsTabTests
         Assert.True(version is null ? refusal!.Contains(expected, System.StringComparison.Ordinal) : $"{version.Number} by {version.SavedBy}: {version.Why}" == expected, $"{equivalenceClass}: {refusal}");
         if (equivalenceClass == "an earlier version")
             Assert.Equal(SilverMaking.Find.Words, version!.Words);
+    }
+
+    // A new name is a new thing shown: the prompt is found by it and by its first one, its id, its cost and its steps are what they were, and nobody else can take the name its rows are kept by.
+    [Fact]
+    public void A_prompt_called_something_else_is_still_the_same_prompt()
+    {
+        PromptTable.Version[] versions = [FindVersion(3, SilverMaking.Find.Words) with { Name = "Select Memories" }];
+        var renamed = PromptTable.Named("Select Memories", versions)!;
+
+        Assert.Equal(("Select Memories", "Find", "find", 3), (renamed.Prompt.Name, renamed.Prompt.Key, PromptTable.IdOf(renamed.Prompt), renamed.Prompt.Version));
+        Assert.Equal(renamed.Prompt.Key, PromptTable.Named("find", versions)!.Prompt.Key);
+        Assert.Equal("Select Memories", PromptTable.InForce(SilverMaking.Find, versions).Name);
+        Assert.Equal("Select Memories", maas.Functions.ModelPrompts.Answer("Find", _ => ("Small", "a-model"), versions)["prompts"]!.AsArray().Single()!["name"]!.GetValue<string>());
+        Assert.Equal("Find", PromptSteps.Judged(renamed.Prompt, [new NodeMaking.Turn("t-1", Now, "Rex", [])], [new NodeMaking.Mention("t-1", "rex", "Rex", [])], new NodeJudging.Reading(new Dictionary<int, string>(), [], [])).Single().Prompt);
+        Assert.Contains("was first named Find", PromptTable.Change(new() { ["newName"] = "Find" }, PromptTable.Named("Write", versions)!, [new("write", 1, Now, "deploy", "", "Words")], Now, versions).Refusal, System.StringComparison.Ordinal);
+        Assert.Null(PromptTable.Change(new() { ["newName"] = "Find" }, renamed, versions, Now).Refusal);
+        // Words saved since keep the name, and only a node prompt's words and name are a person's to change.
+        Assert.Equal("Select Memories", PromptTable.Change(new() { ["version"] = 3, ["inUse"] = false }, renamed, versions, Now).Version!.Name);
+        var judge = PromptTable.Named("Judge Words", [])!;
+        Assert.Equal("Drop Words", PromptTable.Change(new() { ["newName"] = "Drop Words" }, judge, [new("judge-words", 1, Now, "deploy", "", judge.Prompt.Words)], Now).Version!.Name);
     }
 
     // What a prompt does is read off the line it opens with, as a person reads it, whether or not that line is a heading.

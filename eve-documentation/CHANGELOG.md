@@ -2,6 +2,18 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-31 · Build 1.2026.1231.600 · Interface: Prompts Page Reworked
+
+Queue item q-e31ca9a8d1, thirteen points the owner asked for, with what was left of q-75be536cfb and most of q-bf53d43a25.
+A prompt is one line, in the order it runs with an arrow to the next: its name, what it does, on or off, its size and what a call costs. Pressed, it opens to its words across the whole width. In a window of 1322 by 793 none was seen whole before and 16 are now, and the page is 926 pixels tall where it was 8,160. A tier has its own metal on its heading alone, and every second line is shaded.
+What a prompt gave stands under it only once something was tried. As It Is Sent is gone: a prompt reads as a page, and Edit and Copy give every character. Saving asks for no reason; a comment is there to open for who wants one.
+A prompt's name is edited where its words are. ModelPrompt.Key is the name it was first given, and its rows, its steps, its cost and every place in the code that asks for it go by that, so a new name is only what is shown, on this page, the conversation pages and the rules drawings at once. A name another prompt has, or was first given, is refused. set_prompt takes newName; from a chat it waits for the owner's press, which says the new name.
+Settings is Recall's alone: Instructions, Prompts, Packing. The Models tab is gone, its three sizes a line of small pills over the prompts and each job's size beside its prompt. Users and Purge are pages of their own under Manage, and an old link to a tab lands on its new place.
+Two Primitives, on Interface with the rest: Menu, which all eleven menus of the pages are now drawn by, and Expand, which the five boxes that open under a line of words are.
+Not done here: no prompt is renamed, since the owner has not said yes to a name; and the judge is still held, which is left on q-bf53d43a25, since each run would have to say which judge scored it.
+Diagram check: the Recall Rule Set calls seven prompts by other names than the code does, as it was drawn with the owner, such as Check Details for Who, What, When. A new test holds the two lists together and names those seven, each to go once its prompt is called as it is drawn. Prompted and the other pages say nothing this changed.
+Substrate: Azure unchanged but for one field of set_prompt; Data Explorer unchanged; code about 30 lines more, no file new; tests 8 cases more.
+
 ### 2026-12-31 · Build 1.2026.1231.448 · Security: Gold's Three Mends
 
 Queue item q-9b223521ce, found by the Security Manager and by eve reading #1019, and to be live before either of Gold's switches is turned on. Both are still off.
