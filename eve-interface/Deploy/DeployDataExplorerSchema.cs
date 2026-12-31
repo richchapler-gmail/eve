@@ -105,6 +105,12 @@ public sealed class DeployDataExplorerSchema : IDeployStep
             foreach (string command in DataExplorerSchemaScript.DropCommands(table, live, DataExplorerTables.RoutingFunctionCommand(table)))
                 await kusto.ExecuteAsync(command.StartsWith(".drop ", StringComparison.Ordinal) ? $"Dropping {command.Split(' ')[2]}, as the owner ordered" : $"Declaring {table}'s routing function without the dropped columns", command, cancellationToken);
         }
+        foreach (var table in context.SharesParents ? DataExplorerTables.Tables().Where(table => table.UpdatePolicy is not null) : [])
+        {
+            string? schema = await kusto.ReadExistingSchemaAsync(table.Name, cancellationToken);
+            foreach (string command in DataExplorerSchemaScript.LeftoverCommands(context.SharesParents, table, schema is null ? null : DataExplorerSchemaScript.ColumnNames(schema)))
+                await kusto.ExecuteAsync(command.StartsWith(".drop ", StringComparison.Ordinal) ? $"Dropping {command.Split(' ')[2]}, left on this test copy by another change" : $"Declaring {table.Name}'s routing function without it", command, cancellationToken);
+        }
     }
 
     public async Task<DeployStepResult> RunAsync(DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)
@@ -141,6 +147,7 @@ public sealed class DeployDataExplorerSchema : IDeployStep
         catch (Exception ex) when (!FailureChain.IsConnectionFailure(ex))
         {
             log.Error($"The schema script failed: {FailureChain.Describe(ex)}");
+            log.Detail($"The whole of it: {ex.Message}");
             return DeployStepResult.Failed(FailureChain.Describe(ex));
         }
     }

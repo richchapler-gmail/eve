@@ -433,7 +433,10 @@ public static class ArmTemplateDeployment
 
         // Only the last parts of the names, and Azure's reason on one line, since Logs keep one line of 200 characters and the reason must be in it.
         public string Line
-            => $"{LastParts(ResourceType, 1)} {LastParts(ResourceName, 2)}: {string.Join(' ', Message.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))}";
+            => $"{LastParts(ResourceType, 1)} {LastParts(ResourceName, 2)}: {ScriptPreamble.Replace(string.Join(' ', Message.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)), string.Empty)}";
+
+        // Data Explorer's words before the command that failed, which filled the line and cut the command off.
+        private static readonly System.Text.RegularExpressions.Regex ScriptPreamble = new(@"^\w+: \[\w+\] Failed to execute script on database '[^']*'\. Here is a list of the commands that failed: ", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
         private static string LastParts(string path, int count) => string.Join('/', path.Split('/').TakeLast(count));
     }

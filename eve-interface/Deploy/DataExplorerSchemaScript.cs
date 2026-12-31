@@ -92,6 +92,17 @@ public static class DataExplorerSchemaScript
         return drops;
     }
 
+    // On a test copy alone, whose rows are made up: a column another change's try left on a routed table goes before the script, since the script's update
+    // policy is refused while it stands and every row after it is then not attempted. On the live eve a column nobody declares still waits for the owner.
+    // incident-a-tried-column-turned-other-changes-back
+    public static IReadOnlyList<string> LeftoverCommands(bool isTestCopy, DataExplorerTableDefinition table, IReadOnlyCollection<string>? liveColumns)
+    {
+        if (!isTestCopy || liveColumns is null || DataExplorerTables.RoutingFunctionCommand(table.Name) is not { } routingFunction)
+            return [];
+        var leftover = liveColumns.Except(ColumnNames(string.Join(',', table.Columns)), StringComparer.Ordinal).Select(column => $".drop column {table.Name}.{column} ifexists").ToList();
+        return leftover.Count == 0 ? [] : [.. leftover, routingFunction];
+    }
+
     // The one command a rename needs against the table's live columns: none when the table is absent or already renamed, and a refusal
     // when both names hold a column, since joining them is a person's decision, not a deploy's.
     public static string? RenameCommand((string Table, string From, string To) rename, IReadOnlyCollection<string>? liveColumns)

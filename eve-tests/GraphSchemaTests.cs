@@ -2180,6 +2180,24 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             Assert.StartsWith($".create-or-alter function with (folder = \"ingestion\"", commands[^1], StringComparison.Ordinal);
     }
 
+    // A column another change's try left on a test copy goes before the script, or every change tried there after it is turned back; the live eve loses none.
+    [Theory]
+    [InlineData(true, EveTables.Costs, ", Tried:string, TriedToo:long", new[] { "Costs.Tried", "Costs.TriedToo" }, "two columns left on a copy")]
+    [InlineData(true, EveTables.Costs, "", new string[0], "a copy with only its own columns")]
+    [InlineData(true, null, "", new string[0], "a table the copy does not have yet")]
+    [InlineData(true, EveTables.QueueItems, ", Tried:string", new string[0], "a table nothing routes, whose own row mends it after the script")]
+    [InlineData(false, EveTables.Costs, ", Tried:string", new string[0], "the live eve, whose column waits for the owner")]
+    public void ATriedColumnIsDroppedFromACopyAlone(bool isTestCopy, string? live, string more, string[] dropped, string equivalenceClass)
+    {
+        var table = DataExplorerTables.Tables().Single(definition => definition.Name == (live ?? EveTables.Costs));
+        var columns = live is null ? null : DataExplorerSchemaScript.ColumnNames(string.Join(',', table.Columns) + more);
+
+        var commands = DataExplorerSchemaScript.LeftoverCommands(isTestCopy, table, columns);
+
+        string[] expected = dropped.Length == 0 ? [] : [.. dropped.Select(column => $".drop column {column} ifexists"), DataExplorerTables.RoutingFunctionCommand(table.Name)!];
+        Assert.True(expected.SequenceEqual(commands), $"{equivalenceClass}: {string.Join(" / ", commands)}");
+    }
+
     // Every ordered drop names a column the schema no longer declares, so the script never adds it back.
     [Fact]
     public void EveryColumnDropIsAColumnNoLongerDeclared()
