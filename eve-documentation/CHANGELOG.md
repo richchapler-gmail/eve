@@ -8,6 +8,11 @@ Queue item q-d38d7917a1. On Prompt Response a Gold says beneath its pill how man
 Also q-5374e63e8e: the browser test that walks the Prompts page now waits for Copy to answer before its next press. A clipboard slower than 20 milliseconds had failed two changes on GitHub on December 30; made slow on purpose here, it failed the same way before and passes since.
 Diagram: no box touched; what Pull Associated and Scoring do is unchanged, and these lines are drawn on a turn and not on the Recall Rule Set.
 Substrate: Azure unchanged; Data Explorer unchanged, one column more in recall's query; code about 70 lines more; tests 2 methods more (7 cases more), three extended.
+### 2026-12-30 · Build 1.2026.1230.2020 · Interface: Lines Miss The Headings
+
+Queue item q-3ccf388f18. On Node Creation the line to a word that Silver made is no longer drawn through the prompts that stand before it, where it ran across "1. Judge" and read as crossed out. It stops at the box's edge and goes on where the prompts end. In Bronze Chunk a memory scrolled out of sight holds its line to the edge of its own half, and not to the prompts above it. Found while Three Flows, Three Tabs was read.
+Diagram: no box touched.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 1 line more; one browser test extended, and an answer it worked out twice is worked out once.
 
 ### 2026-12-30 · Build 1.2026.1230.2001 · Interface: Information Icon Opens Drawings
 

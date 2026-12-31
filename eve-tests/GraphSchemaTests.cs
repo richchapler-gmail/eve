@@ -4215,6 +4215,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(["Prompt Response", "Bronze Node", "Silver Node", "Gold Node"], Texts(kept.GetProperty("nodes")));
         Assert.Equal(["1. Find: 1.2 s", "2. Check: 3.0 s"], Texts(kept.GetProperty("inside"))); // one answer's steps are one call, and what was asked side by side one stretch
         Assert.Equal(["1. Judge", "2. Group"], Texts(kept.GetProperty("insideNodes"))); // made before calls were timed, so nothing is said of a time
+        Assert.Equal("[true,0]", kept.GetProperty("crossed").GetRawText()); // a line to what the prompts made is never drawn through them, where a heading would look crossed out
         // Its words, what it was given, what it answered and what came of that.
         string[] found = ["Prompt", "Find <b>what</b> matters.", "ran on version 1; these are version 2's words", "Response: the M1: Result: Worth remembering, so it goes on to be written", "Response: the M2\nmomentary: Result: Left out, it goes no further"];
         Assert.Equal(found, Texts(kept.GetProperty("find")));
