@@ -2,6 +2,12 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-30 · Build 1.2026.1230.1908 · Memory: Newer Models Found
+
+Queue item q-4671298bbc. Each of eve's jobs asks for a size, Small, Medium or Large, and runs the newest Haiku, Sonnet or Opus; but the newest was only the newest in deploy-manifest.json, so a new one waited until somebody noticed it. Once a day run_waiting_jobs now reads Anthropic's own list of models, which costs nothing and asks no model (NewModels, find_new_models). A newer one of a kind in use is put on eve's queue once, due that day, with what to do: read its price, add it, try it on a test copy, say so in What's New. It isn't switched to by itself, since a new model goes on a test copy first and a price is never guessed. A list that can't be read, or that holds none of a kind, is an error in Logs and never read as nothing new. On December 30 the three in use, Haiku 5.5, Sonnet 5.6 and Opus 5.6, are the newest on Anthropic's own page. The judge stays held where it is.
+Diagram: no box touched; run_waiting_jobs is drawn, and what it looks at once a day is not.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 110 lines more; tests 2 more (8 cases), one extended.
+
 ### 2026-12-30 · Build 1.2026.1230.1913 · Deploy: Failed Script Names Itself
 
 Queue item q-891a7d2024, what 1.2026.1230.1835 left of it. When Data Explorer refuses the schema script, the failure now leads with the command that failed, where Data Explorer's own words used to fill the line and cut the table's name off, and the whole message is in the deploy's log. Five tries were turned back on December 30 before anybody could read which table it was.
