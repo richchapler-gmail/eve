@@ -492,7 +492,7 @@ public static class TestInstanceUse
         => string.Join("\n", GoldMaking.Held(UserId),
             $"let Offered = toscalar(Held | where Tier == '{GoldMaking.Silver}' | summarize make_set(MemoryId));",
             $"union ({EveTables.GoldComparisons} | where UserId == {KustoText.Quote(UserId)} and Compared >= {KustoText.Time(since)} | summarize Looks = count()),",
-            $"  (Golds | where isempty(Subject) and Distilled >= {KustoText.Time(since)} | project GoldId, Chunk, SilverIds, ChunkKeys, TranscriptIds, StillOffered = array_length(set_intersect(SilverIds, Offered)))");
+            $"  (Golds | where Married and Distilled >= {KustoText.Time(since)} | project GoldId, Chunk, SilverIds, ChunkKeys, TranscriptIds, StillOffered = array_length(set_intersect(SilverIds, Offered)))");
 
     // Null while a look back or a Gold the call says it kept is still to land.
     public static (Outcome Outcome, string Detail)? JudgeGoldKept(string body, IReadOnlyList<KustoRow> rows)
@@ -522,24 +522,29 @@ public static class TestInstanceUse
             'u1', 's4', '', 'written again since compared', 'fact', dynamic(['b4']), dynamic(['t4']), datetime(2026-12-02), true, datetime(2026-12-12),
             'u1', 's5', '', 'written again since married', 'fact', dynamic(['b5']), dynamic(['t5']), datetime(2026-12-02), true, datetime(2026-12-06),
             'u1', 's6', '', 'its Gold erased', 'fact', dynamic(['b6']), dynamic(['t6']), datetime(2026-12-02), true, datetime(2026-12-02),
+            'u1', 's8', '', 'what eve said', 'fact', dynamic(['t10|EveSummary|0']), dynamic(['t10']), datetime(2026-12-02), true, datetime(2026-12-02),
+            'u1', 's9', '', 'what both said', 'fact', dynamic(['t10|UserSummary|0', 't10|EveSummary|0']), dynamic(['t10']), datetime(2026-12-02), true, datetime(2026-12-02),
             'u2', 's7', '', 'somebody else', 'fact', dynamic(['b7']), dynamic(['t7']), datetime(2026-12-02), true, datetime(2026-12-02)];
-        let GoldChunks = datatable(UserId:string, Subject:string, Chunk:string, Kind:string, FirstSaid:datetime, LastSaid:datetime, TranscriptIds:dynamic, ChunkKeys:dynamic, Distilled:datetime, SilverIds:dynamic, GoldId:string, GoldIds:dynamic, IsCurrent:bool)[
-            'u1', '', 'first version', 'fact', datetime(2026-12-01), datetime(2026-12-02), dynamic(['t2']), dynamic(['b2']), datetime(2026-12-04), dynamic(['s2']), 'g1', dynamic([]), true,
-            'u1', '', 'second version', 'fact', datetime(2026-12-01), datetime(2026-12-02), dynamic(['t2', 't5']), dynamic(['b2', 'b5']), datetime(2026-12-05), dynamic(['s2', 's5']), 'g1', dynamic([]), true,
-            'u1', '', 'taken into another', 'fact', datetime(2026-12-01), datetime(2026-12-01), dynamic(['t2']), dynamic(['b2']), datetime(2026-12-03), dynamic([]), 'g2', dynamic([]), true,
-            'u1', '', 'taken into another', 'fact', datetime(2026-12-01), datetime(2026-12-01), dynamic(['t2']), dynamic(['b2']), datetime(2026-12-05), dynamic([]), 'g2', dynamic([]), false,
-            'u1', '', 'ended and made again', 'fact', datetime(2026-12-01), datetime(2026-12-01), dynamic(['t8']), dynamic(['b8']), datetime(2026-12-03), dynamic([]), 'g3', dynamic([]), false,
-            'u1', '', 'ended and made again', 'fact', datetime(2026-12-01), datetime(2026-12-01), dynamic(['t8']), dynamic(['b8']), datetime(2026-12-06), dynamic([]), 'g3', dynamic([]), true,
-            'u1', 'boat', 'distilled', 'fact', datetime(2026-12-01), datetime(2026-12-01), dynamic(['t9']), dynamic(['b9']), datetime(2026-12-01), dynamic(null), '', dynamic(null), bool(null),
-            'u1', 'perch', 'distilled and taken', 'fact', datetime(2026-12-01), datetime(2026-12-01), dynamic(['t9']), dynamic(['b9']), datetime(2026-12-01), dynamic(null), '', dynamic(null), bool(null),
-            'u1', '', 'distilled and taken', 'fact', datetime(2026-12-01), datetime(2026-12-01), dynamic(['t9']), dynamic(['b9']), datetime(2026-12-05), dynamic([]), '{TakenDistilled}', dynamic([]), false];
+        let GoldChunks = datatable(UserId:string, Subject:string, Chunk:string, Kind:string, FirstSaid:datetime, LastSaid:datetime, TranscriptIds:dynamic, ChunkKeys:dynamic, Distilled:datetime, SilverIds:dynamic, GoldId:string, GoldIds:dynamic, IsCurrent:bool, Topic:string)[
+            'u1', '', 'first version', 'fact', datetime(2026-12-01), datetime(2026-12-02), dynamic(['t2']), dynamic(['b2']), datetime(2026-12-04), dynamic(['s2']), 'g1', dynamic([]), true, '',
+            'u1', '', 'second version', 'fact', datetime(2026-12-01), datetime(2026-12-02), dynamic(['t2', 't5']), dynamic(['b2', 'b5']), datetime(2026-12-05), dynamic(['s2', 's5']), 'g1', dynamic([]), true, '',
+            'u1', '', 'taken into another', 'fact', datetime(2026-12-01), datetime(2026-12-01), dynamic(['t2']), dynamic(['b2']), datetime(2026-12-03), dynamic([]), 'g2', dynamic([]), true, '',
+            'u1', '', 'taken into another', 'fact', datetime(2026-12-01), datetime(2026-12-01), dynamic(['t2']), dynamic(['b2']), datetime(2026-12-05), dynamic([]), 'g2', dynamic([]), false, '',
+            'u1', '', 'ended and made again', 'fact', datetime(2026-12-01), datetime(2026-12-01), dynamic(['t8']), dynamic(['b8']), datetime(2026-12-03), dynamic([]), 'g3', dynamic([]), false, '',
+            'u1', '', 'ended and made again', 'fact', datetime(2026-12-01), datetime(2026-12-01), dynamic(['t8']), dynamic(['b8']), datetime(2026-12-06), dynamic([]), 'g3', dynamic([]), true, '',
+            'u1', 'boat', 'distilled', 'fact', datetime(2026-12-01), datetime(2026-12-01), dynamic(['t9']), dynamic(['b9']), datetime(2026-12-01), dynamic(null), '', dynamic(null), bool(null), '',
+            'u1', 'perch', 'distilled and taken', 'fact', datetime(2026-12-01), datetime(2026-12-01), dynamic(['t9']), dynamic(['b9']), datetime(2026-12-01), dynamic(null), '', dynamic(null), bool(null), '',
+            'u1', '', 'distilled and taken', 'fact', datetime(2026-12-01), datetime(2026-12-01), dynamic(['t9']), dynamic(['b9']), datetime(2026-12-05), dynamic([]), '{TakenDistilled}', dynamic([]), false, '',
+            'u1', 'rex', 'called rex before', 'fact', datetime(2026-12-01), datetime(2026-12-01), dynamic(['t9']), dynamic(['b9']), datetime(2026-12-01), dynamic([]), 'g4', dynamic([]), true, 'looks',
+            'u1', 'Rex', 'called Rex now', 'fact', datetime(2026-12-01), datetime(2026-12-01), dynamic(['t9']), dynamic(['b9']), datetime(2026-12-02), dynamic([]), 'g4', dynamic([]), true, 'looks',
+            'u1', 'Rex', 'a Gold of what eve said', 'fact', datetime(2026-12-01), datetime(2026-12-01), dynamic(['t9']), dynamic(['t9|EveSummary|0']), datetime(2026-12-02), dynamic([]), 'g5', dynamic([]), true, 'looks'];
         let GoldComparisons = datatable(UserId:string, MemoryId:string, NearIds:dynamic, GoldId:string, Compared:datetime)[
             'u1', 's1', dynamic(['s3', 's4']), '', datetime(2026-12-11), 'u1', 's6', dynamic(['s1']), 'gone', datetime(2026-12-11)];
         let EntityVectors = union (SilverChunks | project Chunk), (GoldChunks | project Chunk) | distinct Chunk | project Entity = Chunk, Embedding = dynamic([1.0, 0.0]), Created = datetime(2026-12-12);
 
         """ + GoldMaking.NearQuery("u1", "s1", again: false);
 
-    private static readonly IReadOnlyList<string> LookedBackOver = ["distilled", "ended and made again", "its Gold erased", "second version", "written again since compared", "written again since married"];
+    private static readonly IReadOnlyList<string> LookedBackOver = ["called Rex now", "distilled", "ended and made again", "its Gold erased", "second version", "written again since compared", "written again since married"];
 
     public static (Outcome Outcome, string Detail) JudgePretendGold(IReadOnlyList<KustoRow> rows)
     {

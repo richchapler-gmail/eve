@@ -154,8 +154,8 @@
 // Gold, Distilled Chunks: an atomic fact two or more of a person's chunks about one subject support, how many and when, every turn and chunk
 // behind it; appended through the Event Hub, a subject's rows with the newest Distilled are its current Gold, older ones its history. A row of no
 // words marks a distillation that made nothing, so the subject waits for new Silver. SilverIds is null on a row made before it was kept.
-// A Gold married from memories that say the same has no Subject and a GoldId every version of it shares, the newest current; IsCurrent is false on the row that
-// ends one taken into another, and null on a row made before Gold had ids.
+// A Gold married from memories that say the same is known by its Subject and Topic, both empty until a prompt names them, and has a GoldId every version of it
+// shares, the newest current; IsCurrent is false on the row that ends one taken into another, and null on a row made before Gold had ids.
 .create-merge table GoldChunks (
 	UserId: string,
 	Subject: string,
@@ -171,7 +171,8 @@
 	SilverIds: dynamic,
 	GoldId: string,
 	GoldIds: dynamic,
-	IsCurrent: bool
+	IsCurrent: bool,
+	Topic: string
 )
 
 // Each look back from a memory for others of the same matter: those it was compared with and the Gold it gave, so no pair is paid for twice.
