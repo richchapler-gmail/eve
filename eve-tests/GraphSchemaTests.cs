@@ -4156,18 +4156,21 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(["Bronze Chunk", "Silver Chunk", "Gold Chunk", .. recall, "Bronze Node", "Silver Node", "Gold Node"], Texts(all.GetProperty("boxes")));
         // Every box in averages, and None Yet where nothing is counted; a day with no turn breaks the line, and one number alone draws none.
         var says = all.GetProperty("says");
-        Assert.Equal(["61.7 prompts a day", "Spelling corrected in 18%", "1.3 child prompts each"], Texts(says.GetProperty("prompt")));
-        Assert.Equal(["9.3 nodes each", "0.0 Gold, 2.1 Silver, 7.2 Bronze"], Texts(says.GetProperty("match")));
-        Assert.Equal(["1,214 memories each", "Closest 0.71, average 0.42", "0.61 for what is included", "6.2 included, 8.1 just missed", "6.2 memories, each once", "7.4 memories, 9.0 instructions", "94% sure", "2.1 statements each", "61% of what was found is kept", "None yet"],
-            new[] { "pull", "score", "merge", "pack", "response", "silverChunk", "goldChunk" }.SelectMany(box => Texts(says.GetProperty(box))));
+        Assert.Equal(["62 prompts a day", "Spelling corrected in 18%", "1 child prompt each"], Texts(says.GetProperty("prompt")));
+        Assert.Equal(["9 nodes each", "0 Gold, 2 Silver, 7 Bronze"], Texts(says.GetProperty("match")));
+        Assert.Equal(["1,214 memories each", "Closest 0.71, average 0.42", "0.61 for what is included", "6 included, 8 just missed", "6 memories, each once", "7 memories, 9 instructions", "94% sure", "2 statements each", "61% of what was found is kept", "None yet", "under 1 node each"],
+            new[] { "pull", "score", "merge", "pack", "response", "silverChunk", "goldChunk", "bronzeNode" }.SelectMany(box => Texts(says.GetProperty(box))));
         Assert.Equal("""{"prompt":[2,2],"pull":[2],"match":[]}""", all.GetProperty("trends").GetRawText());
         Assert.StartsWith("Dec 27: Closest 0.70, average 0.40\nDec 29: Closest 0.71", all.GetProperty("hover").GetString(), StringComparison.Ordinal);
         Assert.Equal(0, all.GetProperty("spilling").GetInt32());
+        Assert.Equal("[true,true,true,true,true,true]", all.GetProperty("hung").GetRawText());
+        Assert.Equal(["rgb(255, 255, 255) rgb(27, 39, 56)", "rgb(19, 38, 58) rgb(255, 255, 255)"], Texts(all.GetProperty("looks")));
+        Assert.Equal(["rgb(255, 255, 255) 1"], Texts(all.GetProperty("drawnIn"))); // every line plain white, none see-through
         var overview = spike.GetProperty("overview");
         Assert.Equal(["get_turn_averages"], Texts(overview.GetProperty("asked")));
         Assert.Equal(("An average turn, drawn by day: Dec 27 to Dec 30", 14), (overview.GetProperty("status").GetString(), overview.GetProperty("boxes").GetInt32()));
         Assert.Equal(["overviewView"], Texts(overview.GetProperty("shows")));
-        Assert.Equal(["spikeView", "spikeTimes", "spikePager"], Texts(overview.GetProperty("recall")));
+        Assert.Equal(["spikeView", "spikeTimes", "spikeSaying", "spikePager"], Texts(overview.GetProperty("recall")));
         Assert.Equal(recall, Texts(spike.GetProperty("boxes")));
         Assert.Equal(["Prompt-Response", "Bronze Chunk", "Silver Chunk", "Gold Chunk"], Texts(chunk.GetProperty("boxes")));
         Assert.Equal(["Prompt-Response", "Bronze Node", "Silver Node", "Gold Node"], Texts(node.GetProperty("boxes")));
@@ -4181,10 +4184,10 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.All([spike, all, chunk, node], drawing => Assert.Equal((0, false), (drawing.GetProperty("wrong").GetInt32(), drawing.GetProperty("tall").GetBoolean())));
         Assert.False(all.GetProperty("sideways").GetBoolean());
         // Each box's time in its foot, the averages until something is tried; the boxes one time is for share a foot, its words in the middle one.
-        Assert.Equal(["bronzeChunk: avg 36.2 s", "silverChunk: not timed", "goldChunk: not timed", "prompt: avg 340 ms", "parse: avg 310 ms", "match:  >", "pull: avg 3.4 s < >", "score:  <",
-            "merge:  >", "pack: avg 12 ms <", "response: not timed", "bronzeNode: not timed", "silverNode: not timed", "goldNode: not timed"], Texts(all.GetProperty("feet")));
+        Assert.Equal(["bronzeChunk: average: ~36.2s", "silverChunk: not timed", "goldChunk: not timed", "prompt: average: ~340ms", "parse: average: ~310ms", "match:  >", "pull: average: ~3.4s < >", "score:  <",
+            "merge:  >", "pack: average: ~12ms <", "response: not timed", "bronzeNode: not timed", "silverNode: not timed", "goldNode: not timed"], Texts(all.GetProperty("feet")));
         Assert.Equal(["Only your words go on to Silver; the response's stay here, where a search finds them"], Texts(node.GetProperty("stays")));
-        Assert.Equal(["prompt: avg 340 ms", "parse: avg 310 ms"], Texts(spike.GetProperty("feet"))[..2]); // on one turn too, until something is tried
+        Assert.Equal(["prompt: average: ~340ms", "parse: average: ~310ms"], Texts(spike.GetProperty("feet"))[..2]); // on one turn too, until something is tried
         Assert.Equal(2, node.GetProperty("tails").GetInt32()); // the way from one node to another, drawn to the word itself at both ends
         Assert.Equal("Is teh shed or the boat (old) in Oslo green? Spelling Correction teh → the Read as Is the shed or the boat (old) in Oslo green? Split not applicable", spike.GetProperty("spell").GetString());
         // Each box is as wide as what it holds, 300 at most, with one gap between them all.
@@ -4882,7 +4885,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     {
         using var seen = JsonDocument.Parse(await PagesWalked.Value);
 
-        Assert.Equal("""{"nothingToExplain":0,"opened":["Node Creation",true],"prompts":"Prompts1. Judge Words","back":["Node Creation","#memory/nodes"],"phone":[true,true,true]}""",
+        Assert.Equal("""{"nothingToExplain":0,"hangs":[true,true,true],"opened":["Node Creation",true],"prompts":"Prompts1. Judge Words","back":["Node Creation","#memory/nodes"],"phone":[true,true,true]}""",
             seen.RootElement.GetProperty("widgets").GetProperty("information").GetRawText());
     }
 
