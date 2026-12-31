@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-31 · Build 1.2026.1231.1100 · Memory: Said Once, Gold
+### 2026-12-31 · Build 1.2026.1231.1109 · Memory: Said Once, Gold
 
 Queue item q-f0569f180b. A thing the owner said once can be Gold, on his word of December 31 that Silver and Gold go by quality and meaning and not by how many times a thing was heard. It takes the place of the two or more of December 29.
 A new Silver memory with nothing to join is now asked the same three prompts as any other: is it a fact, is it of the person's own life, what is it of. When it passes all three it is Gold in its own words, with its one source, its subject and its topic. Only the prompts that word the Gold are asked after that, since there is nothing to join or to check it against; which those are is read from what each prompt's row says it works on, and none is named in the code. Without a prompt in use that names, one memory alone is still no Gold. Said again, it is that Gold's next version, as before.
