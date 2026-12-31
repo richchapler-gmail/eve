@@ -179,12 +179,12 @@ public static class NodeRecall
             "| mv-expand Key = Evidence to typeof(string) | join kind=inner Leads on Key",
             // A Bronze memory with a better one made from it is not pulled beside it: both stand on its chunk, and the first of a chunk is the best.
             "| sort by Key asc, Tier asc | extend Best = row_rank_dense(Tier, Key != prev(Key)) | where Tier < 2 or Best == 1",
-            $"| summarize arg_max(Tier, Position, Chunk, Kind, Created, Evidence, TurnIds, Entity, {string.Join(", ", scores)}), Nodes = make_set(strcat(NodeTier, \"|\", Words)){string.Concat(asked.Children.Select((_, child) => $", C{child + 1} = max(C{child + 1})"))} by Place);",
+            $"| summarize arg_max(Tier, Position, Chunk, Kind, Created, Evidence, TurnIds, Entity, Silvers, {string.Join(", ", scores)}), Nodes = make_set(strcat(NodeTier, \"|\", Words)){string.Concat(asked.Children.Select((_, child) => $", C{child + 1} = max(C{child + 1})"))} by Place);",
             $"let Close = {EveTables.EntityVectors} | where Entity in (({Led} | where Tier < 2 | distinct Entity))",
             $"| project Entity, {closeness} | summarize {string.Join(", ", scores.Select(score => $"Near{score} = max({score})"))} by Entity;",
             // One with no vector is left out, as it is where every memory is scored.
             $"let {Held} = materialize({Led} | lookup kind=leftouter Close on Entity | where Tier == 2 or isnotnull(Near{scores[0]})",
-            $"| project MemoryId = hash(strcat(Tier, \"|\", Chunk, \"|\", Created, \"|\", tostring(Evidence))), Tier, Chunk, Kind, Created, Evidence, TurnIds, Position = iff(Tier == 2, Position, 0), Nodes, {string.Join(", ", scores.Select(score => $"{score} = iff(Tier == 2, {score}, Near{score})"))}{Flags(asked)});",
+            $"| project MemoryId = hash(strcat(Tier, \"|\", Chunk, \"|\", Created, \"|\", tostring(Evidence))), Tier, Chunk, Kind, Created, Evidence, TurnIds, Silvers, Position = iff(Tier == 2, Position, 0), Nodes, {string.Join(", ", scores.Select(score => $"{score} = iff(Tier == 2, {score}, Near{score})"))}{Flags(asked)});",
             $"let {Pulled} = {Held}{string.Concat(asked.Children.Select((_, child) => $"{(child == 0 ? " | extend " : ", ")}P{child + 1} = iff(C{child + 1} == 1, P{child + 1}, real(null))"))} | project-away MemoryId, Nodes{Flags(asked)};",
         ];
 
@@ -193,14 +193,20 @@ public static class NodeRecall
     public static string[] PathLets(Asked asked)
         =>
         [
-            $"let Pulls = {Held} | project MemoryId, Tier, Chunk, Nodes, Closest = {(asked.Children.Count == 0 ? "P1" : $"max_of({string.Join(", ", Enumerable.Range(1, asked.Children.Count).Select(child => $"P{child}"))})")}, Key = iff(Tier == 2, tostring(Evidence[0]), strcat(Tier, \"|\", MemoryId))",
+            $"let Pulls = {Held} | project MemoryId, Tier, Chunk, Nodes, Silvers, Bronzes = array_length(Evidence), Closest = {(asked.Children.Count == 0 ? "P1" : $"max_of({string.Join(", ", Enumerable.Range(1, asked.Children.Count).Select(child => $"P{child}"))})")}, Key = iff(Tier == 2, tostring(Evidence[0]), strcat(Tier, \"|\", MemoryId))",
             "| mv-expand Node = Nodes to typeof(string) | extend NodeTier = tolong(substring(Node, 0, 1)), Words = substring(Node, 2)",
             "| order by Words asc, NodeTier asc, Closest desc | extend Place = row_number(1, Words != prev(Words) or NodeTier != prev(NodeTier))",
-            $"| summarize Count = count(), Kept = make_list_if(bag_pack(\"key\", Key, \"tier\", Tier, \"words\", substring(Chunk, 0, {(RecallPath.MostCharactersKept + 1).ToString(CultureInfo.InvariantCulture)}), \"score\", Closest), Place <= {RecallPath.MostChunksKept.ToString(CultureInfo.InvariantCulture)}) by Words, NodeTier;",
+            $"| summarize Count = count(), Kept = make_list_if(bag_pack(\"key\", Key, \"tier\", Tier, \"words\", substring(Chunk, 0, {(RecallPath.MostCharactersKept + 1).ToString(CultureInfo.InvariantCulture)}), \"score\", Closest, \"silver\", Silvers, \"bronze\", Bronzes), Place <= {RecallPath.MostChunksKept.ToString(CultureInfo.InvariantCulture)}) by Words, NodeTier;",
             $"let {PathRows} = Pulls | project {PathColumn} = pack_array(\"pull\", Words, NodeTier, Count, Kept);",
         ];
 
     private static double Score(JsonNode? value) => double.Parse(value!.ToString(), CultureInfo.InvariantCulture);
+
+    // A Bronze chunk stands on itself alone and takes no other's place.
+    private static MemoriesByTier InPlaceOf(JsonNode chunk)
+        => Tier(chunk["tier"]?.ToString()) == ChunkTiers.Bronze ? MemoriesByTier.None : new(Count(chunk["silver"]), Count(chunk["bronze"]));
+
+    private static int Count(JsonNode? value) => int.TryParse(value?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int count) ? count : 0;
 
     private static JsonArray All(JsonNode? value) => value as JsonArray ?? (value?.ToString() is { } text && text.StartsWith('[') ? JsonNode.Parse(text) as JsonArray : null) ?? [];
 
@@ -210,7 +216,7 @@ public static class NodeRecall
             matches.Asked.Words.Select((word, index) => new PathWord(word.Word, matches.Nodes.Where(node => node.Scores[index] >= matches.Asked.Bar).OrderByDescending(node => node.Scores[index])
                 .Select(node => new PathNode(node.Node, node.Tier, node.Scores[index], node.Said, node.Behind)).ToList())).ToList(),
             rows.Select(row => All(row[PathColumn])).Where(line => line.Count > 0).Select(pull => new PathPull(pull[1]!.ToString(), Tier(pull[2]?.ToString()),
-                All(pull[4]).Select(chunk => new PathChunk(chunk!["key"]!.ToString(), Tier(chunk["tier"]?.ToString()), chunk["words"]!.ToString(), Score(chunk["score"]))).ToList(), (int)Score(pull[3]))).ToList());
+                All(pull[4]).Select(chunk => new PathChunk(chunk!["key"]!.ToString(), Tier(chunk["tier"]?.ToString()), chunk["words"]!.ToString(), Score(chunk["score"])) { InPlaceOf = InPlaceOf(chunk) }).ToList(), (int)Score(pull[3]))).ToList());
 
     // Each word's nearest nodes, Gold first on a tie, with how many nodes stand at each line.
     public static string NearestQuery(Asked asked, string userId)

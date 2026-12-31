@@ -619,6 +619,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\TranscriptTurnView.cs" Link="Graph\TranscriptTurnView.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\TurnMade.cs" Link="Graph\TurnMade.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\BoxTimes.cs" Link="Graph\BoxTimes.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\TurnAverages.cs" Link="Graph\TurnAverages.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PromptChunkSums.cs" Link="Graph\PromptChunkSums.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PromptCorrection.cs" Link="Graph\PromptCorrection.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\RecallPath.cs" Link="Graph\RecallPath.cs" />

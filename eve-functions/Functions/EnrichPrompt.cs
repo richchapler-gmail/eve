@@ -824,7 +824,7 @@ public static class EnrichPrompt
                 ["chunkCount"] = chunks.Count,
                 ["promptChunkCount"] = read.PromptChunks.Count,
                 ["chunksError"] = chunksError,
-                [maas.Data.RecallPath.Key] = recallPath?.Line(),
+                [maas.Data.RecallPath.Key] = recallPath?.With(chunks).Line(),
                 ["instructionCount"] = instructions.Count,
                 ["instructionError"] = instructionError,
             });

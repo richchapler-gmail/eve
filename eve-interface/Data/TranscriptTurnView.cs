@@ -114,7 +114,8 @@ public static class TranscriptTurnView
                 ["node"] = pull.Node, ["tier"] = pull.Tier, ["count"] = pull.Count,
                 ["words"] = new JsonArray(path!.Words.Select((word, index) => (word, index)).Where(pair => pair.word.Nodes.Any(node => node.Node == pull.Node && node.Tier == pull.Tier))
                     .Select(pair => (JsonNode?)JsonValue.Create(pair.index)).ToArray()),
-                ["chunks"] = new JsonArray(pull.Chunks.OrderByDescending(chunk => chunk.Score).Select(chunk => (JsonNode?)new JsonObject { ["words"] = chunk.Words, ["tier"] = chunk.Tier, ["score"] = Two(chunk.Score) }).ToArray())
+                ["chunks"] = new JsonArray(pull.Chunks.OrderByDescending(chunk => chunk.Score).Select(chunk => (JsonNode?)new JsonObject { ["words"] = chunk.Words, ["tier"] = chunk.Tier, ["score"] = Two(chunk.Score),
+                    ["inPlaceOf"] = RecallPath.Json(chunk.InPlaceOf), ["leftOut"] = RecallPath.Json(chunk.LeftOut) }).ToArray())
             }).ToArray())
         };
     }
