@@ -4148,7 +4148,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         // Each box is as wide as what it holds, 300 at most, with one gap between them all.
         Assert.Equal((300, true, "16"), (spike.GetProperty("widest").GetInt32(), spike.GetProperty("narrow").GetBoolean(), spike.GetProperty("gap").GetString()));
         Assert.Equal(["50%", "50%"], Texts(spike.GetProperty("marks"))); // where the threshold stood, through each score's bar
-        Assert.Equal("""{"pills":["Is the shed green?child 1","Is the boat?child 2"],"seen":true,"marks":["50%","60%"]}""", spike.GetProperty("parted").GetRawText());
+        Assert.Equal("""{"pills":["Is the shed green?child 1","Is the boat?child 2"],"seen":true,"dark":"rgb(17, 17, 17)","marks":["50%","60%"]}""", spike.GetProperty("parted").GetRawText());
         Assert.Equal("You said “Is teh shed or the boat (old) in Oslo green?” Included At least 0.50, two standard deviations over the average, and the closest 5 The shed has a green door 0.70 Silver The boat is by the dock 0.40 Bronze under 0.5, too far off", spike.GetProperty("score").GetString());
         Assert.Equal("Gold Chunk none Silver Chunk The shed has a green door matched by shed 1.00 Bronze Chunk The boat is by the dock matched by boat 1.00 the closest of 10", spike.GetProperty("pull").GetString());
         Assert.Equal(["shed", "boat", "Oslo"], Texts(spike.GetProperty("marked")));
