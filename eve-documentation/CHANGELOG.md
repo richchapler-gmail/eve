@@ -2,6 +2,13 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-30 · Build 1.2026.1230.1812 · Interface: Approve All Shows
+
+Queue item q-e63f078530. Approve All is there whenever two or more things wait, on the web page's Pending Approval and on the panel by the clock alike. Since 1.2026.1226.1311 it took only finished changes going live, so two other questions had no button and nothing said why. It now takes any question that says what a yes does and that it can be undone. Left for a press of its own: what cannot be undone, what spends money, who may get in, a new person's sign-in, two changes behind one question, what would let eve go on without his press or changes how his yes or her rules work, and any question that does not say enough to tell. When some are left out the button says how many it covers, as Approve 2 of 3, and when it covers none it stands but is held; why is on its hover, and on the panel in the line beneath the questions, since a held button shows no hover there. The rule and the button's words are written once, in ApproveAllRules and ApprovalList.
+The rule was read over the sixty questions asked so far: it caught three it first let through, an erasing that only said "these go", a change to the written rules and one that cost 66 cents. A question that says it cannot be undone now takes a second press by itself too.
+Diagram: no box touched.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 30 lines more; tests 10 cases more.
+
 ### 2026-12-30 · Build 1.2026.1230.1749 · Interface: Prompts Inside Their Box
 
 Queue item q-67795cb1c8. On Conversations, Chunks and Nodes read User Prompt, Bronze, Silver, Gold and Response again, with each prompt inside its own tier's box in the order they run: its words small, what it was given, its response, and its result in plain words in place of Written and Refused. Correct Spelling is no box of its own; it is the bottom half of User Prompt on all four tabs. A word pointed at lights the statements that hold it, and one that leads nowhere no longer dims the rest. The gaps are a third of what they were, Chunks and Nodes fit the page across, and Try stands on one row with the transcript's. Each part Split makes stands in a pill of its own, as a chunk does. The first tab is Overview; the drawing it follows keeps its name, Recall Rule Set.

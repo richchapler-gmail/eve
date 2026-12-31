@@ -32,6 +32,9 @@ public sealed class TrayPanel : Form
     private readonly Panel _approvals = new() { Dock = DockStyle.Fill, Visible = false, Padding = new Padding(0, Gap, 0, 0) };
     private readonly FlowLayoutPanel _approvalRows = Rows();
     private readonly PanelButton _approveAll;
+    // Wide enough for Approve 12 of 14.
+    private const int ApproveAllWidth = 116;
+    private readonly Label _beneathQuestions;
     // How far Approve All is, while it runs; null otherwise.
     private string? _approvingAll;
     private readonly Panel _errors = new() { Dock = DockStyle.Fill, Visible = false, Padding = new Padding(0, Gap, 0, 0) };
@@ -88,8 +91,9 @@ public sealed class TrayPanel : Form
         _errors.Controls.Add(act);
 
         var answer = new Panel { Dock = DockStyle.Bottom, Height = 32, Padding = new Padding(Side, 0, Side, 0) };
-        answer.Controls.Add(Line(PanelContent.HowToAnswer, PanelStyle.Caption, PanelStyle.Muted));
-        _approveAll = new PanelButton(PanelContent.ApproveAll, ApproveAllAsync, outlined: true) { Dock = DockStyle.Right, Width = 92, Visible = false };
+        _beneathQuestions = Line(PanelContent.HowToAnswer, PanelStyle.Caption, PanelStyle.Muted);
+        answer.Controls.Add(_beneathQuestions);
+        _approveAll = new PanelButton(string.Empty, ApproveAllAsync, outlined: true) { Dock = DockStyle.Right, Width = ApproveAllWidth, Visible = false };
         var heading = new Panel { Dock = DockStyle.Top, Height = 32, Padding = new Padding(Side, 0, Side, 6) };
         heading.Controls.Add(Line(PanelContent.ApprovalsHeading, PanelStyle.Tab, PanelStyle.Foreground));
         heading.Controls.Add(_approveAll);
@@ -215,9 +219,11 @@ public sealed class TrayPanel : Form
     private void DrawApprovals()
     {
         var at = _approvalRows.AutoScrollPosition;
-        _approveAll.Text = _approvingAll ?? PanelContent.ApproveAll;
-        _approveAll.Visible = _approvingAll is not null || PanelContent.OffersApproveAll(_approvalsShown);
-        _approveAll.Enabled = !Answering;
+        var all = PanelContent.ApproveAll(_approvalsShown);
+        _approveAll.Text = _approvingAll ?? all?.Words ?? string.Empty;
+        _approveAll.Visible = _approvingAll is not null || all is not null;
+        _approveAll.Enabled = !Answering && all is { Enabled: true };
+        _beneathQuestions.Text = PanelContent.BeneathQuestions(_approvalsShown);
         Fill(_approvalRows, _approvalsShown.Select(approval => new Entry(approval.Question, approval.Words, PanelStyle.Foreground, Asks: approval)), PanelStyle.Caption);
         // Kept where he had scrolled to; read as a negative and set as a positive.
         _approvalRows.AutoScrollPosition = new Point(-at.X, -at.Y);
