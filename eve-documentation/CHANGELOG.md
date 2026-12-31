@@ -2,6 +2,14 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-30 · Build 1.2026.1230.2208 · Memory: The Better One Alone
+
+Queue item q-911f62fcc9. A Bronze with a better one made from it is left to it. Where a Silver or Gold node matches, the sayings it was made from no longer match beside it as Bronze; a Bronze node is matched only for the times it was said with no better node made. A Bronze memory with a Silver or Gold made from it is no longer pulled, so it is not scored either. Before, both were read and scored, and the Bronze was dropped at the end.
+Match Nodes on Conversations draws it: each Silver node with a line to every Bronze word it was made from, those struck through, then the Bronze ones said where no Silver was made yet, each with its tier's badge. The turn keeps what it draws from, so a turn from before this has the pills alone.
+One thing changes with it, on the owner's rule: a Bronze close enough to come back, whose own Silver is not, came back before and no longer does.
+Diagram: on the Recall Rule Set, Match Nodes and Pull Associated say no bronze with a silver made from it.
+Substrate: Azure unchanged; Data Explorer unchanged, two queries changed; code about 35 lines more; no test methods more, four extended.
+
 ### 2026-12-30 · Build 1.2026.1230.1855 · Deploy: Page Tried First
 
 Queue item q-1c91313018, found by the DevOps Manager. Build 1.2026.1224.1512 stopped a branch's try from writing its copy's front door, for a good reason, and left a gap it said plainly: main writes the copy's page and tools minutes before the live eve's, and only a refusal by the gateway stopped it, so a page or a tool that was written and did not work went on to the live eve untried. #776 went that way. A new command, `eve-deploy front-door`, now runs on main between the two. It uses the first copy as a chat and a browser would: every tool this build offers is there, by the deploy rows' own check; a chat with no sign-in is answered 401 and told where to sign in; and the web page and its files are this build's, byte for byte. It asks again for about a minute, since the gateway is slow to serve what was just written, then fails the deploy, so the live eve keeps what she had. A try whose copy lacks a tool the branch adds now says so in its mark, "front door not tried".

@@ -562,6 +562,10 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   :is(.flow-run, .flow-made) { min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .4) transparent; display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-small); } .of-words .flow-made { flex-flow: row wrap; align-content: flex-start; } .of-words .flow-made > .flow-half-name { flex: 0 0 100%; }
   .flow-prompt-words { color: #b9c8d8; font-size: var(--font-caption); line-height: 1.35; white-space: pre-wrap; overflow-wrap: anywhere; cursor: pointer; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; } .flow-prompt-words.whole { display: block; }
   .flow [data-box=prompt] .flow-half { flex: none; overflow: visible; }
+  /* A better node and what it was made from: a line down from it with a branch to each. */
+  .flow-family { flex: 0 0 100%; min-width: 0; display: flex; align-items: flex-start; } .flow-behind { min-width: 0; display: flex; flex-direction: column; gap: var(--gap-small); padding-left: var(--gap-medium); } .flow .flow-behind .words { overflow-wrap: normal; }
+  .flow-behind > .tpill { position: relative; overflow: visible; } .flow-behind > .tpill::before { content: ""; position: absolute; right: 100%; top: 50%; width: var(--gap-medium); border-top: 1px solid #fff; } .flow-behind > .tpill + .tpill::after { content: ""; position: absolute; right: calc(100% + var(--gap-small)); bottom: 50%; height: calc(100% + var(--gap-small)); border-left: 1px solid #fff; }
+  .flow.following .flow-family:has(.lit) .tpill { opacity: 1; }
   .flow-trend { flex: none; width: 100%; height: 26px; margin-top: auto; color: #8fd0ff; }
   .flow-half-name { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
   .flow-fix s { color: #ff9d8f; } .flow-fix b, .flow-fixed { color: #9be3a5; }
@@ -4858,7 +4862,7 @@ function flowOf(turn) {
   // The closest first, and one that was not included struck through with what kept it out.
   [...scored].sort((a, b) => (b.score || 0) - (a.score || 0)).forEach(memory => addMemory("score", memory, { score: memory.score, line: lineOf(memory), struck: memory.packed ? "" : flowWhy(memory.why), leftOut: memory.packed ? flowTiers(behind(memory).leftOut) : "" }));
 
-  path.matched.forEach(word => word.nodes.forEach(node => link(`parse:${flowWord(word.word)}`, add("match", `${node.tier}|${node.node}`, { words: node.node, badge: node.score, tier: node.tier }))));
+  path.matched.forEach(word => word.nodes.forEach(node => link(`parse:${flowWord(word.word)}`, add("match", `${node.tier}|${node.node}`, { words: node.node, badge: node.score, tier: node.tier, said: node.said || 0, behind: node.behind || [] }))));
   // Each memory the nodes led to once, closest first, a few of each tier and any that went on to be matched, with a line from every node that led to it.
   const led = new Map(), listed = {};
   // What led to it is a node a word was close to, so it says which and how close.
@@ -4992,6 +4996,15 @@ function flowInside(turn, box) {
   }).join("");
 }
 
+// What was matched: each better node with a line to every Bronze word it was made from, struck through since the better one is matched in their place, then the
+// Bronze ones said where no better one was made. A turn kept before that was known has the pills alone.
+function flowMatched(things) {
+  const better = things.filter(thing => thing.tier !== "Bronze"), bronze = things.filter(thing => thing.tier === "Bronze"), known = things.some(thing => thing.said || thing.behind.length);
+  const behind = word => `<span class="pill pill-fit tpill kind struck" title="Left to the better node made from it"><span class="words">${escapeText(word)}</span>${tierBadge("Bronze")}</span>`;
+  return better.map(thing => `<div class="flow-family">${flowThing(thing)}${thing.behind.length ? `<div class="flow-behind">${thing.behind.map(behind).join("")}</div>` : ""}</div>`).join("")
+    + (known && bronze.length ? `<div class="flow-side">Said where no Silver was made yet</div>` : "") + bronze.map(flowThing).join("");
+}
+
 // What somebody said, in a pill as a chunk of it is; its words come escaped.
 const flowSaid = words => `<span class="pill pill-fit tpill kind said"><span class="words flow-text">${words}</span></span>`;
 const flowRun = (ran, made) => ran ? `<div class="flow-run">${ran}</div><div class="flow-made"><div class="flow-half-name">What They Made</div>${made}</div>` : made;
@@ -5017,8 +5030,9 @@ function drawFlow(turn, view, drawing) {
     const things = flow.boxes[box];
     if (!things.length) return `<div class="flow-says">${escapeText(flow.says[box] || FLOW_EMPTY[box])}</div>`;
     // What was read of each tier stands by itself, the empty ones too, so it shows which were used.
-    if (box === "match" || box === "pull") return ["Gold", "Silver", "Bronze"].map(tier => { const own = things.filter(thing => thing.tier === tier); return `<div class="flow-tier tier-line-${tier}"><div class="flow-side">${tier} ${box === "match" ? "Node" : "Chunk"}</div>${own.length ? own.map(thing => flowThing({ ...thing, tier: "" })).join("") : `<div class="flow-says">None</div>`}</div>`; }).join("")
-      + (box === "pull" ? `<div class="flow-says">The closest of ${turn.path.pulled.reduce((sum, pull) => sum + pull.count, 0).toLocaleString()}</div>` : "");
+    if (box === "match") return flowMatched(things);
+    if (box === "pull") return ["Gold", "Silver", "Bronze"].map(tier => { const own = things.filter(thing => thing.tier === tier); return `<div class="flow-tier tier-line-${tier}"><div class="flow-side">${tier} Chunk</div>${own.length ? own.map(thing => flowThing({ ...thing, tier: "" })).join("") : `<div class="flow-says">None</div>`}</div>`; }).join("")
+      + `<div class="flow-says">The closest of ${turn.path.pulled.reduce((sum, pull) => sum + pull.count, 0).toLocaleString()}</div>`;
     return things.map((thing, index) => { const heading = thing.group || thing.side, last = index && (things[index - 1].group || things[index - 1].side); return (heading && heading !== last ? `<div class="flow-side">${escapeText(heading)}</div>` : "") + flowThing(thing); }).join("")
       + (box === "bronzeChunk" && things.some(thing => thing.out) ? `<div class="flow-says">Dashed: not meant word for word, so it goes no further</div>` : "")
       + (box === "bronzeNode" && things.some(thing => thing.side === "Response") ? `<div class="flow-says flow-side">Only your words go on to Silver; the response's stay here, where a search finds them</div>` : "");
