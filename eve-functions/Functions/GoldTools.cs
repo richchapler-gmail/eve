@@ -57,13 +57,16 @@ public sealed class GoldTools
         if (prompts.Count == 0)
             return Said(PromptTable.NoneInUse(PromptTable.GoldChunk));
         if (fresh.Count == 0)
-            return Said(named.Count == 0 ? "They have no Silver yet, so there is nothing to marry." : "No Silver of theirs now has any of these ids, or each is in a Gold already.");
+            return Said(named.Count == 0 ? "They have no Silver yet, so there is nothing to marry." : "No Silver of theirs now has any of these ids, each is in a Gold already, or each holds both their words and eve's.");
         var sent = prompts.Select(prompt => prompt.For(person) with { Job = size is null ? prompt.Job : JobModels.AtSize(size) }).ToList();
 
         var answers = new JsonArray();
         // Every memory married in this call, by its id, with the Gold it is in now.
         var married = new Dictionary<string, GoldMaking.Source>(StringComparer.Ordinal);
         int made = 0;
+        // One made in this call stands before the one the table holds.
+        async Task<GoldMaking.Source?> OfPairAsync(string pairId)
+            => married.Values.FirstOrDefault(gold => gold.Id == pairId) ?? GoldMaking.Read(await _query(GoldMaking.PairQuery(userId, pairId), cancellationToken).ConfigureAwait(false), 1).FirstOrDefault();
         foreach (var memory in fresh)
         {
             // The one a new memory was just married with has its Gold; asking again from its side would make the same one twice.
@@ -78,7 +81,10 @@ public sealed class GoldTools
             {
                 var near = GoldMaking.InHand(GoldMaking.Read(await _query(GoldMaking.NearQuery(userId, memory.Id, again: !keep), cancellationToken).ConfigureAwait(false), 2), married);
                 IReadOnlyList<GoldMaking.Source> sources = [memory with { Label = "M1" }, .. near];
-                var (steps, draft) = near.Count == 0 ? ([], GoldMaking.Nothing) : await MarryAsync(_ask, sources, sent, cancellationToken).ConfigureAwait(false);
+                IReadOnlyList<GoldMaking.Step> steps = [];
+                var draft = GoldMaking.Nothing;
+                if (near.Count > 0)
+                    (steps, draft, sources) = await MarryAsync(_ask, userId, sources, sent, OfPairAsync, cancellationToken).ConfigureAwait(false);
                 var gold = GoldMaking.Stands(draft) ? GoldMaking.Married(userId, sources, draft) : null;
                 if (keep && near.Count > 0)
                     await KeepAsync(userId, sources, draft, gold, _model(sent[^1]), cancellationToken).ConfigureAwait(false);
@@ -127,7 +133,9 @@ public sealed class GoldTools
     }
 
     // The prompts in use, in order, each handed the memories and the Gold as the one before left it. Once none is standing there is nothing to improve, so no more are asked.
-    public static async Task<(IReadOnlyList<GoldMaking.Step> Steps, GoldMaking.Draft Gold)> MarryAsync(SilverTools.Ask ask, IReadOnlyList<GoldMaking.Source> sources, IReadOnlyList<ModelPrompt> prompts, CancellationToken cancellationToken)
+    // Once its subject and topic are named, the current Gold of the two is handed to the prompts after, or a second would be made of them.
+    public static async Task<(IReadOnlyList<GoldMaking.Step> Steps, GoldMaking.Draft Gold, IReadOnlyList<GoldMaking.Source> Sources)> MarryAsync(SilverTools.Ask ask, string userId, IReadOnlyList<GoldMaking.Source> sources, IReadOnlyList<ModelPrompt> prompts,
+        Func<string, Task<GoldMaking.Source?>> ofPair, CancellationToken cancellationToken)
     {
         var zone = DisplayTimeZoneSettings.ResolveZone(DisplayTimeZoneSettings.DefaultZone) ?? TimeZoneInfo.Utc;
         var gold = GoldMaking.Nothing;
@@ -135,10 +143,14 @@ public sealed class GoldTools
         foreach (var prompt in prompts)
         {
             gold = GoldMaking.Changed(gold, await SilverTools.AskAsync(ask, prompt, GoldMaking.Handed(sources, gold, zone), GoldMaking.ReadChange, cancellationToken).ConfigureAwait(false), sources);
+            string pairId = GoldMaking.PairOf(userId, sources, gold);
+            gold = GoldMaking.OfOnePair(pairId, sources, gold);
             steps.Add(new GoldMaking.Step(prompt.Name, gold));
             if (!GoldMaking.Stands(gold))
                 break;
+            if (pairId.Length > 0 && sources.All(source => source.Id != pairId) && await ofPair(pairId).ConfigureAwait(false) is { } current)
+                sources = [.. sources, current with { Label = $"M{sources.Count + 1}" }];
         }
-        return (steps, gold);
+        return (steps, GoldMaking.NotOverAnother(GoldMaking.PairOf(userId, sources, gold), sources, gold), sources);
     }
 }

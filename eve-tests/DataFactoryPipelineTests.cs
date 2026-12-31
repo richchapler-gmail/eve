@@ -1620,7 +1620,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         var (answer, asked) = await MakeGold(name => name == "Marry Duplicates" ? Marries : """{"gold":{"memory":"Alex Lee sold the boat, which leaked."}}""");
 
         var one = answer["memories"]!.AsArray().Single()!;
-        Assert.Equal("""{"id":"g1","memory":"Alex Lee sold the boat, which leaked.","kind":"fact","sources":["M1","M2","M3"],"goldIds":[],"silverIds":["s1","s2","s9"],"bronzeKeys":["b1","b2","b3"],"transcriptIds":["t1","t2","t3"]}""", one["gold"]!.ToJsonString());
+        Assert.Equal("""{"id":"g1","subject":"","topic":"","memory":"Alex Lee sold the boat, which leaked.","kind":"fact","sources":["M1","M2","M3"],"goldIds":[],"silverIds":["s1","s2","s9"],"bronzeKeys":["b1","b2","b3"],"transcriptIds":["t1","t2","t3"]}""", one["gold"]!.ToJsonString());
         Assert.Equal(["Marry Duplicates", "Improve Language"], asked.Select(each => each.Prompt.Name));
         Assert.Contains("\"memory\":\"Alex Lee owned a boat that leaked, and sold it.\"", asked[1].Given, StringComparison.Ordinal);
         // What was said can't close a tag, and the person is named and not shown as a blank.
@@ -1725,10 +1725,44 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.DoesNotContain("planned to sell", asked[2].Given, StringComparison.Ordinal);
     }
 
+    // A Gold is known by its subject and topic: the current one of the two is handed to the prompts after, whether or not it was close, and is given its next version or nothing is made.
+    [Theory]
+    [InlineData("the  BOAT", "Sale", true, """{"gold":{"sources":["M1","M2","M5"]}}""", "current the  BOAT/Sale [s1,s2,s8]", "the current Gold of the two, joined")]
+    [InlineData("the boat", "sale", true, """{"gold":{}}""", "Taken out: the Gold of the boat, sale was not joined with it", "the current Gold of the two, left out")]
+    [InlineData("the boat", "sale", false, """{"gold":{}}""", "current the boat/sale [s1,s2]", "none of the two yet")]
+    [InlineData("the boat", "sale", false, """{"gold":{"sources":["M1","M2","M3"]}}""", "current the boat/sale [s1,s2]", "a Gold of another topic named as a source")]
+    [InlineData("the boat", "", true, """{"gold":{}}""", "current / [s1,s2]", "a subject and no topic, which is no pair")]
+    public async Task OneGoldIsCurrentForASubjectAndTopic(string subject, string topic, bool held, string second, string expected, string equivalenceClass)
+    {
+        string id = GoldMaking.PairId("u1", "u1", "The boat", "sale");
+        string Of(string row, string about) => row.Replace("\"Tier\"", $"\"Who\":\"u1\",\"Subject\":\"{(about.Length > 0 ? "The boat" : string.Empty)}\",\"Topic\":\"{about}\",\"Tier\"", StringComparison.Ordinal);
+        Task<IReadOnlyList<KustoRow>> Read(string csl) => Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(csl.Contains("UserDisplayName", StringComparison.Ordinal) ? Rows("{\"Name\":\"Alex Lee\"}")
+            : csl.Contains(id, StringComparison.Ordinal) ? held ? Rows(Of(GoldRow("Gold", id, "Alex Lee will sell the boat.", "2026-11-01", "b8", "t8", 0, "s8", true), "sale")) : Rows()
+            : csl.Contains("OwnVector", StringComparison.Ordinal) ? Rows(Of(GoldRow("Silver", "s2", "Alex Lee planned to sell the boat.", "2026-12-01", "b2", "t2", 0.9), ""),
+                Of(GoldRow("Gold", "g1", "The boat leaks.", "2026-11-02", "b3", "t3", 0.8, "s9", true), "condition"), Of(GoldRow("Silver", "s4", "Alex Lee took Rex to the lake.", "2026-12-03", "b4", "t4", 0.55), ""))
+            : Rows(Of(GoldRow("Silver", "s1", "Alex Lee sold the boat.", "2026-12-05", "b1", "t1", 1), ""))));
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+        string first = $$$"""{"gold":{"sources":["M1","M2"],"memory":"Alex Lee sold the boat.","subject":"{{{subject}}}","topic":"{{{topic}}}"}}""";
+
+        var (answer, asked) = await MakeGold(name => name == "Marry Duplicates" ? first : second, (csl, _) => Read(csl), """{"keep":true}""", sent: sent);
+
+        var golds = sent.Where(row => row[SendEvent.RecordKindField]!.GetValue<string>() == SendEvent.GoldChunkKind).ToList();
+        string made = golds.Count == 0 ? answer["memories"]![0]!["message"]!.GetValue<string>()
+            : string.Join(" / ", golds.Select(row => $"{(row["IsCurrent"]!.GetValue<bool>() ? "current" : "ended")} {row["Subject"]}/{row["Topic"]} [{string.Join(",", row["SilverIds"]!.AsArray())}]"));
+        Assert.True(expected == made, $"{equivalenceClass}: {made}");
+        Assert.Equal(topic.Length > 0 && golds.Count > 0, golds.Any(row => row["GoldId"]!.GetValue<string>() == id));
+        Assert.Equal(topic.Length > 0 && held, asked[1].Given.Contains("\"id\":\"M5\"", StringComparison.Ordinal));
+        Assert.Equal(topic.Length > 0, asked[1].Given.Contains("\"topic\"", StringComparison.Ordinal));
+    }
+
+    // What the person said and what eve said of one thing are two Golds, never versions of one.
+    [Fact]
+    public void EachSpeakerHasAGoldOfItsOwn() => Assert.NotEqual(GoldMaking.PairId("u1", "u1", "Rex", "looks"), GoldMaking.PairId("u1", "eve", "Rex", "looks"));
+
     // Every query names the person at each table it reads, and none binds a word the language keeps for itself.
     [Fact]
     public void GoldLooksBackOverOnePersonsMemoriesAlone()
-        => Assert.All(new[] { GoldMaking.NewQuery("u1", []), GoldMaking.NewQuery("u1", ["s1"]), GoldMaking.NearQuery("u1", "s1", again: true), GoldMaking.NearQuery("u1", "s1", again: false), maas.Deploy.TestInstanceUse.PretendGoldQuery }, query =>
+        => Assert.All(new[] { GoldMaking.NewQuery("u1", []), GoldMaking.NewQuery("u1", ["s1"]), GoldMaking.PairQuery("u1", "g1"), GoldMaking.NearQuery("u1", "s1", again: true), GoldMaking.NearQuery("u1", "s1", again: false), maas.Deploy.TestInstanceUse.PretendGoldQuery }, query =>
         {
             Assert.Equal(query.Contains("let Compared", StringComparison.Ordinal) ? 3 : 2, query.Split("UserId == \"u1\"").Length - 1);
             Assert.Empty(KustoReservedWords.ReservedNamesBound(query));
