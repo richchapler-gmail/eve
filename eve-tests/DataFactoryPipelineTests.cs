@@ -1765,7 +1765,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Contains("1 Gold made, shown and not kept", answer["message"]!.GetValue<string>(), StringComparison.Ordinal);
     }
 
-    // Nothing is made of a memory that stands alone, and nobody is paid to improve what isn't there.
+    // Nothing is made of a memory that stands alone while no prompt names what it is of, and nobody is paid to improve what isn't there.
     [Theory]
     [InlineData("""{"gold":{}}""", 1, "Nothing close to it is the same matter.", "nothing married")]
     [InlineData("""{"gold":{"sources":["M2","M3"],"memory":"Alex Lee has a boat."}}""", 1, "Nothing close to it is the same matter.", "older memories alone, without the new one")]
@@ -1781,13 +1781,13 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Null(one["gold"]);
     }
 
-    // No model is asked where nothing is close; a memory just married is not married again from its own side; and what can't be done is said before anything is read.
+    // No model is asked where nothing is close and none in use could name it; a memory just married is not married again from its own side; and what can't be done is said before anything is read.
     [Fact]
     public async Task GoldAsksAModelOnlyWhereItMust()
     {
         var (alone, none) = await MakeGold(_ => Marries, GoldRows(near: false));
         Assert.Empty(none);
-        Assert.Equal("Nothing is close to it, so no model was asked.", alone["memories"]![0]!["message"]!.GetValue<string>());
+        Assert.Equal("Nothing is left beside it, and no prompt in use names what it is of.", alone["memories"]![0]!["message"]!.GetValue<string>());
 
         var (both, asked) = await MakeGold(name => name == "Marry Duplicates" ? Marries : """{"gold":{}}""", GoldRows(fresh: 2), """{"size":"medium"}""");
         Assert.Equal("Married just above.", both["memories"]![1]!["message"]!.GetValue<string>());
@@ -1865,7 +1865,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     [Theory]
     [InlineData(0, true, "Name Topic", 0, "", "", "off")]
     [InlineData(1, true, "Name Topic", 6, "1 Silver looked back from, 1 Gold kept", "goldcomparison,goldchunk,entityvector", "on, and two memories of one thing")]
-    [InlineData(1, false, "Name Topic", 0, "1 Silver looked back from, 0 Gold kept", "goldcomparison", "nothing close to it")]
+    [InlineData(1, false, "Name Topic", 4, "1 Silver looked back from, 1 Gold kept", "goldcomparison,goldchunk,entityvector", "nothing close to it, which is Gold alone")]
     [InlineData(1, true, "nothing", 3, "1 Silver looked back from, 0 Gold kept", "goldcomparison", "nothing named it, so there is nothing to know it by")]
     public async Task TheClockMakesGoldOnlyWhereItIsOn(int on, bool near, string names, int calls, string did, string kinds, string equivalenceClass)
     {
@@ -1958,10 +1958,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     // Each prompt can end it, and no prompt after is paid for; what it said of each memory is shown.
     [Theory]
     [InlineData("Keep Facts", """{"memories":[{"id":"M1","out":"opinion"}]}""", 1, "Left out: opinion", "M1 opinion", "the new memory is no fact")]
-    [InlineData("Keep Facts", """{"memories":[{"id":"M2","out":"advice"},{"id":"M3","out":"advice"},{"id":"M4","out":"figurative"}]}""", 1, "Nothing close to it is the same matter.", "M2 advice, M3 advice, M4 figurative", "nothing is left beside it")]
     [InlineData("Drop Trivia", """{"memories":[{"id":"M1","subject":"the boat","topic":"looks","out":"can be looked up"},{"id":"M2","subject":"the boat","topic":"looks"}]}""", 2, "Left out: can be looked up", "M1 can be looked up", "anybody could look it up")]
-    [InlineData("Name Topic", """{"memories":[{"id":"M1","subject":"the boat","topic":"sale"},{"id":"M2","subject":"the boat"},{"id":"M3","subject":"the boat","topic":"leak","out":"another day"}]}""", 3, "Said once: nothing else close to it is of the boat, sale",
-        "M1 the boat/sale, M2 it was given no subject and topic, M3 it is of the boat, leak the boat/leak, M4 it was given no subject and topic", "a fact said once")]
     [InlineData("Name Topic", """{"memories":[{"id":"M2","subject":"the boat","topic":"sale"}]}""", 3, "Left out: it was given no subject and topic", "M1 it was given no subject and topic, M2 the boat/sale", "the new memory was not named")]
     [InlineData("Name Topic", """{"memories":[{"id":"M1"},{"id":"M2"}]}""", 3, "Left out: it was given no subject and topic", "M1 it was given no subject and topic", "nobody was named")]
     [InlineData("Marry Duplicates", """{"gold":{}}""", 4, "Nothing close to it is the same matter.", "", "nothing was written")]
@@ -1975,6 +1972,30 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         string said = string.Join(", ", one["steps"]!.AsArray().Last()!["memories"]!.AsArray().Select(memory => string.Join(" ", new[] { memory!["label"]!.ToString(), memory["out"]!.ToString(), memory["subject"]!.ToString().Length == 0 ? "" : $"{memory["subject"]}/{memory["topic"]}" }.Where(part => part.Length > 0))));
         Assert.True((calls, message, judged) == (asked.Count, one["message"]!.GetValue<string>(), said), $"{equivalenceClass}: {asked.Count}, {one["message"]}, {said}");
         Assert.Null(one["gold"]);
+    }
+
+    // A fact said once is Gold by itself once it is named, whatever left it alone: it keeps its one source and its subject and topic, only the prompt that words it is asked,
+    // and one that is no fact, or not theirs, is no Gold however alone it stands.
+    [Theory]
+    [InlineData(false, "", "", "Keep Facts, Drop Trivia, Name Topic, Improve Language", "the boat/sale Alex Lee sold her boat. [s1]", "Made of it alone", "nothing close to it")]
+    [InlineData(true, "Keep Facts", """{"memories":[{"id":"M2","out":"advice"},{"id":"M3","out":"advice"},{"id":"M4","out":"figurative"}]}""", "Keep Facts, Drop Trivia, Name Topic, Improve Language", "the boat/sale Alex Lee sold her boat. [s1]", "Made of it alone", "what is close is no fact")]
+    [InlineData(true, "Name Topic", """{"memories":[{"id":"M1","subject":"the boat","topic":"sale"},{"id":"M2","subject":"the boat"},{"id":"M3","subject":"the boat","topic":"leak"}]}""", "Keep Facts, Drop Trivia, Name Topic, Improve Language", "the boat/sale Alex Lee sold her boat. [s1]", "Made of it alone", "what is close is of something else")]
+    [InlineData(true, "Marry Duplicates", """{"gold":{"sources":["M1"],"memory":"Alex Lee sold the boat."}}""", "Keep Facts, Drop Trivia, Name Topic, Marry Duplicates, Improve Language, Check Sources", "the boat/sale Alex Lee sold her boat. [s1]", "Made of it alone", "the prompt that joins left the others out")]
+    [InlineData(false, "Improve Language", """{"gold":{}}""", "Keep Facts, Drop Trivia, Name Topic, Improve Language", "the boat/sale Alex Lee sold the boat. [s1]", "Made of it alone", "it reads well as it was said")]
+    [InlineData(false, "Drop Trivia", """{"memories":[{"id":"M1","out":"nothing of theirs"}]}""", "Keep Facts, Drop Trivia", "", "Left out: nothing of theirs", "a true thing that is not theirs")]
+    [InlineData(false, "Name Topic", """{"memories":[{"id":"M1","out":"several things"}]}""", "Keep Facts, Drop Trivia, Name Topic", "", "Left out: several things", "it could not be named")]
+    public async Task AFactSaidOnceIsGoldAlone(bool near, string prompt, string reply, string prompts, string expected, string message, string equivalenceClass)
+    {
+        const string Named = """{"memories":[{"id":"M1","subject":"the boat","topic":"sale"},{"id":"M2","subject":"the boat","topic":"sale"}]}""";
+        var (answer, asked) = await MakeGold(name => name == prompt ? reply : name switch { "Keep Facts" or "Drop Trivia" => AllStay, "Name Topic" => Named, "Improve Language" => """{"gold":{"memory":"Alex Lee sold her boat."}}""", _ => """{"gold":{}}""" },
+            GoldRows(near: near, married: false), versions: AllSix);
+
+        var one = answer["memories"]!.AsArray().Single()!;
+        string made = one["gold"] is { } gold ? $"{gold["subject"]}/{gold["topic"]} {gold["memory"]} [{string.Join(",", gold["silverIds"]!.AsArray())}]" : string.Empty;
+        Assert.True((prompts, expected, message) == (string.Join(", ", asked.Select(each => each.Prompt.Name)), made, one["message"]!.GetValue<string>()), $"{equivalenceClass}: {string.Join(", ", asked.Select(each => each.Prompt.Name))}; {made}; {one["message"]}");
+        // What is close and was left out says what it is of, or that nobody named it.
+        if (near && prompt == "Name Topic")
+            Assert.Equal(["", "it was given no subject and topic", "it is of the boat, leak", "it was given no subject and topic"], one["steps"]![2]!["memories"]!.AsArray().Select(memory => memory!["out"]!.GetValue<string>()));
     }
 
     // A prompt is handed what it works on and no more: one that judges never sees a Gold to write, and one that words the Gold sees no memory to take from. A real model did both when it was shown both.

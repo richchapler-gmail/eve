@@ -135,18 +135,15 @@ public sealed class GoldTools
             {
                 var near = GoldMaking.InHand(GoldMaking.Read(await _query(GoldMaking.NearQuery(userId, memory.Id, again: !keep), cancellationToken).ConfigureAwait(false), 2), married);
                 IReadOnlyList<GoldMaking.Source> sources = [memory with { Label = "M1" }, .. near];
-                IReadOnlyList<GoldMaking.Step> steps = [];
-                var draft = GoldMaking.Nothing;
-                if (near.Count > 0)
-                    (steps, draft, sources) = await MarryAsync(_ask, userId, sources, sent, [.. pairs, .. married.Values.Select(each => new GoldMaking.Pair(each.Who, each.Subject, each.Topic)).Where(pair => GoldMaking.IsPair(pair.Subject, pair.Topic))], OfPairAsync, cancellationToken).ConfigureAwait(false);
+                (var steps, var draft, sources) = await MarryAsync(_ask, userId, sources, sent, [.. pairs, .. married.Values.Select(each => new GoldMaking.Pair(each.Who, each.Subject, each.Topic)).Where(pair => GoldMaking.IsPair(pair.Subject, pair.Topic))], OfPairAsync, cancellationToken).ConfigureAwait(false);
                 var gold = GoldMaking.Stands(draft) ? GoldMaking.Married(userId, sources, draft) : null;
                 if (byClock && gold is { Named: false })
                     (draft, gold) = (draft with { Dropped = "it was given no subject and topic" }, null);
-                // One with nothing close is written too, or the clock would take it up again every tick.
+                // One that gave no Gold is written too, or the clock would take it up again every tick.
                 if (keep)
                     await KeepAsync(userId, sources, draft, gold, _model(sent[^1]), cancellationToken).ConfigureAwait(false);
                 one = GoldMaking.Json(sources, steps, draft, gold);
-                one["message"] = gold is not null ? $"Married with {draft.Sources.Count - 1}" : GoldMaking.WhyNone(sources, draft);
+                one["message"] = gold is not null ? GoldMaking.MadeOf(draft) : GoldMaking.WhyNone(sources, draft);
                 if (gold is not null)
                 {
                     made++;
@@ -190,7 +187,8 @@ public sealed class GoldTools
     }
 
     // The prompts in use, in order, each handed the memories still in and the Gold as the one before left them. It ends as soon as no Gold can come of it: the new memory or the Gold is
-    // taken out, nothing is left beside it, or a prompt asked for the Gold wrote none. One that takes each memory by itself writes none, and the next is asked.
+    // taken out, or a prompt asked for the Gold wrote none. One that takes each memory by itself writes none, and the next is asked.
+    // With nothing left beside it, the new memory is the Gold once it is named, and only a prompt that words the Gold is asked, since there is nothing to join or to check it against.
     // Once its subject and topic are named, the current Gold of the two is handed to the prompts after, or a second would be made of them.
     public static async Task<(IReadOnlyList<GoldMaking.Step> Steps, GoldMaking.Draft Gold, IReadOnlyList<GoldMaking.Source> Sources)> MarryAsync(SilverTools.Ask ask, string userId, IReadOnlyList<GoldMaking.Source> sources, IReadOnlyList<ModelPrompt> prompts,
         IReadOnlyList<GoldMaking.Pair> pairs, Func<string, Task<GoldMaking.Source?>> ofPair, CancellationToken cancellationToken)
@@ -207,6 +205,13 @@ public sealed class GoldTools
                 sources = GoldMaking.Unnamed(sources);
                 break;
             }
+            if (GoldMaking.IsAlone(sources))
+            {
+                if (!named)
+                    break;
+                if (prompt.Reads == PromptTable.EveryMemory)
+                    continue;
+            }
             var reply = await SilverTools.AskAsync(ask, prompt, GoldMaking.Handed(prompt.Reads, sources, gold, GoldMaking.PairsAt(pairs, sources), zone), text => GoldMaking.ReadChange(prompt.Reads, text), cancellationToken).ConfigureAwait(false);
             var before = sources;
             // A part of its reply that is not its own is left: one that judges writes no Gold, and one that writes judges nothing.
@@ -221,8 +226,8 @@ public sealed class GoldTools
                 break;
             if (pairId.Length > 0 && sources.All(source => source.Id != pairId) && await ofPair(pairId).ConfigureAwait(false) is { } current)
                 sources = [.. sources, current with { Label = $"M{sources.Count + 1}" }];
-            if (sources.Count(source => source.Out.Length == 0) < GoldMaking.FewestSources)
-                break;
+            if (gold.Memory.Length == 0 && sources[0].Named && GoldMaking.IsAlone(sources))
+                gold = GoldMaking.Alone(sources);
         }
         return (steps, GoldMaking.NotOverAnother(GoldMaking.PairOf(userId, sources, gold), sources, gold), sources);
     }
