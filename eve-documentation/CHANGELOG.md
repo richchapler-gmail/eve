@@ -2,11 +2,32 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-30 · Build 1.2026.1230.1924 · Interface: Three Flows, Three Tabs
+### 2026-12-30 · Build 1.2026.1230.1932 · Interface: Three Flows, Three Tabs
 
 Queue item q-fd7e49e6f1. A conversation is three flows and each has its tab: Prompt Response, which was Recall, then Chunk Creation and Node Creation. Bronze is made once the answer is given, of both sides at once, so the last two begin with one Prompt Response box, what was said and what was answered and nothing of how; spelling correction stays on the prompt's own flow. A tier's prompts are drawn as they run: one under another with an arrow between, since each waits for the one before; how many memories a prompt read side by side; what goes back through the checks once it is rewritten; and what they made beside them. What somebody said stands in a pill as a chunk does, its marked words dark enough to read in Light; what was typed and its spelling correction have half of their box each; and every box of Prompt Response is one width. Thresholding is no box of its own: Scoring says at its top what a memory must reach, and one that did not is struck through with why beneath it. Shuffle is Merge, what each part of a prompt found, each memory once by its best score, which it shows; and Pull Associated says of each memory which nodes led to it and how close each was to a word. Bronze Node says that only his words go on to Silver and the response's stay in Bronze, where a search finds them. Overview has the two lines from Response to Bronze that the Recall Rule Set has and it left out.
 Diagram: on the Recall Rule Set, Scoring holds what Thresholding said and Thresholding is gone; Merge, which was Shuffle, Pack Prompt and Response stand one place to the left; Pull Associated says it shows each node's score. On the owner's words.
 Substrate: Azure unchanged; Data Explorer unchanged; page script; one browser test extended.
+
+### 2026-12-30 · Build 1.2026.1230.1900 · Interface: One Tabs Primitive
+
+Queue item q-0f2230ab98. Every row of tabs is drawn by one function, tabsPrimitive, beside the Button Primitive, and a tab wears an icon from the same set the buttons use. The ten rows that were written by hand are places filled from one table, TABS; Documentation's thirteen tabs have icons too. The Diagrams page's have none, since they are whatever pages the file holds. Interface has a tab, Tabs, that shows it. A tab's words no longer break in two: a row too wide for a desk goes on to a second line, and on a phone it scrolls sideways as before. A test lets no row be written by hand, and finds a tab with no icon or two in a row that wear the same.
+Diagram: no box touched.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 65 lines more, 39 of them icons; tests 2 methods more (4 cases), and four checks of markup gone that the new ones cover.
+
+### 2026-12-30 · Build 1.2026.1230.1859 · Interface: Queue Tells The Truth
+
+Queue items q-0aa7e073c6, q-c3016455ef and q-00db5e1c7a, page requests of the owner's, as one change. Pressing an item on the Queue moves only the pressed look: Active's lists are no longer built again from nothing, and when they are read again each keeps its rows until the new ones come. Every item wears a badge with when it last really changed, the time alone today and the day before that; open work left more than three days stands out, and a recurring item does not, since its due day measures it. A move in the order or beneath another item is no change, nor is triage_errors counting an error again; get_queue_items gives the moment as changedAt, and the Queue's Last Changed sort and its Time filter go by it too. Drafts are out of Pending. A row of keys is one size smaller on every page, by a role of its own.
+Queue Activity draws the seven days that end today; no other chart drew days ahead. Whoever saved an instruction, a setting, a model, a prompt, a decision or a queue item is said by name, their address where no name is known, and Somebody Else in place of an id.
+A try now asks a real cluster when seven made-up items last changed, beside the made-up graph it draws, through one helper.
+Diagram: no box touched.
+Substrate: Azure unchanged but one field in get_queue_items' answer; Data Explorer unchanged, one query more beside each reading of the list; code about 100 lines more; tests 11 cases more.
+
+### 2026-12-30 · Build 1.2026.1230.1830 · Interface: Pop-Up Header Right
+
+Queue item q-656e5704cb. In the panel by the clock, Build and Last Updated stand against the right edge, as far from it as eve's name is from the left, with nothing else moved. Drawn on a throwaway Windows machine with a short build number and a long one.
+Diagram: no box touched.
+Substrate: Azure unchanged; Data Explorer unchanged; code 1 line more; no tests changed, since only a picture shows it.
+
 ### 2026-12-30 · Build 1.2026.1230.1842 · Error: Recall In Two Reads
 
 Queue item q-9611de3b4e. Build 1.2026.1230.1723 made recall about a quarter quicker, still 1.9 to 2.7 seconds a prompt. Timed part by part over the owner's own memories, two parts were long. Every current Gold and Silver memory was scored before the nodes said which few mattered, about 0.6 seconds whatever was asked. And everything after the memories were found took 0.6 seconds for a prompt of one word, 1.6 for five and 1.9 for eleven, where a copy holding one memory took 0.4: Data Explorer plans a kept name again wherever it is used, with each word's whole vector in it.

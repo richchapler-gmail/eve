@@ -144,12 +144,14 @@ public sealed class QueueItems
         if (Count(body, "next") is int next and > 0)
         {
             string asking = await PersonAsync(body, cancellationToken).ConfigureAwait(false);
+            var changes = ChangedAsync(null, cancellationToken);
             var all = QueueTable.Read(await _query(QueueTable.LatestQuery(null, null, null), cancellationToken).ConfigureAwait(false));
+            var changed = await changes.ConfigureAwait(false);
             var everyones = all.Select(item => item with { Owner = QueueTable.OwnerFor(item.Owner, asking) }).ToList();
             string whose = QueueTable.OwnerFor(Text(body, "owner")?.Trim() ?? QueueTable.Eve, asking);
             return new JsonObject { ["you"] = asking, ["items"] = new JsonArray(QueueTable.Next(everyones, next, _now(), whose).Select(each =>
             {
-                var json = QueueTable.Json(each.Item);
+                var json = QueueTable.Json(each.Item, changed);
                 json["because"] = each.Because;
                 return (JsonNode?)json;
             }).ToArray()) };
@@ -158,11 +160,13 @@ public sealed class QueueItems
         if (body["inFlight"] is JsonValue flag && flag.TryGetValue(out bool inFlight) && inFlight)
         {
             string asking = await PersonAsync(body, cancellationToken).ConfigureAwait(false);
+            var changes = ChangedAsync(null, cancellationToken);
             var all = QueueTable.Read(await _query(QueueTable.LatestQuery(null, null, null), cancellationToken).ConfigureAwait(false));
             var progress = await _query(QueueTable.ProgressHistoryQuery(), cancellationToken).ConfigureAwait(false);
+            var changed = await changes.ConfigureAwait(false);
             return new JsonObject { ["you"] = asking, ["now"] = _now().ToString("o"), ["items"] = new JsonArray(QueueTable.InFlight(all, progress).Select(working =>
             {
-                var json = QueueTable.Json(working.Item with { Owner = QueueTable.OwnerFor(working.Item.Owner, asking) });
+                var json = QueueTable.Json(working.Item with { Owner = QueueTable.OwnerFor(working.Item.Owner, asking) }, changed);
                 json["since"] = working.Since.ToString("o");
                 json["usualMinutes"] = working.UsualMinutes is double usual ? (JsonNode?)Math.Round(usual, 1) : null;
                 return (JsonNode?)json;
@@ -191,12 +195,18 @@ public sealed class QueueItems
         if (Text(body, "asOf") is { } asOfText && !DateTimeOffset.TryParse(asOfText, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out _))
             return new JsonObject { ["you"] = person, ["items"] = new JsonArray(), ["message"] = "asOf is a moment written as ISO 8601, such as 2026-12-21T15:00:00Z." };
         DateTimeOffset? asOf = Text(body, "asOf") is { } given ? DateTimeOffset.Parse(given, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal) : null;
+        var listChanges = ChangedAsync(asOf, cancellationToken);
         var items = QueueTable.Read(await _query(QueueTable.LatestQuery(owner, Text(body, "subject"), Text(body, "status"), asOf), cancellationToken).ConfigureAwait(false))
             .Select(item => item with { Owner = QueueTable.OwnerFor(item.Owner, person) });
-        var answer = new JsonObject { ["you"] = person, ["items"] = new JsonArray(items.Select(item => (JsonNode?)QueueTable.Json(item)).ToArray()) };
+        var listChanged = await listChanges.ConfigureAwait(false);
+        var answer = new JsonObject { ["you"] = person, ["items"] = new JsonArray(items.Select(item => (JsonNode?)QueueTable.Json(item, listChanged)).ToArray()) };
         if (asOf is { } moment) answer["asOf"] = moment.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture);
         return answer;
     }
+
+    // Asked beside the items and awaited after them, so the list is no slower for it.
+    private async Task<IReadOnlyDictionary<string, DateTimeOffset>> ChangedAsync(DateTimeOffset? asOf, CancellationToken cancellationToken)
+        => QueueTable.Changed(await _query(QueueTable.ChangedQuery(asOf), cancellationToken).ConfigureAwait(false));
 
     // The tool as it is called from outside; the clock's own saves go straight to SetAsync, since only they may write as one of eve's own.
     public async Task<JsonNode?> SetAskedAsync(JsonObject body, CancellationToken cancellationToken)
