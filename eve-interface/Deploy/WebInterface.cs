@@ -4541,7 +4541,7 @@ function flowPrompts(turn) {
   return turn.steps || boxes.sort((a, b) => a.place - b.place);
 }
 // How the boxes of the high level lead to one another, as the Recall Rule Set draws them.
-const FLOW_WAYS = [["prompt", "split"], ["split", "parse"], ["parse", "match"], ["match", "pull"], ["pull", "score"], ["score", "cut"], ["cut", "shuffle"], ["shuffle", "pack"], ["pack", "response"], ["prompt", "bronzeChunk"], ["bronzeChunk", "silverChunk"], ["silverChunk", "goldChunk"], ["parse", "bronzeNode"], ["bronzeNode", "silverNode"], ["silverNode", "goldNode"]];
+const FLOW_WAYS = [["prompt", "split"], ["split", "parse"], ["parse", "match"], ["match", "pull"], ["pull", "score"], ["score", "cut"], ["cut", "shuffle"], ["shuffle", "pack"], ["pack", "response"], ["response", "bronzeChunk"], ["response", "bronzeNode"], ["prompt", "bronzeChunk"], ["bronzeChunk", "silverChunk"], ["silverChunk", "goldChunk"], ["parse", "bronzeNode"], ["bronzeNode", "silverNode"], ["silverNode", "goldNode"]];
 // How many memories of a tier are listed beside those that went on to be matched.
 const FLOW_PULLED = 6;
 // The boxes whose things are a word or two, drawn as lines of text are instead of one beneath another.
@@ -4730,6 +4730,8 @@ function drawFlow(turn, view, drawing) {
   // The high level leads a box to a box; a detail drawing leads a thing to a thing.
   const high = drawing === "all";
   flow.links = high ? FLOW_WAYS.map(([from, to]) => ({ from: `${from}:whole`, to: `${to}:whole` })) : flow.links.filter(({ from, to }) => shown.has(boxOf(from)) && shown.has(boxOf(to)));
+  // The answer comes of the prompt, and both are kept once it is given, so where the two stand in one column a line leads down from one to the other.
+  if (drawing === "chunk" || drawing === "node") flow.links.unshift({ from: "prompt:whole", to: "response:whole" });
   const texts = {
     // What was typed above and what the spelling pass made of it below. What the parse read is what is marked, so a line leaves from the words as they were read.
     prompt: flowHalves(`<div class="flow-text">${fixes.length ? escapeText(turn.prompt.text) : flowText(turn.prompt.text, flow.words, "prompt")}</div>`,
@@ -4793,6 +4795,15 @@ function followFlow(drawn, flow, thing, bring) {
   });
 }
 
+// The way of a line that does not go on to the right, ending in an arrow since it could be read either way: straight down to the box beneath it, or back to one
+// further left, over the boxes between them or under. Empty for every other line.
+function overBoxes(from, to) {
+  if (to.left > from.left) return "";
+  if (Math.abs(to.left - from.left) < 1) return `M${from.left + 24} ${from.bottom}V${to.top}m-4 -5l4 5l4 -5`;
+  const above = to.top < from.top, start = (from.left + from.right) / 2, end = (to.left + to.right) / 2;
+  return above ? `M${start} ${from.top}V${to.top - 7}H${end}V${to.top}m-3 -4l3 4l3 -4` : `M${start} ${from.bottom}V${to.bottom + 7}H${end}V${to.bottom}m-3 4l3 -4l3 4`;
+}
+
 // A line leaves the right edge of its box at the height of its thing and enters the next at the height of its own; one scrolled out of sight is held to its
 // box's edge and drawn fainter.
 function flowLines(drawn, flow) {
@@ -4813,7 +4824,9 @@ function flowLines(drawn, flow) {
   const tails = [];
   drawn.querySelector("svg").innerHTML = flow.links.map(({ from, to, quiet }, index) => {
     const a = end(from, true), b = end(to, false), bend = Math.max(high ? 8 : 14, (b.box.left - a.box.right) / 2);
-    const look = `${a.far || b.far ? " far" : ""}${quiet ? " quiet" : ""}${lit.has(String(index)) ? " lit" : ""}" data-line="${index}"`;
+    const over = overBoxes(a.box, b.box);
+    const look = `${!over && (a.far || b.far) ? " far" : ""}${quiet ? " quiet" : ""}${lit.has(String(index)) ? " lit" : ""}" data-line="${index}"`;
+    if (over) return `<path class="flow-line${look} d="${over}"/>`;
     tails.push(...[a.tail, b.tail].filter(Boolean).map(tail => `<path class="flow-line tail${look} d="${tail}"/>`));
     return `<path class="flow-line${look} d="M${a.box.right} ${a.y}C${a.box.right + bend} ${a.y} ${b.box.left - bend} ${b.y} ${b.box.left} ${b.y}"/>`;
   }).join("");

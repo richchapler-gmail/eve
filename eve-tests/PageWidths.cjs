@@ -356,7 +356,7 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
         const feet = () => [...host.querySelectorAll('.flow-box')].map(box => { const foot = box.querySelector('.flow-foot'); return box.dataset.box + ': ' + (!foot ? 'none' : foot.textContent + (foot.classList.contains('joined') ? ' <' : '') + (foot.classList.contains('joins') ? ' >' : '')); });
         // The high level, then the chunks, the nodes and the recall in detail, and a word's line stays in its own drawing.
         drawFlow(turn, host, 'all'); await settled();
-        const all = { boxes: names(), drawn: drawn(), wrong: wrong(), tall: host.scrollHeight > host.clientHeight + 1, sideways: host.scrollWidth > host.clientWidth, counts: ['split', 'match', 'pull', 'score', 'cut', 'shuffle', 'pack', 'goldChunk'].map(box => host.querySelector('[data-box=' + box + '] .flow-text').textContent), feet: feet(), spelled: host.querySelector('[data-box=prompt] .flow-half + .flow-half').textContent };
+        const all = { boxes: names(), lines: lines(), drawn: drawn(), wrong: wrong(), tall: host.scrollHeight > host.clientHeight + 1, sideways: host.scrollWidth > host.clientWidth, counts: ['split', 'match', 'pull', 'score', 'cut', 'shuffle', 'pack', 'goldChunk'].map(box => host.querySelector('[data-box=' + box + '] .flow-text').textContent), feet: feet(), spelled: host.querySelector('[data-box=prompt] .flow-half + .flow-half').textContent };
         drawFlow(turn, host, 'chunk'); await settled();
         const chunk = { boxes: names(), lines: lines(), drawn: drawn(), wrong: wrong(), tall: host.scrollHeight > host.clientHeight + 1 };
         drawFlow(turn, host, 'node'); await settled();
