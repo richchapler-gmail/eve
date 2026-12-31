@@ -7,6 +7,9 @@ namespace maas.Data;
 // It stands wherever its words are wanted, so what is shown is what is sent. decision-a-prompt-says-what-it-does-in-one-line
 public sealed record ModelPrompt(string Name, string Does, ModelJob Job, string Words)
 {
+    // The name it was first given, which its rows, its effects and its cost are kept by; a new Name is a new thing shown and changes no key.
+    public string Key { get; init; } = Name;
+
     // What else it is asked for in the same call, a line each; a prompt with one here does more than one job.
     public IReadOnlyList<string> Also { get; init; } = [];
 
@@ -46,8 +49,8 @@ public sealed record ModelPrompt(string Name, string Does, ModelJob Job, string 
     // The prompt as it is sent for one person.
     public ModelPrompt For(string person) => this with { Words = Words.Replace(Person, person, StringComparison.Ordinal), Adds = Adds.Replace(Person, person, StringComparison.Ordinal) };
 
-    // One whose words open with the line that says what it does.
-    public static ModelPrompt Opening(string name, string does, ModelJob job, string rest) => new(name, does, job, does + "\n" + rest);
+    // One whose words open with the line that says what it does, and the name it was first given where it has been called something else since.
+    public static ModelPrompt Opening(string name, string does, ModelJob job, string rest, string? key = null) => new(name, does, job, does + "\n" + rest) { Key = key ?? name };
 
     public static implicit operator string(ModelPrompt prompt) => prompt.Sent;
 

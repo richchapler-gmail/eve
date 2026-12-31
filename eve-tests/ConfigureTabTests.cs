@@ -606,7 +606,7 @@ public sealed class InstructionsTabTests
     // get_prompts gives the words that are sent and the size chosen now, whichever way a prompt's size is settled.
     [Theory]
     [InlineData("re-chunk", "Large", "one whose size is chosen in Settings, asked for in any case")]
-    [InlineData("Find", "Small", "one of whole Silver's, Small unless a make names another")]
+    [InlineData("Select Memories", "Small", "one of whole Silver's, Small unless a make names another")]
     [InlineData("Judge", "Medium", "the judge, held to one model")]
     [InlineData("Answer", "Named by Each Evaluation", "one with no size of its own")]
     [InlineData("Nothing", null, "a name no prompt has")]
@@ -627,8 +627,8 @@ public sealed class InstructionsTabTests
     // Where a prompt's size is chosen: its job's, by the id set_model takes, its own, or nowhere; and one whose job is paused says so, since the page leaves it out.
     [Theory]
     [InlineData("Real-Time Chunk", "modelRealTimeChunk", false, false, "its job's")]
-    [InlineData("Find", null, true, false, "its own")]
-    [InlineData("Judge", null, false, false, "held")]
+    [InlineData("Select Memories", null, true, false, "its own")]
+    [InlineData("Judge", "modelJudge", false, false, "its job's")]
     [InlineData("Re-Chunk", "modelRechunk", false, true, "paused")]
     [InlineData("Distill Chunks", "modelDistillChunks", false, true, "paused, the other one")]
     public void A_prompt_says_where_its_size_is_chosen(string name, string? job, bool sized, bool paused, string equivalenceClass)
@@ -667,16 +667,42 @@ public sealed class InstructionsTabTests
     [InlineData("{\"position\":0}", "a number from 1", "no place")]
     [InlineData("{\"size\":\"Huge\"}", "size is one of", "no such size")]
     [InlineData("{\"reads\":\"some\"}", "reads is one of", "nothing a prompt can read")]
+    [InlineData("{\"newName\":\"Pick Memories\"}", "3 by a1b2: Named Pick Memories", "a new name alone")]
+    [InlineData("{\"newName\":\"Select Memories\"}", "already says this", "the name it has")]
+    [InlineData("{\"newName\":\"write memory\"}", "another prompt is named Write Memory", "a name another has, in any case")]
+    [InlineData("{\"newName\":\"...\"}", "needs a short name", "a name with no letter in it")]
     public void A_prompt_changes_by_a_version(string body, string expected, string equivalenceClass)
     {
         var given = System.Text.Json.Nodes.JsonNode.Parse(body)!.AsObject();
         given["userId"] = "a1b2";
 
-        var (version, refusal) = PromptTable.Change(given, FindKept, [FindVersion(2, SilverMaking.Find.Words + " More."), FindVersion(1, SilverMaking.Find.Words)], Now);
+        var (version, refusal) = PromptTable.Change(given, FindKept, [FindVersion(2, SilverMaking.SelectMemories.Words + " More."), FindVersion(1, SilverMaking.SelectMemories.Words)], Now);
 
         Assert.True(version is null ? refusal!.Contains(expected, System.StringComparison.Ordinal) : $"{version.Number} by {version.SavedBy}: {version.Why}" == expected, $"{equivalenceClass}: {refusal}");
         if (equivalenceClass == "an earlier version")
-            Assert.Equal(SilverMaking.Find.Words, version!.Words);
+            Assert.Equal(SilverMaking.SelectMemories.Words, version!.Words);
+    }
+
+    // A new name is a new thing shown: the prompt is found by it and by its first one, its id, its cost and its steps are what they were, and nobody else can take the name its rows are kept by.
+    [Fact]
+    public void A_prompt_called_something_else_is_still_the_same_prompt()
+    {
+        PromptTable.Version[] versions = [FindVersion(3, SilverMaking.SelectMemories.Words) with { Name = "Pick Memories" }];
+        var renamed = PromptTable.Named("Pick Memories", versions)!;
+
+        Assert.Equal(("Pick Memories", "Find", "find", 3), (renamed.Prompt.Name, renamed.Prompt.Key, PromptTable.IdOf(renamed.Prompt), renamed.Prompt.Version));
+        Assert.Equal(renamed.Prompt.Key, PromptTable.Named("find", versions)!.Prompt.Key);
+        // One nobody renamed is called what the code calls it now, whatever its rows were saved under.
+        Assert.Equal(("Select Memories", "Find"), (PromptTable.Named("Find", [FindVersion(3, "Words") with { Name = "Find" }])!.Prompt.Name, renamed.Prompt.Key));
+        Assert.Equal("Pick Memories", PromptTable.InForce(SilverMaking.SelectMemories, versions).Name);
+        Assert.Equal("Pick Memories", maas.Functions.ModelPrompts.Answer("Find", _ => ("Small", "a-model"), versions)["prompts"]!.AsArray().Single()!["name"]!.GetValue<string>());
+        Assert.Equal("Find", PromptSteps.Judged(renamed.Prompt, [new NodeMaking.Turn("t-1", Now, "Rex", [])], [new NodeMaking.Mention("t-1", "rex", "Rex", [])], new NodeJudging.Reading(new Dictionary<int, string>(), [], [])).Single().Prompt);
+        Assert.Contains("was first named Find", PromptTable.Change(new() { ["newName"] = "Find" }, PromptTable.Named("Write Memory", versions)!, [new("write", 1, Now, "deploy", "", "Words")], Now, versions).Refusal, System.StringComparison.Ordinal);
+        Assert.Null(PromptTable.Change(new() { ["newName"] = "Find" }, renamed, versions, Now).Refusal);
+        // Words saved since keep the name, and only a node prompt's words and name are a person's to change.
+        Assert.Equal("Pick Memories", PromptTable.Change(new() { ["version"] = 3, ["inUse"] = false }, renamed, versions, Now).Version!.Name);
+        var judge = PromptTable.Named("Judge Words", [])!;
+        Assert.Equal("Drop Words", PromptTable.Change(new() { ["newName"] = "Drop Words" }, judge, [new("judge-words", 1, Now, "deploy", "", judge.Prompt.Words)], Now).Version!.Name);
     }
 
     // What a prompt does is read off the line it opens with, as a person reads it, whether or not that line is a heading.
@@ -685,7 +711,7 @@ public sealed class InstructionsTabTests
     [InlineData("# Finds **what** matters\nMore", "Finds what matters", "a heading with a word in bold")]
     [InlineData("# Rules\nMore", null, "a heading too short to say it")]
     public void A_prompt_does_what_its_first_line_says(string words, string? does, string equivalenceClass)
-        => Assert.True((does ?? SilverMaking.Find.Does) == PromptTable.Named("Find", [FindVersion(2, words)])!.Prompt.Does, equivalenceClass);
+        => Assert.True((does ?? SilverMaking.SelectMemories.Does) == PromptTable.Named("Find", [FindVersion(2, words)])!.Prompt.Does, equivalenceClass);
 
     // The words a prompt is built with keep its own rule, or the page would refuse them put back; and a row's columns stand in the table's order, since they are matched by position.
     [Fact]
@@ -714,7 +740,8 @@ public sealed class InstructionsTabTests
     [Theory]
     [InlineData("Real-Time Chunk", true, "$0.0020 a call, 2 calls in the last day for $0.0040", "one with calls since its words were changed")]
     [InlineData("Real-Time Chunk", false, "About $0.0020 a call, an estimate from before its words were changed, 2 calls in the last day for $0.0040", "one not called since")]
-    [InlineData("Find", true, "$0.0020 a call, the average of the 5 prompts counted together, 2 calls in the last day for $0.0040", "one whose calls are counted with others'")]
+    [InlineData("Select Memories", true, "$0.0020 a call, the average of the 5 prompts counted together, 2 calls in the last day for $0.0040", "one whose calls are counted with others'")]
+    [InlineData("Write Memory", true, "$0.0020 a call, the average of the 5 prompts counted together, 2 calls in the last day for $0.0040", "another of the same, whose sum is said already")]
     [InlineData("Judge Words", true, " a call for its words alone, an estimate, not called in the last day", "one not called this week")]
     [InlineData("Answer", true, null, "one with no model of its own")]
     public void A_prompt_says_what_a_call_costs(string name, bool sinceSaved, string? says, string equivalenceClass)
@@ -728,9 +755,15 @@ public sealed class InstructionsTabTests
 
         Assert.True(says is null ? cost is null : cost!["says"]!.GetValue<string>().EndsWith(says, System.StringComparison.Ordinal), $"{equivalenceClass}: {cost?["says"]}");
         // The page's column says the same in two short lines, still owning up to an estimate and an average.
-        if (cost is not null)
-            Assert.Equal((says!.Contains("estimate", System.StringComparison.Ordinal), says.Contains("average", System.StringComparison.Ordinal), says.Contains("not called", System.StringComparison.Ordinal) ? "None in the last day" : "2 in the last day, $0.0040"),
-                (cost["call"]!.GetValue<string>().StartsWith("About ", System.StringComparison.Ordinal), cost["call"]!.GetValue<string>().EndsWith(" on average", System.StringComparison.Ordinal), cost["day"]!.GetValue<string>()));
+        if (cost is null)
+            return;
+        // One sum is said once, by the first of those it is for, and the rest say whose it is with.
+        var (call, day) = (cost["call"]!.GetValue<string>(), cost["day"]!.GetValue<string>());
+        if (name == "Write Memory")
+            Assert.Equal(("With Select Memories", ""), (call, day));
+        else
+            Assert.Equal((says!.Contains("estimate", System.StringComparison.Ordinal), says.Contains("average", System.StringComparison.Ordinal), says.Contains("not called", System.StringComparison.Ordinal) ? "None in the last day" : "2 in the last day, $0.0040" + (says.Contains("average", System.StringComparison.Ordinal) ? ", all 5 together" : "")),
+                (call.StartsWith("About ", System.StringComparison.Ordinal), call.EndsWith(" on average", System.StringComparison.Ordinal), day));
     }
 
     // Only a changed prompt that is alone under its caller is told apart by when it was saved: its first version is the words sent before, and a shared caller's calls are nobody's.
@@ -755,7 +788,7 @@ public sealed class InstructionsTabTests
 
         Assert.Equal((4, "Finds things."), ((await tools.InUseAsync(PromptTable.SilverChunk, default))[0].Version, (await tools.InUseAsync(PromptTable.SilverChunk, default))[0].Words));
         Assert.Equal(1, reads);
-        await tools.SetAsync(new System.Text.Json.Nodes.JsonObject { ["name"] = "find", ["words"] = SilverMaking.Find.Words }, default);
+        await tools.SetAsync(new System.Text.Json.Nodes.JsonObject { ["name"] = "find", ["words"] = SilverMaking.SelectMemories.Words }, default);
         await tools.InUseAsync(PromptTable.SilverChunk, default);
         // The save itself reads them once, to know the prompt it is given.
         Assert.Equal(3, reads);
@@ -794,7 +827,7 @@ public sealed class InstructionsTabTests
     // set_prompt writes one row for a prompt kept in the table and answers with it, and refuses one whose words are still in the code or that eve does not have.
     [Theory]
     [InlineData("find", 1, "Saved as version 2", null, "one kept in the table, in any case")]
-    [InlineData("find", 0, "already has a prompt named Find", "Silver Chunk", "one asked for as new, whose press said it was added")]
+    [InlineData("find", 0, "already has a prompt named Select Memories", "Silver Chunk", "one asked for as new, whose press said it was added")]
     [InlineData("Judge", 0, "still has its words in eve's code", null, "one whose words are in the code")]
     [InlineData("Nothing", 0, "no prompt is named Nothing", null, "a name no prompt has")]
     public async System.Threading.Tasks.Task Only_a_prompt_kept_in_the_table_is_changed(string name, int written, string says, string? tier, string equivalenceClass)
@@ -804,11 +837,11 @@ public sealed class InstructionsTabTests
         var tools = new maas.Functions.PromptTools((_, _) => System.Threading.Tasks.Task.FromResult(row),
             (command, _) => { commands.Add(command); return System.Threading.Tasks.Task.CompletedTask; }, _ => System.Threading.Tasks.Task.FromResult<System.Func<ModelJob, (string, string?)>>(_ => ("Small", "claude-haiku-5-5")), () => Now);
 
-        var answer = (await tools.SetAsync(new System.Text.Json.Nodes.JsonObject { ["name"] = name, ["words"] = SilverMaking.Find.Words, ["tier"] = tier, ["userId"] = "a1b2" }, default))!;
+        var answer = (await tools.SetAsync(new System.Text.Json.Nodes.JsonObject { ["name"] = name, ["words"] = SilverMaking.SelectMemories.Words, ["tier"] = tier, ["userId"] = "a1b2" }, default))!;
 
         Assert.True(written == commands.Count && answer["message"]!.GetValue<string>().Contains(says, System.StringComparison.Ordinal), $"{equivalenceClass}: {answer["message"]}");
         if (written > 0)
-            Assert.Equal((2, SilverMaking.Find.Words, 2), (answer["prompts"]![0]!["saved"]!["version"]!.GetValue<int>(), answer["prompts"]![0]!["words"]!.GetValue<string>(), answer["history"]!.AsArray().Count));
+            Assert.Equal((2, SilverMaking.SelectMemories.Words, 2), (answer["prompts"]![0]!["saved"]!["version"]!.GetValue<int>(), answer["prompts"]![0]!["words"]!.GetValue<string>(), answer["history"]!.AsArray().Count));
     }
 
     private const string OldWording = "Tell it briefly. Never guess.\nLeave jokes out.", NewWording = "Tell it kindly. Never guess.\nLeave jokes out.";
@@ -857,7 +890,7 @@ public sealed class InstructionsTabTests
     [InlineData("Yes, save it.", "inUse", 0, 2, ApprovedWording.NotCovered, "a yes to the words, sent with something more")]
     public async System.Threading.Tasks.Task A_chat_saves_only_what_he_said_yes_to(string? quote, string? besides, int saved, int waiting, string? why, string equivalenceClass)
     {
-        string words = SilverMaking.Find.Words + "\nTell it kindly.";
+        string words = SilverMaking.SelectMemories.Words + "\nTell it kindly.";
         var (commands, now, store) = (new List<string>(), Now, new KeptAsks());
         IReadOnlyList<KustoRow> Turns() => KustoTable.Read(System.Text.Json.JsonSerializer.Serialize(new[] { new { FrameType = "DataTable", TableKind = "PrimaryResult",
             Columns = new[] { "At", "Prompt", "Response" }.Select(name => new { ColumnName = name }),
@@ -897,8 +930,8 @@ public sealed class InstructionsTabTests
                 string reply = replies?.GetValueOrDefault(prompt) ?? prompt switch
                 {
                     "Real-Time Chunk" => "fact: Alex says Rex went to the lake\njoke: Alex says Rex drove",
-                    "Find" => """{"memories":[{"about":"the lake","turns":["T1"]},{"about":"driving","turns":["T1"],"dropped":"joke"}]}""",
-                    "Write" or "Rewrite" or "Unsaved" => """{"memories":[{"id":"M1","memory":"Rex went to the lake.","kind":"fact","turns":["T1"],"chunks":["C1"],"proof":[{"says":"went","words":"I took Rex to the lake"}]}]}""",
+                    "Select Memories" => """{"memories":[{"about":"the lake","turns":["T1"]},{"about":"driving","turns":["T1"],"dropped":"joke"}]}""",
+                    "Write Memory" or "Rewrite Memory" or "Unsaved" => """{"memories":[{"id":"M1","memory":"Rex went to the lake.","kind":"fact","turns":["T1"],"chunks":["C1"],"proof":[{"says":"went","words":"I took Rex to the lake"}]}]}""",
                     "Judge Words" => """{"wrong":[{"number":2,"why":"filler"}]}""",
                     "Group Words" => """{"nodes":[{"words":"rex","type":"animal","numbers":[2]}]}""",
                     _ => """{"memories":[]}""",
@@ -929,7 +962,7 @@ public sealed class InstructionsTabTests
         var asked = new List<(string Prompt, string Words)>();
         var (answer, asks) = await TryAsync(Trier(asked), TrySaid);
 
-        Assert.Equal("Real-Time Chunk, Find, Write, Who, What, When, Is It Really So", Tried(answer));
+        Assert.Equal("Real-Time Chunk, Select Memories, Write Memory, Check Details, Check Claims", Tried(answer));
         Assert.Equal(5, asked.Count);
         Assert.InRange(asks, 4, 6); // both checks can end within one ask, or the slower be left to the next
         Assert.Equal("""[{"memory":"Rex went to the lake.","kind":"statement","bronze":["Alex says Rex went to the lake"],"words":["I took Rex to the lake"]}]""", answer["silver"]!.ToJsonString());
@@ -943,10 +976,10 @@ public sealed class InstructionsTabTests
     [Theory]
     [InlineData("Real-Time Chunk", "fact: Rex swam\njoke: Rex drove", "statement:Rex swam|figurative:Rex drove", "", "Bronze's lines, a joke among them, and nothing called a fact")]
     [InlineData("Real-Time Chunk", "NONE", "", "NONE", "Bronze that kept nothing")]
-    [InlineData("Find", """{"memories":[{"about":"the lake","turns":["T1"]}]}""", "", """{"memories":[{"about":"the lake","turns":["T1"]}]}""", "a matter with no words yet")]
-    [InlineData("Write", """{"memories":[{"id":"M1","memory":"Rex swam.","kind":"plan"},{"id":"M2","dropped":"missing key fact"}]}""", "plan:Rex swam.", """{"memories":[{"id":"M2","dropped":"missing key fact"}]}""", "one written and one dropped")]
-    [InlineData("Is It Really So", """{"memories":[{"id":"M1","memory":"Rex swam.","refused":"a plan"}]}""", "", """{"memories":[{"id":"M1","memory":"Rex swam.","refused":"a plan"}]}""", "one turned down, its words copied back")]
-    [InlineData("Write", "no JSON", "", "no JSON", "a reply that can't be read")]
+    [InlineData("Select Memories", """{"memories":[{"about":"the lake","turns":["T1"]}]}""", "", """{"memories":[{"about":"the lake","turns":["T1"]}]}""", "a matter with no words yet")]
+    [InlineData("Write Memory", """{"memories":[{"id":"M1","memory":"Rex swam.","kind":"plan"},{"id":"M2","dropped":"missing key fact"}]}""", "plan:Rex swam.", """{"memories":[{"id":"M2","dropped":"missing key fact"}]}""", "one written and one dropped")]
+    [InlineData("Check Claims", """{"memories":[{"id":"M1","memory":"Rex swam.","refused":"a plan"}]}""", "", """{"memories":[{"id":"M1","memory":"Rex swam.","refused":"a plan"}]}""", "one turned down, its words copied back")]
+    [InlineData("Write Memory", "no JSON", "", "no JSON", "a reply that can't be read")]
     [InlineData("Judge Words", """{"wrong":[]}""", "", """{"wrong":[]}""", "a tier that makes no memory")]
     public void A_trys_memories_are_told_from_the_rest_of_a_reply(string prompt, string reply, string chunks, string rest, string equivalenceClass)
     {
@@ -957,17 +990,17 @@ public sealed class InstructionsTabTests
 
     // Silver Node's prompts follow Silver's, over the words the graph would take, and are tried though no memory was made of them.
     [Theory]
-    [InlineData(null, "Real-Time Chunk, Find, Write, Who, What, When, Is It Really So, Judge Words, Group Words", "lake:other:Alex says Rex went to the lake|rex:animal:Alex says Rex went to the lake", "way:filler", "a memory and its nodes")]
-    [InlineData("""{"memories":[]}""", "Real-Time Chunk, Find, Judge Words, Group Words", "lake:other:Alex says Rex went to the lake|rex:animal:Alex says Rex went to the lake", "way:filler", "nothing worth a memory")]
+    [InlineData(null, "Real-Time Chunk, Select Memories, Write Memory, Check Details, Check Claims, Judge Words, Group Words", "lake:other:Alex says Rex went to the lake|rex:animal:Alex says Rex went to the lake", "way:filler", "a memory and its nodes")]
+    [InlineData("""{"memories":[]}""", "Real-Time Chunk, Select Memories, Judge Words, Group Words", "lake:other:Alex says Rex went to the lake|rex:animal:Alex says Rex went to the lake", "way:filler", "nothing worth a memory")]
     public async System.Threading.Tasks.Task A_try_goes_on_to_the_graph(string? find, string tried, string nodes, string wrong, string equivalenceClass)
     {
-        var (answer, _) = await TryAsync(Trier([], find is null ? null : new() { ["Find"] = find }, ["lake", "way", "rex"]), TrySaid);
+        var (answer, _) = await TryAsync(Trier([], find is null ? null : new() { ["Select Memories"] = find }, ["lake", "way", "rex"]), TrySaid);
 
         Assert.True(tried == Tried(answer), $"{equivalenceClass}: {Tried(answer)}");
         Assert.Equal(nodes, string.Join("|", answer["graph"]!["nodes"]!.AsArray().Select(node => $"{node!["words"]}:{node["type"]}:{string.Join(",", node["bronze"]!.AsArray())}").Order()));
         Assert.Equal(wrong, string.Join("|", answer["graph"]!["wrong"]!.AsArray().Select(word => $"{word!["word"]}:{word["why"]}")));
         // What each prompt did is told beside the calls, in the words a kept turn's steps are told in.
-        Assert.Equal((find is null ? "Find Added, Find Dropped, Write Written, Who, What, When Passed, Is It Really So Passed" : "Find Found Nothing") + ", Judge Words Dropped, Group Words Passed",
+        Assert.Equal((find is null ? "Select Memories Added, Select Memories Dropped, Write Memory Written, Check Details Passed, Check Claims Passed" : "Select Memories Found Nothing") + ", Judge Words Dropped, Group Words Passed",
             string.Join(", ", answer["steps"]!.AsArray().Select(step => $"{step!["prompt"]} {step["outcome"]}")));
     }
 
@@ -978,7 +1011,7 @@ public sealed class InstructionsTabTests
         const string Near = """{"Tables":[{"TableName":"T","Columns":[{"ColumnName":"Tier"},{"ColumnName":"MemoryId"},{"ColumnName":"Chunk"},{"ColumnName":"Kind"},{"ColumnName":"Who"},{"ColumnName":"Score"}],"Rows":[["Silver","s1","Alex took Rex to the lake in May.","fact","a1b2",0.9]]}]}""";
         var (answer, _) = await TryAsync(Trier([], new() { ["Marry Duplicates"] = """{"gold":{"sources":["M1","M2"],"memory":"Alex takes Rex to the lake.","kind":"fact"}}""", ["Improve Language"] = """{"gold":{}}""" }, near: Near), TrySaid);
 
-        Assert.EndsWith("Is It Really So, Marry Duplicates, Improve Language", Tried(answer), System.StringComparison.Ordinal);
+        Assert.EndsWith("Check Claims, Marry Duplicates, Improve Language", Tried(answer), System.StringComparison.Ordinal);
         var one = answer["gold"]!["memories"]!.AsArray().Single()!;
         Assert.Equal(("Joined with 1", "Alex takes Rex to the lake.", "s1,try"), (one["message"]!.GetValue<string>(), one["gold"]!["memory"]!.GetValue<string>(), string.Join(",", one["gold"]!["silverIds"]!.AsArray().Select(id => id!.GetValue<string>()).Order(System.StringComparer.Ordinal))));
 
@@ -993,12 +1026,12 @@ public sealed class InstructionsTabTests
         var asked = new List<(string Prompt, string Words)>();
         var (saved, _) = await TryAsync(Trier(asked), TrySaid);
         asked.Clear();
-        string words = SilverMaking.Write.Words + "\nWrite it short.";
+        string words = SilverMaking.WriteMemory.Words + "\nWrite it short.";
         // The page gives every step of both the same time; Now stands still here.
         var (answer, _) = await TryAsync(Trier(asked), TrySaid, new System.Text.Json.Nodes.JsonObject { ["write"] = words }.ToJsonString(), saved["calls"]!.ToJsonString());
 
-        Assert.Equal([("Unsaved", (SilverMaking.Write with { Words = words }).For("the person").Sent)], asked);
-        Assert.Equal(["Write"], answer["prompts"]!.AsArray().Where(prompt => prompt!["unsaved"]!.GetValue<bool>()).Select(prompt => prompt!["name"]!.GetValue<string>()));
+        Assert.Equal([("Unsaved", (SilverMaking.WriteMemory with { Words = words }).For("the person").Sent)], asked);
+        Assert.Equal(["Write Memory"], answer["prompts"]!.AsArray().Where(prompt => prompt!["unsaved"]!.GetValue<bool>()).Select(prompt => prompt!["name"]!.GetValue<string>()));
     }
 
     // Where a try stops, it says why in words and shows what was asked before it.
@@ -1006,9 +1039,9 @@ public sealed class InstructionsTabTests
     [InlineData("ok", null, null, "", "Too little was said", "words no turn would be asked about")]
     [InlineData(TrySaid, "Real-Time Chunk", "joke: Alex says Rex drove", "Real-Time Chunk", "Bronze kept nothing", "only a joke")]
     [InlineData(TrySaid, "Real-Time Chunk", "refused", "Real-Time Chunk", "overloaded", "a call that fails")]
-    [InlineData(TrySaid, "Find", """{"memories":[]}""", "Real-Time Chunk, Find", "nothing worth a memory", "nothing worth remembering")]
-    [InlineData(TrySaid, "Find", "no JSON", "Real-Time Chunk, Find, Find", "could not be read", "a reply that can't be read, asked for twice as a real run does")]
-    [InlineData(TrySaid, "Is It Really So", """{"memories":[{"id":"M1","refused":"a plan"}]}""", "Real-Time Chunk, Find, Write, Who, What, When, Is It Really So, Rewrite", "passed its checks", "a memory refused and not mended")]
+    [InlineData(TrySaid, "Select Memories", """{"memories":[]}""", "Real-Time Chunk, Select Memories", "nothing worth a memory", "nothing worth remembering")]
+    [InlineData(TrySaid, "Select Memories", "no JSON", "Real-Time Chunk, Select Memories, Select Memories", "could not be read", "a reply that can't be read, asked for twice as a real run does")]
+    [InlineData(TrySaid, "Check Claims", """{"memories":[{"id":"M1","refused":"a plan"}]}""", "Real-Time Chunk, Select Memories, Write Memory, Check Details, Check Claims, Rewrite Memory", "passed its checks", "a memory refused and not mended")]
     public async System.Threading.Tasks.Task A_try_says_why_it_made_nothing(string said, string? prompt, string? reply, string tried, string says, string equivalenceClass)
     {
         var (answer, _) = await TryAsync(Trier([], prompt is null ? null : new() { [prompt] = reply! }), said);
@@ -1035,7 +1068,8 @@ public sealed class InstructionsTabTests
     [Theory]
     [InlineData("Re-Chunk", "medium", true, "a job by its name and a size in any case")]
     [InlineData("modelRechunk", "Small", false, "the size it already runs on")]
-    [InlineData("Judge", "Large", false, "a job that is not chosen here")]
+    [InlineData("Answer", "Large", false, "a job that is not chosen here")]
+    [InlineData("Judge", "Medium", false, "the judge at the size it is held to until one is chosen")]
     [InlineData("Re-Chunk", "Sonnet", false, "a model named where a size is asked for")]
     public async System.Threading.Tasks.Task A_model_is_saved_only_for_a_job_and_a_size_eve_knows(string job, string size, bool saved, string equivalenceClass)
     {
@@ -1048,6 +1082,19 @@ public sealed class InstructionsTabTests
         Assert.True(saved == (bool)answer["saved"]!, equivalenceClass);
         Assert.True(commands.Count == (saved ? 1 : 0), equivalenceClass);
         Assert.True(!saved || commands[0].Contains("\"modelRechunk\", \"Medium\"", System.StringComparison.Ordinal), equivalenceClass);
+    }
+
+    // The judge runs what its size's family holds judges to and never that family's newest, so a score made today can be held beside an old one.
+    [Theory]
+    [InlineData("", "claude-sonnet-5-5", "Medium", "none chosen")]
+    [InlineData("Medium", "claude-sonnet-5-5", "Medium", "the size it was held at")]
+    [InlineData("Large", "claude-opus-5-5", "Large", "a bigger one, held too")]
+    [InlineData("Small", "claude-haiku-5-5", "Small", "a family that holds none, its newest")]
+    public void The_judge_runs_the_model_its_size_is_held_to(string size, string model, string shown, string equivalenceClass)
+    {
+        var choices = size.Length == 0 ? new Dictionary<string, JobModels.Choice>() : new() { [JobModels.Judge.Id] = new JobModels.Choice(size, Now, "a1b2") };
+
+        Assert.True((shown, model) == JobModels.RunsOn(JobModels.Judge, choices, maas.Functions.EvaluationTools.EmbeddedCatalog(), _ => "never asked"), equivalenceClass);
     }
 
     // set_dictionary_words writes the asking person's own words lowercased and once each, takes one out by a later row, and writes nothing for a phrase, for no

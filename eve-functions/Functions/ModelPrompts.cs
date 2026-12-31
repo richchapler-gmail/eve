@@ -40,15 +40,18 @@ public static class ModelPrompts
     public static JsonObject Answer(string name, Func<ModelJob, (string Size, string? Model)> runsOn, IReadOnlyList<PromptTable.Version> versions, Func<ModelPrompt, JsonObject?>? costOf = null)
     {
         var listed = Listed(versions);
-        var asked = listed.Where(each => name.Length == 0 || string.Equals(each.Prompt.Name, name, StringComparison.OrdinalIgnoreCase)).ToList();
+        // One renamed is still found by the name it was first given.
+        var asked = name.Length == 0 ? listed : listed.Where(each => string.Equals(each.Prompt.Name, name, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (asked.Count == 0 && PromptTable.Named(name, versions) is { } renamed)
+            asked = listed.Where(each => each.Prompt.Key == renamed.Prompt.Key).ToList();
         var answer = new JsonObject
         {
             ["prompts"] = new JsonArray(asked.Select(each => (JsonNode?)new JsonObject
             {
-                ["group"] = each.Group, ["name"] = each.Prompt.Name, ["does"] = each.Prompt.Does, ["also"] = new JsonArray(each.Prompt.Also.Select(line => (JsonNode?)line).ToArray()),
+                ["group"] = each.Group, ["name"] = each.Prompt.Name, ["key"] = each.Prompt.Key, ["does"] = each.Prompt.Does, ["also"] = new JsonArray(each.Prompt.Also.Select(line => (JsonNode?)line).ToArray()),
                 ["size"] = runsOn(each.Prompt.Job).Size, ["model"] = runsOn(each.Prompt.Job).Model,
                 // The job whose size is chosen for it, null where its size is its own or held.
-                ["job"] = JobModels.All.Contains(each.Prompt.Job) ? each.Prompt.Job.Id : null, ["paused"] = each.Prompt.Paused,
+                ["job"] = JobModels.All.Contains(each.Prompt.Job) ? each.Prompt.Job.Id : null, ["paused"] = each.Prompt.Paused, ["sizeSays"] = each.Prompt.Name == ResponseJudge.Instruction.Name ? JobModels.JudgeSays : string.Empty,
                 ["length"] = Length(each.Prompt), ["words"] = each.Prompt.Words, ["adds"] = each.Prompt.Adds,
                 ["cost"] = costOf?.Invoke(each.Prompt), ["beforeSaving"] = each.Prompt.BeforeSaving,
                 ["changeable"] = each.Kept is not null, ["tried"] = each.Kept is { InUse: true, Tier.Tried: true }, ["inUse"] = each.Kept?.InUse,

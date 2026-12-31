@@ -258,7 +258,8 @@ public static class Program
                 DataExplorerCalls.TableCommand(kusto),
                 (trial, token) => EvaluationTools.StartTrialAsync(http, credential, settings.DataExplorerClusterId, trial, token),
                 EvaluationTools.EmbeddedCatalog(),
-                TrialEntryPoints.FunctionBuild(settings));
+                TrialEntryPoints.FunctionBuild(settings),
+                judge: token => provider.GetRequiredService<JobModelTools>().ForAsync(JobModels.Judge, token));
         });
 
         // The queue's and the journal's tools read and append their tables through the same Kusto client, a write the cluster refuses thrown, not swallowed.

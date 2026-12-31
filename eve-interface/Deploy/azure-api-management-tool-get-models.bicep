@@ -39,7 +39,7 @@ resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = 
   name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${getModelsName}'
   properties: {
     displayName: 'get_models'
-    description: 'The size of model, Small, Medium or Large, each of eve\'s own jobs runs on, Real-Time Chunk, Re-Chunk, Distill Chunks, the Queue Manager and the Security Manager, with the model that is, who chose it and when; the model behind each size with its list price; and the evaluations\' judge, which is held. Only an admin may call it. Call it when the person asks which model does what.'
+    description: 'The size of model, Small, Medium or Large, each of eve\'s own jobs runs on, Real-Time Chunk, Re-Chunk, Distill Chunks, the Queue Manager, the Security Manager and the evaluations\' Judge, with the model that is, who chose it and when; and the model behind each size with its list price. Only an admin may call it. Call it when the person asks which model does what.'
     operationId: resourceId('Microsoft.ApiManagement/service/apis/operations', serviceName, restApiName, getModelsName)
   }
   dependsOn: [

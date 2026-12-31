@@ -9,7 +9,7 @@ namespace maas.Data;
 // One of eve's own jobs that calls a model, by the id its choice is kept under in Heuristics.
 public sealed record ModelJob(string Id, string Name, string Meaning);
 
-// Which size of model each of eve's own jobs runs on, chosen on Settings' Models tab and kept as a Heuristics row a choice, its Text the size;
+// Which size of model each of eve's own jobs runs on, chosen beside a prompt of that job on Settings, Prompts and kept as a Heuristics row a choice, its Text the size;
 // what the catalog holds for that size is what runs, so a new model needs no choice made again. decision-a-job-asks-for-a-size-of-model
 public static class JobModels
 {
@@ -24,11 +24,14 @@ public static class JobModels
     public static ModelJob QueueAsks { get; } = new("modelEnterQueueAsks", "Queue Manager", "Finds what you asked for in a conversation and puts it on your list.");
     public static ModelJob SecurityManager { get; } = new("modelSecurityManager", "Security Manager", "Reads a finished change for ways in before it goes live.");
 
-    // What a prompt runs on that is no choice of the page's: Silver, its nodes and Gold run Small, the judge is held, and each evaluation names what answers.
+    // What a prompt runs on that is no choice of the page's: Silver, its nodes and Gold run Small, and each evaluation names what answers.
     public static ModelJob WholeSilver { get; } = new("wholeSilver", "Whole Silver", "Makes whole Silver memories of what was said, every quarter hour.");
     public static ModelJob WholeGold { get; } = new("wholeGold", "Whole Gold", "Joins the memories that say the same thing into one, for a few named by hand.");
     public static ModelJob SilverNodes { get; } = new("silverNodes", "Silver Nodes", "Takes out the words that name no thing and puts together the forms of one, for a few turns at a time.");
-    public static ModelJob Judge { get; } = new("judge", "Judge", "Grades each evaluation answer. Held where it is, since a different judge's scores cannot be compared with the old ones.");
+    public static ModelJob Judge { get; } = new("modelJudge", "Judge", "Grades each evaluation's answers. " + JudgeSays);
+
+    // Said beside the judge wherever its size is chosen.
+    public const string JudgeSays = "Scores from a different judge can't be compared with the old ones, and an evaluation that names its own judge keeps it.";
     public static ModelJob EvaluationAnswer { get; } = new("answer", "Answer", "Answers an evaluation's questions on the model the evaluation names.");
 
     // The work of a prompt whose own row names its size, whatever its tier runs on.
@@ -39,7 +42,7 @@ public static class JobModels
     // The model behind a size no choice on the page changes, or null for a job that has one.
     public static string? HeldModel(ModelJob job, ModelCatalog catalog) => OwnSize(job) is { } size ? catalog.OfSize(size)?.Model : null;
 
-    public static IReadOnlyList<ModelJob> All { get; } = [Chunk, Rechunk, Distill, QueueAsks, SecurityManager];
+    public static IReadOnlyList<ModelJob> All { get; } = [Chunk, Rechunk, Distill, QueueAsks, SecurityManager, Judge];
 
     // A choice as it was last saved.
     public sealed record Choice(string Size, DateTimeOffset? SavedAt, string Source);
@@ -56,9 +59,10 @@ public static class JobModels
 
     private static bool HeldSmall(ModelJob job) => job == WholeSilver || job == WholeGold || job == SilverNodes;
 
-    // The exact model a job runs: Small for one held there, the one behind its chosen size, or the one Deploy All set while none is chosen.
+    // The exact model a job runs: Small for one held there, the one behind its chosen size, or the one Deploy All set while none is chosen. A judge runs the model its size's family holds judges to, so a newer one never slips in under old scores.
     public static string ModelFor(ModelJob job, IReadOnlyDictionary<string, Choice> choices, ModelCatalog catalog, Func<ModelJob, string> deployed)
         => HeldSmall(job) ? catalog.OfSize(ModelSizes.Small)?.Model ?? deployed(job)
+            : job == Judge ? catalog.JudgeModelFor(choices.TryGetValue(job.Id, out var judge) ? catalog.OfSize(judge.Size)?.Family ?? ResponseJudge.DefaultFamily : ResponseJudge.DefaultFamily)
             : choices.TryGetValue(job.Id, out var choice) && catalog.OfSize(choice.Size) is { } sized ? sized.Model : deployed(job);
 
     // How often one model may fail a piece of work before a bigger one takes it, where a job has one to step up to.
@@ -66,27 +70,23 @@ public static class JobModels
 
     // The size a job is at: the one chosen, or the one behind which its deployed model stands; empty for a model behind none.
     private static string SizeNow(ModelJob job, IReadOnlyDictionary<string, Choice> choices, ModelCatalog catalog, Func<ModelJob, string> deployed)
-        => (choices.TryGetValue(job.Id, out var choice) ? choice.Size : catalog.SizeOf(deployed(job))) ?? string.Empty;
+        => (choices.TryGetValue(job.Id, out var choice) ? choice.Size : catalog.SizeOf(ModelFor(job, choices, catalog, deployed))) ?? string.Empty;
 
     // The size a prompt of a job goes to, in words where it is no one size.
     private static string SizeOf(ModelJob job, IReadOnlyDictionary<string, Choice> choices, ModelCatalog catalog, Func<ModelJob, string> deployed)
         => OwnSize(job) is { } own ? own
             : job == EvaluationAnswer ? "Named by Each Evaluation"
-            : job == Judge ? catalog.SizeOf(catalog.JudgeModelFor(ResponseJudge.DefaultFamily)) ?? string.Empty
             : SizeNow(job, choices, catalog, deployed);
 
     // The size a prompt of a job goes to and the model behind it, which is null where each evaluation names its own.
     public static (string Size, string? Model) RunsOn(ModelJob job, IReadOnlyDictionary<string, Choice> choices, ModelCatalog catalog, Func<ModelJob, string> deployed)
         => (SizeOf(job, choices, catalog, deployed), OwnSize(job) is not null ? HeldModel(job, catalog)
             : job == EvaluationAnswer ? null
-            : job == Judge ? catalog.JudgeModelFor(ResponseJudge.DefaultFamily)
             : ModelFor(job, choices, catalog, deployed));
 
-    // get_models' answer: each job with its size and the model it runs, each size with its model and price, and the judge, which is held.
+    // get_models' answer: each job with its size and the model it runs, and each size with its model and price.
     public static JsonObject Answer(IReadOnlyDictionary<string, Choice> choices, ModelCatalog catalog, Func<ModelJob, string> deployed)
-    {
-        string judge = catalog.JudgeModelFor(ResponseJudge.DefaultFamily);
-        return new JsonObject
+        => new()
         {
             ["jobs"] = new JsonArray(All.Select(job =>
             {
@@ -107,13 +107,7 @@ public static class JobModels
                     ["inputPerMillion"] = newest.ListPrices.InputPerMillion, ["outputPerMillion"] = newest.ListPrices.OutputPerMillion,
                 };
             }).ToArray()),
-            ["held"] = new JsonArray(new JsonObject
-            {
-                ["name"] = Judge.Name, ["model"] = judge, ["displayName"] = catalog.Models.FirstOrDefault(model => model.Model == judge)?.DisplayName ?? judge,
-                ["meaning"] = Judge.Meaning,
-            }),
         };
-    }
 
     // set_model's row: the job named must be one of these and the size one of the three, so nothing runs unpriced.
     public static (string? Command, string? Refusal) Change(JsonObject body, IReadOnlyDictionary<string, Choice> choices, ModelCatalog catalog, Func<ModelJob, string> deployed, DateTimeOffset now)

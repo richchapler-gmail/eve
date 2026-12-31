@@ -167,7 +167,7 @@ public sealed class NodeTools
         var steps = new List<PromptSteps.Step>();
         try
         {
-            var (join, improve) = (PromptTable.InForce(NodeMaking.JoinNames, versions), PromptTable.InForce(NodeMaking.ImproveName, versions));
+            var (join, improve) = (PromptTable.InForce(NodeMaking.JoinNames, versions), PromptTable.InForce(NodeMaking.ImproveNames, versions));
             var reply = new NodeMaking.GoldReply([], []);
             PromptSteps.Call? joinedIn = null;
             // One thing with nothing known beside it has no other name to be joined to.

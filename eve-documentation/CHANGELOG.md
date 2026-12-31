@@ -10,6 +10,19 @@ Why Join Names left two names apart is kept in the model's own words, under the 
 Only the owner's press on the page turns either switch on. A chat was refused already; eve's own service identity, which names no one, was taken for the page and is now refused the same way.
 Diagram check: the five-minute clock's box and Gold Node's say what runs and not how a failure is counted or a reason kept, and agree with the code.
 Substrate: Azure unchanged; Data Explorer unchanged, the same query given its ids another way; code about 25 lines more; tests 8 cases more.
+### 2026-12-31 · Build 1.2026.1231.614 · Interface: Prompts Page Reworked
+
+Queue item q-e31ca9a8d1, sixteen points the owner asked for, with what was left of q-75be536cfb and of q-bf53d43a25.
+A prompt is one line, in the order it runs with an arrow to the next: its name, what it does, on or off, its size and what a call costs. Pressed, it opens to its words across the whole width. In a window of 1322 by 793 no prompt was seen whole before, and now every tier's prompts are, all eight of Gold's at once. A tier has its own metal on its heading alone, and every second line is shaded.
+Prompts has tabs of its own: Bronze, Silver, Gold, Team and Evaluations, each drawn by the one same line. What a prompt gave stands under it only once something was tried. As It Is Sent is gone: a prompt reads as a page, and Edit and Copy give every character. Saving asks for no reason; a comment is there to open for who wants one.
+A prompt's name is edited where its words are. ModelPrompt.Key is the name it was first given, and its rows, its steps, its cost and every place in the code that asks for it go by that, so a new name is only what is shown, on this page, the conversation pages and the rules drawings at once. A name another prompt has, or was first given, is refused. set_prompt takes newName; from a chat it waits for the owner's press, which says the new name.
+Ten prompts have the names the owner settled, a verb and a noun: Select Memories, Write Memory, Check Details, Check Claims, Rewrite Memory, Keep Facts, Drop Trivia, Name Topic, Check Sources and Improve Names. Nothing in the table is rewritten: one nobody has renamed is called what the code calls it.
+The cost of prompts whose calls Costs can't tell apart is one sum, said once by the first of them; the rest say which that is.
+Settings is Recall's alone: Instructions, Prompts, Packing. The Models tab is gone, its three sizes a line of small pills over the prompts and each job's size beside its prompt. Users and Purge are pages of their own under Manage, and an old link to a tab lands on its new place.
+The judge's size is chosen like any other, for an evaluation that names no judge. It runs the model its size's family holds judges to, never that family's newest. A run says who judged it, and an evaluation's line of scores goes back only as far as the latest judge's.
+Two Primitives, on Interface with the rest: Menu, which all eleven menus of the pages are now drawn by, and Expand, which the five boxes that open under a line of words are.
+Diagram check: the Recall Rule Set's five boxes with prompts now list them by these names, and a new test holds the drawing's lists against the code's. Its other boxes, and the page on evaluations, say nothing this changed.
+Substrate: Azure unchanged but for one field of set_prompt and the words of three; Data Explorer unchanged; code about 51 lines more, no file new; tests 13 cases more.
 
 ### 2026-12-31 · Build 1.2026.1231.513 · Testing: Queue Walk Waits Right
 

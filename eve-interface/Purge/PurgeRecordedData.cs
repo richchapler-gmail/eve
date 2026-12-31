@@ -11,7 +11,7 @@ namespace maas.Purge;
 // The tables, functions, policies and the materialized view all stay; only rows go.
 public static class PurgeRecordedData
 {
-    // MCP tool: one kind of record emptied for whom the body names, an admin's alone, as the web's Purge tab and a chat call it.
+    // MCP tool: one kind of record emptied for whom the body names, an admin's alone, as the web's Purge page and a chat call it.
     public const string ToolName = "purge_data";
 
     // The kinds purge_data takes, each its group by name, lowercase as a tool argument is.

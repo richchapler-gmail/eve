@@ -37,6 +37,7 @@ public sealed class EvaluationTools
     private readonly ModelCatalog _catalog;
     private readonly string _functionBuild;
     private readonly Func<DateTimeOffset> _utcNow;
+    private readonly Func<CancellationToken, Task<string>>? _judge;
 
     public EvaluationTools(
         Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query,
@@ -44,8 +45,10 @@ public sealed class EvaluationTools
         Func<TrialRow, CancellationToken, Task<string?>> startTrial,
         ModelCatalog catalog,
         string functionBuild,
-        Func<DateTimeOffset>? utcNow = null)
+        Func<DateTimeOffset>? utcNow = null,
+        Func<CancellationToken, Task<string>>? judge = null)
     {
+        _judge = judge;
         _query = query ?? throw new ArgumentNullException(nameof(query));
         _command = command ?? throw new ArgumentNullException(nameof(command));
         _startTrial = startTrial ?? throw new ArgumentNullException(nameof(startTrial));
@@ -141,7 +144,8 @@ public sealed class EvaluationTools
             with
             {
                 Source = "mcp",
-                JudgeModel = _catalog.JudgeModelFor(evaluation.JudgeModel is { Length: > 0 } judge ? judge : ResponseJudge.DefaultFamily),
+                // The judge the evaluation names, or the one chosen on Settings, Prompts.
+                JudgeModel = evaluation.JudgeModel is { Length: > 0 } || _judge is null ? _catalog.JudgeModelFor(evaluation.JudgeModel is { Length: > 0 } named ? named : ResponseJudge.DefaultFamily) : await _judge(cancellationToken).ConfigureAwait(false),
                 RunOrder = runOrder,
             };
         var every = TrialRequests.EveryTrial(first, TrialRequests.NewTrialId, now);
@@ -196,6 +200,7 @@ public sealed class EvaluationTools
     // A run's line, with its Benchmark Score once any answer is judged, so a run that played to the end and missed every question does not read as a success.
     public static string RunLine(RunRow run, string? score = null)
         => $"{run.RunId}: {run.EvaluationId} v{run.EvaluationVersion}, {run.Status}, {run.Passes} passes on {run.Model}, started {Stamp(run.StartedAt)}"
+            + (run.JudgeModel.Length > 0 ? $", judged by {run.JudgeModel}" : string.Empty)
             + (run.EndedAt is { } ended ? $", ended {Stamp(ended)}" : string.Empty)
             + (score is { Length: > 0 } ? $", Benchmark Score {score}" : string.Empty)
             + (run.Note.Length > 0 ? $": {run.Note}" : string.Empty);

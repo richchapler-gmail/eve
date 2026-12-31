@@ -4325,7 +4325,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         Assert.Equal((says, turn == "kept" ? 1 : 0, equivalenceClass), (made["stepsMessage"]!.GetValue<string>(), made["steps"]!.AsArray().Count, equivalenceClass));
         if (turn == "kept")
-            Assert.Equal("""{"tier":"Silver Chunk","prompt":"Write","place":20,"version":3,"outcome":"Written","why":"","memoryId":"M1","about":"","before":"","after":"Rex swam.","kind":"statement","from":["UserSummary|2"]}""", made["steps"]![0]!.ToJsonString());
+            Assert.Equal("""{"tier":"Silver Chunk","prompt":"Write Memory","key":"Write","place":20,"version":3,"outcome":"Written","why":"","memoryId":"M1","about":"","before":"","after":"Rex swam.","kind":"statement","from":["UserSummary|2"]}""", made["steps"]![0]!.ToJsonString());
     }
 
     // One walk through the pages in a real browser, which each test of what a person sees there reads.
@@ -4628,7 +4628,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, "#c3c9d1", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
         Assert.DoesNotContain("#111827", page, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("#6b7280", page, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(10, System.Text.RegularExpressions.Regex.Matches(page, @"wireTabs\(""\w+Tabs""").Count);
+        Assert.Equal(11, System.Text.RegularExpressions.Regex.Matches(page, @"wireTabs\(""\w+Tabs""").Count);
         Assert.DoesNotContain("dataset.index", page, StringComparison.Ordinal);
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, @"classList\.toggle\(""current"", button\.dataset\.tab === tab\)"));
     }
@@ -4840,6 +4840,29 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True(read.RootElement.GetProperty("more").GetBoolean());
     }
 
+    // Added to a tier from the Prompts page, so in the table and not in the code.
+    private static readonly string[] AddedOnThePage = ["ignore figurative"];
+
+    // Each tier's box of the Recall Rule Set lists the prompts that tier runs, in their order and by their names, so one renamed, added or taken out in the code alone is caught; and a prompt a rules drawing names in a row is one there is.
+    [Fact]
+    public async Task TheRecallRuleSetNamesEachTiersPrompts()
+    {
+        var page = System.Xml.Linq.XDocument.Load(Path.Combine(RepositoryFolder.FindUpward("eve.slnx")!, "eve-documentation", "eveDiagram.drawio")).Root!.Elements("diagram").Single(each => (string)each.Attribute("name")! == "recall rule set");
+        var boxes = page.Descendants("mxCell").Select(cell => System.Text.RegularExpressions.Regex.Matches((string?)cell.Attribute("value") ?? string.Empty, "<div[^>]*>(.*?)</div>")
+            .Select(line => System.Text.RegularExpressions.Regex.Replace(line.Groups[1].Value, "<[^>]+>", string.Empty).Trim()).ToList()).Where(lines => lines.Count > 0).ToList();
+
+        foreach (var tier in PromptTable.Tiers)
+        {
+            var drawn = boxes.Single(lines => lines[0] == tier.Name).Where(line => line.StartsWith('–')).Select(line => line[1..].Trim()).ToList();
+            var named = PromptTable.All.Where(kept => kept.Tier == tier).Select(kept => kept.Prompt.Name.ToLowerInvariant()).ToList();
+            Assert.Equal(named, drawn.Except(AddedOnThePage));
+        }
+
+        var keys = JsonSerializer.Deserialize<List<string>>(await RunWebInterfaceAsync("[...JSON.stringify(RULE_PICTURES).matchAll(/\\{([^{}\":]+)\\}/g)].map(each => each[1])"))!;
+        Assert.NotEmpty(keys);
+        Assert.All(keys, key => Assert.Contains(PromptTable.All, kept => kept.Prompt.Key == key));
+    }
+
     // A tier's box lists the prompts in use as they are read, so one added, renamed or turned off changes the drawing with nothing rewritten.
     [Theory]
     [InlineData("Silver Chunk", "[{ name: 'Find', tier: 'Silver Chunk', inUse: true }, { name: 'Off', tier: 'Silver Chunk', inUse: false }, { name: '<b>', tier: 'Silver Chunk', inUse: true }, { name: 'Paused', group: 'Silver', paused: true }]", "1. Find|2. <b>", "in their order, one turned off left out, a name's marks as they are")]
@@ -4901,8 +4924,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal("""{"all":["Approve 2 of 3","The other needs its own press"],"first":["Press again, this cannot be undone",0],"held":true,"pressed":["erase true","one false","one true","two true"]}""", seen.RootElement.GetProperty("widgets").GetProperty("waitingAsks").GetRawText());
     }
 
-    // The steps of a try pressed in a real browser: words typed in one outlive another being moved, go with the try and are saved as typed, a tier's last prompt is turned off only by a press made while its warning stands, and a memory is a pill where a reason is plain.
-    // A prompt drawn as a page loses no character and runs nothing, and a size chosen for a job is each of its prompts'.
+    // The Prompts page pressed in a real browser: each prompt is one line until it is opened, words typed in one outlive another being moved, go with the try and are saved as typed with no comment asked for, a tier's last prompt is turned off only by a press made while its warning stands,
+    // and a memory is a pill where a reason is plain. A prompt drawn as a page loses no character and runs nothing, one called something else is still the same prompt, and a size chosen for a job is each of its prompts'.
     [Theory]
     [InlineData("desk", true, "the words beside what they gave")]
     [InlineData("phone", false, "the words above what they gave")]
@@ -4910,7 +4933,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     {
         using var seen = JsonDocument.Parse(await PagesWalked.Value);
 
-        Assert.True($$$"""{"before":"Nothing tried yet","off":"Off, so a try leaves it out","listed":true,"order":"Listen,Check,Find,Write","typed":"New words","sure":true,"tried":["{}","{\"Write\":\"New words\"}"],"pills":["A <b>shed</b>","New words"],"plain":true,"saved":["New words",1,true],"preview":[true,{{{(beside ? "true,false" : "false,true")}}}],"exact":[true,true,true],"safe":[true,0,true,2],"shown":[true,false,false,true],"sized":["chunk Large","Listen,Listen Again"],"list":[2,false,1,true],"sizes":1,"beside":{{{(beside ? "true" : "false")}}},"beneath":{{{(beside ? "false" : "true")}}},"past":0}"""
+        Assert.True($$$"""{"folded":[3,true,1,1,true],"tabs":["Listen+","Find,Write,Check+","+","Judge,Listen Again",""],"alone":[true,false],"order":"Check,Find,Write","typed":"New words","sure":true,"tried":["{}","{\"Write\":\"New words\"}"],"pills":["A <b>shed</b>","New words"],"plain":true,"saved":["New words",1,false,true],"preview":[true,{{{(beside ? "true,false" : "false,true")}}}],"exact":[true,true],"safe":[true,0,true,2],"taken":["Listen","Another prompt is named Listen"],"renamed":["name,readVersion,newName","Write Memory",2,"Write Memory"],"sized":["chunk Large","Listen,Listen Again"],"list":[2,false,true,true],"beside":{{{(beside ? "true" : "false")}}},"beneath":{{{(beside ? "false" : "true")}}},"past":0}"""
             == seen.RootElement.GetProperty("widgets").GetProperty("prompts").GetProperty(width).GetRawText(), $"{equivalenceClass}: {seen.RootElement.GetProperty("widgets").GetProperty("prompts").GetProperty(width).GetRawText()}");
     }
 
@@ -5015,7 +5038,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("Owner", "Owner", 2, "the person's")]
     public async Task AnItemsOwnerIsTheOneChosen(string owner, string chosen, int choices, string equivalenceClass)
     {
-        string options = System.Text.Json.JsonSerializer.Deserialize<string>(await RunWebInterfaceAsync($"queueOwnerChoices(\"{owner}\")"))!;
+        string options = System.Text.Json.JsonSerializer.Deserialize<string>(await RunWebInterfaceAsync($"menuChoices(queueOwnerChoices(\"{owner}\"))"))!;
 
         Assert.True(options.Contains($"value=\"{chosen}\" selected", StringComparison.Ordinal) && options.Split("<option").Length - 1 == choices, $"{equivalenceClass}: {options}");
     }
