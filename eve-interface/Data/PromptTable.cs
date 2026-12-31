@@ -41,7 +41,6 @@ public static class PromptTable
     // Which of the memories so far a prompt is handed.
     public const string EveryMemory = "Every Memory";
     public const string RefusedMemories = "Refused Memories";
-    public static IReadOnlyList<string> AllReads { get; } = [EveryMemory, RefusedMemories];
 
     // A tier whose work is done by whichever of its prompts are in use: the job they run on, what Costs calls their calls, the function that sends them, what the code
     // adds beneath each, whether each may name a size of its own, and whether its rows are its list. One whose rows are not has steps the code still names, each with a reply of its own, so its words alone are data.
@@ -49,6 +48,10 @@ public static class PromptTable
     {
         // Everything its prompts do between them, in one line.
         public string Does { get; init; } = string.Empty;
+
+        // What its prompts may be handed, and what the code adds beneath one by that, where the two go together.
+        public IReadOnlyList<string> Reads { get; init; } = [EveryMemory, RefusedMemories];
+        public Func<string, string>? AddsBy { get; init; }
     }
 
     public static Tier BronzeChunk { get; } = new("Bronze Chunk", "Bronze", JobModels.Chunk, TurnSummary.Caller, "embed_turn", BronzeSteps.Adds, false)
@@ -59,8 +62,8 @@ public static class PromptTable
     public static Tier SilverNode { get; } = new(NodeTiers.SilverNodeTier, NodeTiers.SilverNodeTier, JobModels.SilverNodes, NodeMaking.Caller, NodeMaking.SilverFunctionName, string.Empty, false, Iterated: false)
         { Does = "Leaves out the words that name no thing, groups the rest, and says what type of thing each is." };
 
-    public static Tier GoldChunk { get; } = new("Gold Chunk", "Gold", JobModels.WholeGold, GoldMaking.Caller, GoldMaking.ToolName, GoldMaking.Adds, true)
-        { Does = "Joins facts of your own life about one side of one thing, and says them better." };
+    public static Tier GoldChunk { get; } = new("Gold Chunk", "Gold", JobModels.WholeGold, GoldMaking.Caller, GoldMaking.ToolName, GoldMaking.Adds(EveryMemory), true)
+        { Reads = GoldMaking.AllReads, AddsBy = GoldMaking.Adds, Does = "Joins facts of your own life about one side of one thing, and says them better." };
 
     public static IReadOnlyList<Tier> Tiers { get; } = [BronzeChunk, SilverChunk, SilverNode, GoldChunk];
 
@@ -107,10 +110,11 @@ public static class PromptTable
         if ((TierNamed(version.Tier) ?? built?.Tier) is not { } tier)
             return null;
         var prompt = built?.Prompt ?? new ModelPrompt(version.Name.Length > 0 ? version.Name : version.PromptId, string.Empty, tier.Job, string.Empty) { Caller = tier.Caller, Adds = tier.Adds };
+        string reads = version.Reads.Length > 0 ? version.Reads : prompt.Reads;
         return new Kept(tier, version.Position > 0 ? version.Position : built?.Position ?? LastPosition, prompt with
         {
             Version = version.Number, Words = version.Words, Does = Opening(prompt, version.Words), Job = version.Size.Length > 0 ? JobModels.AtSize(version.Size) : prompt.Job,
-            Reads = version.Reads.Length > 0 ? version.Reads : prompt.Reads,
+            Reads = reads, Adds = tier.AddsBy?.Invoke(reads) ?? prompt.Adds,
         }, !version.Off) { Size = version.Size };
     }
 
@@ -241,8 +245,8 @@ public static class PromptTable
         }
         if (TextOf(body, ReadsField) is { } readsGiven)
         {
-            if (OneOf(readsGiven, AllReads) is not { } reads)
-                return (version, string.Empty, $"Not saved: {ReadsField} is one of {string.Join(", ", AllReads)}.");
+            if (OneOf(readsGiven, tier.Reads) is not { } reads)
+                return (version, string.Empty, $"Not saved: {ReadsField} is one of {string.Join(", ", tier.Reads)}.");
             if (reads != was?.Prompt.Reads)
                 did.Add($"Reads {reads}");
             version = version with { Reads = reads };

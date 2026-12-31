@@ -86,8 +86,8 @@ public static class PromptTrial
                 one["cost"] is JsonValue cost && cost.TryGetValue(out decimal paid) ? paid : null, one["milliseconds"] is JsonValue time && time.TryGetValue(out long took) ? took : 0, Text(one["askedAt"]))).ToList();
 
     // Words not saved yet, each as a version of its prompt ahead of the saved one; refused as a save would be, since a reply eve can't read shows nothing.
-    // Each runs though its prompt is off; with ownWords, one given no words runs on those it has.
-    public static (IReadOnlyList<PromptTable.Version> Versions, string? Refusal) Unsaved(string? json, IReadOnlyList<PromptTable.Version> saved, IReadOnlyList<PromptTable.Kept>? among = null, bool ownWords = false)
+    // Each runs though its prompt is off; with asBuilt, one given no words runs as eve's code has it now, or on those it has where it is not eve's own.
+    public static (IReadOnlyList<PromptTable.Version> Versions, string? Refusal) Unsaved(string? json, IReadOnlyList<PromptTable.Version> saved, IReadOnlyList<PromptTable.Kept>? among = null, bool asBuilt = false)
     {
         if (string.IsNullOrWhiteSpace(json))
             return ([], null);
@@ -100,12 +100,12 @@ public static class PromptTrial
             if (prompts.FirstOrDefault(kept => string.Equals(kept.Prompt.Name, name.Trim(), StringComparison.OrdinalIgnoreCase)) is not { } kept)
                 return ([], $"Not tried: {name} is not one of the prompts a try runs, which are {string.Join("; ", prompts.Select(each => each.Prompt.Name))}.");
             string text = Text(words).Replace("\r\n", "\n", StringComparison.Ordinal).Trim();
-            if (ownWords && text.Length == 0)
-                text = kept.Prompt.Words;
+            var built = asBuilt && text.Length == 0 ? PromptTable.All.FirstOrDefault(each => PromptTable.IdOf(each.Prompt) == PromptTable.IdOf(kept.Prompt))?.Prompt ?? kept.Prompt : null;
+            text = built?.Words ?? text;
             if (PromptTable.Refusal(kept.Prompt, text) is { } refusal)
                 return ([], $"{kept.Prompt.Name}: " + refusal.Replace("Not saved", "Not tried", StringComparison.Ordinal));
             string id = PromptTable.IdOf(kept.Prompt);
-            versions.Add((saved.FirstOrDefault(version => version.PromptId == id) ?? new PromptTable.Version(id, 0, default, string.Empty, string.Empty, text)) with { Words = text, Off = false });
+            versions.Add((saved.FirstOrDefault(version => version.PromptId == id) ?? new PromptTable.Version(id, 0, default, string.Empty, string.Empty, text)) with { Words = text, Off = false, Reads = (built ?? kept.Prompt).Reads });
         }
         return (versions, null);
     }

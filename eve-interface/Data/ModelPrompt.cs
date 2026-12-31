@@ -31,7 +31,7 @@ public sealed record ModelPrompt(string Name, string Does, ModelJob Job, string 
     // Where it stands among its tier's prompts, lowest first, as the Prompts table has it; 0 for one that has no place there.
     public int Place { get; init; }
 
-    // Which of the memories so far it is handed, every one or those refused alone.
+    // Which of the memories so far it is handed, such as every one or those refused alone; its tier says which there are.
     public string Reads { get; init; } = PromptTable.EveryMemory;
 
     // What the code adds beneath the words as they are sent: what the prompt is handed and the one shape its reply is read by, so nobody has to keep it right in the words.

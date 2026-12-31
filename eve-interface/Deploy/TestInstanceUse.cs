@@ -579,7 +579,7 @@ public static class TestInstanceUse
 
     // Each Gold Chunk prompt as the page saves it, with the code's words and turned on, since a copy keeps the first it was given and nobody presses there.
     public static IReadOnlyList<Call> UseGoldPrompts { get; } = GoldMaking.Prompts.Select(each => new Call(PromptTable.SetFunctionName,
-        new JsonObject { [PromptTable.NameField] = each.Prompt.Name, [PromptTable.WordsField] = each.Prompt.Words, [PromptTable.InUseField] = true, [PromptTable.BecauseField] = "A try of the code's own words" }, SignedInFrom(OwnerPress.FromPage))).ToList();
+        new JsonObject { [PromptTable.NameField] = each.Prompt.Name, [PromptTable.WordsField] = each.Prompt.Words, [PromptTable.InUseField] = true, [PromptTable.ReadsField] = each.Prompt.Reads, [PromptTable.BecauseField] = "A try of the code's own words" }, SignedInFrom(OwnerPress.FromPage))).ToList();
 
     // Null when it is in use with those words, whether or not that had to be saved.
     public static string? NotInUse(int status, string body)
