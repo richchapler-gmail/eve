@@ -162,9 +162,8 @@ public static class NodeRecall
             .Select(part => (part.Step, $"{part.Before};\n{part.Step} | consume decodeblocks=true")).ToList();
     }
 
-    // What takes the place of scoring every memory: those standing on a chunk of a matched node. A Bronze node's chunks are those of its own turn and side that
-    // say its word, as Silver Node keeps them. Gold and Silver are scored only once it is known which were led to, since reading every one's vector was a
-    // third of a short prompt's wait. A child is scored against the memories its own words led to and no others, so its every other score is empty.
+    // Only the memories standing on a chunk of a matched node, a child's against its own words' alone, so its every other score is empty. Gold and Silver
+    // are scored once it is known which were led to, since reading every one's vector was a third of a short prompt's wait.
     public static string[] PulledLets(Asked asked, IReadOnlyList<string> scores, string closeness)
         =>
         [
