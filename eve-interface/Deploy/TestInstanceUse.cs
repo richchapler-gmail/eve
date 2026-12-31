@@ -413,6 +413,32 @@ public static class TestInstanceUse
             : (Outcome.Failed, $"the graph's tiers drawn wrong: {drawn}");
     }
 
+    // The same graph once one Gold node holds both ends of every line in it: that node is drawn in their place, and no line leads from it to itself.
+    private static readonly string PretendGoldGraph = PretendGraph.Replace("GoldNodeId:string, Words:string, BronzeNodeIds:dynamic, IsCurrent:bool, Made:datetime)[]",
+        "GoldNodeId:string, Words:string, BronzeNodeIds:dynamic, IsCurrent:bool, Made:datetime)['u1', 'g1', 'button', dynamic(['t1|User|knob', 't2|User|button', 't1|User|coat', 't2|User|coat']), true, datetime(2026-12-05)]", StringComparison.Ordinal);
+
+    public static string GoldTieredNodesQuery { get; } = PretendGoldGraph + new GraphNodesReader(NothingRead, userIds: ["u1"]).BuildNodesQuery();
+    public static string GoldTieredEdgesQuery { get; } = PretendGoldGraph + new GraphTrailsReader(NothingRead, userIds: ["u1"]).BuildTrailsQuery();
+
+    // Made-up nodes in place of the tables: which Silver the clock would take, and which Gold is close enough to it to be looked at.
+    private const string PretendNodes = """
+        let SilverNodes = datatable(UserId:string, SilverNodeId:string, Words:string, IsCurrent:bool, Made:datetime)['u1', 's1', 'older than the switch', true, datetime(2026-12-02), 'u1', 's2', 'in a Gold node', true, datetime(2026-12-04),
+            'u1', 's3', 'new', true, datetime(2026-12-04), 'u1', 's4', 'taken apart', true, datetime(2026-12-04), 'u1', 's4', 'taken apart', false, datetime(2026-12-05), 'u2', 's5', 'somebody else', true, datetime(2026-12-04)];
+        let GoldNodes = datatable(UserId:string, GoldNodeId:string, Words:string, SilverNodeIds:dynamic, IsCurrent:bool, Made:datetime)['u1', 'close', 'news', dynamic(['s2']), true, datetime(2026-12-05), 'u1', 'far', 'boat', dynamic([]), true, datetime(2026-12-05),
+            'u2', 'theirs', 'new', dynamic([]), true, datetime(2026-12-05)];
+        let EntityVectors = datatable(Entity:string, Embedding:dynamic, Created:datetime)['new', dynamic([1.0, 0.0]), datetime(2026-12-04), 'news', dynamic([1.0, 0.2]), datetime(2026-12-04), 'boat', dynamic([0.0, 1.0]), datetime(2026-12-04)];
+
+        """;
+
+    public static string PretendDueNodesQuery { get; } = PretendNodes + NodeMaking.DueQuery("u1", new DateTimeOffset(2026, 12, 3, 0, 0, 0, TimeSpan.Zero));
+    public static string PretendNearNodesQuery { get; } = PretendNodes + NodeMaking.NearGoldQuery("u1", ["new", "a word with no vector"]);
+
+    public static (Outcome Outcome, string Detail) JudgeGoldNodes(IReadOnlyList<KustoRow> nodes, IReadOnlyList<KustoRow> edges, IReadOnlyList<KustoRow> due, IReadOnlyList<KustoRow> near)
+    {
+        string found = $"drawn {string.Join(", ", nodes.Select(row => $"{row.Text("name")} {GraphTiers.Named(row.Text("Rank"))} of {string.Join("+", row.Strings("Words").Order(StringComparer.Ordinal))}"))}, {edges.Count} lines; due {string.Join(", ", due.Select(row => row.Text("Words")))}; close {string.Join(", ", near.Select(row => row.Text("GoldNodeId")))}";
+        return (found == "drawn button Gold of button+coat+knob, lamp Bronze of lamp, 0 lines; due new; close close" ? Outcome.Answered : Outcome.Failed, found);
+    }
+
     // Recall's read of the nodes over the same made-up graph, with a vector for each word: a knob is close to a button and a fall to nothing asked.
     private static readonly NodeRecall.Asked PretendAsked = NodeRecall.Asked.Of([new PromptWord("button", "noun", new JsonArray(1.0, 0.0), string.Empty), new PromptWord("coat", "noun", new JsonArray(0.0, 1.0), string.Empty)], 0.7);
 
@@ -459,7 +485,25 @@ public static class TestInstanceUse
         => $"{ChunkRechunking.CurrentRows} | where UserId == {KustoText.Quote(UserId)} and Rechunked >= {KustoText.Time(since)} and Subject == '' | project Chunk, BronzeKeys, TranscriptIds | order by Chunk asc";
 
     // Silver Follows Bronze on the copy, turned on for the one turn that tries it and off again, since a turn followed is not left for the learning run.
-    public static Call FollowBronze(bool on) => new(ConfigureAnswer.SetEnrichSettingsFunctionName, new JsonObject { ["silverFollowsBronze"] = on ? 1 : 0 }, SignedInFrom(OwnerPress.FromPage));
+    public static Call FollowBronze(bool on) => new(ConfigureAnswer.SetEnrichSettingsFunctionName, new JsonObject { ["silverFollowsBronze"] = on ? 1 : 0, ["goldOnSchedule"] = on ? 1 : 0, ["goldNodesOnSchedule"] = on ? 1 : 0 }, SignedInFrom(OwnerPress.FromPage));
+
+    // What the clock kept since: the look backs, and each Gold node by its name.
+    public static string ClockedQuery(DateTimeOffset since)
+        => $"union ({EveTables.GoldComparisons} | where UserId == {KustoText.Quote(UserId)} and Compared >= {KustoText.Time(since)} | summarize Looks = count()),\n  ({EveTables.GoldNodes} | where UserId == {KustoText.Quote(UserId)} and Made >= {KustoText.Time(since)} | distinct Node = Words)";
+
+    // A tick of the copy's clock, as Data Factory calls it, for the Gold it makes of what was just followed.
+    public static Call Tick() => new("run_waiting_jobs", new JsonObject(), SignedInFrom(OwnerPress.FromPage));
+
+    // Null while nothing was looked back from. The copy's own clock may have got there first, so what is kept is read and not only what the tick answered.
+    public static (Outcome Outcome, string Detail)? JudgeClockedGold(int status, string body, IReadOnlyList<KustoRow> kept)
+    {
+        if (status != 200)
+            return (Outcome.Failed, $"the clock answered {status}: {OneLine(body)}");
+        string told = string.Join("; ", new[] { GoldMaking.ToolName, NodeMaking.GoldFunctionName }.Select(tool => (OutputOf(body) as JsonObject)?[tool]?.ToString()).OfType<string>());
+        return told.Contains("failed", StringComparison.Ordinal) ? (Outcome.Failed, $"the clock's Gold: {told}")
+            : kept.Any(row => row.Number("Looks") > 0) && kept.Any(row => row.Text("Node") is { Length: > 0 })
+                ? (Outcome.Answered, $"the clock's Gold: {(told.Length > 0 ? told : "made on an earlier tick")}; nodes {string.Join(", ", kept.Select(row => row.Text("Node")).OfType<string>().Where(node => node.Length > 0))}") : null;
+    }
 
     // What follow_bronze said of the turns it followed, and the nodes it kept of them.
     public static string FollowedLinesQuery(DateTimeOffset since)
@@ -563,6 +607,15 @@ public static class TestInstanceUse
     // What follow_bronze runs, by file.
     private static readonly string[] FollowingFiles = ["SilverFunctions.cs", "SilverTools.cs", "SilverMaking.cs", "NodeTools.cs", "NodeMaking.cs", "NodeJudging.cs", "TurnClaims.cs", "PromptSteps.cs", "BoxTimes.cs", "TurnAverages.cs"];
 
+    // Made-up memories again: of those written since the clock was given Gold to make, only the ones in no Gold and not looked back from since.
+    public static string PretendDueQuery => PretendMemories + GoldMaking.DueQuery("u1", new DateTimeOffset(2026, 12, 3, 0, 0, 0, TimeSpan.Zero));
+
+    public static (Outcome Outcome, string Detail) JudgePretendDue(IReadOnlyList<KustoRow> rows)
+    {
+        string due = string.Join(", ", rows.Select(row => row.Text("Chunk")));
+        return (due == "written again since married, written again since compared" ? Outcome.Answered : Outcome.Failed, $"due by the clock: {due}");
+    }
+
     // Whether this try follows a turn: for a change to what follows one, or one whose files are not known, since it adds minutes.
     public static bool Follows(string? changedFiles) => string.IsNullOrWhiteSpace(changedFiles) || Touches(changedFiles, FollowingFiles);
 
@@ -570,7 +623,7 @@ public static class TestInstanceUse
         => changedFiles.Split('\n', StringSplitOptions.TrimEntries).Any(file => files.Contains(file[(file.LastIndexOf('/') + 1)..], StringComparer.Ordinal));
 
     // What make_gold_chunks runs, by file; only a change to it is tried, since each look back is a model's call or two.
-    private static readonly string[] GoldFiles = ["GoldFunctions.cs", "GoldTools.cs", "GoldMaking.cs"];
+    private static readonly string[] GoldFiles = ["GoldFunctions.cs", "GoldTools.cs", "GoldMaking.cs", "NodeTools.cs", "NodeMaking.cs"];
 
     public static bool Marries(string? changedFiles) => string.IsNullOrWhiteSpace(changedFiles) || Touches(changedFiles, GoldFiles);
 
@@ -614,7 +667,7 @@ public static class TestInstanceUse
     private static readonly string TakenDistilled = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes("perch|distilled and taken"))).ToLowerInvariant();
 
     // Made-up memories in place of the tables, each named for what it is and all with one vector, so a real cluster says which are looked back over.
-    public static string PretendGoldQuery { get; } = $"""
+    private static string PretendMemories { get; } = $"""
         let SilverChunks = datatable(UserId:string, SilverId:string, Subject:string, Chunk:string, Kind:string, BronzeKeys:dynamic, TranscriptIds:dynamic, ValidFrom:datetime, IsCurrent:bool, Rechunked:datetime)[
             'u1', 's1', '', 'the one looked back from', 'fact', dynamic(['b1']), dynamic(['t1']), datetime(2026-12-10), true, datetime(2026-12-10),
             'u1', 's2', '', 'in a Gold', 'fact', dynamic(['b2']), dynamic(['t2']), datetime(2026-12-01), true, datetime(2026-12-01),
@@ -642,7 +695,9 @@ public static class TestInstanceUse
             'u1', 's1', dynamic(['s3', 's4']), '', datetime(2026-12-11), 'u1', 's6', dynamic(['s1']), 'gone', datetime(2026-12-11)];
         let EntityVectors = union (SilverChunks | project Chunk), (GoldChunks | project Chunk) | distinct Chunk | project Entity = Chunk, Embedding = dynamic([1.0, 0.0]), Created = datetime(2026-12-12);
 
-        """ + GoldMaking.NearQuery("u1", "s1", again: false);
+        """;
+
+    public static string PretendGoldQuery { get; } = PretendMemories + GoldMaking.NearQuery("u1", "s1", again: false);
 
     private static readonly IReadOnlyList<string> LookedBackOver = ["called Rex now", "distilled", "ended and made again", "its Gold erased", "second version", "written again since compared", "written again since married"];
 

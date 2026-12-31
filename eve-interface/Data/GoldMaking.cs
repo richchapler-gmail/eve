@@ -203,7 +203,7 @@ public static class GoldMaking
         Asked(ModelPrompt.Opening("Check the Sources", "Checks the one memory against every memory it was made from.", JobModels.WholeGold,
             "Go through the memory in gold a statement at a time, find in its sources the words that say it, and only then judge.\n"
             + "- When a name, a day, a number or a whole statement is in no source, or says more than its source does, write the memory again without it, or as the source says it.\n"
-            + "- When a source tells something of the same subject and topic that the memory leaves out, and no later source changes it, write the memory again with it.\n"
+            + "- When a source tells something of the very same subject and topic that the memory leaves out, and no later source changes it, write the memory again with it. What a source tells besides, of somebody else or of another side of the same thing, stays out: it has a memory of its own. Of red canoe, condition, \"The red canoe leaks at the seam, and Dana Reyes caught a cold while mending it.\" gives that it leaks at the seam, and not the cold.\n"
             + "- When it speaks of the memories themselves, such as what one of them gives or that two disagree, write it again without that.\n"
             + "- When what is right in it is no fact of its subject, or two sources only seemed to be about one thing, take it out with dropped and say why.\n"
             + "Never change it for style. When every statement holds, change nothing. That is a good answer and the usual one."), PromptTable.EveryMemory);
@@ -237,6 +237,20 @@ public static class GoldMaking
         => string.Join("\n", Held(userId),
             $"Held | where Tier == '{Silver}'{(silverIds.Count == 0 ? string.Empty : $" and MemoryId in ({string.Join(", ", silverIds.Distinct(StringComparer.Ordinal).Select(KustoText.Quote))})")}",
             $"| top {MostByHand.ToString(CultureInfo.InvariantCulture)} by Made desc | project {Columns}, Score = 1.0");
+
+    // How far back the clock looks for Silver it has not taken yet, so one that fails every time is let go and not paid for without end.
+    public static readonly TimeSpan MostWaited = TimeSpan.FromDays(2);
+
+    // Whoever has Silver made since the clock was given this to do.
+    public static string PeopleQuery(DateTimeOffset since)
+        => $"{EveTables.SilverChunks} | where Rechunked > {KustoText.Time(since)} and isnotempty(UserId) | distinct UserId";
+
+    // The Silver the clock takes next: made since, in no Gold, and not looked back from since it was written, the one that has waited longest first.
+    public static string DueQuery(string userId, DateTimeOffset since)
+        => string.Join("\n", Held(userId),
+            $"let Looked = {EveTables.GoldComparisons} | where UserId == {KustoText.Quote(userId)} | summarize LookedAt = max(Compared) by MemoryId;",
+            $"Held | where Tier == '{Silver}' and Made > {KustoText.Time(since)} | join kind=leftouter Looked on MemoryId | where isnull(LookedAt) or Made > LookedAt",
+            $"| top {MostByHand.ToString(CultureInfo.InvariantCulture)} by Made asc | project {Columns}, Score = 1.0");
 
     // The current Gold of one subject and topic, by the id PairId gives them; it is handed over whatever its closeness, which is given as none.
     public static string PairQuery(string userId, string goldId)

@@ -14,8 +14,8 @@ The current architecture and deployment paths are drawn in `eve-documentation/ev
 
 - **Built and running**: User Prompt with its spelling correction, Parse Words, Bronze Chunk, Bronze Node, Silver Chunk, Silver Node and Response. Both Silvers are made of each thing said as soon as its Bronze is kept, while Silver Follows Bronze is on under Settings, Packing.
 - **Running through nodes**: Match Nodes is one query, and Pull Associated, Match Chunks and Pack Prompt are the next, given the matched nodes by name. While Recall Through Nodes is on under Settings, Packing, as it has been since December 30, 2026, it matches the nodes, reads only the turns they lead to, scores what stands on them and packs the best five for each part that pass the page's two tests. With it off, every chunk is scored by its cosine similarity with each part of the prompt and by nothing else. try_recall shows the two side by side
-- **Built and not turned on**: Gold Node, made only for a few turns or nodes named by hand; and Gold Chunk, whose six prompts, is it a fact, is it only yours, name subject and topic, marry, improve language and check the sources, make_gold_chunks runs for a few memories named by hand, whichever of them are on, four being off until the owner turns them on, looking back at similar Silver and Gold of the same speaker not compared before, shown, and kept with every version only when asked; what kept Gold before, by an older prompt, is paused
-- **Not built**: Gold Chunk's schedule, and Node Attributes
+- **Built and not turned on**: Gold Node, whose two prompts, join names and improve name, make_gold_nodes runs for a few turns or nodes named by hand, and which the five-minute clock runs for each new Silver node once Gold Nodes On A Schedule is on; and Gold Chunk, whose six prompts, is it a fact, is it only yours, name subject and topic, marry, improve language and check the sources, make_gold_chunks runs for a few memories named by hand, whichever of them are on, four being off until the owner turns them on, and which the five-minute clock runs for each new Silver memory once Gold On A Schedule is on, which is his to do, looking back at similar Silver and Gold of the same speaker not compared before, shown, and kept with every version only when asked; what kept Gold before, by an older prompt, is paused
+- **Not built**: Node Attributes
 
 ## Project layout
 
@@ -63,7 +63,7 @@ What was said climbs three tiers, one road for memories and for nodes, drawn as 
 
 - **Bronze** is fast and may be wrong: embed_turn cuts a turn into single statements, and an update policy picks its nouns and places with no model. Nothing is taken away
 - **Silver takes out errors**, right after, by follow_bronze. A memory that is not so is refused. A word that was no thing where it was said makes no node, and why is kept in `NodeVerdicts`; the forms of one word are put together. It looks up nothing older, so a thing said twice may stand twice
-- **Gold joins duplicates**: every name for one thing in one node, and a pair it is unsure of is left apart and listed for a person. Neither Gold runs by itself: make_gold_nodes is asked by hand, and Gold memories are paused and still made by an older prompt
+- **Gold joins duplicates**: every name for one thing in one node, and a pair it is unsure of is left apart and written down in `PromptSteps` for a person; and the facts of one subject and topic in one memory. Neither Gold runs by itself until its switch is turned on, Gold On A Schedule and Gold Nodes On A Schedule, and what is kept of Gold today was made by an older prompt that is paused
 
 Each Silver and Gold keeps the ids of everything beneath it, which get_node_lineage reads back for a node. What each of Silver's prompts did on the way, a word or a memory at a time, is kept in `PromptSteps` in the same send, with when that prompt was asked and how long it took to answer, and get_transcript_turn gives it with the turn.
 

@@ -69,6 +69,7 @@ public static class ConfigureAnswer
         RecallSimilarity.LiveQuery, RecallPackedTurns.LiveQuery,
         RecallRankSetting.BronzePadding.LiveQuery, RecallRankSetting.SilverPaddingBefore.LiveQuery, RecallRankSetting.SilverPaddingAfter.LiveQuery,
         RecallRankSetting.SilverFollowsBronze.LiveQuery, RecallRankSetting.ThroughNodes.LiveQuery, RecallRankSetting.NodeScore.LiveQuery,
+        RecallRankSetting.GoldOnSchedule.LiveQuery, RecallRankSetting.GoldNodesOnSchedule.LiveQuery,
     ];
 
     public static IReadOnlyList<Setting> Settings(IReadOnlyList<IReadOnlyList<KustoRow>> live)
@@ -96,6 +97,10 @@ public static class ConfigureAnswer
                 "On, the nouns and places you say are matched to nodes and only the memories tied to those are read, as the Recall Rule Set draws it. Off, every memory is."),
             Padding("nodeScore", "Node Score", RecallRankSetting.NodeScore, RecallRankSetting.NodeScore.Read(live[7]),
                 "How close a node must be to a word you say. High keeps strangers out. Low lets in misspellings. Used while Recall Through Nodes is on.") with { Step = 0.01, Percent = true },
+            Padding("goldOnSchedule", "Gold On A Schedule", RecallRankSetting.GoldOnSchedule, RecallRankSetting.GoldOnSchedule.Read(live[8]),
+                "On, each new Silver memory is looked back from within minutes, and what the Gold Chunk prompts in use make of it is kept, a few small calls each. It begins with what is new from then on. Off, Gold is made only by hand."),
+            Padding("goldNodesOnSchedule", "Gold Nodes On A Schedule", RecallRankSetting.GoldNodesOnSchedule, RecallRankSetting.GoldNodesOnSchedule.Read(live[9]),
+                "On, each new Silver node is put with every other name for its thing within minutes, and the graph draws that one node in place of them. It begins with what is new from then on. Off, Gold nodes are made only by hand."),
         ];
     }
 
@@ -140,6 +145,8 @@ public static class ConfigureAnswer
                 "silverFollowsBronze" => Rank(RecallRankSetting.SilverFollowsBronze, typed),
                 ThroughNodesKey => Rank(RecallRankSetting.ThroughNodes, typed),
                 "nodeScore" => Rank(RecallRankSetting.NodeScore, typed),
+                "goldOnSchedule" => Rank(RecallRankSetting.GoldOnSchedule, typed),
+                "goldNodesOnSchedule" => Rank(RecallRankSetting.GoldNodesOnSchedule, typed),
                 _ => null,
             };
             if (problem is not null)

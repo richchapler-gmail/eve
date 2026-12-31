@@ -49,6 +49,9 @@ public static class PromptTable
         // Everything its prompts do between them, in one line.
         public string Does { get; init; } = string.Empty;
 
+        // Whether try_prompts runs them over words typed on the page, where nodes stop at Silver.
+        public bool Tried { get; init; } = true;
+
         // What its prompts may be handed, and what the code adds beneath one by that, where the two go together.
         public IReadOnlyList<string> Reads { get; init; } = [EveryMemory, RefusedMemories];
         public Func<string, string>? AddsBy { get; init; }
@@ -65,7 +68,10 @@ public static class PromptTable
     public static Tier GoldChunk { get; } = new("Gold Chunk", "Gold", JobModels.WholeGold, GoldMaking.Caller, GoldMaking.ToolName, GoldMaking.Adds(EveryMemory), true)
         { Reads = GoldMaking.AllReads, AddsBy = GoldMaking.Adds, Does = "Joins facts of your own life about one side of one thing, and says them better." };
 
-    public static IReadOnlyList<Tier> Tiers { get; } = [BronzeChunk, SilverChunk, SilverNode, GoldChunk];
+    public static Tier GoldNode { get; } = new(NodeTiers.GoldNodeTier, NodeTiers.GoldNodeTier, JobModels.WholeGold, NodeMaking.Caller, NodeMaking.GoldFunctionName, string.Empty, false, Iterated: false)
+        { Does = "Puts every name for one thing in one node, and gives it the best of them.", Tried = false };
+
+    public static IReadOnlyList<Tier> Tiers { get; } = [BronzeChunk, SilverChunk, SilverNode, GoldChunk, GoldNode];
 
     // A row written before tiers were named in full holds only its group.
     private static Tier? TierNamed(string name) => Tiers.FirstOrDefault(tier => string.Equals(tier.Name, name.Trim(), StringComparison.OrdinalIgnoreCase) || string.Equals(tier.Group, name.Trim(), StringComparison.OrdinalIgnoreCase));
@@ -83,7 +89,8 @@ public static class PromptTable
 
     // The prompts eve was built with, each its row's first version and what runs if the table can't be read; changing one here changes nothing once it is in the table.
     public static IReadOnlyList<Kept> All { get; } = [new Kept(BronzeChunk, Gap, TurnSummary.Instruction), .. SilverMaking.Prompts.Select((prompt, at) => new Kept(SilverChunk, (at + 1) * Gap, prompt)),
-        .. NodeMaking.SilverPrompts.Select((prompt, at) => new Kept(SilverNode, (at + 1) * Gap, prompt)), .. GoldMaking.Prompts.Select(each => new Kept(GoldChunk, each.Place, each.Prompt, each.InUse))];
+        .. NodeMaking.SilverPrompts.Select((prompt, at) => new Kept(SilverNode, (at + 1) * Gap, prompt)), .. GoldMaking.Prompts.Select(each => new Kept(GoldChunk, each.Place, each.Prompt, each.InUse)),
+        .. NodeMaking.GoldPrompts.Select((prompt, at) => new Kept(GoldNode, (at + 1) * Gap, prompt))];
 
     // Every prompt there is, in its tier's order: the table's rows, and any built-in one the table has no row for.
     public static IReadOnlyList<Kept> Standing(IReadOnlyList<Version> versions)
