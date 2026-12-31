@@ -9,6 +9,11 @@ Queue Activity draws the seven days that end today; no other chart drew days ahe
 A try now asks a real cluster when seven made-up items last changed, beside the made-up graph it draws, through one helper.
 Diagram: no box touched.
 Substrate: Azure unchanged but one field in get_queue_items' answer; Data Explorer unchanged, one query more beside each reading of the list; code about 100 lines more; tests 11 cases more.
+### 2026-12-30 · Build 1.2026.1230.1749 · Interface: Prompts Inside Their Box
+
+Queue item q-67795cb1c8. On Conversations, Chunks and Nodes read User Prompt, Bronze, Silver, Gold and Response again, with each prompt inside its own tier's box in the order they run: its words small, what it was given, its response, and its result in plain words in place of Written and Refused. Correct Spelling is no box of its own; it is the bottom half of User Prompt on all four tabs. A word pointed at lights the statements that hold it, and one that leads nowhere no longer dims the rest. The gaps are a third of what they were, Chunks and Nodes fit the page across, and Try stands on one row with the transcript's. Each part Split makes stands in a pill of its own, as a chunk does. The first tab is Overview; the drawing it follows keeps its name, Recall Rule Set.
+Diagram: unchanged; it has spelling correction inside User Prompt already.
+Substrate: Azure unchanged; Data Explorer unchanged; page script; one browser test rewritten.
 
 ### 2026-12-30 · Build 1.2026.1230.1723 · Error: Recall Reads Led Turns
 
@@ -89,6 +94,7 @@ Substrate: Azure one tool more; Data Explorer unchanged; code about 350 lines mo
 Queue item q-98707c80ed. On Recall Rule Set (Everything until now), Recall, Chunks and Nodes each box has a blue foot with its time, as the Recall Rule Set draws it: the week's averages until something is tried, then the try's own. Boxes one read or one step does together share a foot: Correct Spelling, Split and Parse Words; Match Nodes, Pull Associated and Scoring; Thresholding, Shuffle and Pack Prompt. Bronze Node, both Golds and Response are not timed and say so. get_transcript_turn gives the averages when made is asked for, from the newest 200 turns of the week, and follow_bronze's line in Logs now says the chunks' own time apart from the nodes'. The time chart stays beneath, the one turn's own times beside the averages, its legend in the boxes' names. What stands under a box's name is smaller and in lower case. The first tab is named Recall Rule Set, as the drawing is, and an old link to Everything still opens it; Try stands at the bottom of each of the four; and they open on the last thing the person said, stepping past what eve said unasked.
 Diagram: the Recall Rule Set already draws the blue feet; no change.
 Substrate: Azure unchanged; Data Explorer one read more when a turn is drawn; code about 110 lines more; tests 1 more and the page's walk extended.
+
 ### 2026-12-30 · Build 1.2026.1230.904 · Error: One Thing Written Thrice
 
 Queue item q-500b536e2d. One thing said is remembered once again. When the prompt that finds what is worth remembering turned a matter down as refused and not as dropped, the matter had no words yet and still went on to the next prompt, since a refusal means that something is to be written again. Handed a memory with nothing to write, the writer gave the turn's other matters a second time, and past the checks a third: one turn kept nine memories of three things. In another turn two matters turned down as momentary were written and kept. A matter turned down before it has words is now left out there with its reason, as a dropped one is; one turned down with words is still written again. No prompt's words change, a later prompt may still add a memory, and what was kept twice before this stays until Gold joins it.
@@ -464,6 +470,7 @@ Substrate: Azure unchanged; Data Explorer unchanged; code about 0 lines more; te
 
 Queue item q-5dbba2ae2a. Nothing on GitHub looks for a worker's drafts any more, since no worker writes them: the workflow open proposed changes, eve-deploy's proposed-changes and apply-change commands, their scripts and their tests are gone. The rules of which questions one Approve All may answer are the same, under the name ApproveAllRules.
 Substrate: Azure unchanged; Data Explorer unchanged; code about -253 lines more; tests as the pull request lists.
+
 ### 2026-12-27 · Build 1.2026.1227.17 · Queue: Hearth Without A Press
 
 Queue item q-88538b67ee. A change to Hearth that the owner asked for can go live on his own words, with no press, once the Security Manager's reading of that very commit said yes, found nothing and left nothing unread. Plain code reads that from the queue rows only the clock writes. What guards Hearth, deletes, changes a protection or looks in his own folders is still his, and CLAUDE.md says the same.
@@ -673,6 +680,7 @@ Substrate: Azure unchanged; Data Explorer unchanged; code about 35 lines more; t
 
 ⚠️ Big change, one new workflow. On the owner's word of December 25. The worker has a skill of its own for code: it finds the place, reads it, and answers with edits, the words to take out of a file and what stands there instead, with a test among them. The function app tries them against the live files and asks again where they do not fit, refuses any file that decides who may do what, erases, holds a secret or deploys eve, and keeps the change in Logs. The workflow open proposed changes opens each as a draft on a dated branch and starts its build; no key of GitHub's is stored anywhere, and nothing the worker wrote is run where a token can write. Nothing goes live until eve reads it. Pieces cut from a big item go to the worker, each after the one before. The one setting it needs, that GitHub's workflows may open pull requests, the owner ticked at 10:25. Not seen: a real change of the worker's from end to end. Back out: disable the workflow, or revert. Tests 4,458 to 4,474, and one script played in a throwaway repository, eight checks.
 Substrate: Azure unchanged; Data Explorer unchanged; one workflow and one skill more; code about 260 lines more; tests sixteen cases more.
+
 ### 2026-12-25 · Build 1.2026.1225.1120 · The dashboard refreshes itself, and Approve All sits with the Approve buttons
 
 On the owner's word of December 25, after build 1.2026.1225.1110. Pending Approval was read again only when its tab came back into view, so a new question stayed hidden while the page was open; it is now read every minute with the queue's widgets. The dashboard has the same Refresh button every other page has, beside Add Widget, and Approve All moved to the heading's right, above the Approve buttons.
