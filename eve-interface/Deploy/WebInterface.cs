@@ -4148,7 +4148,7 @@ const RULE_PICTURES = {
 // A drawing is one of the rules above by its tier's name, or a page of eveDiagram.drawio by its own.
 const INFORMATION = {
   ...Object.fromEntries(Object.keys(RULE_PICTURES).map(name => [name, { heading: `${name} Rules`, pictures: [name], more: "Read Me" }])),
-  "Recall Rule Set": { heading: "Recall Rule Set", words: "One turn, start to end: how your prompt was answered across the middle, the memories made of it above, and the things it named below. Press a box on the page to see it in detail.", pictures: ["recall rule set"], more: "Read Me" },
+  "Overview": { heading: "Overview", words: "One turn, start to end: how your prompt was answered across the middle, the memories made of it above, and the things it named below. Press a box on the page to see it in detail.", pictures: ["recall rule set"], more: "Read Me" },
   "Recall": { heading: "Recall", words: "How the turn was answered: what was found in memory, how each piece scored, and what was packed for the model that answered.", pictures: ["one prompt", "enrich"], more: "eve-functions" },
   "Chunks": { heading: "Chunks", words: "A chunk is one memory in a sentence or two. Bronze cuts what was said into pieces, Silver keeps what is worth a month and puts it right, and Gold joins what was said more than once.", pictures: ["Bronze Chunk", "Silver Chunk", "Gold Chunk"], more: "Read Me" },
   "Nodes": { heading: "Nodes", words: "A node is one thing you talk about: a person, a place, a pet. Bronze picks out the words, Silver leaves out what names no thing, and Gold puts every name for one thing together.", pictures: ["Bronze Node", "Silver Node", "Gold Node"], more: "Read Me" },
@@ -4162,7 +4162,7 @@ const INFORMATION = {
 };
 // A row of tabs has one i at its end, for the tab that is open; a tab with nothing to explain shows none.
 const TAB_INFORMATION = {
-  memoryTabs: { rules: "Recall Rule Set", recall: "Recall", chunks: "Chunks", nodes: "Nodes", raw: "Raw" },
+  memoryTabs: { rules: "Overview", recall: "Recall", chunks: "Chunks", nodes: "Nodes", raw: "Raw" },
   configureTabs: { prompts: "Prompts", users: "Users" },
   evaluationTabs: { list: "Evaluations" }
 };
