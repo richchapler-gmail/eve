@@ -2,6 +2,12 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-30 · Build 1.2026.1230.1913 · Deploy: Failed Script Names Itself
+
+Queue item q-891a7d2024, what 1.2026.1230.1835 left of it. When Data Explorer refuses the schema script, the failure now leads with the command that failed, where Data Explorer's own words used to fill the line and cut the table's name off, and the whole message is in the deploy's log. Five tries were turned back on December 30 before anybody could read which table it was.
+Diagram: no box touched.
+Substrate: Azure unchanged; Data Explorer unchanged; code 5 lines more; tests 1 case more.
+
 ### 2026-12-30 · Build 1.2026.1230.1900 · Interface: One Tabs Primitive
 
 Queue item q-0f2230ab98. Every row of tabs is drawn by one function, tabsPrimitive, beside the Button Primitive, and a tab wears an icon from the same set the buttons use. The ten rows that were written by hand are places filled from one table, TABS; Documentation's thirteen tabs have icons too. The Diagrams page's have none, since they are whatever pages the file holds. Interface has a tab, Tabs, that shows it. A tab's words no longer break in two: a row too wide for a desk goes on to a second line, and on a phone it scrolls sideways as before. A test lets no row be written by hand, and finds a tab with no icon or two in a row that wear the same.

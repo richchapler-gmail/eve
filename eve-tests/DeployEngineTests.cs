@@ -1481,6 +1481,12 @@ public sealed class DeployNamingAndCascadeTests
         Assert.Equal("ValidationError: Tool name is taken", failed.Message);
     }
 
+    // A database script's failure leads with the command that failed, not Data Explorer's words around it, or the table's name is lost in the cut.
+    [Fact]
+    public void AFailedScriptLeadsWithItsCommand()
+        => Assert.Equal("scripts eve/schema: Command: .alter table Costs policy update, Error: columns differ", new ArmTemplateDeployment.FailedOperation("Microsoft.Kusto/clusters/databases/scripts", "cluster/eve/schema", "",
+            "ScriptExecutionFailed: [BadRequest] Failed to execute script on database 'eve'. Here is a list of the commands that failed:\r\n Command: .alter table Costs policy update, Error: columns differ").Line);
+
     // Logs keep 200 characters of a link and ARM's DeploymentFailed text alone is longer, so the failed operation leads and survives the cut.
     [Fact]
     public void AFailedDeploymentsOperationSurvivesTheCutInLogs()
