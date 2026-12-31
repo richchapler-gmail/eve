@@ -2243,7 +2243,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             Assert.Contains($"{column.Split(':')[0].Trim()} = ", projection);
     }
 
-    // Running the row twice changes nothing, so every command it sends must be a replace, an ifnotexists create, a delete that finds nothing the second time, a drop or rename guarded by ifexists, or a seed that skips rows already there.
+    // Running the row twice changes nothing, so every command it sends must be a replace, an ifnotexists create, a delete that finds nothing the second time, a drop or rename guarded by ifexists, or a seed that skips rows already there or as new as its own.
     [Fact]
     public void EveryIngestionCommandIsReRunnable()
     {
@@ -2259,7 +2259,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
                 || (command.StartsWith(".rename tables ", StringComparison.Ordinal) && command.TrimEnd().EndsWith(" ifexists", StringComparison.Ordinal))
                 || ((command.StartsWith(".drop table ", StringComparison.Ordinal) || command.StartsWith(".drop function ", StringComparison.Ordinal)) && command.TrimEnd().EndsWith(" ifexists", StringComparison.Ordinal))
                 || (command.StartsWith(".set-or-append ", StringComparison.Ordinal)
-                    && (command.Contains("!in (", StringComparison.Ordinal) || command.Contains("leftanti", StringComparison.Ordinal))),
+                    && (command.Contains("!in (", StringComparison.Ordinal) || command.Contains("leftanti", StringComparison.Ordinal) || command.Contains("where Sha256 != HadSha256", StringComparison.Ordinal))),
                 description);
     }
 
