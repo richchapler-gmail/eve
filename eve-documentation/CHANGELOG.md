@@ -9,6 +9,7 @@ Pressing a word dimmed the prompt it stands in, since the rule that keeps it lit
 Diagram: on the Recall Rule Set, User Prompt holds split into child prompts, and the Split box is gone.
 Substrate: Azure unchanged; Data Explorer unchanged; page script; one browser test extended.
 ### 2026-12-30 · Build 1.2026.1230.2034 · Interface: What Gold Stands For
+### 2026-12-30 · Build 1.2026.1230.2120 · Interface: What Gold Stands For
 
 Queue item q-d38d7917a1. On Prompt Response a Gold says beneath its pill how many Silver and how many Bronze it took the place of, in Pull Associated, Scoring, Merge and Pack Prompt alike; a Silver says so where it joined several Bronze, and not where it is one Bronze checked. In Scoring, one that was packed also says how many of those matched this prompt too and were left out for it. The counts are read with the memories a prompt's nodes lead to, one column more in the query already asked, and kept with the turn's recall path, so a turn kept before today says nothing. What comes back, its scores and its order are as they were.
 Diagram: no box touched; what Pull Associated and Scoring do is unchanged, and these lines are drawn on a turn and not on the Recall Rule Set.
@@ -22,6 +23,14 @@ The tiny line is one primitive, trendLine, which an evaluation's scores are draw
 A failed try over made-up rows names itself, where it printed braces (q-8bc473e224).
 Diagram: the Recall Rule Set's boxes and their names are the ones drawn; no change.
 Substrate: Azure one tool more; Data Explorer unchanged; code about 190 lines more; tests 4 more (10 cases), one browser test changed.
+
+### 2026-12-30 · Build 1.2026.1230.1932 · Interface: Approve All Shows
+
+Queue item q-e63f078530. Approve All is there whenever two or more things wait, on the web page's Pending Approval and on the panel by the clock alike. Since 1.2026.1226.1311 it showed only when it could cover two, so with one it covered and one it did not there was no button and nothing said why. When some are left out it now says how many it covers, as Approve 1 of 2, and when it covers none it stands but is held; why is on its hover, and on the panel in the line beneath the questions, since a held button shows no hover there. The rule and the button's words are written once, in ApproveAllRules and ApprovalList.
+What it covers of the questions is still only a finished change going live. Left for a press of its own, besides what was before: one that says it cannot be undone, one that costs money, and one that would let eve go on without his press or changes how his yes or her rules work. A first form covered any question that said it could be undone; the Security Manager and eve both found wordings that slipped past, so an ordinary question keeps its own Yes.
+A question that says it cannot be undone now takes a second press by itself too.
+Diagram: no box touched.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 30 lines more; tests 13 cases more.
 
 ### 2026-12-30 · Build 1.2026.1230.2036 · Testing: Prompt Walk Waits Right
 
