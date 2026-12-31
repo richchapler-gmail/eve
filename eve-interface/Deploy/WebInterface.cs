@@ -647,7 +647,8 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .graph-overlay[hidden] { display: none; }
   .graph-overlay .title { font-size: var(--font-panel-heading); font-weight: 400; color: #fff; margin-bottom: var(--gap-medium); }
   .graph-side { background: #132a40; border: 1px solid #3a5878; border-radius: var(--corner-radius); padding: var(--gap-large); color: #d6e2ee; font-size: var(--font-body); overflow-y: auto; display: flex; flex-direction: column; gap: var(--gap-small); min-height: 0; }
-  #graphCollapse { align-self: flex-end; }
+  /* The arrow points where the search will go: aside and back on a desk, down and up on a phone, where it stands under the graph. */
+  #graphCollapse { align-self: flex-end; } .graph-page.collapsed #graphCollapse .drawn { transform: rotate(180deg); }
   .graph-side-name { display: none; writing-mode: vertical-rl; cursor: pointer; }
   .graph-page.collapsed .graph-side { padding: var(--gap-medium) var(--gap-small); }
   .graph-page.collapsed .graph-side-name { display: block; }
@@ -696,6 +697,8 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .std { height: 28px; padding: 0 var(--gap-medium); font-size: var(--font-control); background: var(--field); color: var(--control-ink); border: var(--outline); border-radius: var(--corner-radius); display: inline-flex; align-items: center; gap: var(--gap-small); white-space: nowrap; }
   .std.small { height: 22px; padding: 0 var(--gap-small); font-size: var(--font-compact-control); gap: var(--gap-small); }
   .std.accent { background: var(--accent); border-color: var(--accent); color: #fff; }
+  /* One held down is Selected, as the open page in the side bar is, in a row of keys or alone, so what is chosen reads alike on every page. */
+  .std.down { background: var(--selected); color: #fff; border-color: var(--selected); }
   .std:disabled { opacity: .5; }
   .std > .drawn { display: block; width: 14px; height: 14px; }
   /* The desktop's icons themselves, Windows' own icon font, on the machines the owner uses. */
@@ -755,8 +758,6 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   /* Logs' views press like a cassette recorder's keys: one down at a time, pressing another lets it up. */
   .cassette { display: inline-flex; } .cassette .std { font-size: var(--font-key); } .cassette button { border-radius: 0; margin: 0; } .cassette button + button { border-left: 0; }
   .cassette button:first-child { border-radius: var(--corner-radius) 0 0 var(--corner-radius); } .cassette button:last-child { border-radius: 0 var(--corner-radius) var(--corner-radius) 0; }
-  /* A key held down is Selected, as the open page in the side bar is, so what is chosen reads alike on every page. */
-  .cassette button.down { background: var(--selected); color: #fff; border-color: var(--selected); }
   .deploy-runs { font-size: var(--font-body); display: flex; flex-direction: column; gap: var(--gap-small); } .deploy-runs .dim { color: var(--panel-quiet); }
   .data-table .level-ERROR { color: #b42318; font-weight: 400; } .data-table .level-WARN { color: #8a5a00; }
   /* Benchmarks as the desktop drew them: a blue box per benchmark of darker set cards, each with its badge off its corner; Questions' blue cards in
@@ -787,7 +788,7 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .answer-card .bubble.reply { align-self: flex-start; background: var(--field); color: var(--panel-ink); border: var(--outline); }
   .answer-card .who { font-size: var(--font-body); color: var(--panel-quiet); margin-bottom: 2px; } .answer-card .who .memory { margin-left: var(--gap-small); }
   .answer-card .thumbs { float: right; } .answer-card .thumbs .std { margin-left: var(--gap-small); opacity: .35; }
-  .answer-card .thumbs .std:hover { opacity: .8; } .answer-card .thumbs .std.down { opacity: 1; border-color: #8fc3ff; }
+  .answer-card .thumbs .std:hover { opacity: .8; } .answer-card .thumbs .std.down { opacity: 1; background: var(--field); color: var(--control-ink); border-color: #8fc3ff; }
   .answer-card .said { white-space: pre-wrap; user-select: text; }
   .answer-card .said.collapsed { max-height: 4.5em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 60%, transparent); }
   .answer-card .more { border-top: 1px solid var(--panel-line); margin-top: var(--gap-medium); padding-top: var(--gap-small); }
@@ -1056,6 +1057,7 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
     .panels, .exclusion-add, .question-cards { grid-template-columns: minmax(0, 1fr); }
     .words-body, .graph-page { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 3fr) minmax(0, 2fr); }
     .graph-page.collapsed { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; } .graph-side-name { writing-mode: horizontal-tb; }
+    #graphCollapse .drawn { transform: rotate(90deg); } .graph-page.collapsed #graphCollapse .drawn { transform: rotate(270deg); }
     /* The Queue's list, and in its place the item pressed, until it is closed. */
     .queue-split:has(> .queue-detail:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
     .popup:has(.information) { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; background: var(--field); } .information { width: 100%; border: 0; padding: 0 0 var(--gap-medium); }
@@ -5297,8 +5299,15 @@ function openGraph() {
   if (!$("graphFrame").srcdoc) { $("graphFrame").onload = magnifyGraphFrame; $("graphFrame").srcdoc = GRAPH_PAGE; }
   let collapsed = false;
   try { collapsed = localStorage.getItem("maas.graph.collapsed") === "true"; } catch (error) { collapsed = false; }
-  $("opGraph").classList.toggle("collapsed", collapsed);
+  showGraphSearch(!collapsed);
   if (!graphRead) loadGraph();
+}
+function showGraphSearch(expanded) {
+  const press = $("graphCollapse"), title = expanded ? "Collapse the search" : "Expand the search";
+  $("opGraph").classList.toggle("collapsed", !expanded);
+  press.title = title;
+  press.setAttribute("aria-label", title);
+  press.setAttribute("aria-expanded", String(expanded));
 }
 
 let graphReads = 0, graphSearched = "";
@@ -6208,7 +6217,7 @@ function openInterfaceTab(tab) {
       + section("Quiet", "words alone, with no box", buttonPrimitive({ words: "Example", quiet: true }))
       + section("Pill", "a pill that a press acts on", buttonPrimitive({ words: "Example", pill: true }))
       + section("Disabled", "nothing to press yet", buttonPrimitive({ words: "Example", icon: "E710", disabled: true }) + buttonPrimitive({ words: "Example", icon: "E710", main: true, disabled: true }))
-      + section("Pressed", "the one chosen in a row of keys", cassettePrimitive({ data: "key", pressed: "1", keys: [["1", "One"], ["2", "Two"], ["3", "Three"]] }))
+      + section("Pressed", "one held down, alone or the one chosen in a row of keys", buttonPrimitive({ words: "Example", pressed: true }) + cassettePrimitive({ data: "key", pressed: "1", keys: [["1", "One"], ["2", "Two"], ["3", "Three"]] }))
       + section("Information", "the i beside what it explains, pressed to open its drawing over the page", informationButton("Silver Chunk"));
     return;
   }
@@ -7088,7 +7097,7 @@ const BUTTONS = {
   questionSetsNew: { words: "New version", icon: "E8B1", title: "Deal the questions into ten new sets with a fresh shuffle, saved as the next version; earlier versions and the evaluations drawn from them stay as they are" },
   evaluationsNew: { words: "＋ New", title: "Write a new evaluation, starting from the one chosen or from a Smoke Test" },
   graphGo: { words: "Go", tall: true },
-  graphCollapse: { drawn: "aside", title: "Collapse the search" },
+  graphCollapse: { drawn: "aside", title: "Collapse the search", expanded: true, controls: "graphSideContent" },
   photosMore: { words: "More", hidden: true, title: "Show the next pictures from Hearth" },
   photoChoose: { words: "Choose File", title: "Choose the photo to add" },
   photoAdd: { words: "＋ Add", main: true },
@@ -7279,7 +7288,8 @@ $("graphSearch").onkeydown = event => { if (event.key === "Enter") loadGraph(); 
 // Words wait for Go or Enter, since each search draws the whole graph again; one emptied after a search brings the whole graph back at once.
 $("graphSearch").onchange = event => { if (graphSearched && !event.target.value.trim()) loadGraph(); };
 $("graphCollapse").onclick = $("graphSideName").onclick = () => {
-  const collapsed = $("opGraph").classList.toggle("collapsed");
+  const collapsed = !$("opGraph").classList.contains("collapsed");
+  showGraphSearch(!collapsed);
   try { localStorage.setItem("maas.graph.collapsed", String(collapsed)); } catch (error) { /* the choice lasts the visit */ }
 };
 $("chunksNewer").onclick = () => { if (chunksPage > 0) { chunksPage--; loadChunks(); } };
