@@ -354,9 +354,8 @@ public sealed class SilverTools
             if (draft is not null)
                 (memories[id], writer[id]) = (draft, by);
             var named = draft?.Cites ?? (SilverMaking.CitedIn(given, talk) is { Count: > 0 } told ? told : cites);
-            var step = PromptSteps.Of(prompts[by], draft is null ? dropped.Length > 0 ? PromptSteps.Dropped : PromptSteps.Unread : draft.Refused.Count > 0 ? PromptSteps.Refused : PromptSteps.Added, talk, draft, named) with { Asked = call };
-            steps.Add(draft is not null ? step with { Why = string.Join(" ", draft.Refused) }
-                : step with { MemoryId = id, About = ChunkDistilling.Text(given["about"]), Before = ChunkDistilling.Text(given["memory"]), Why = dropped.Length > 0 ? dropped : "it named no turn, or no matter" });
+            steps.Add((draft is null ? PromptSteps.LeftOut(prompts[by], talk, id, given, dropped, named)
+                : PromptSteps.Of(prompts[by], draft.Refused.Count > 0 ? PromptSteps.Refused : PromptSteps.Added, talk, draft, named) with { Why = string.Join(" ", draft.Refused) }) with { Asked = call });
         }
 
         async Task RunAsync(int at, IReadOnlyList<string> ids)
@@ -385,7 +384,7 @@ public sealed class SilverTools
                     else if (own && memories.TryGetValue(held.Id, out var now))
                     {
                         var after = SilverMaking.Changed(now, given, talk);
-                        steps.Add(PromptSteps.Of(prompts[at], talk, now, after, SilverMaking.DroppedIn(given)) with { Asked = call });
+                        steps.Add(PromptSteps.Of(prompts[at], talk, now, after, given) with { Asked = call });
                         judged = true;
                         if (after is not { } left)
                             memories.Remove(held.Id);
@@ -395,7 +394,7 @@ public sealed class SilverTools
                 }
                 // A reply that says nothing of the memory it was handed lets it pass.
                 if (!judged)
-                    steps.Add(PromptSteps.Of(prompts[at], talk, held, held, string.Empty) with { Asked = call });
+                    steps.Add(PromptSteps.Of(prompts[at], talk, held, held) with { Asked = call });
             }
         }
 

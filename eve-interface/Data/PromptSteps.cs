@@ -71,15 +71,27 @@ public static class PromptSteps
         return new Step(PromptTable.SilverChunk.Name, prompt.Key, prompt.Place, prompt.Version, outcome, ids)
         {
             MemoryId = draft?.Id ?? string.Empty, About = draft?.About ?? string.Empty, After = draft?.Memory ?? string.Empty, Kind = draft?.Kind ?? string.Empty,
-            BronzeKeys = draft is null ? [] : talk.About(cites).Bronze.Where(chunk => draft.Chunks.Contains(chunk.Label, StringComparer.Ordinal)).Select(chunk => chunk.Key).ToList(),
+            BronzeKeys = draft is null ? [] : KeysOf(talk, cites, draft.Chunks),
         };
     }
 
+    // The Bronze a step names, by key; none where it named none, since silver turns down only the lines it points at.
+    private static IReadOnlyList<string> KeysOf(SilverMaking.Talk talk, IReadOnlyList<string> cites, IReadOnlyList<string> chunks)
+        => (cites.Count == 0 ? talk : talk.About(cites)).Bronze.Where(chunk => chunks.Contains(chunk.Label, StringComparer.Ordinal)).Select(chunk => chunk.Key).ToList();
+
+    // One a reply would add and left out at once, with the lines it was about.
+    public static Step LeftOut(ModelPrompt prompt, SilverMaking.Talk talk, string id, JsonObject given, string dropped, IReadOnlyList<string> cites)
+        => Of(prompt, dropped.Length > 0 ? Dropped : Unread, talk, null, cites) with
+        {
+            MemoryId = id, About = ChunkDistilling.Text(given["about"]), Before = ChunkDistilling.Text(given["memory"]), Why = dropped.Length > 0 ? dropped : "it named no turn, or no matter",
+            BronzeKeys = KeysOf(talk, cites, SilverMaking.ChunksIn(given, [])),
+        };
+
     // What a reply did to a memory it was handed, by comparing the two: `left` is null for one it took out, whose words end there.
-    public static Step Of(ModelPrompt prompt, SilverMaking.Talk talk, SilverMaking.Draft held, SilverMaking.Draft? left, string dropped)
+    public static Step Of(ModelPrompt prompt, SilverMaking.Talk talk, SilverMaking.Draft held, SilverMaking.Draft? left, JsonObject? given = null)
     {
         if (left is null)
-            return Of(prompt, Dropped, talk, held, held.Cites) with { Before = held.Memory, After = string.Empty, Why = dropped };
+            return Of(prompt, Dropped, talk, given is null ? held : held with { Chunks = SilverMaking.ChunksIn(given, held.Chunks) }, held.Cites) with { Before = held.Memory, After = string.Empty, Why = given is null ? string.Empty : SilverMaking.DroppedIn(given) };
         bool written = left.Memory != held.Memory;
         bool refused = left.Refused.Count > (written ? 0 : held.Refused.Count);
         string outcome = refused ? Refused : written ? (held.Memory.Length == 0 ? Written : Rewritten) : left.About != held.About || left.Kind != held.Kind ? Changed : Passed;

@@ -88,7 +88,7 @@ public static class NodeRecall
         [
             string.Join("\n", asked.Words.Select((word, index) => $"let WordVector{index + 1} = dynamic({word.Vector});")),
             $"let OwnTurns = materialize({OwnTurns(userId)});",
-            $"let BronzeNodes = materialize({EveTables.Nodes} | where TranscriptId in (OwnTurns){ExcludedWordsTable.LeaveOut("NodeId")}",
+            $"let BronzeNodes = materialize({EveTables.Nodes} | where TranscriptId in (OwnTurns){NodeJudging.Standing}",
             $"{InOneTurn});",
             $"let BetterNodes = materialize(union {Current(EveTables.GoldNodes, "GoldNodeId", 0, userId)}, {Current(EveTables.SilverNodes, "SilverNodeId", 1, userId)});",
             "let NodeWords = materialize(union (BronzeNodes | distinct Words), (BetterNodes | distinct Words) | distinct Words);",
@@ -167,8 +167,9 @@ public static class NodeRecall
     public static string[] PulledLets(Asked asked, IReadOnlyList<string> scores, string closeness)
         =>
         [
+            // What silver called no thing leads nowhere, and is left out here since the nodes led to are planned again at each of their dozen uses.
             $"let Leads = materialize(union (Bronze | project Key = tostring(Evidence[0]), TranscriptId = tostring(TurnIds[0]), Chunk | extend Theirs = tostring(split(Key, \"|\")[1]) == \"{TranscriptLanes.UserSummaryAuthor}\"",
-            $"    | join kind=inner ({LedNodes} | where NodeTier == 2) on TranscriptId, Theirs | where Chunk has Words | project Words, NodeTier, Key{Flags(asked)}),",
+            $"    | join kind=inner ({LedNodes} | where NodeTier == 2 {NodeJudging.LeaveOutSaid("Words")}) on TranscriptId, Theirs | where Chunk has Words | project Words, NodeTier, Key{Flags(asked)}),",
             $"  ({LedNodes} | where NodeTier < 2 | project Words, NodeTier, Key{Flags(asked)}) | distinct Words, NodeTier, Key{Flags(asked)});",
             // By its place in the read too, since two memories can be alike to the letter and both were scored.
             $"let {Led} = materialize(union Bronze, Refined | serialize Place = row_number()",

@@ -4182,7 +4182,7 @@ const RULE_PICTURES = {
       ["maple", "**{Judge Words}**: only a piece of a longer name", "no node, and the reason is kept", false],
       ["way", "**{Judge Words}**: filler, \"by the way\"", "no node, and the reason is kept", false],
       ["fall", "**{Judge Words}**: something done", "no node, and the reason is kept", false]],
-    ends: ["Right, but it may be there twice", "One thing said in one turn. Whether it is the same Juniper as last week is Gold's to say."] },
+    ends: ["Right, but it may be there twice", "One thing said in one turn. A word left out here is neither drawn nor matched for that turn, though Bronze keeps it. Whether it is the same Juniper as last week is Gold's to say."] },
   "Gold Node": {
     says: "Every name for one thing, in one node.", facts: [["Type", "schedule, not on yet"], ["Lookback", "similar Silver and Gold"]],
     columns: ["gold node id", "silver node id", "bronze node id", "chunk id", "transcript id"],

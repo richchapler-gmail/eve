@@ -138,7 +138,7 @@ public sealed class GraphTrailsReader
 
     public string BuildTrailsQuery() => $@"{GraphUserScope.TurnsLet(_userIds, _transcriptsTable)}{GraphTiers.TakenLet(_userIds)}{_edgesTable}
 {GraphUserScope.SpokenByUser}
-{GraphUserScope.Where(_userIds)}{ExcludedWordsTable.LeaveOutEdges}{DrawAs}
+{GraphUserScope.Where(_userIds)}{NodeJudging.StandingEdges}{DrawAs}
 | summarize RelationshipCount = count(), Latest = max(Created), HasUser = max(toint(isempty(Author) or tolower(Author) == ""user"")), HasEve = max(toint(tolower(Author) == ""eve"")), HasUnknown = max(toint(not(isempty(Author) or tolower(Author) == ""user"" or tolower(Author) == ""eve""))) by SourceId, TargetId, Type
 | project SourceId, TargetId, Type, RelationshipCount, Latest, HasUser, HasEve, HasUnknown
 | order by SourceId asc, TargetId asc, Type asc";
@@ -146,16 +146,16 @@ public sealed class GraphTrailsReader
     // A line between two words now drawn as one node leads nowhere.
     private const string OneNode = "\n| where SourceId != TargetId";
 
-    // An edge goes with the node each of its ends is drawn as, and leaves with an end judged no thing.
+    // An edge goes with the node each of its ends is drawn as.
     private string DrawAs => (_userIds is null ? string.Empty
-        : NodeJudging.LeaveOut("SourceId") + NodeJudging.LeaveOut("TargetId") + GraphTiers.DrawAs("SourceId") + GraphTiers.DrawAs("TargetId") + OneNode) + GraphUserScope.Join(_joined, "SourceId", "TargetId");
+        : GraphTiers.DrawAs("SourceId") + GraphTiers.DrawAs("TargetId") + OneNode) + GraphUserScope.Join(_joined, "SourceId", "TargetId");
 
     // The words each end was said by find the rows, its own when left out, and only those drawn between the two nodes are kept.
     public string BuildTrailOccurrencesQuery(string sourceId, string targetId, IReadOnlyList<string>? sourceWords = null, IReadOnlyList<string>? targetWords = null)
         => $@"{GraphUserScope.TurnsLet(_userIds, _transcriptsTable)}{GraphTiers.TakenLet(_userIds)}{_edgesTable}
 | where SourceId in ({GraphUserScope.Words(sourceWords ?? [sourceId])}) and TargetId in ({GraphUserScope.Words(targetWords ?? [targetId])})
 {GraphUserScope.SpokenByUser}
-{GraphUserScope.Where(_userIds)}{DrawAs}
+{GraphUserScope.Where(_userIds)}{NodeJudging.StandingEdges}{DrawAs}
 | where SourceId == {KustoText.Quote(sourceId)} and TargetId == {KustoText.Quote(targetId)}
 | join kind=leftouter (
     {_transcriptsTable}

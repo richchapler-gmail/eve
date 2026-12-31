@@ -2081,6 +2081,27 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Empty(KustoReservedWords.ReservedNamesBound(PromptSteps.Query("u1", "t2")));
     }
 
+    // Silver turns down only the Bronze it points at, so a memory taken out keeps the lines its reply names, or those it was found with.
+    [Theory]
+    [InlineData(""","chunks":["C2"],"dropped":"joke" """, "", "t2|UserSummary|0")] // left out as it was found
+    [InlineData(""","dropped":"joke" """, "", "")] // left out, and no line named
+    [InlineData(""","chunks":["C9"],"dropped":"joke" """, "", "")] // left out, naming a line that is not there
+    [InlineData(""","chunks":["C2"] """, "", "t2|UserSummary|0")] // taken out later, on the line it was found with
+    [InlineData(""","chunks":["C2"] """, ""","chunks":[] """, "")] // taken out later, since another memory tells of it
+    public async Task AMemoryTakenOutKeepsTheBronzeItWasAbout(string found, string later, string bronze)
+    {
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+
+        await MakeSilver(SilverMaker(new Dictionary<string, string>
+        {
+            ["Select Memories"] = $$"""{"memories":[{"about":"the boat","turns":["T2"]{{found}}}]}""",
+            ["Write Memory"] = $$"""{"memories":[{"id":"M1","dropped":"joke"{{later}}}]}""",
+        }, sent));
+
+        var step = Assert.Single(sent.Where(row => row["Outcome"]?.GetValue<string>() == PromptSteps.Dropped).Select(row => PromptSteps.Read(KustoTable.Read(Rows(row.ToJsonString())).Single())));
+        Assert.Equal(("joke", bronze), (step.Why, string.Join(",", step.BronzeKeys)));
+    }
+
     // A reply that can't be read is a step that says so, and leaves the memory's words as they were.
     [Fact]
     public async Task AReplyThatCouldNotBeReadIsAStep()
