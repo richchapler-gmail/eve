@@ -295,6 +295,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ManagerLooks.cs" Link="Functions\Functions\ManagerLooks.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ApproveFromWords.cs" Link="Functions\Functions\ApproveFromWords.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ClaudeSpending.cs" Link="Functions\Functions\ClaudeSpending.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\NewModels.cs" Link="Functions\Functions\NewModels.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ReadRepository.cs" Link="Functions\Functions\ReadRepository.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ReleaseQuietWork.cs" Link="Functions\Functions\ReleaseQuietWork.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\RunWaitingJobs.cs" Link="Functions\Functions\RunWaitingJobs.cs" />
