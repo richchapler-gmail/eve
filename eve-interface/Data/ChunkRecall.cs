@@ -67,7 +67,6 @@ public static class ChunkRecall
         string[] When(RecallRule rule, params string[] lines) => Has(rule) ? lines : [];
         var each = Enumerable.Range(1, promptVectors.Count).ToArray();
         string columns = string.Join(", ", each.Select(number => $"P{number}"));
-        bool children = through is { Asked.Children.Count: > 0 };
         // Each closeness is worked out where the vectors are read and the vectors go no further; carried on, they were most of a prompt's wait.
         // platform-a-query-that-runs-out-of-memory-answers-with-no-rows
         string closeness = string.Join(", ", promptVectors.Select((vector, index) => $"P{index + 1} = "
@@ -113,16 +112,16 @@ public static class ChunkRecall
             .. When(RecallRules.Misread, "| extend ChunkText = trim(@\"\\s+\", Chunk) | join kind=leftanti Misread on Key, ChunkText"),
             $"| project Tier = 2, Chunk, Kind, Created, Evidence = pack_array(Key), TurnIds = pack_array(TranscriptId), Position = tolong(Position), {columns};",
             .. through is not null ? NodeRecall.PulledLets(through.Asked, each.Select(number => $"P{number}").ToList(), closeness) :
-                [$"let Memories = materialize(union Bronze, (Refined | join kind=inner Close on Entity | project Tier, Chunk, Kind, Created, Evidence, TurnIds, Position = tolong(0), {columns}));"],
-            // The mean and deviation are of every score, before the low ones go. decision-recall-uses-only-what-the-recall-rule-set-shows
-            $"let Spread = {(through is null ? "Memories" : NodeRecall.Pulled)} | summarize Spreads = pack_array({string.Join(", ", each.Select(number => children ? $"pack_array(countif(isnotnull(P{number})), iff(isfinite(avg(P{number})), avg(P{number}), 0.0), iff(isfinite(stdevp(P{number})), stdevp(P{number}), 0.0))" : $"pack_array(count(), avg(P{number}), stdevp(P{number}))"))}) | extend Every = 1;",
-            .. through is null ? (string[])[] : [.. NodeRecall.PathLets(through.Asked), "let Pile ="],
-            $"{(through is null ? "Memories" : NodeRecall.Pulled)}{(children ? $" | extend {string.Join(", ", each.Select(number => $"P{number} = coalesce(P{number}, 0.0)"))}" : string.Empty)} | extend Closest = {closest}{(Has(RecallRules.ClosestRead) ? $" | top {most} by Closest desc" : string.Empty)} | extend Every = 1 | join kind=inner Spread on Every",
-            // Gold and Silver are numbered after the cut, so a number never runs past its tier's; the most said comes first, which settles a tie.
-            "| order by array_length(TurnIds) desc, Created desc | serialize Row = row_number()",
-            $"| project TurnId = tostring(TurnIds[-1]), Position = case(Tier == 0, {GoldPositions} + Row, Tier == 1, {SilverPositions} + Row, Position), Created, Chunk, Kind,",
-            $"  PromptSimilarities = pack_array({columns}), Evidence, TurnIds = iff(Tier == 2, dynamic(null), TurnIds), Spreads" + (through is null ? string.Empty : ";"),
-            .. through is null ? (string[])[] : [$"union Pile, {NodeRecall.PathRows}"],
+            [
+                $"let Memories = materialize(union Bronze, (Refined | join kind=inner Close on Entity | project Tier, Chunk, Kind, Created, Evidence, TurnIds, Position = tolong(0), {columns}));",
+                // The mean and deviation are of every score, before the low ones go. decision-recall-uses-only-what-the-recall-rule-set-shows
+                $"let Spread = Memories | summarize Spreads = pack_array({string.Join(", ", each.Select(number => $"pack_array(count(), avg(P{number}), stdevp(P{number}))"))}) | extend Every = 1;",
+                $"Memories | extend Closest = {closest}{(Has(RecallRules.ClosestRead) ? $" | top {most} by Closest desc" : string.Empty)} | extend Every = 1 | join kind=inner Spread on Every",
+                // Gold and Silver are numbered after the cut, so a number never runs past its tier's; the most said comes first, which settles a tie.
+                "| order by array_length(TurnIds) desc, Created desc | serialize Row = row_number()",
+                $"| project TurnId = tostring(TurnIds[-1]), Position = case(Tier == 0, {GoldPositions} + Row, Tier == 1, {SilverPositions} + Row, Position), Created, Chunk, Kind,",
+                $"  PromptSimilarities = pack_array({columns}), Evidence, TurnIds = iff(Tier == 2, dynamic(null), TurnIds), Spreads",
+            ],
         ]);
     }
 
@@ -136,7 +135,7 @@ public static class ChunkRecall
         => (rows ?? []).Select(row => new ChunkCandidate(
                 row["TurnId"]?.ToString() ?? string.Empty,
                 row["Position"] is JsonValue position && position.TryGetValue(out int at) ? at : int.TryParse(row["Position"]?.ToString(), out int parsed) ? parsed : 0,
-                DateTimeOffset.TryParse(row["Created"]?.ToString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var said) ? said : null,
+                Said(row["Created"]),
                 (row["Chunk"]?.ToString() ?? string.Empty).Trim(),
                 row["Kind"]?.ToString() is { Length: > 0 } kind ? kind : ChunkKinds.Fact,
                 List(row["PromptSimilarities"]).Select(Number).ToArray())
@@ -145,6 +144,9 @@ public static class ChunkRecall
                 TurnIds = List(row["TurnIds"]).Select(id => id?.ToString() ?? string.Empty).Where(id => id.Length > 0).ToArray(),
             })
             .Where(chunk => chunk.Chunk.Length > 0).ToArray();
+
+    public static DateTimeOffset? Said(JsonNode? created)
+        => DateTimeOffset.TryParse(created?.ToString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var said) ? said : null;
 
     // A dynamic column's list, which the cluster returns as an array or as its text.
     private static JsonArray List(JsonNode? node)

@@ -21,16 +21,11 @@ public static class NodeRecall
     public const string TimedField = "timed";
     public const string NamesNothing = "It names no thing or place, so no node is matched and nothing comes back.";
 
-    // The table the pile scores in place of every memory.
-    public const string Pulled = "Pulled";
-
     // The matched nodes with the turns and chunks each leads to, and the memories those led to, each on one row with every node that led there: first
     // with Bronze alone scored, then all of them.
     public const string LedNodes = "LedNodes";
     public const string Led = "Led";
-    public const string Held = "Held";
 
-    public const string PathRows = "PathKept";
     public const string PathColumn = "Path";
 
     // The nearest nodes shown for each word, matched or not, so a line between them can be chosen by eye.
@@ -68,6 +63,8 @@ public static class NodeRecall
                 System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
     }
 
+    private static string Scores(Asked asked) => string.Join(", ", Numbers(asked).Select(at => $"W{at}"));
+
     private static IEnumerable<int> Numbers(Asked asked) => Enumerable.Range(1, asked.Words.Count);
 
     private static string Current(string table, string id, int tier, string userId, string named = "")
@@ -80,9 +77,6 @@ public static class NodeRecall
 
     // Such an id among a better node's keys, where a chunk's names the summary's side instead.
     private static string IsSaying => $"Key contains_cs \"|{TranscriptLanes.UserAuthor}|\"";
-
-    // Once a better node matches, the sayings it was made from are left to it: only a saying with none above it is matched as Bronze. decision-recall-uses-only-what-the-recall-rule-set-shows
-    private static string NotTaken(string better) => $"| where not(Theirs and {Saying} in (({better} | mv-expand Behind = BronzeNodeIds to typeof(string) | project Behind)))";
 
     private static string InOneTurn => $"| distinct Words = NodeId, TranscriptId, {TheirSide}";
 
@@ -109,12 +103,15 @@ public static class NodeRecall
         => string.Join("\n",
             [
                 .. NodeLets(asked, userId),
-                $"let Matched = materialize(Near | where {string.Join(" or ", Numbers(asked).Select(at => $"W{at} >= {Bar(asked)}"))});",
-                "let Better = materialize(BetterNodes | where Words in ((Matched | project Entity)));",
+                $"Near | where {string.Join(" or ", Numbers(asked).Select(at => $"W{at} >= {Bar(asked)}"))}",
+                "| join kind=inner (union (BronzeNodes | extend NodeTier = 2, BronzeNodeIds = dynamic([\"\"])), (BetterNodes | project Words, NodeTier = Tier, BronzeNodeIds)) on $left.Entity == $right.Words",
+                // A better node has a row for each saying behind it and a Bronze one a row for each saying, so sorted by the saying a taken one stands right under what took it.
+                // Once a better node matches, those are left to it. decision-recall-uses-only-what-the-recall-rule-set-shows
+                $"| mv-expand Key = BronzeNodeIds to typeof(string) | extend Key = iff(NodeTier == 2 and Theirs, {Saying}, Key)",
+                "| sort by Key asc, NodeTier asc | where not(NodeTier == 2 and Theirs and Key == prev(Key))",
                 // Each better node with the Bronze words it was made from, and each Bronze one with how often it was said with no better node made of it.
-                $"union (BronzeNodes | where Words in ((Matched | project Entity)) {NotTaken("Better")} | summarize Said = count() by Words | extend NodeTier = 2, Behind = dynamic([])),",
-                "  (Better | mv-expand Behind = BronzeNodeIds to typeof(string) | summarize Behind = make_set(tostring(split(Behind, \"|\")[2])) by Words, NodeTier = Tier | extend Said = tolong(0))",
-                $"| join kind=inner Matched on $left.Words == $right.Entity | project {PathColumn} = pack_array(\"node\", Words, NodeTier, Said, Behind, {string.Join(", ", Numbers(asked).Select(at => $"W{at}"))})",
+                $"| summarize Said = countif(NodeTier == 2), Behind = make_set_if(tostring(split(Key, \"|\")[2]), NodeTier < 2) by Words, NodeTier, {Scores(asked)}",
+                $"| project {PathColumn} = pack_array(\"node\", Words, NodeTier, Said, Behind, {Scores(asked)})",
             ]);
 
     // The nodes a prompt's words matched, as that read gave them.
@@ -183,40 +180,76 @@ public static class NodeRecall
             $"let Close = {EveTables.EntityVectors} | where Entity in (({Led} | where Tier < 2 | distinct Entity))",
             $"| project Entity, {closeness} | summarize {string.Join(", ", scores.Select(score => $"Near{score} = max({score})"))} by Entity;",
             // One with no vector is left out, as it is where every memory is scored.
-            $"let {Held} = materialize({Led} | lookup kind=leftouter Close on Entity | where Tier == 2 or isnotnull(Near{scores[0]})",
-            $"| project MemoryId = hash(strcat(Tier, \"|\", Chunk, \"|\", Created, \"|\", tostring(Evidence))), Tier, Chunk, Kind, Created, Evidence, TurnIds, Silvers, Position = iff(Tier == 2, Position, 0), Nodes, {string.Join(", ", scores.Select(score => $"{score} = iff(Tier == 2, {score}, Near{score})"))}{Flags(asked)});",
-            $"let {Pulled} = {Held}{string.Concat(asked.Children.Select((_, child) => $"{(child == 0 ? " | extend " : ", ")}P{child + 1} = iff(C{child + 1} == 1, P{child + 1}, real(null))"))} | project-away MemoryId, Nodes{Flags(asked)};",
+            $"{Led} | lookup kind=leftouter Close on Entity | where Tier == 2 or isnotnull(Near{scores[0]})",
+            $"| project MemoryId = hash(strcat(Tier, \"|\", Chunk, \"|\", Created, \"|\", tostring(Evidence))), Tier, Chunk, Kind, Created, Evidence, TurnIds, Silvers, Position = iff(Tier == 2, Position, 0), Nodes, {string.Join(", ", scores.Select(score => $"{score} = iff(Tier == 2, {score}, Near{score})"))}{Flags(asked)}",
         ];
 
-    // The rows the pile carries beside its memories: each matched node's memories, the closest few with a count of all.
-    // Each is scored by the child it is closest to. Each memory is a bag, since a list of packed arrays was not read back as arrays when it was tried.
-    public static string[] PathLets(Asked asked)
-        =>
-        [
-            $"let Pulls = {Held} | project MemoryId, Tier, Chunk, Nodes, Silvers, Bronzes = array_length(Evidence), Closest = {(asked.Children.Count == 0 ? "P1" : $"max_of({string.Join(", ", Enumerable.Range(1, asked.Children.Count).Select(child => $"P{child}"))})")}, Key = iff(Tier == 2, tostring(Evidence[0]), strcat(Tier, \"|\", MemoryId))",
-            "| mv-expand Node = Nodes to typeof(string) | extend NodeTier = tolong(substring(Node, 0, 1)), Words = substring(Node, 2)",
-            "| order by Words asc, NodeTier asc, Closest desc | extend Place = row_number(1, Words != prev(Words) or NodeTier != prev(NodeTier))",
-            $"| summarize Count = count(), Kept = make_list_if(bag_pack(\"key\", Key, \"tier\", Tier, \"words\", substring(Chunk, 0, {(RecallPath.MostCharactersKept + 1).ToString(CultureInfo.InvariantCulture)}), \"score\", Closest, \"silver\", Silvers, \"bronze\", Bronzes), Place <= {RecallPath.MostChunksKept.ToString(CultureInfo.InvariantCulture)}) by Words, NodeTier;",
-            $"let {PathRows} = Pulls | project {PathColumn} = pack_array(\"pull\", Words, NodeTier, Count, Kept);",
-        ];
+    // One memory the matched nodes led to, with its score by each child, empty for a child whose own words did not lead there.
+    private sealed record PulledMemory(JsonObject Row, int Tier, double Closest, IReadOnlyList<double?> Scores)
+    {
+        public string Key => Tier == 2 ? All(Row["Evidence"])[0]!.ToString() : $"{Tier}|{Row["MemoryId"]}";
+
+        public PathChunk Shown => new(Key, NodeRecall.Tier(Tier.ToString(CultureInfo.InvariantCulture)), Text is { Length: > RecallPath.MostCharactersKept } ? Text[..(RecallPath.MostCharactersKept + 1)] : Text, Closest)
+        {
+            // A Bronze chunk stands on itself alone and takes no other's place.
+            InPlaceOf = Tier == 2 ? MemoriesByTier.None : new(Count(Row["Silvers"]), All(Row["Evidence"]).Count),
+        };
+
+        private string Text => Row["Chunk"]?.ToString() ?? string.Empty;
+    }
+
+    private static PulledMemory Pulled(JsonObject row, int children, int scores)
+    {
+        var each = Enumerable.Range(1, scores).Select(at => Score(row[$"P{at}"])).ToList();
+        return new(row, Count(row["Tier"]), each.Max(), each.Select((score, at) => children == 0 || Count(row[$"C{at + 1}"]) == 1 ? score : (double?)null).ToList());
+    }
+
+    // The memories that read gave, in the shape the pile has: how every score spread, the closest of them, and the path that led there. Worked out here since
+    // each use of the memories' name in the query planned the whole search again. platform-a-kept-name-is-still-unfolded-wherever-it-is-used
+    public static (IReadOnlyList<ChunkCandidate> Chunks, IReadOnlyList<ScoreSpread> Spreads, RecallPath Path) ReadPulled(Matches matches, IReadOnlyList<JsonObject> rows, int scores, bool closestAlone)
+    {
+        var pulled = rows.Select(row => Pulled(row, matches.Asked.Children.Count, scores)).ToList();
+        var spreads = pulled.Count == 0 ? [] : Enumerable.Range(0, scores).Select(at => Spread(pulled.Select(memory => memory.Scores[at]).OfType<double>().ToList())).ToList();
+        // Gold and Silver are numbered after the cut, so a number never runs past its tier's; the most said comes first, which settles a tie.
+        var kept = pulled.Select(memory => (Memory: memory, Best: memory.Scores.Max(score => score ?? 0))).OrderByDescending(each => each.Best).Take(closestAlone ? ChunkRecall.MostShown * scores : int.MaxValue)
+            .Select(each => (each.Memory, Turns: All(each.Memory.Row["TurnIds"]), Said: ChunkRecall.Said(each.Memory.Row["Created"])))
+            .OrderByDescending(each => each.Turns.Count).ThenByDescending(each => each.Said).Select((each, at) => new ChunkCandidate(
+                each.Turns.LastOrDefault()?.ToString() ?? string.Empty,
+                each.Memory.Tier switch { 0 => ChunkRecall.GoldPositions + at + 1, 1 => ChunkRecall.SilverPositions + at + 1, _ => Count(each.Memory.Row["Position"]) },
+                each.Said,
+                (each.Memory.Row["Chunk"]?.ToString() ?? string.Empty).Trim(),
+                each.Memory.Row["Kind"]?.ToString() is { Length: > 0 } kind ? kind : ChunkKinds.Fact,
+                each.Memory.Scores.Select(score => score ?? 0).ToArray())
+            {
+                Evidence = All(each.Memory.Row["Evidence"]).Select(key => key!.ToString()).ToArray(),
+                TurnIds = each.Memory.Tier == 2 ? [] : each.Turns.Select(id => id!.ToString()).ToArray(),
+            }).Where(chunk => chunk.Chunk.Length > 0).ToArray();
+        return (kept, spreads, new RecallPath(PathWords(matches), PathPulls(pulled)));
+    }
+
+    // The mean and deviation are of every score, before the low ones go. decision-recall-uses-only-what-the-recall-rule-set-shows
+    private static ScoreSpread Spread(IReadOnlyList<double> scores)
+    {
+        double mean = scores.Count == 0 ? 0 : scores.Average();
+        return new(scores.Count, mean, scores.Count == 0 ? 0 : Math.Sqrt(scores.Average(score => (score - mean) * (score - mean))));
+    }
+
+    // Each matched node's memories, the closest few with a count of all; each is scored by the child it is closest to.
+    private static List<PathPull> PathPulls(IReadOnlyList<PulledMemory> pulled)
+        => pulled.SelectMany(memory => All(memory.Row["Nodes"]).Select(node => (Node: node!.ToString(), Memory: memory))).GroupBy(each => each.Node, StringComparer.Ordinal)
+            .OrderBy(node => node.Key[2..], StringComparer.Ordinal).ThenBy(node => node.Key, StringComparer.Ordinal)
+            .Select(node => new PathPull(node.Key[2..], Tier(node.Key[..1]), node.OrderByDescending(each => each.Memory.Closest).Take(RecallPath.MostChunksKept).Select(each => each.Memory.Shown).ToList(), node.Count())).ToList();
 
     private static double Score(JsonNode? value) => double.Parse(value!.ToString(), CultureInfo.InvariantCulture);
-
-    // A Bronze chunk stands on itself alone and takes no other's place.
-    private static MemoriesByTier InPlaceOf(JsonNode chunk)
-        => Tier(chunk["tier"]?.ToString()) == ChunkTiers.Bronze ? MemoriesByTier.None : new(Count(chunk["silver"]), Count(chunk["bronze"]));
 
     private static int Count(JsonNode? value) => int.TryParse(value?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int count) ? count : 0;
 
     private static JsonArray All(JsonNode? value) => value as JsonArray ?? (value?.ToString() is { } text && text.StartsWith('[') ? JsonNode.Parse(text) as JsonArray : null) ?? [];
 
-    // What the matched nodes and those rows say, as a turn keeps it.
-    public static RecallPath ReadPath(Matches matches, IReadOnlyList<JsonObject> rows)
-        => new(
-            matches.Asked.Words.Select((word, index) => new PathWord(word.Word, matches.Nodes.Where(node => node.Scores[index] >= matches.Asked.Bar).OrderByDescending(node => node.Scores[index])
-                .Select(node => new PathNode(node.Node, node.Tier, node.Scores[index], node.Said, node.Behind)).ToList())).ToList(),
-            rows.Select(row => All(row[PathColumn])).Where(line => line.Count > 0).Select(pull => new PathPull(pull[1]!.ToString(), Tier(pull[2]?.ToString()),
-                All(pull[4]).Select(chunk => new PathChunk(chunk!["key"]!.ToString(), Tier(chunk["tier"]?.ToString()), chunk["words"]!.ToString(), Score(chunk["score"])) { InPlaceOf = InPlaceOf(chunk) }).ToList(), (int)Score(pull[3]))).ToList());
+    // The nodes each word matched, closest first.
+    private static List<PathWord> PathWords(Matches matches)
+        => matches.Asked.Words.Select((word, index) => new PathWord(word.Word, matches.Nodes.Where(node => node.Scores[index] >= matches.Asked.Bar).OrderByDescending(node => node.Scores[index])
+            .Select(node => new PathNode(node.Node, node.Tier, node.Scores[index], node.Said, node.Behind)).ToList())).ToList();
 
     // Each word's nearest nodes, Gold first on a tie, with how many nodes stand at each line.
     public static string NearestQuery(Asked asked, string userId)

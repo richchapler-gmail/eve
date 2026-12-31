@@ -376,8 +376,8 @@ public static class TestInstanceUse
             'button', 'coat', 'on', 't2', 'User', datetime(2026-12-02)];
         let NodeVerdicts = datatable(UserId:string, NodeId:string, TranscriptId:string, IsThing:bool, Judged:datetime)['u1', 'fall', 't1', false, datetime(2026-12-03)];
         let SilverNodes = datatable(UserId:string, SilverNodeId:string, Words:string, BronzeNodeIds:dynamic, IsCurrent:bool, Made:datetime)['u1', 's1', 'button', dynamic(['t1|User|knob', 't2|User|button']), true, datetime(2026-12-04),
-            'u1', 's2', 'light', dynamic(['t2|User|lamp']), true, datetime(2026-12-04), 'u1', 's2', 'light', dynamic(['t2|User|lamp']), false, datetime(2026-12-05), 'u2', 's3', 'jacket', dynamic(['t1|User|coat', 't2|User|coat']), true, datetime(2026-12-04)];
-        let GoldNodes = datatable(UserId:string, GoldNodeId:string, Words:string, BronzeNodeIds:dynamic, IsCurrent:bool, Made:datetime)[];
+            'u1', 's2', 'light', dynamic(['t2|User|lamp']), true, datetime(2026-12-04), 'u1', 's2', 'light', dynamic(['t2|User|lamp']), false, datetime(2026-12-05), 'u2', 's3', 'jacket', dynamic(['t1|User|coat', 't2|User|coat']), true, datetime(2026-12-04)] | extend ChunkIds = dynamic([]);
+        let GoldNodes = datatable(UserId:string, GoldNodeId:string, Words:string, BronzeNodeIds:dynamic, IsCurrent:bool, Made:datetime)[] | extend ChunkIds = dynamic([]);
 
         """;
 
@@ -393,6 +393,24 @@ public static class TestInstanceUse
         return drawn == "button Silver of button+knob, coat Bronze of coat, lamp Bronze of lamp, button>coat 2"
             ? (Outcome.Answered, "a Silver node drawn in place of the two words it was made from, their edges with it")
             : (Outcome.Failed, $"the graph's tiers drawn wrong: {drawn}");
+    }
+
+    // Recall's read of the nodes over the same made-up graph, with a vector for each word: a knob is close to a button and a fall to nothing asked.
+    private static readonly NodeRecall.Asked PretendAsked = NodeRecall.Asked.Of([new PromptWord("button", "noun", new JsonArray(1.0, 0.0), string.Empty), new PromptWord("coat", "noun", new JsonArray(0.0, 1.0), string.Empty)], 0.7);
+
+    public static string MatchedNodesQuery { get; } = PretendGraph + """
+        let EntityVectors = datatable(Entity:string, Embedding:dynamic)['button', dynamic([1, 0]), 'knob', dynamic([1, 0]), 'light', dynamic([1, 0]), 'coat', dynamic([0, 1]), 'jacket', dynamic([0, 1]), 'lamp', dynamic([0.6, 0.8]), 'fall', dynamic([-1, 0])];
+
+        """ + NodeRecall.MatchedQuery(PretendAsked, "u1");
+
+    // A saying is left to the matched node it was made from, though the two are different words; one whose better node was taken apart stands for itself.
+    public static (Outcome Outcome, string Detail) JudgeMatchedNodes(IReadOnlyList<KustoRow> rows)
+    {
+        var nodes = new NodeRecall.Matches(PretendAsked, rows.Select(row => new JsonObject { [NodeRecall.PathColumn] = row.Text(NodeRecall.PathColumn) }).ToList()).Nodes;
+        string matched = string.Join(", ", nodes.OrderBy(node => node.Node, StringComparer.Ordinal).Select(node => $"{node.Node} {node.Tier} {string.Join("+", node.Behind.Order(StringComparer.Ordinal))} {node.Said} at {string.Join("/", node.Scores)}"));
+        return matched == "button Silver button+knob 0 at 1/0, coat Bronze  2 at 0/1, lamp Bronze  1 at 0.6/0.8"
+            ? (Outcome.Answered, "a Silver node matched in place of the two words it was made from, and each other word as often as it was said")
+            : (Outcome.Failed, $"the nodes matched wrong: {matched}");
     }
 
     // Made-up items in place of the queue, each named for what was done to it on December 3, so a real cluster says which of them is a change.

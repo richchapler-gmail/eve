@@ -275,9 +275,10 @@ public static class EnrichPrompt
             var matches = through is null ? null : new maas.Data.NodeRecall.Matches(through, await kusto(maas.Data.NodeRecall.MatchedQuery(through, userId), cancellationToken).ConfigureAwait(false));
             // Words close to no node lead to no memory, so none is read for.
             var rows = matches is { Nodes.Count: 0 } ? [] : await kusto(maas.Data.ChunkRecall.Pile(promptVectors, userId, currentTurnId, rules, matches), cancellationToken).ConfigureAwait(false);
-            var chunks = maas.Data.ChunkRecall.ReadPile(rows);
+            var (chunks, spreads, path) = matches is null ? (maas.Data.ChunkRecall.ReadPile(rows), maas.Data.ChunkRecall.ReadSpreads(rows), null)
+                : maas.Data.NodeRecall.ReadPulled(matches, rows, promptVectors.Count, (rules ?? maas.Data.RecallRules.All).Contains(maas.Data.RecallRules.ClosestRead));
             clock.Mark(StepQueryChunks, started, new JsonObject { ["chunks"] = chunks.Count });
-            return (chunks, maas.Data.ChunkRecall.ReadSpreads(rows), matches is null ? null : maas.Data.NodeRecall.ReadPath(matches, rows), null);
+            return (chunks, spreads, path, null);
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
@@ -649,6 +650,7 @@ public static class EnrichPrompt
         string pile = maas.Data.ChunkRecall.Pile(vectors, userId, string.Empty, maas.Data.NodeRecall.PageRules, matches);
         foreach (var (step, upTo) in maas.Data.NodeRecall.Steps(pile))
             await Time(step, upTo).ConfigureAwait(false);
+        await Time("Memories", pile).ConfigureAwait(false);
         await Time("Whole", nodes, pile).ConfigureAwait(false);
         return times;
     }

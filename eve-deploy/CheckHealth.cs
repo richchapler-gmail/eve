@@ -150,6 +150,8 @@ public static class CheckHealth
                 failed += await TryPromptsAsync(context, token);
                 failed += await AskOfPretendRowsAsync(credential, context, "Graph Tiers", "to draw a graph", async read =>
                     TestInstanceUse.JudgeTiers(await read(TestInstanceUse.TieredNodesQuery), await read(TestInstanceUse.TieredEdgesQuery)));
+                failed += await AskOfPretendRowsAsync(credential, context, "Matched Nodes", "which nodes a prompt's words match", async read =>
+                    TestInstanceUse.JudgeMatchedNodes(await read(TestInstanceUse.MatchedNodesQuery)));
                 failed += await AskOfPretendRowsAsync(credential, context, "Queue", "when each item last changed", async read =>
                     TestInstanceUse.JudgePretendQueue(await read(TestInstanceUse.PretendQueueQuery)));
                 spoken = ReadCallBackAsync(credential, context, token);
