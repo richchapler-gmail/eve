@@ -6,7 +6,12 @@ Every round of work on eve, newest first. Each entry says what the round was and
 
 Queue item q-0f2230ab98. Every row of tabs is drawn by one function, tabsPrimitive, beside the Button Primitive, and a tab wears an icon from the same set the buttons use. The ten rows that were written by hand are places filled from one table, TABS; Documentation's thirteen tabs have icons too. The Diagrams page's have none, since they are whatever pages the file holds. Interface has a tab, Tabs, that shows it. A tab's words no longer break in two: a row too wide for a desk goes on to a second line, and on a phone it scrolls sideways as before. A test lets no row be written by hand, and finds a tab with no icon or two in a row that wear the same.
 Diagram: no box touched.
-Substrate: Azure unchanged; Data Explorer unchanged; code about 65 lines more, 38 of them icons; tests 2 methods more (4 cases), and four checks of markup gone that the new ones cover.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 65 lines more, 39 of them icons; tests 2 methods more (4 cases), and four checks of markup gone that the new ones cover.
+### 2026-12-30 · Build 1.2026.1230.1816 · Interface: Photo Primitive
+
+Queue item q-df4ffb92f5. Every photo is one Polaroid, drawn by photoPrimitive: a white card in Dark and Light alike, lying on the page's dark blue, a square window the picture fills, and its words centered in the white beneath, extra small but for a name it was given, which is small. All are one size. Pressed, a photo opens in a popup over the page, as large as the window lets it be, with all its words; its x, Escape or a press outside closes it, and the cards behind never move. The popup is one of its own, openPopup, for anything that opens over a page, and the unused dialog styles went. The camera's date says Taken, and a file's says File from. A photo of eve's own kept on Hearth shows its picture whichever page of Hearth's it is on, and in a search too, since it is asked for by name; before, its card only said where the file was. One that can't be shown says why in its window. Put on the graph stands in the popup, where the whole face can be pressed. Choose File is the page's own button, the file's name beside it. Interface has a Photo tab. On Conversations, a prompt's words expand on Enter as on a press, and a statement said twice no longer hides another's line.
+Diagram: no box touched; Hearth's two photo jobs are asked as before.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 70 lines more; tests the same count, the page's walk extended.
 
 ### 2026-12-30 · Build 1.2026.1230.1750 · Memory: One Gold Per Topic
 
