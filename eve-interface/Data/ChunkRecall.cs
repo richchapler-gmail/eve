@@ -58,13 +58,13 @@ public static class ChunkRecall
 
     // Every current memory of the person in one read, or, through nodes, only those they lead to. The spread is of every score, and only then are the closest
     // kept, or the bar would be set by the best alone. decision-recall-uses-only-what-the-recall-rule-set-shows
-    public static string Pile(IReadOnlyList<IReadOnlyList<double>> promptVectors, string userId, string currentTurnId, IReadOnlyList<RecallRule>? rules = null, NodeRecall.Asked? through = null)
+    public static string Pile(IReadOnlyList<IReadOnlyList<double>> promptVectors, string userId, string currentTurnId, IReadOnlyList<RecallRule>? rules = null, NodeRecall.Matches? through = null)
     {
         bool Has(RecallRule rule) => (rules ?? RecallRules.All).Contains(rule);
         string[] When(RecallRule rule, params string[] lines) => Has(rule) ? lines : [];
         var each = Enumerable.Range(1, promptVectors.Count).ToArray();
         string columns = string.Join(", ", each.Select(number => $"P{number}"));
-        bool children = through is { Children.Count: > 0 };
+        bool children = through is { Asked.Children.Count: > 0 };
         // Each closeness is worked out where the vectors are read and the vectors go no further; carried on, they were most of a prompt's wait.
         // platform-a-query-that-runs-out-of-memory-answers-with-no-rows
         string closeness = string.Join(", ", promptVectors.Select((vector, index) => $"P{index + 1} = "
@@ -75,7 +75,7 @@ public static class ChunkRecall
         return string.Join("\n", (string[])
         [
             string.Join("\n", promptVectors.Select((vector, index) => $"let PromptVector{index + 1} = dynamic({RecallQueries.Shortened(new JsonArray(vector.Select(value => (JsonNode?)JsonValue.Create(value)).ToArray()))});")),
-            .. through is null ? (string[])[] : NodeRecall.MatchedLets(through, userId),
+            .. through is null ? (string[])[] : NodeRecall.LedLets(through, userId),
             $"let CurrentSilver = materialize({ChunkRechunking.CurrentRows} | where UserId == {KustoText.Quote(userId)} and isnotempty(Chunk)",
             $"| project Tier = 1, Chunk, Kind, Created = ValidFrom, Evidence = BronzeKeys, TurnIds = TranscriptIds, Entity = {MemoryVectors.Text("Chunk")});",
             $"let CurrentGold = materialize({ChunkDistilling.CurrentQuery} | where UserId == {KustoText.Quote(userId)}",
@@ -83,8 +83,11 @@ public static class ChunkRecall
             .. When(RecallRules.GoldOnce, ChunkDistilling.OncePerFact()),
             $"| project Tier = 0, Chunk, Kind, Created = LastSaid, Evidence = ChunkKeys, TurnIds = TranscriptIds, Entity = {MemoryVectors.Text("Chunk")});",
             "let Refined = union CurrentGold, CurrentSilver;",
-            $"let Close = {EveTables.EntityVectors} | where Entity in ((Refined | distinct Entity))",
-            $"| project Entity, {closeness} | summarize {string.Join(", ", each.Select(number => $"P{number} = max(P{number})"))} by Entity;",
+            .. through is not null ? (string[])[] :
+            [
+                $"let Close = {EveTables.EntityVectors} | where Entity in ((Refined | distinct Entity))",
+                $"| project Entity, {closeness} | summarize {string.Join(", ", each.Select(number => $"P{number} = max(P{number})"))} by Entity;",
+            ],
             $"let Mine = materialize({EveTables.Chunks}",
             $"| where UserId == {KustoText.Quote(userId)} and Author in (\"{TranscriptLanes.UserSummaryAuthor}\", \"{TranscriptLanes.EveSummaryAuthor}\")" + (Has(RecallRules.NotItself) ? $" and TranscriptId != {KustoText.Quote(currentTurnId)}" : string.Empty)
                 // Through nodes only the turns they lead to are read, so a prompt's wait doesn't grow with all that was ever said.
@@ -106,11 +109,11 @@ public static class ChunkRecall
             $"| extend Key = strcat(TranscriptId, \"|\", Author, \"|\", tostring(iff(Author == \"{TranscriptLanes.EveSummaryAuthor}\", Position - {AnswerPositions}, Position)))",
             .. When(RecallRules.Misread, "| extend ChunkText = trim(@\"\\s+\", Chunk) | join kind=leftanti Misread on Key, ChunkText"),
             $"| project Tier = 2, Chunk, Kind, Created, Evidence = pack_array(Key), TurnIds = pack_array(TranscriptId), Position = tolong(Position), {columns};",
-            $"let Memories = materialize(union Bronze, (Refined | join kind=inner Close on Entity | project Tier, Chunk, Kind, Created, Evidence, TurnIds, Position = tolong(0), {columns}));",
-            .. through is null ? (string[])[] : NodeRecall.PulledLets(through, each.Select(number => $"P{number}").ToList()),
+            .. through is not null ? NodeRecall.PulledLets(through.Asked, each.Select(number => $"P{number}").ToList(), closeness) :
+                [$"let Memories = materialize(union Bronze, (Refined | join kind=inner Close on Entity | project Tier, Chunk, Kind, Created, Evidence, TurnIds, Position = tolong(0), {columns}));"],
             // The mean and deviation are of every score, before the low ones go. decision-recall-uses-only-what-the-recall-rule-set-shows
             $"let Spread = {(through is null ? "Memories" : NodeRecall.Pulled)} | summarize Spreads = pack_array({string.Join(", ", each.Select(number => children ? $"pack_array(countif(isnotnull(P{number})), iff(isfinite(avg(P{number})), avg(P{number}), 0.0), iff(isfinite(stdevp(P{number})), stdevp(P{number}), 0.0))" : $"pack_array(count(), avg(P{number}), stdevp(P{number}))"))}) | extend Every = 1;",
-            .. through is null ? (string[])[] : [.. NodeRecall.PathLets(through), "let Pile ="],
+            .. through is null ? (string[])[] : [.. NodeRecall.PathLets(through.Asked), "let Pile ="],
             $"{(through is null ? "Memories" : NodeRecall.Pulled)}{(children ? $" | extend {string.Join(", ", each.Select(number => $"P{number} = coalesce(P{number}, 0.0)"))}" : string.Empty)} | extend Closest = {closest}{(Has(RecallRules.ClosestRead) ? $" | top {most} by Closest desc" : string.Empty)} | extend Every = 1 | join kind=inner Spread on Every",
             // Gold and Silver are numbered after the cut, so a number never runs past its tier's; the most said comes first, which settles a tie.
             "| order by array_length(TurnIds) desc, Created desc | serialize Row = row_number()",
