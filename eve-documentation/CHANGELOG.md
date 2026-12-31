@@ -2,6 +2,15 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-31 · Build 1.2026.1231.130 · Interface: Pressed Marks Show It
+
+Queue item q-4e22c0bb96, two small faults seen while Last Buttons By Hand was built, both older than it. A button held down has one look wherever it stands: the pressed look belonged to a row of keys alone, so As It Is Sent on Prompts read the same pressed as not. It is the button's own now, in a row or by itself, and a thumb keeps its bright one with the blue edge.
+The arrow over the graph's search points where the search will go, and is named for it: right and Collapse the search while it is open, left and Expand the search once collapsed, on a page opened collapsed too. On a phone the search stands under the graph, so the arrow points down and up. The arrow is turned by the page's own collapsed state, so the two can't disagree, and a screen reader is told which it is.
+Interface, Button shows one held down alone beside the row of keys.
+Looked at in a browser with made-up answers, at a desk's width and a phone's, in the dark look: the graph open and collapsed, and Interface, Button. Not looked at: the light look, and the live pages signed in.
+Diagram check: no box of eveDiagram.drawio says how a button or the graph's search is drawn.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 10 lines more; tests one method more, one changed.
+
 ### 2026-12-31 · Build 1.2026.1231.5 · Interface: Last Buttons By Hand
 
 Queue item q-0e0a01247e, the end of the epic One Button Primitive. Every press drawn as a button on every page now comes from buttonPrimitive; thirteen places still wrote their own. It has two kinds more, both on Interface, Button: Quiet, words with no box, for Menu, the build, who is signed in, Sign Out, Add to Dictionary, + Group, Reset and a corrected word in a sentence; and Pill, for a word in the dictionary. The marks alone are its Drawn kind, with five icons more: the caret of a prompt's words, the graph's Collapse, the cross that takes a widget off the Dashboard and the two thumbs.
