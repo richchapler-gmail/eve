@@ -17,6 +17,14 @@ A failed try over made-up rows names itself, where it printed braces (q-8bc473e2
 Diagram: the Recall Rule Set's boxes and their names are the ones drawn; no change.
 Substrate: Azure one tool more; Data Explorer unchanged; code about 190 lines more; tests 4 more (10 cases), one browser test changed.
 
+### 2026-12-30 · Build 1.2026.1230.1932 · Interface: Approve All Shows
+
+Queue item q-e63f078530. Approve All is there whenever two or more things wait, on the web page's Pending Approval and on the panel by the clock alike. Since 1.2026.1226.1311 it showed only when it could cover two, so with one it covered and one it did not there was no button and nothing said why. When some are left out it now says how many it covers, as Approve 1 of 2, and when it covers none it stands but is held; why is on its hover, and on the panel in the line beneath the questions, since a held button shows no hover there. The rule and the button's words are written once, in ApproveAllRules and ApprovalList.
+What it covers of the questions is still only a finished change going live. Left for a press of its own, besides what was before: one that says it cannot be undone, one that costs money, and one that would let eve go on without his press or changes how his yes or her rules work. A first form covered any question that said it could be undone; the Security Manager and eve both found wordings that slipped past, so an ordinary question keeps its own Yes.
+A question that says it cannot be undone now takes a second press by itself too.
+Diagram: no box touched.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 30 lines more; tests 13 cases more.
+
 ### 2026-12-30 · Build 1.2026.1230.2036 · Testing: Prompt Walk Waits Right
 
 Queue item q-5374e63e8e. The walk through the Prompts page in a real browser pressed Copy and gave the clipboard 20 milliseconds to answer. On GitHub's machine that was too few four times in one evening, so main's build and finished changes failed over nothing. It waits now until the step says Copied or Not copied, five seconds at most. A clipboard slowed on purpose failed it the same way before and not after.
