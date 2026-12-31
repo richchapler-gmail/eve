@@ -2,6 +2,15 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-31 · Build 1.2026.1231.904 · Memory: Try Words On Turns
+
+Queue item q-2a93de9e70, Keep What Matters, its first piece: the means to set two wordings of a Silver prompt side by side on real turns, before either is saved.
+make_silver_chunks takes `unsaved`, words not saved yet, as make_gold_chunks has since it was built, and for each turn now lists what the prompts left out: the matter, which prompt ended it, how, why, and the Bronze it was about. Until now a new wording could be tried only by try_prompts, on one message typed by itself, with none of eve's answer and none of the talk before it, a step a call; more than half of what the words in force took out on December 31 was eve's own saying, which it can't show. What unsaved words make is never written, and asking for both is refused before anything is read.
+Which of a tier's prompts a try runs is one method now, PromptTrial.InUse, which make_gold_chunks calls too.
+Nothing about how Silver is made changes, and no prompt's words do.
+Diagram check: Silver Chunk on the Recall Rule Set says which prompts run and in what order, and that is as it was; a tool run by hand is on no box.
+Substrate: Azure unchanged but for one field of make_silver_chunks and its words; Data Explorer unchanged; code about 28 lines more; tests 1 case more.
+
 ### 2026-12-31 · Build 1.2026.1231.708 · Memory: Refused Words Stay Out
 
 Queue item q-a344e6f88c, Silver, Quality Cop, its first piece: the owner's ruling of December 31 that what Silver turns down, Bronze no longer remembers, for words. Memories come next.

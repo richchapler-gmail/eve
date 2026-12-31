@@ -19,7 +19,6 @@ public static class GoldMaking
     public const string SilverField = "silver";
     public const string SizeField = "size";
     public const string KeepField = "keep";
-    public const string UnsavedField = PromptTrial.UnsavedField;
 
     // The owner's limit on a comparison, December 29, 2026: five matters, looked at one by one.
     public const int MostByHand = 5;

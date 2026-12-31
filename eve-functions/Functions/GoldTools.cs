@@ -51,7 +51,7 @@ public sealed class GoldTools
 
         bool keep = body[GoldMaking.KeepField] is JsonValue told && told.TryGetValue(out bool kept) && kept;
 
-        string unsaved = JsonKinds.StringOrNull(body[GoldMaking.UnsavedField]) ?? string.Empty;
+        string unsaved = JsonKinds.StringOrNull(body[PromptTrial.UnsavedField]) ?? string.Empty;
         if (keep && unsaved.Trim().Length > 0)
             return Said("Words that are not saved are only tried, so nothing made by them is kept; nothing was read.");
 
@@ -63,12 +63,9 @@ public sealed class GoldTools
         var saved = await inForce.ConfigureAwait(false);
         var pairs = GoldMaking.ReadPairs(await known.ConfigureAwait(false));
         // One named here is tried though it is off, so all six can be seen at work before any is turned on.
-        var (tried, refusal) = PromptTrial.Unsaved(unsaved, saved, PromptTable.Standing(saved).Where(kept => kept.Tier == PromptTable.GoldChunk).ToList(), asBuilt: true);
+        var (prompts, refusal) = PromptTrial.InUse(PromptTable.GoldChunk, unsaved, saved);
         if (refusal is not null)
             return Said(refusal);
-        var prompts = PromptTable.InUse(PromptTable.GoldChunk, [.. tried, .. saved]);
-        if (prompts.Count == 0)
-            return Said(PromptTable.NoneInUse(PromptTable.GoldChunk));
         if (fresh.Count == 0)
             return Said(named.Count == 0 ? "They have no Silver yet, so there is nothing to marry." : "No Silver of theirs now has any of these ids, each is in a Gold already, or each holds both their words and eve's.");
         var sent = prompts.Select(prompt => prompt.For(person) with { Job = size is null ? prompt.Job : JobModels.AtSize(size) }).ToList();

@@ -110,6 +110,24 @@ public static class PromptTrial
         return (versions, null);
     }
 
+    // A tier's prompts in use, with those named in `unsaved` as it words them, on or off; or why it can't be tried.
+    public static (IReadOnlyList<ModelPrompt> Prompts, string? Refusal) InUse(PromptTable.Tier tier, string? unsaved, IReadOnlyList<PromptTable.Version> saved)
+    {
+        var (tried, refusal) = Unsaved(unsaved, saved, PromptTable.Standing(saved).Where(kept => kept.Tier == tier).ToList(), asBuilt: true);
+        var prompts = refusal is null ? PromptTable.InUse(tier, [.. tried, .. saved]) : [];
+        return (prompts, refusal ?? (prompts.Count == 0 ? PromptTable.NoneInUse(tier) : null));
+    }
+
+    // What the prompts left out of a talk, in the order it was found: the matter, the prompt that ended it, how and why, its words where it had any, and the Bronze it was about.
+    public static JsonArray LeftOut(SilverMaking.Talk talk, IReadOnlyList<PromptSteps.Step> steps, IReadOnlyList<SilverMaking.Draft> kept, IReadOnlyList<ModelPrompt> prompts)
+        => new(steps.Where(step => step.MemoryId.Length > 0 && kept.All(draft => draft.Id != step.MemoryId)).GroupBy(step => step.MemoryId, StringComparer.Ordinal)
+            .Select(each => each.LastOrDefault(step => step.Why.Length > 0) ?? each.Last())
+            .Select(step => (JsonNode?)new JsonObject
+            {
+                ["about"] = step.About, ["prompt"] = prompts.FirstOrDefault(prompt => prompt.Key == step.Prompt)?.Name ?? step.Prompt, ["outcome"] = step.Outcome, ["why"] = step.Why,
+                ["memory"] = step.After.Length > 0 ? step.After : step.Before, ["bronze"] = Lines(talk.Bronze.Where(chunk => step.BronzeKeys.Contains(chunk.Key, StringComparer.Ordinal)).Select(chunk => chunk.Chunk)),
+            }).ToArray());
+
     // The Bronze a turn's replies make, as Silver is shown it: a figure of speech is kept and never remembered.
     public static IReadOnlyList<SilverMaking.Bronze> Bronze(IEnumerable<string> replies)
         => Chunks.Lines(string.Join("\n", replies.Where(reply => TurnSummary.Clean(reply).Length > 0).Select(reply => reply.Trim()))).Where(line => !ChunkKinds.NotMeant.Contains(line.Kind))
