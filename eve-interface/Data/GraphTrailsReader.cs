@@ -143,9 +143,12 @@ public sealed class GraphTrailsReader
 | project SourceId, TargetId, Type, RelationshipCount, Latest, HasUser, HasEve, HasUnknown
 | order by SourceId asc, TargetId asc, Type asc";
 
+    // A line between two words now drawn as one node leads nowhere.
+    private const string OneNode = "\n| where SourceId != TargetId";
+
     // An edge goes with the node each of its ends is drawn as, and leaves with an end judged no thing.
     private string DrawAs => (_userIds is null ? string.Empty
-        : NodeJudging.LeaveOut("SourceId") + NodeJudging.LeaveOut("TargetId") + GraphTiers.DrawAs("SourceId") + GraphTiers.DrawAs("TargetId")) + GraphUserScope.Join(_joined, "SourceId", "TargetId");
+        : NodeJudging.LeaveOut("SourceId") + NodeJudging.LeaveOut("TargetId") + GraphTiers.DrawAs("SourceId") + GraphTiers.DrawAs("TargetId") + OneNode) + GraphUserScope.Join(_joined, "SourceId", "TargetId");
 
     // The words each end was said by find the rows, its own when left out, and only those drawn between the two nodes are kept.
     public string BuildTrailOccurrencesQuery(string sourceId, string targetId, IReadOnlyList<string>? sourceWords = null, IReadOnlyList<string>? targetWords = null)

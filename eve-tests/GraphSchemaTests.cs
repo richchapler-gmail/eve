@@ -2243,7 +2243,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             Assert.Contains($"{column.Split(':')[0].Trim()} = ", projection);
     }
 
-    // Running the row twice changes nothing, so every command it sends must be a replace, an ifnotexists create, a delete that finds nothing the second time, a drop or rename guarded by ifexists, or a seed that skips rows already there.
+    // Running the row twice changes nothing, so every command it sends must be a replace, an ifnotexists create, a delete that finds nothing the second time, a drop or rename guarded by ifexists, or a seed that skips rows already there or as new as its own.
     [Fact]
     public void EveryIngestionCommandIsReRunnable()
     {
@@ -2259,7 +2259,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
                 || (command.StartsWith(".rename tables ", StringComparison.Ordinal) && command.TrimEnd().EndsWith(" ifexists", StringComparison.Ordinal))
                 || ((command.StartsWith(".drop table ", StringComparison.Ordinal) || command.StartsWith(".drop function ", StringComparison.Ordinal)) && command.TrimEnd().EndsWith(" ifexists", StringComparison.Ordinal))
                 || (command.StartsWith(".set-or-append ", StringComparison.Ordinal)
-                    && (command.Contains("!in (", StringComparison.Ordinal) || command.Contains("leftanti", StringComparison.Ordinal))),
+                    && (command.Contains("!in (", StringComparison.Ordinal) || command.Contains("leftanti", StringComparison.Ordinal) || command.Contains("where Sha256 != HadSha256", StringComparison.Ordinal))),
                 description);
     }
 
@@ -4876,6 +4876,20 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         string? drawn = JsonSerializer.Deserialize<string>(await RunWebInterfaceAsync($"markdownHtml(\"{text}\")"));
 
         Assert.True(expected == drawn, $"{equivalenceClass}: {drawn}");
+    }
+
+    // What a try would join is shown with what it is of and each memory it rests on, and one that joins nothing says why; what was said is never run as part of the page.
+    [Theory]
+    [InlineData("""{"message":"","memories":[{"memory":{"label":"M1","tier":"Silver","memory":"Rex is a collie."},"near":[{"label":"M2","tier":"Gold","memory":"Rex is <b>black</b>."},{"label":"M3","tier":"Silver","memory":"Rex swims."}],"gold":{"memory":"Rex is a black collie.","kind":"fact","subject":"Rex","topic":"appearance","sources":["M1","M2"]}}]}""",
+        "Rex is a black collie.|Subject: Rex, topic: appearance|From Silver: Rex is a collie.|From Gold: Rex is &lt;b>black&lt;/b>.", "joined")]
+    [InlineData("""{"message":"","memories":[{"memory":{"label":"M1","tier":"Silver","memory":"Rex is a collie."},"near":[],"gold":null,"message":"Left out: opinion"}]}""", "Rex is a collie. Left out: opinion", "left out")]
+    [InlineData("""{"message":"No Silver was made.","memories":[]}""", "No Silver was made.", "nothing to look back from")]
+    public async Task ATrySaysWhatItWouldJoin(string gold, string expected, string equivalenceClass)
+    {
+        string drawn = JsonSerializer.Deserialize<string>(await RunWebInterfaceAsync($"goldTried({gold})"))!;
+
+        string[] lines = System.Text.RegularExpressions.Regex.Matches(drawn, "<div>([^<]*)</div>|<span class=\"words\">([^<]*)</span>").Select(line => line.Groups[1].Value + line.Groups[2].Value).ToArray();
+        Assert.True(expected == string.Join("|", lines), $"{equivalenceClass}: {drawn}");
     }
 
     // Pending Approval pressed in a real browser: what cannot be undone takes a second press, is left out of Approve All, and nothing is pressed twice while one runs.

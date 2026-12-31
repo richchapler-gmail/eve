@@ -324,6 +324,7 @@ public static class Program
             line => provider.GetRequiredService<AppLog>().Info(line, LogTypes.Function),
             line => provider.GetRequiredService<AppLog>().Error(line, LogTypes.Function),
             findBottlenecks: provider.GetRequiredService<FindBottlenecks>().RunAsync,
+            makeGold: [(GoldMaking.ToolName, provider.GetRequiredService<GoldTools>().MakeDueAsync), (NodeMaking.GoldFunctionName, provider.GetRequiredService<NodeTools>().MakeDueAsync)],
             gather: provider.GetRequiredService<HearthWork>().GatherChangeAsync,
             looks: ManagerJobs.All,
             shortenNotes: provider.GetRequiredService<QueueItems>().ShortenNotesAsync,

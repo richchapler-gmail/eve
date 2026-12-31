@@ -49,6 +49,9 @@ public static class PromptTable
         // Everything its prompts do between them, in one line.
         public string Does { get; init; } = string.Empty;
 
+        // Whether try_prompts runs them over words typed on the page, where nodes stop at Silver.
+        public bool Tried { get; init; } = true;
+
         // What its prompts may be handed, and what the code adds beneath one by that, where the two go together.
         public IReadOnlyList<string> Reads { get; init; } = [EveryMemory, RefusedMemories];
         public Func<string, string>? AddsBy { get; init; }
@@ -65,7 +68,10 @@ public static class PromptTable
     public static Tier GoldChunk { get; } = new("Gold Chunk", "Gold", JobModels.WholeGold, GoldMaking.Caller, GoldMaking.ToolName, GoldMaking.Adds(EveryMemory), true)
         { Reads = GoldMaking.AllReads, AddsBy = GoldMaking.Adds, Does = "Joins facts of your own life about one side of one thing, and says them better." };
 
-    public static IReadOnlyList<Tier> Tiers { get; } = [BronzeChunk, SilverChunk, SilverNode, GoldChunk];
+    public static Tier GoldNode { get; } = new(NodeTiers.GoldNodeTier, NodeTiers.GoldNodeTier, JobModels.WholeGold, NodeMaking.Caller, NodeMaking.GoldFunctionName, string.Empty, false, Iterated: false)
+        { Does = "Puts every name for one thing in one node, and gives it the best of them.", Tried = false };
+
+    public static IReadOnlyList<Tier> Tiers { get; } = [BronzeChunk, SilverChunk, SilverNode, GoldChunk, GoldNode];
 
     // A row written before tiers were named in full holds only its group.
     private static Tier? TierNamed(string name) => Tiers.FirstOrDefault(tier => string.Equals(tier.Name, name.Trim(), StringComparison.OrdinalIgnoreCase) || string.Equals(tier.Group, name.Trim(), StringComparison.OrdinalIgnoreCase));
@@ -83,7 +89,8 @@ public static class PromptTable
 
     // The prompts eve was built with, each its row's first version and what runs if the table can't be read; changing one here changes nothing once it is in the table.
     public static IReadOnlyList<Kept> All { get; } = [new Kept(BronzeChunk, Gap, TurnSummary.Instruction), .. SilverMaking.Prompts.Select((prompt, at) => new Kept(SilverChunk, (at + 1) * Gap, prompt)),
-        .. NodeMaking.SilverPrompts.Select((prompt, at) => new Kept(SilverNode, (at + 1) * Gap, prompt)), .. GoldMaking.Prompts.Select(each => new Kept(GoldChunk, each.Place, each.Prompt, each.InUse))];
+        .. NodeMaking.SilverPrompts.Select((prompt, at) => new Kept(SilverNode, (at + 1) * Gap, prompt)), .. GoldMaking.Prompts.Select(each => new Kept(GoldChunk, each.Place, each.Prompt, each.InUse)),
+        .. NodeMaking.GoldPrompts.Select((prompt, at) => new Kept(GoldNode, (at + 1) * Gap, prompt))];
 
     // Every prompt there is, in its tier's order: the table's rows, and any built-in one the table has no row for.
     public static IReadOnlyList<Kept> Standing(IReadOnlyList<Version> versions)
@@ -186,19 +193,12 @@ public static class PromptTable
         + Rows(All.Select(kept => Built(kept, 1, new DateTimeOffset(2026, 12, 29, 6, 0, 0, TimeSpan.Zero), "The words eve was built with")))
         + $"\n| where PromptId !in (({EveTables.Prompts} | distinct PromptId))";
 
-    // The words the five of Silver were first built with, each telling the model how to reply in a shape of its own, which the code now says for all of them.
-    private static readonly string[] SaidHowToReply =
-    [
-        "252acefabf7061cb667cd23ecc622d6ff2fabaf2f56cb5a1b1a7395e3806cf61", "9c01815c8fac623ace4b479ed3eed7a0448717d8fe19ef75806eab3a82437fb3", "03230ba9d05f9a46e622de75d0c34148e1b125f6b529b661059b2b5e7fead98c",
-        "3be29496d39fec3627e27fd3159966b376d703bf27cde49c629967234a30e1ca", "dfeab4a72a753e90d86b77503873c99d25d0cb117b760155115be3157b58c683",
-    ];
-
-    // The next version of each whose newest words are still those, without that part; words a person changed are left as they are, and so is an old version put back once this was done.
-    // An int and 1 add up to a long, which the table refuses.
-    public static string MoveCommand { get; } = $".set-or-append {EveTables.Prompts} <|\n"
-        + Rows(All.Where(kept => kept.Tier == SilverChunk).Select(kept => Built(kept, 0, new DateTimeOffset(2026, 12, 29, 20, 0, 0, TimeSpan.Zero), "How to reply is said by eve's code now, the same for every prompt")))
-        + $"\n| lookup kind=inner ({EveTables.Prompts} | summarize arg_max(Version, Sha256) by PromptId | where Sha256 in ({string.Join(", ", SaidHowToReply.Select(KustoText.Quote))}) | project PromptId, Was = Version) on PromptId"
-        + $"\n| where Sha256 !in (({EveTables.Prompts} | distinct Sha256))"
+    // The next version of each that waits to be turned on for the first time, where the code's words for it have changed: nobody has had it in use, so the person turns on the words it was last tried with.
+    // One a person ever saved, or turned off, is left as it is. An int and 1 add up to a long, which the table refuses.
+    public static string BringUpToDateCommand { get; } = $".set-or-append {EveTables.Prompts} <|\n"
+        + Rows(All.Where(kept => !kept.InUse).Select(kept => Built(kept, 0, new DateTimeOffset(2026, 12, 31, 10, 0, 0, TimeSpan.Zero), "The words eve was last tried with, before it was ever turned on")))
+        + $"\n| lookup kind=inner ({EveTables.Prompts} | summarize arg_max(Version, Sha256, Reads), UsedOrSaved = countif(SavedBy != {KustoText.Quote(Deploy)} or not(coalesce(Retired, false))) by PromptId | where UsedOrSaved == 0 | project PromptId, Was = Version, HadSha256 = Sha256, HadReads = Reads) on PromptId"
+        + "\n| where Sha256 != HadSha256 or Reads != HadReads"
         + "\n| project PromptId, Version = toint(Was + 1), SavedAt, SavedBy, Kind, Name, Purpose, Text, UsedBy, Source, Sha256, Retired, Position, Reads, Size";
 
     // What stops a prompt's new words being saved, in plain words, or null: what its reply is read by must still be asked for, or every reply would be thrown away or misread.

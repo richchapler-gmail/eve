@@ -8,6 +8,7 @@ namespace maas.Data;
 public static class NodeTiers
 {
     public const string SilverNodeTier = "Silver Node";
+    public const string GoldNodeTier = "Gold Node";
 
     // A Bronze node is one word one speaker said in one turn, a row of Nodes, and this is how the tiers above name it, as a Bronze chunk is named.
     public static string BronzeNodeId(string transcriptId, string author, string word) => $"{transcriptId}|{author}|{word}";

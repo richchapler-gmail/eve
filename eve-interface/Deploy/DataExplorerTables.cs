@@ -172,7 +172,7 @@ public static class DataExplorerTables
             else if (name == EveTables.Prompts)
             {
                 commands.Add(("giving each prompt it does not have its first version", PromptTable.SeedCommand));
-                commands.Add(("giving Silver's prompts their words without how to reply, where nobody has changed them", PromptTable.MoveCommand));
+                commands.Add(("giving each prompt nobody has turned on yet the words it was last tried with", PromptTable.BringUpToDateCommand));
             }
             else if (name == EveTables.Nodes)
             {
