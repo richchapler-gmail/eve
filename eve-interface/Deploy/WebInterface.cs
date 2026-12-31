@@ -351,6 +351,14 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .slider-box input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; box-sizing: border-box; width: 10px; height: 10px; margin-top: -3.5px; border: 0; border-radius: 50%; background: var(--slider-knob); }
   .slider-box input[type=range]::-moz-range-thumb { box-sizing: border-box; width: 10px; height: 10px; border: 0; border-radius: 50%; background: var(--slider-knob); }
   .slider-value { min-width: 2.6em; white-space: nowrap; } label.slider.wide, label.slider.wide .slider-box { display: flex; flex: 1; } label.slider.wide input[type=range] { flex: 1; min-width: 0; }
+  /* The Switch Primitive, drawn by switchPrimitive alone: Off at the left, On at the right, and between them a track in the Button Primitive's colors,
+     the accent while it is on. The whole of it is pressed, and a finger has 44 pixels of it though the line it is on grows no taller. */
+  label.switch { display: inline-flex; align-items: center; gap: var(--gap-small); cursor: pointer; } label.switch > span:first-child { font-size: var(--font-body); color: var(--panel-quiet); }
+  button.switch-control { position: relative; display: inline-flex; align-items: center; gap: var(--gap-small); height: 22px; padding: 0; background: none; color: inherit; font-size: var(--font-compact-control); white-space: nowrap; }
+  .switch-control > .word { opacity: .6; } .switch-control[aria-checked=false] > .word.off, .switch-control[aria-checked=true] > .word.on { opacity: 1; font-weight: 700; }
+  .switch-track { box-sizing: border-box; width: 32px; height: 16px; padding: 2px; border: 1px solid var(--slider-track); border-radius: var(--corner-radius); } .switch-track::before { content: ""; display: block; width: 10px; height: 10px; border-radius: 50%; background: var(--slider-track); }
+  .switch-control[aria-checked=true] > .switch-track { background: var(--accent); } .switch-control[aria-checked=true] > .switch-track::before { margin-left: 16px; background: #fff; }
+  .switch-control[aria-busy=true] { opacity: .5; cursor: default; } @media (pointer: coarse) { .switch-control::after { content: ""; position: absolute; inset: -11px 0; } }
   /* The Checkbox Primitive, drawn by checkboxPrimitive alone: one box, one gap and one label size wherever something is checked. */
   label.checkbox { display: inline-flex; align-items: center; gap: var(--gap-small); font-size: var(--font-body); cursor: pointer; }
   label.checkbox input { flex: none; width: 14px; height: 14px; margin: 0; accent-color: var(--button); cursor: pointer; }
@@ -701,7 +709,7 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .toolbar [hidden] { display: none; }
   td .row-buttons { display: inline-flex; gap: var(--gap-small); }
   td .row-buttons button { background: var(--field); color: var(--control-ink); border: var(--outline); border-radius: var(--corner-radius); padding: 2px var(--gap-medium); font-size: var(--font-compact-control); }
-  /* Configure: an instruction a card with its words and who saved it, and a setting a slider with its value and what it does. */
+  /* Configure: an instruction a card with its words and who saved it, and a setting a slider or a switch, and what it does. */
   /* The Button Primitive, drawn by buttonPrimitive: 28 high at the body size, 22 high a size down inside a row of content, the accent for a box's one action. */
   .std { height: 28px; padding: 0 var(--gap-medium); font-size: var(--font-control); background: var(--field); color: var(--control-ink); border: var(--outline); border-radius: var(--corner-radius); display: inline-flex; align-items: center; gap: var(--gap-small); white-space: nowrap; }
   .std.small { height: 22px; padding: 0 var(--gap-small); font-size: var(--font-compact-control); gap: var(--gap-small); }
@@ -918,9 +926,11 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .says-words { white-space: pre-line; } .ask-exact { font-size: var(--font-label); color: var(--panel-quiet); user-select: text; } .ask-exact pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--font-label); margin: 0; }
   .callout { background: #eef5fc; border: 1px solid #c8ddef; border-radius: var(--corner-radius); padding: var(--gap-medium) var(--gap-medium); display: flex; align-items: center; gap: var(--gap-medium); }
   .callout .name { width: 190px; flex: none; font-size: var(--font-body); font-weight: 400; color: #000; }
-  .callout label.slider { flex: none; } .callout label.slider > span:first-child { width: 190px; color: #000; }
+  .callout :is(label.slider, label.switch) { flex: none; } .callout :is(label.slider, label.switch) > span:first-child { width: 190px; color: #000; } .setting-says { display: block; font-weight: 700; }
+  /* As wide as a slider with its value, so what each setting does starts at one line down the page. */
+  .callout .switch-control { min-width: calc(160px + var(--gap-small) + 2.6em); }
   .callout .meaning { font-size: var(--font-label); color: #000; opacity: .65; max-width: 560px; }
-  @media (max-width: 700px) { .callout { flex-wrap: wrap; } .callout .meaning { flex-basis: 100%; } }
+  @media (max-width: 700px) { .callout, .callout label.slider { flex-wrap: wrap; } .callout label.slider { max-width: 100%; } .callout .switch-control { min-width: 0; } .callout .meaning { flex-basis: 100%; } }
   /* The rules recall goes by: cosine similarity large over the rest, each with whose word it stands on, and the decision behind it expanded by a press. */
   #recallRules { display: flex; flex-direction: column; gap: var(--gap-small); }
   .callout.rule { flex-wrap: wrap; } .callout.rule .does { flex: 1 1 320px; min-width: 0; font-size: var(--font-body); color: #000; } .callout.rule .word { flex: none; width: 190px; font-size: var(--font-label); color: #000; }
@@ -939,11 +949,11 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   :has(> .prompt-tier > .std[data-information]) { padding: 0 var(--gap-medium) var(--gap-medium) 0; box-sizing: border-box; }
   .prompt-tier { flex: none; position: relative; padding: 0; font-size: var(--font-label); }
   .tier-band { border-radius: var(--corner-radius) var(--corner-radius) 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--gap-medium); padding: 2px var(--gap-medium); background: var(--tint); } .tier-band .tier-name { font-size: var(--font-body); font-weight: 700; } .tier-band .tier-does { flex: 1 1 200px; font-size: var(--font-caption); } .tier-band.tier-line-Bronze, .tier-band.tier-line-Silver, .tier-band.tier-line-Gold { color: #fff; --panel-ink: #fff; }
-  .prompt-line { display: grid; grid-template-columns: 18px 180px minmax(0, 1fr) 32px 150px 150px 24px; align-items: center; gap: var(--gap-medium); padding: var(--gap-small) var(--gap-medium); cursor: pointer; } .prompt-line:hover { background-image: linear-gradient(var(--lift), var(--lift)); }
+  .prompt-line { display: grid; grid-template-columns: 18px 180px minmax(0, 1fr) 84px 150px 150px 24px; align-items: center; gap: var(--gap-medium); padding: var(--gap-small) var(--gap-medium); cursor: pointer; } .prompt-line:hover { background-image: linear-gradient(var(--lift), var(--lift)); }
   /* The arrow stands over the line between a prompt and the one before it, so the order costs no height. */
   .prompt-place { position: relative; text-align: center; color: var(--panel-quiet); } .prompt + .prompt .prompt-place.runs::before { content: "\2193"; position: absolute; left: 0; right: 0; top: -1.35em; line-height: 1; font-size: var(--font-caption); color: var(--panel-ink); }
   .prompt-name { font-weight: 700; overflow-wrap: anywhere; } .prompt-does { font-size: var(--font-caption); } .prompt.off :is(.prompt-name, .prompt-does) { color: var(--panel-quiet); }
-  .prompt-line label.dropdown > span { display: none; } .prompt-line select { width: 100%; min-width: 0; padding-block: 0; } .prompt-state { justify-self: center; color: var(--mark-good); } .prompt.off .prompt-state { color: var(--panel-quiet); } .prompt-held { font-size: var(--font-caption); } .prompt-cost { text-align: right; font-size: var(--font-caption); }
+  .prompt-line label.dropdown > span { display: none; } .prompt-line select { width: 100%; min-width: 0; padding-block: 0; } .prompt-state { justify-self: center; color: var(--mark-good); } .prompt-state label.switch { color: var(--panel-ink); } .prompt.off .prompt-state { color: var(--panel-quiet); } .prompt-held { font-size: var(--font-caption); } .prompt-cost { text-align: right; font-size: var(--font-caption); }
   @container prompts (max-width: 800px) { .tier-band .tier-does { order: 1; flex-basis: 100%; } .tier-band > [data-tier] { margin-left: auto; } .prompt-state { justify-self: end; } .prompt-line { grid-template: "place name state caret" auto "none does does does" auto "none size cost cost" auto / 18px minmax(0, 1fr) auto 24px; row-gap: 2px; } .prompt-place { grid-area: place; } .prompt-name { grid-area: name; } .prompt-does { grid-area: does; } .prompt-state { grid-area: state; } .prompt-size { grid-area: size; } .prompt-cost { grid-area: cost; } .prompt-line [data-open] { grid-area: caret; } }
   .prompt-inside { display: flex; flex-direction: column; gap: var(--gap-small); padding: 0 var(--gap-medium) var(--gap-small) calc(18px + 2 * var(--gap-medium)); } .prompt-inside:not(:has(> .prompt-keys, > .says:not(:empty), [data-side=answer]:not([hidden]))) { display: none; }
   .prompt-keys { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-small); min-height: 24px; } .prompt-keys > .prompt-facts { margin-left: auto; font-size: var(--font-caption); color: var(--panel-quiet); }
@@ -1142,7 +1152,7 @@ __BORROWED__
     <section id="page-settings" class="page" hidden>
       <div data-tabs="configureTabs" data-name="Recall"></div>
       <div class="page-part fill scroll" id="configurePacking" hidden>
-        <div class="lead">How Enrich chooses the memories packed into every prompt after your words. Changes apply on the next transcript once saved.</div>
+        <div class="lead">How Enrich chooses the memories packed into every prompt after your words. A switch saves when it is pressed, a slider at Save, and both apply from the next transcript.</div>
         <div class="blue-box"><div class="box-head"><span class="title">Packing</span><span data-button="packingSave"></span></div>
           <div class="white-box"><div id="packingSettings"></div><div class="hint-line" id="packingHistory"></div><div class="body-line" id="packingStatus"></div></div></div>
         <div class="blue-box"><div class="box-head"><span class="title">Rules</span></div>
@@ -1232,7 +1242,7 @@ __BORROWED__
           <span data-filter="turnSearch"></span>
         </div>
         <div class="fill scroll" id="turnView"></div>
-        <div class="table-footer"><span class="status" id="turnStatus"></span><span data-checkbox="turnAuto"></span><span data-pager="turn"></span></div>
+        <div class="table-footer"><span class="status" id="turnStatus"></span><span data-switch="turnAuto"></span><span data-pager="turn"></span></div>
       </div>
       <div class="page-part fill" id="opChunks" hidden>
         <div class="toolbar">
@@ -1362,7 +1372,7 @@ __BORROWED__
       <div class="panel fill" id="deployTable" data-view-only="deploy" hidden></div>
       <div class="table-footer" data-view-only="deploy" hidden><span class="status" id="deployStatus"></span></div>
       <div class="panel fill" id="logsTable" data-view-not="deploy"></div>
-      <div class="table-footer" data-view-not="deploy"><span class="status" id="logsStatus"></span><span data-checkbox="logsAuto"></span><span data-pager="logs"></span></div>
+      <div class="table-footer" data-view-not="deploy"><span class="status" id="logsStatus"></span><span data-switch="logsAuto"></span><span data-pager="logs"></span></div>
       <div class="log-detail" data-view-not="deploy"><div class="log-detail-head"><span id="logDetailHeading">Press a row to read it whole here.</span><span data-button="logDetailCopy"></span><span data-button="logDetailClose"></span></div>
         <div class="log-detail-facts" id="logDetailFacts"></div><div class="log-detail-text" id="logDetailText"></div></div>
       <div class="test-box" data-view-only="errors" hidden><div class="test-title">Test: triage_errors</div><div class="test-row"><span data-button="triageRun"></span></div><div id="triageResult" class="test-result"></div></div>
@@ -3394,7 +3404,7 @@ async function setExclusions(words, excluded, because) {
 
 
 // Settings, everything that decides what is remembered and brought back: Instructions, a card per instruction in force with Edit and Delete under an add box, through get_instructions and set_instruction;
-// Prompts, each with the size of model it runs on, through get_prompts, set_prompt, get_models and set_model; and Packing, Enrich's settings each a callout with its slider, through get_enrich_settings and
+// Prompts, each with the size of model it runs on, through get_prompts, set_prompt, get_models and set_model; and Packing, Enrich's settings each a callout with its slider or its switch, through get_enrich_settings and
 // set_enrich_settings. Each change is a new version.
 let configureTab = "instructions";
 const CONFIGURE_TABS = { instructions: "configureInstructions", prompts: "configurePrompts", packing: "configurePacking" };
@@ -3492,19 +3502,23 @@ async function saveInstruction(change) {
 }
 
 let enrichSettings = [];
-const settingShown = (setting, value) => setting.most === 1 && setting.step === 1 ? (value >= 1 ? "On" : "Off") : setting.percent ? Math.round(value * 100) + "%" : setting.step >= 1 ? String(Math.round(value)) : String(Math.round(value * 100) / 100);
+const settingShown = (setting, value) => setting.percent ? Math.round(value * 100) + "%" : setting.step >= 1 ? String(Math.round(value)) : String(Math.round(value * 100) / 100);
 
 function drawEnrichSettings(answer) {
   enrichSettings = answer.settings || [];
   drawRecallRules(answer.rules || []);
   $("packingSettings").innerHTML = enrichSettings.map(setting => `<div class="callout">`
-    + sliderPrimitive({ label: setting.name, least: setting.least, most: setting.most, step: setting.step, value: setting.value, key: setting.key, shown: settingShown(setting, setting.value) })
-    + `<span class="meaning">${escapeText(setting.meaning)}</span></div>`).join("");
+    + (setting.control === "switch" ? switchPrimitive({ label: setting.name, on: setting.value >= 1, data: { setting: setting.key } })
+      : sliderPrimitive({ label: setting.name, least: setting.least, most: setting.most, step: setting.step, value: setting.value, key: setting.key, shown: settingShown(setting, setting.value) }))
+    + `<span class="meaning">${escapeText(setting.meaning)}<span class="setting-says" role="status"></span></span></div>`).join("");
   $("packingSettings").style.display = "flex"; $("packingSettings").style.flexDirection = "column"; $("packingSettings").style.gap = "8px";
   $("packingSettings").querySelectorAll("input[type=range]").forEach(slider => slider.oninput = () => {
     const setting = enrichSettings.find(each => each.key === slider.dataset.key);
     showSliderValue(slider, settingShown(setting, Number(slider.value)));
   });
+  drawPackingHistory();
+}
+function drawPackingHistory() {
   $("packingHistory").textContent = "Last saved: " + enrichSettings.map(setting => setting.savedAt
     ? `${setting.historyName} ${savedStamp(setting.savedAt)} by ${setting.source ? whoName(setting.source) : "nobody named"}` : `${setting.historyName} not saved, its default in force`).join(" · ");
 }
@@ -3587,9 +3601,9 @@ const promptOf = key => promptSteps.find(each => each.key === key) || promptList
 const stepElement = key => [...$("configurePrompts").querySelectorAll("[data-prompt]")].find(step => step.dataset.prompt === key);
 const tierSteps = tier => promptSteps.filter(prompt => prompt.tier === tier);
 
-// The one line a prompt is until it is pressed: its place, its name, what it does, on or off, its size and what a call costs, with the last day's on hover.
+// The one line a prompt is until it is pressed: its place, its name, what it does, its switch, its size and what a call costs, with the last day's on hover.
 const promptLine = (prompt, state, at) => `<div class="prompt-line"><span class="prompt-place${prompt.changeable ? " runs" : ""}">${prompt.changeable ? at + 1 : ""}</span><span class="prompt-name">${escapeText(prompt.name)}</span><span class="prompt-does">${escapeText(prompt.does)}${prompt.sizeSays ? `<br>${escapeText(prompt.sizeSays)}` : ""}</span>`
-  + `<span class="prompt-state">${prompt.changeable ? prompt.inUse ? "On" : "Off" : ""}</span><span class="prompt-size">${sizeControl(prompt, state.busy)}</span>`
+  + `<span class="prompt-state">${prompt.movable ? switchPrimitive({ aria: `${prompt.name} in use`, on: prompt.inUse, busy: state.busy, data: { press: "use" } }) : prompt.changeable ? "On" : ""}</span><span class="prompt-size">${sizeControl(prompt, state.busy)}</span>`
   + `<span class="prompt-cost" title="${escapeText(prompt.cost ? prompt.cost.says : "")}">${escapeText(prompt.cost ? prompt.cost.call : "")}</span>`
   + buttonPrimitive({ drawn: state.open ? "collapse" : "expand", title: "Press to expand or collapse", label: `The words of ${prompt.name}`, expanded: !!state.open, data: { open: "" } }) + `</div>`;
 
@@ -3601,8 +3615,7 @@ function promptKeys(prompt, state) {
   return `<div class="prompt-keys">` + (state.mode === "edit" ? `<input data-typed="name" maxlength="40" aria-label="Its name" title="Its name" value="${escapeText(state.name)}"${state.busy ? " readonly" : ""}>` + key("save", "save", "Save", { main: true }) + key("cancel", "cancel", "Cancel") + (prompt.inUse ? key("try", "tryIt", "Try These Words") : "")
     : state.mode === "versions" ? key("cancel", "cancel", "Close Versions")
     : (prompt.changeable ? key("edit", "edit", "Edit") + key("versions", "versions", "Versions") : "") + key("copy", "copy", "Copy")
-      + (prompt.movable ? key("up", "up", "Move Up", { disabled: state.busy || at === 0 }) + key("down", "down", "Move Down", { disabled: state.busy || at === beside.length - 1 })
-        + (prompt.inUse ? key("off", "off", "Turn Off") : key("on", "on", "Turn On")) : ""))
+      + (prompt.movable ? key("up", "up", "Move Up", { disabled: state.busy || at === 0 }) + key("down", "down", "Move Down", { disabled: state.busy || at === beside.length - 1 }) : ""))
     + `<span class="prompt-facts">${escapeText(facts.join(" | "))}</span></div>`;
 }
 
@@ -3750,16 +3763,16 @@ const STEP_PRESSES = {
   back: (prompt, button) => savePrompt(prompt.key, { version: Number(button.dataset.version) }, "Put Back"),
   up: prompt => movePrompt(prompt, true),
   down: prompt => movePrompt(prompt, false),
-  on: prompt => savePrompt(prompt.key, { inUse: true }, "Turn On"),
-  off: prompt => {
+  use: prompt => {
+    if (!prompt.inUse) return savePrompt(prompt.key, { inUse: true }, "the switch");
     const state = stepState(prompt.key);
     // The only one left does all its tier's work, so that takes a second press, made while the warning still stands there.
-    const warning = escapeText(`This is the only ${prompt.tier} prompt in use. With it off, nothing is remembered. Press Turn Off again to do it.`);
+    const warning = escapeText(`This is the only ${prompt.tier} prompt in use. With it off, nothing is remembered. Press the switch again to do it.`);
     if (state.says !== warning && tierSteps(prompt.tier).every(each => each === prompt || !each.inUse)) {
       state.says = warning;
       return drawStep(prompt.key);
     }
-    return savePrompt(prompt.key, { inUse: false }, "Turn Off");
+    return savePrompt(prompt.key, { inUse: false }, "the switch");
   },
   copy: async prompt => {
     try { await navigator.clipboard.writeText(prompt.words); stepState(prompt.key).says = "Copied"; } catch (error) { stepState(prompt.key).says = "Not copied"; }
@@ -3937,6 +3950,24 @@ async function loadPrompts() {
 async function loadEnrichSettings() {
   await readPage($("packingStatus"), "the packing settings", async () => { const answer = await callTool("get_enrich_settings", {}); await knowPeople((answer.settings || []).map(setting => setting.source)); drawEnrichSettings(answer); });
 }
+
+// A switch saves alone, at its press, and only what is saved is drawn again, so a slider moved and not yet saved stays where it was put. One that
+// can't be saved goes back.
+$("packingSettings").addEventListener("click", async event => {
+  const pressed = event.target.closest("[data-setting]");
+  if (!pressed) return;
+  const key = pressed.dataset.setting, on = switchOn(pressed), says = pressed.closest(".callout").querySelector(".setting-says");
+  const hold = busy => $("packingSettings").querySelectorAll("[data-setting]").forEach(each => each.setAttribute("aria-busy", String(busy)));
+  hold(true); says.textContent = "Saving";
+  try {
+    const answer = await callTool("set_enrich_settings", { [key]: on ? 1 : 0 });
+    const now = (answer.settings || []).find(setting => setting.key === key);
+    if (now) { enrichSettings = enrichSettings.map(setting => setting.key === key ? now : setting); drawPackingHistory(); drawRecallRules(answer.rules || []); }
+    setSwitch(pressed, now ? now.value >= 1 : !on);
+    says.textContent = answer.saved === false ? answer.message : `Saved: ${on ? "On" : "Off"}`;
+  } catch (error) { setSwitch(pressed, !on); sayFailed(says, `It may not be saved, so it is back ${on ? "Off" : "On"}: ${error.message}`, error); }
+  hold(false);
+});
 
 async function saveEnrichSettings() {
   const change = {};
@@ -4771,7 +4802,7 @@ async function loadTurn(quiet) {
   }, quiet);
   // Only the newest turn refreshes itself while the tab is open, since refreshing an older one would move it under the reader.
   clearTimeout(turnTimer);
-  turnTimer = setTimeout(() => { if ($("turnAuto").checked && turnPage === 0 && !$("opTranscripts").hidden && !$("page-memory").hidden) loadTurn(true); }, AUTO_REFRESH_MILLISECONDS);
+  turnTimer = setTimeout(() => { if (switchOn($("turnAuto")) && turnPage === 0 && !$("opTranscripts").hidden && !$("page-memory").hidden) loadTurn(true); }, AUTO_REFRESH_MILLISECONDS);
 }
 
 // A turn drawn as the Recall Rule Set is. flowOf says what is in each box and what leads where, from the turn alone, so drawFlow shows only what happened;
@@ -5720,7 +5751,7 @@ async function loadLogs(quiet) {
   }, quiet);
   // The newest page reads itself again every 20 seconds while Logs is open, since the table writes on its own clock.
   clearTimeout(logsTimer);
-  logsTimer = setTimeout(() => { if ($("logsAuto").checked && !logsCursors.length && !$("page-logs").hidden && logsView !== "deploy") loadLogs(true); }, AUTO_REFRESH_MILLISECONDS);
+  logsTimer = setTimeout(() => { if (switchOn($("logsAuto")) && !logsCursors.length && !$("page-logs").hidden && logsView !== "deploy") loadLogs(true); }, AUTO_REFRESH_MILLISECONDS);
 }
 
 // Each view is Logs narrowed to what the owner looks at, Deploy the steps' latest outcomes; a heading's filter still narrows further.
@@ -6199,6 +6230,7 @@ function openInterfaceTab(tab) {
     shown.innerHTML = section("Choose", "one of a list, what it is set to read in its control", filterPrimitive({ label: "Example", kind: "choose", choices: ["all", "one", "another"] }))
       + section("Search", "narrows as you type, its cross clears it", filterPrimitive({ kind: "search" }))
       + section("Slider", "its name, a thin track and what it is set to", sliderPrimitive({ id: "primitivesSlider", label: "Example", least: 0, most: 10, step: 1, value: 5, shown: "5" }))
+      + section("Switch", "on or off, and saved at the press", switchPrimitive({ id: "primitivesSwitch", label: "Example", on: true }))
       + section("Checkbox", "yes or no, and partial where a box stands for several or means either", checkboxPrimitive({ id: "primitivesCheckbox", label: "Two", checked: true }) + checkboxPrimitive({ id: "primitivesThree", label: "Three", three: true, checked: "partial" }))
       + `<div class="panel"><div class="panel-title">Heading: a table's column narrowed from its heading, pressed to open a list or a search</div><div id="primitivesHeader"></div></div>`
       + `<div class="panel"><div class="panel-title">What it is set to</div><div class="note" id="primitivesFilterSet">Nothing chosen yet</div></div>`;
@@ -6206,6 +6238,7 @@ function openInterfaceTab(tab) {
     shown.querySelectorAll(".filter-control").forEach(control => control.onchange = said);
     settleCheckboxes(shown);
     ["primitivesCheckbox", "primitivesThree"].forEach(id => $(id).onchange = () => { $("primitivesFilterSet").textContent = `Checkbox: ${checkboxState($(id))}`; });
+    $("primitivesSwitch").onclick = () => { $("primitivesFilterSet").textContent = `Switch: ${switchOn($("primitivesSwitch")) ? "On" : "Off"}`; };
     $("primitivesSlider").oninput = () => showSliderValue($("primitivesSlider"), $("primitivesSlider").value);
     let headerValue = "";
     const Header = headerFilter({ title: "Example", choices: ["all", "one", "another"], value: () => headerValue, apply: value => { headerValue = value === "all" ? "" : value; $("primitivesFilterSet").textContent = `Heading: ${headerValue || "all"}`; } });
@@ -6927,6 +6960,9 @@ function show() {
 }
 
 
+</script>
+<script data-file="primitives">
+// The script's last file: what every page is drawn from, and then each place filled and each press wired. The files before it only name what is here, and never call it as they load.
 // The Filter Primitive: every filter on the web, a name beside its control, choose one of a list, search or check; each narrows as it changes and
 // shows what it is set to. A choice is a value or [value, words]; the page's slots are filled from FILTERS before anything is wired.
 function filterPrimitive(spec) {
@@ -6978,6 +7014,22 @@ function sliderPrimitive(spec) {
     + `<input type="range"${spec.id ? ` id="${escapeText(spec.id)}"` : ""}${spec.key ? ` data-key="${escapeText(spec.key)}"` : ""} min="${spec.least}" max="${spec.most}" step="${spec.step}" value="${spec.value}" style="width: ${spec.wide ? "100%" : (spec.width || 160) + "px"}">`
     + `${spec.shown === undefined ? "" : `<span class="slider-value">${escapeText(spec.shown)}</span>`}</span></label>`;
 }
+// The Switch Primitive: whatever is only on or off and is turned so by its press, with no Save. One without a label says what it is by its aria. A box that
+// picks rows from a list is a checkbox.
+function switchPrimitive(spec) {
+  const own = Object.entries(spec.data || {}).map(([name, value]) => ` data-${name}="${escapeText(value)}"`).join("");
+  return `<label class="switch"${spec.title ? ` title="${escapeText(spec.title)}"` : ""}>${spec.label ? `<span>${escapeText(spec.label)}</span>` : ""}`
+    + `<button type="button" role="switch" class="switch-control"${spec.id ? ` id="${escapeText(spec.id)}"` : ""}${own} aria-checked="${!!spec.on}" aria-label="${escapeText(spec.aria || spec.label)}"${spec.busy ? ` aria-busy="true"` : ""}>`
+    + `<span class="word off">Off</span><span class="switch-track"></span><span class="word on">On</span></button></label>`;
+}
+const switchOn = control => control.getAttribute("aria-checked") === "true";
+const setSwitch = (control, on) => control.setAttribute("aria-checked", String(on));
+// Ahead of the page's own handlers, so each reads what the press came to; one still saving takes no press, and keeps the keyboard, which a disabled one would lose.
+document.addEventListener("click", event => {
+  const control = event.target.closest && event.target.closest("[role=switch]");
+  if (!control) return;
+  if (control.getAttribute("aria-busy") === "true") event.stopImmediatePropagation(); else setSwitch(control, !switchOn(control));
+}, true);
 // The Checkbox Primitive: every checkbox on the web, yes, no or partial. A box is pressed between yes and no, and one of three goes partial, yes,
 // no and round again; spec.titles says each state in words. before and after are markup beside its label, and data its own data- names.
 const CHECKBOX_NEXT = { partial: "yes", yes: "no", no: "partial" };
@@ -7057,7 +7109,6 @@ const BUTTON_ICONS = {
   information: "M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm8-6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM6.5 7.75A.75.75 0 0 1 7.25 7h1a.75.75 0 0 1 .75.75v2.75h.25a.75.75 0 0 1 0 1.5h-2a.75.75 0 0 1 0-1.5h.25v-2h-.25a.75.75 0 0 1-.75-.75ZM8 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z",
   widget: "M2.25 1.25h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1Zm.5 1.5v3h3v-3ZM9.75 1.25h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1Zm.5 1.5v3h3v-3ZM2.25 8.75h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1Zm.5 1.5v3h3v-3ZM11 8.75h1.5V11h2.25v1.5H12.5v2.25H11V12.5H8.75V11H11Z",
   off: "M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0ZM3.965 13.096a6.5 6.5 0 0 0 9.131-9.131ZM1.5 8a6.474 6.474 0 0 0 1.404 4.035l9.131-9.131A6.499 6.499 0 0 0 1.5 8Z",
-  on: "M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm1.5 0a6.5 6.5 0 1 0 13 0 6.5 6.5 0 0 0-13 0Zm10.28-1.72-4.5 4.5a.75.75 0 0 1-1.06 0l-2-2a.751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018l1.47 1.47 3.97-3.97a.751.751 0 0 1 1.042.018.751.751 0 0 1 .018 1.042Z",
   expand: "M12.78 5.22a.749.749 0 0 1 0 1.06l-4.25 4.25a.749.749 0 0 1-1.06 0L3.22 6.28a.749.749 0 1 1 1.06-1.06L8 8.939l3.72-3.719a.749.749 0 0 1 1.06 0Z",
   collapse: "M3.22 10.53a.749.749 0 0 1 0-1.06l4.25-4.25a.749.749 0 0 1 1.06 0l4.25 4.25a.749.749 0 1 1-1.06 1.06L8 6.811 4.28 10.53a.749.749 0 0 1-1.06 0Z",
   aside: "M6.22 3.22a.75.75 0 0 1 1.06 0l4.25 4.25a.75.75 0 0 1 0 1.06l-4.25 4.25a.751.751 0 0 1-1.042-.018.751.751 0 0 1-.018-1.042L9.94 8 6.22 4.28a.75.75 0 0 1 0-1.06Z",
@@ -7200,11 +7251,14 @@ const FILTERS = {
 };
 const CHECKBOXES = {
   questionsUncontested: { label: "Uncontested", checked: true, atRight: true, title: "Show the questions in play" },
-  questionsContested: { label: "Contested", checked: true, title: "Show the contested questions" },
-  turnAuto: { label: "Auto Refresh", checked: true },
-  logsAuto: { label: "Auto Refresh", checked: true }
+  questionsContested: { label: "Contested", checked: true, title: "Show the contested questions" }
 };
 document.querySelectorAll("[data-checkbox]").forEach(slot => { slot.outerHTML = checkboxPrimitive(Object.assign({ id: slot.dataset.checkbox }, CHECKBOXES[slot.dataset.checkbox])); });
+const SWITCHES = {
+  turnAuto: { label: "Auto Refresh", on: true },
+  logsAuto: { label: "Auto Refresh", on: true }
+};
+document.querySelectorAll("[data-switch]").forEach(slot => { slot.outerHTML = switchPrimitive(Object.assign({ id: slot.dataset.switch }, SWITCHES[slot.dataset.switch])); });
 const MENUS = {
   newInstructionFor: { label: "For" },
   questionSetsFlavor: { label: "Sets of" },
@@ -7278,7 +7332,7 @@ $("documentationSearch").onchange = () => drawDocumentation();
 $("logsCopyErrors").onclick = () => copyLogs(true);
 $("logsNewer").onclick = () => { if (logsCursors.length) { logsCursors.pop(); loadLogs(); } };
 $("logsOlder").onclick = () => { if (logsMore && logsOldest) { logsCursors.push(logsOldest); loadLogs(); } };
-$("logsAuto").onchange = () => { if ($("logsAuto").checked) loadLogs(); };
+$("logsAuto").onclick = () => { if (switchOn($("logsAuto"))) loadLogs(); };
 $("logDetailClose").onclick = () => showLogDetail(null);
 $("turnRefresh").onclick = () => loadTurn();
 $("spikeRefresh").onclick = () => operationalTab === "rules" ? loadOverview(true) : loadSpike();
@@ -7307,7 +7361,7 @@ $("spikeOlder").onclick = () => { if (spikeMore) { spikeNewest = false; spikePag
 $("turnNewer").onclick = () => { if (turnPage > 0) { turnPage--; loadTurn(); } };
 $("turnOlder").onclick = () => { if (turnMore) { turnPage++; loadTurn(); } };
 $("turnSearch").onchange = () => { turnPage = 0; loadTurn(); };
-$("turnAuto").onchange = () => { if ($("turnAuto").checked) loadTurn(); };
+$("turnAuto").onclick = () => { if (switchOn($("turnAuto"))) loadTurn(); };
 $("chunksRefresh").onclick = loadChunks;
 $("turnCopy").onclick = () => { if (turnShown) copyWith($("turnCopy"), `${turnWhen(turnShown.timestamp)}\t${turnShown.prompt.text}\t${turnShown.response.text}`); };
 $("graphGo").onclick = loadGraph;

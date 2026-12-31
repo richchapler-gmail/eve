@@ -4742,6 +4742,38 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, "<input type=\"checkbox\""));
     }
 
+    // One function draws every switch, so what is on or off looks and is read aloud one way, and what it is given cannot write markup.
+    [Theory]
+    [InlineData("{ id: \"auto\", label: \"Auto\", on: true }", "<label class=\"switch\"><span>Auto</span><button type=\"button\" role=\"switch\" class=\"switch-control\" id=\"auto\" aria-checked=\"true\" aria-label=\"Auto\">", "on, with its name")]
+    [InlineData("{ aria: \"a\\\"<b>\", data: { of: \"\\\"><i>\" }, busy: true }", "<label class=\"switch\"><button type=\"button\" role=\"switch\" class=\"switch-control\" data-of=\"&quot;>&lt;i>\" aria-checked=\"false\" aria-label=\"a&quot;&lt;b>\" aria-busy=\"true\">", "off and saving, named by its aria alone, with markup in what it is given")]
+    public async Task EverySwitchIsDrawnByTheSwitchPrimitive(string spec, string expected, string equivalenceClass)
+    {
+        string? drawn = JsonSerializer.Deserialize<string>(await RunWebInterfaceAsync($"switchPrimitive({spec})"));
+
+        Assert.True(expected + "<span class=\"word off\">Off</span><span class=\"switch-track\"></span><span class=\"word on\">On</span></button></label>" == drawn, $"{equivalenceClass}: {drawn}");
+    }
+
+    // What a page turns on is a switch, and a checkbox only picks rows from a list: a new one goes in one of the two tables, and this says which it was.
+    [Fact]
+    public async Task WhatIsTurnedOnIsASwitchAndWhatPicksRowsACheckbox()
+    {
+        string page = WebInterface.Page("o", "m", "h").Replace(WebInterface.GraphPageJson(), string.Empty, StringComparison.Ordinal);
+
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, "role=\"switch\""));
+        Assert.Equal("[[\"turnAuto\",\"logsAuto\"],[\"questionsUncontested\",\"questionsContested\"]]", await RunWebInterfaceAsync("[Object.keys(SWITCHES), Object.keys(CHECKBOXES)]"));
+    }
+
+    // Packing's switches pressed in a real browser: one saves alone at its press and a slider not yet saved stays where it was put, a second press while it saves is not taken,
+    // and one refused or failed goes back and says why.
+    [Fact]
+    public async Task ASwitchSavesAtItsPressAndGoesBackWhenItCannot()
+    {
+        using var seen = JsonDocument.Parse(await PagesWalked.Value);
+
+        Assert.Equal("""{"drawn":[2,1],"saved":["[{\"through\":1}]",true,false,"Saved: On","3"],"refused":[false,"Its own press"],"failed":[true,"It may not be saved, so it is back On: No answer"]}""",
+            seen.RootElement.GetProperty("widgets").GetProperty("switches").GetRawText());
+    }
+
     // One function draws every button, so each kind of it looks one way, what it is given cannot write markup, and an icon alone still has a name.
     [Theory]
     [InlineData("{ words: \"No\", data: { no: \"\" } }", "<button class=\"std small\" data-no=\"\">No</button>", "plain, found by its data")]
@@ -4810,10 +4842,10 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     {
         string page = WebInterface.Page("o", "m", "h").Replace(WebInterface.GraphPageJson(), string.Empty, StringComparison.Ordinal);
 
-        // The three primitives with a press in them: a search's cross, the button itself and a row of tabs.
-        Assert.Equal(["<button type=\"button\" class=\"search-clear\"", "<button${spec.sends", "<button${index === open"],
+        // The four primitives with a press in them: a search's cross, a switch, the button itself and a row of tabs.
+        Assert.Equal(["<button type=\"button\" class=\"search-clear\"", "<button type=\"button\" role=\"switch\" class=\"switch-control\"", "<button${spec.sends", "<button${index === open"],
             System.Text.RegularExpressions.Regex.Matches(page, @"<button(\$\{\S+( === open)?|[^>]*?class=""[^""]*"")").Select(match => match.Value));
-        Assert.Equal(3, System.Text.RegularExpressions.Regex.Matches(page, "<button|createElement\\(.button").Count);
+        Assert.Equal(4, System.Text.RegularExpressions.Regex.Matches(page, "<button|createElement\\(.button").Count);
     }
 
     // In a real browser every place left for a button holds one, wired as before: keys, a pager at its first page, Copy, which says Copied and then Copy again, and a form sent by one.
@@ -4927,7 +4959,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal("""{"all":["Approve 2 of 3","The other needs its own press"],"first":["Press again, this cannot be undone",0],"held":true,"pressed":["erase true","one false","one true","two true"]}""", seen.RootElement.GetProperty("widgets").GetProperty("waitingAsks").GetRawText());
     }
 
-    // The Prompts page pressed in a real browser: each prompt is one line until it is opened, words typed in one outlive another being moved, go with the try and are saved as typed with no comment asked for, a tier's last prompt is turned off only by a press made while its warning stands,
+    // The Prompts page pressed in a real browser: each prompt is one line until it is opened, words typed in one outlive another being moved, go with the try and are saved as typed with no comment asked for, its switch shows without opening it, a tier's last prompt is turned off only by a press made while its warning stands,
     // and a memory is a pill where a reason is plain. A prompt drawn as a page loses no character and runs nothing, one called something else is still the same prompt, and a size chosen for a job is each of its prompts'.
     [Theory]
     [InlineData("desk", true, "the words beside what they gave")]
@@ -4936,7 +4968,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     {
         using var seen = JsonDocument.Parse(await PagesWalked.Value);
 
-        Assert.True($$$"""{"folded":[3,true,1,1,true],"tabs":["Listen+","Find,Write,Check+","+","Judge,Listen Again",""],"alone":[true,false],"order":"Check,Find,Write","typed":"New words","sure":true,"tried":["{}","{\"Write\":\"New words\"}"],"pills":["A <b>shed</b>","New words"],"plain":true,"saved":["New words",1,false,true],"preview":[true,{{{(beside ? "true,false" : "false,true")}}}],"exact":[true,true],"safe":[true,0,true,2],"taken":["Listen","Another prompt is named Listen"],"renamed":["name,readVersion,newName","Write Memory",2,"Write Memory"],"sized":["chunk Large","Listen,Listen Again"],"list":[2,false,true,true],"beside":{{{(beside ? "true" : "false")}}},"beneath":{{{(beside ? "false" : "true")}}},"past":0}"""
+        Assert.True($$$"""{"folded":[3,true,1,1,true],"tabs":["Listen+","Find,Write,Check+","+","Judge,Listen Again",""],"alone":[true,false],"order":"Check,Find,Write","typed":"New words","warned":[true,true,false],"sure":true,"turnedOn":[true,true],"tried":["{}","{\"Write\":\"New words\"}"],"pills":["A <b>shed</b>","New words"],"plain":true,"saved":["New words",1,false,true],"preview":[true,{{{(beside ? "true,false" : "false,true")}}}],"exact":[true,true],"safe":[true,0,true,2],"taken":["Listen","Another prompt is named Listen"],"renamed":["name,readVersion,newName","Write Memory",2,"Write Memory"],"sized":["chunk Large","Listen,Listen Again"],"list":[2,false,true,true],"beside":{{{(beside ? "true" : "false")}}},"beneath":{{{(beside ? "false" : "true")}}},"past":0}"""
             == seen.RootElement.GetProperty("widgets").GetProperty("prompts").GetProperty(width).GetRawText(), $"{equivalenceClass}: {seen.RootElement.GetProperty("widgets").GetProperty("prompts").GetProperty(width).GetRawText()}");
     }
 

@@ -440,6 +440,16 @@ public sealed class InstructionsTabTests
             ConfigureAnswer.Settings(answered).Select(setting => (setting.Key, setting.Value)));
     }
 
+    // Whatever is only on or off says so in the answer, so the page never guesses it from the numbers.
+    [Fact]
+    public void EverySettingThatIsOnlyOnOrOffIsSetByASwitch()
+    {
+        var settings = ConfigureAnswer.Settings(ConfigureAnswer.SettingQueries.Select(_ => (IReadOnlyList<KustoRow>)[]).ToList());
+        var answered = ConfigureAnswer.EnrichSettings(settings, [])["settings"]!.AsArray();
+
+        Assert.Equal(settings.Where(setting => (setting.Least, setting.Most, setting.Step) == (0, 1, 1)).Select(setting => setting.Key), answered.Where(each => each!["control"]!.ToString() == "switch").Select(each => each!["key"]!.ToString()));
+    }
+
     // The page's list of rules says the live numbers, and shows a decision only while it is in force.
     [Fact]
     public void TheRulesSayTheLiveNumbersAndTheDecisionInForce()
