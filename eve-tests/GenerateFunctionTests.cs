@@ -866,17 +866,54 @@ public sealed class GenerateFunctionTests
         Assert.Contains("403", Assert.Single(logged));
     }
 
-    // The client tells of a stop only when the cluster's host does not resolve, so no other failure asks Azure to start anything.
+    // The client asks at once only when the cluster's host does not resolve, so no other failure asks Azure to start anything.
     [Theory]
     [InlineData("Name or service not known (evedec.westus3.kusto.windows.net:443)", 1, "a stopped cluster, its host withdrawn")]
     [InlineData("Connection refused (evedec.westus3.kusto.windows.net:443)", 0, "a cluster that is there and refused the connection")]
     public async Task The_client_tells_of_a_stopped_cluster_alone(string message, int told, string equivalenceClass)
     {
         int found = 0;
-        var client = new NonRetryingKustoClient(new HttpClient(new FailingHandler(message)), new ScopeEchoCredential(), KustoUri, "evededb") { FoundStopped = () => found++ };
+        var client = new NonRetryingKustoClient(new HttpClient(new FailingHandler(message)), new ScopeEchoCredential(), KustoUri, "evededb") { AskClusterState = () => { found++; return Task.FromResult<string?>(null); } };
 
         await Assert.ThrowsAsync<HttpRequestException>(() => client.QueryV2Async("print 1", TimeSpan.FromSeconds(5), CancellationToken.None));
         Assert.True(found == told, equivalenceClass);
+    }
+
+    // A cluster going down or coming up takes a call and never answers it: the call ends as soon as Azure names the stop, and every other wait runs its time.
+    [Theory]
+    [InlineData("Stopping", true, "on its way down")]
+    [InlineData("Starting", true, "on its way back")]
+    [InlineData("Running", false, "running and only slow")]
+    [InlineData(null, false, "a state Azure did not give")]
+    public async Task An_unanswered_call_ends_early_only_for_the_stop(string? state, bool stopped, string equivalenceClass)
+    {
+        var client = new NonRetryingKustoClient(new HttpClient(new SilentHandler()), new ScopeEchoCredential(), KustoUri, "evededb")
+            { AskClusterState = () => Task.FromResult(state), AskAfter = TimeSpan.FromMilliseconds(20) };
+
+        var failure = await Assert.ThrowsAnyAsync<TimeoutException>(() => client.QueryV2Async("print 1", stopped ? TimeSpan.FromMinutes(5) : TimeSpan.FromMilliseconds(300), CancellationToken.None));
+
+        Assert.True(stopped == maas.Diagnostics.DataExplorerStoppedFailure.Matches(failure), equivalenceClass);
+        Assert.True(stopped == maas.Diagnostics.DataExplorerStoppedFailure.Names(failure.Message), equivalenceClass);
+    }
+
+    // A caller who leaves while the call waits is still told apart from a stop.
+    [Fact]
+    public async Task A_caller_who_leaves_an_unanswered_call_is_no_stop()
+    {
+        using var caller = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
+        var client = new NonRetryingKustoClient(new HttpClient(new SilentHandler()), new ScopeEchoCredential(), KustoUri, "evededb")
+            { AskClusterState = () => new TaskCompletionSource<string?>().Task, AskAfter = TimeSpan.FromMilliseconds(5) };
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.QueryV2Async("print 1", TimeSpan.FromMinutes(5), caller.Token));
+    }
+
+    private sealed class SilentHandler : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            throw new InvalidOperationException("never reached");
+        }
     }
 
     private sealed class FailingHandler(string message) : HttpMessageHandler
@@ -1352,6 +1389,38 @@ public sealed class GenerateFunctionTests
             (_, _) => { did += "ran"; return Task.FromResult<JsonNode?>(null); }, (_, _) => { did += "asked"; return Task.FromResult<JsonNode?>(null); }, CancellationToken.None);
 
         Assert.True(did == expected && answer.StatusCode == status, equivalenceClass);
+    }
+
+    // The owner's own pictures are shown to an admin signed in at the page, on the gateway's word alone, and to nobody else.
+    [Theory]
+    [InlineData("gateway", "gateway", "4c2b6e1a", "claude", "true", "page", true, "an admin on eve's web page")]
+    [InlineData("gateway", "gateway", "4c2b6e1a", "claude", "true", "chat", false, "an admin's chat")]
+    [InlineData("gateway", "gateway", "4c2b6e1a", "claude", "false", "page", false, "someone on the page who is no admin")]
+    [InlineData("factory", "gateway", null, null, null, null, false, "another identity that names no one")]
+    [InlineData("factory", "gateway", "4c2b6e1a", "claude", "true", "page", false, "another identity that says what only the gateway may")]
+    [InlineData("gateway", "gateway", " ", null, "true", "page", false, "the gateway naming no one")]
+    [InlineData("gateway", null, "4c2b6e1a", "claude", "true", "page", false, "an app that was never told which identity is the gateway's")]
+    public async Task His_own_pictures_are_shown_to_a_signed_in_person_alone(string caller, string? gateway, string? user, string? channel, string? admin, string? from, bool shown, string equivalenceClass)
+    {
+        bool ran = false;
+        var answer = await AnswerInvoke.RunPageAsync(Principal(("roles", Invoke), ("oid", caller)), Invoke, user, channel, admin, from, "{}",
+            (_, _) => { ran = true; return Task.FromResult<JsonNode?>(null); }, null, CancellationToken.None, gatewayOnly: () => gateway);
+
+        Assert.True(ran == shown && answer.StatusCode == (shown ? 200 : 403), equivalenceClass);
+    }
+
+    // Letting somebody in waits for a press, and the try's pretend person, asked for by eve's own identity, is still made.
+    [Fact]
+    public async Task A_try_still_adds_its_pretend_person()
+    {
+        var call = maas.Deploy.TestInstanceUse.AddPretendPerson();
+        string Header(string name) => call.Headers is not null && call.Headers.TryGetValue(name, out string? value) ? value : "";
+        string did = "";
+        await AnswerInvoke.RunPageAsync(Principal(("roles", Invoke), ("azp", "github")), Invoke, Header(maas.Providers.TranscribeClient.UserHeader), Header(maas.Providers.TranscribeClient.ChannelHeader),
+            Header(maas.Providers.TranscribeClient.AdminHeader), Header(maas.Data.OwnerPress.SignedInFromHeader), call.Body.ToJsonString(),
+            (_, _) => { did += "ran"; return Task.FromResult<JsonNode?>(null); }, (_, _) => { did += "asked"; return Task.FromResult<JsonNode?>(null); }, CancellationToken.None);
+
+        Assert.True(maas.Data.OwnerPress.Actions.Contains(call.Function) && did == "ran");
     }
 
     // A developer, a tester or a manager signed in as itself reaches the queue, Logs and decisions and nothing of the owner's, and is known by the gateway's word alone.

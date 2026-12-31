@@ -25,7 +25,7 @@ public static class BuildNumber
     public static IReadOnlyList<WhatsNewRelease> WhatsNew(string? log)
     {
         var builds = new List<(string Hash, DateTimeOffset? At, string Build)>();
-        var commits = new List<(string Hash, string Subject, string? About)>();
+        var commits = new List<(string Hash, string Subject, List<string> Beneath)>();
         foreach (string raw in (log ?? string.Empty).Split('\n', StringSplitOptions.RemoveEmptyEntries))
         {
             string line = raw.TrimEnd('\r');
@@ -33,9 +33,9 @@ public static class BuildNumber
             if (line.StartsWith("@M", StringComparison.Ordinal) && parts.Length >= 3)
                 builds.Add((parts[1].Trim(), DateTimeOffset.TryParse(parts[2].Trim(), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var at) ? at : null, string.Empty));
             else if (line.StartsWith("@C", StringComparison.Ordinal) && parts.Length >= 3)
-                commits.Add((parts[1].Trim(), string.Join("\t", parts.Skip(2)).Trim(), null));
+                commits.Add((parts[1].Trim(), string.Join("\t", parts.Skip(2)).Trim(), []));
             else if (commits.Count > 0)
-                commits[^1] = commits[^1] with { About = ChangeNote.AboutOf(line) ?? commits[^1].About };
+                commits[^1].Beneath.Add(line);
             else if (builds.Count > 0 && builds[^1].Build.Length == 0 && line.StartsWith('+')
                 && VersionLine.Match(line) is { Success: true } version)
                 builds[^1] = builds[^1] with { Build = version.Groups[1].Value };
@@ -53,7 +53,7 @@ public static class BuildNumber
                 .Take(WhatsNewCount).ToArray();
             var titles = shown.Select(commit => PullRequestTag.Replace(BuildTag.Replace(commit.Subject, string.Empty), string.Empty)).ToArray();
             var changes = titles.Select(title => "• " + title).ToArray();
-            var notes = shown.Zip(titles, (commit, title) => ChangeNote.Read(title, commit.About)).ToArray();
+            var notes = shown.Zip(titles, (commit, title) => ChangeNote.Read(title, commit.Beneath)).ToArray();
             var pullRequests = shown.Select(commit => PullRequestTag.Match(commit.Subject)).Where(tag => tag.Success).Select(tag => tag.Groups[1].Value).Distinct();
             releases.Add(new WhatsNewRelease(builds[index].Build.Length > 0 ? builds[index].Build : "unknown build", builds[index].At, changes) { PullRequests = string.Join(", ", pullRequests), Notes = notes });
         }

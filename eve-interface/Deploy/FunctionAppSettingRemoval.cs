@@ -34,11 +34,13 @@ public static class FunctionAppSettingRemoval
         FunctionAppSettingNames.FoundryEmbeddingsUri,
         FunctionAppSettingNames.TestResourceGroup,
         FunctionAppSettingNames.DefaultDomain,
-        FunctionAppSettingNames.EveUsersGroupId
+        FunctionAppSettingNames.EveUsersGroupId,
+        FunctionAppSettingNames.GatewayPrincipalId
     ];
 
-    // Every setting a deploy step writes on the app: the Call Handler step's, resolved or not, and the source fingerprint Call Handler Code records.
-    public static IReadOnlyList<string> DeclaredSettingNames { get; } = [.. OwnedSettingNames, DeployAzureCallHandlerCode.FingerprintSettingName];
+    // Every setting a deploy step writes on the app: the Call Handler step's, resolved or not, the source fingerprint Call Handler Code records, and
+    // the backup certificate only the owner's run writes, which GitHub's deploy keeps.
+    public static IReadOnlyList<string> DeclaredSettingNames { get; } = [.. OwnedSettingNames, DeployAzureCallHandlerCode.FingerprintSettingName, FunctionAppSettingNames.BackupCertificate];
 
     // Written by App Service, the Functions host, Easy Auth, Application Insights or the portal, so a deploy that removed them would undo the platform.
     public static readonly IReadOnlyList<string> PlatformPrefixes =

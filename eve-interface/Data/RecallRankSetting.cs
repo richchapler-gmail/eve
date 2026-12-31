@@ -4,26 +4,14 @@ using System.Globalization;
 
 namespace maas.Data;
 
-// One recall number kept as a Heuristics row in its Threshold column, read by Enrich on the next turn; the shape the rarity bar and the
-// pack deviations share, so a third such setting is an instance rather than a class.
+// One recall number kept as a Heuristics row in its Threshold column, read by Enrich on the next turn; the shape the
+// paddings share, so another such setting is an instance rather than a class.
 public sealed class RecallRankSetting
 {
-    // The share of turns a word is found in counts only near-exact matches, since at the pack bar every word is in every turn and every weight is the same.
-    public static RecallRankSetting RarityBar { get; } = new(
-        "recallRarityBar", "rarity bar", 0.9, 0.0, 1.0,
-        "The least similarity at which a word counts as found in a past turn when recall weighs how rare the word is. A word found in fewer turns " +
-        "weighs more; set below the similarity threshold, every word is found everywhere and every word weighs the same.");
-
-    // Zero packs by Most Transcripts Packed alone; above zero a turn packs only when its Word Sum stands that many deviations over the mean.
-    public static RecallRankSetting PackDeviations { get; } = new(
-        "recallPackDeviations", "pack deviations", 1.0, 0.0, 3.0,
-        "How far over the mean Word Sum of every scored turn, in standard deviations, a turn must stand to be packed. Zero packs by Most " +
-        "Transcripts Packed alone; the cap still applies above zero.");
-
     // Bronze Padding: the transcripts before a new one shown to the live chunker, read and never chunked, so "it" or a bare "yes" can say what it
     // means. decision-a-memory-is-made-with-what-was-said-around-it
     public static RecallRankSetting BronzePadding { get; } = new(
-        "chunkBronzePadding", "bronze padding", 1.0, 0.0, 3.0,
+        "chunkBronzePadding", "bronze padding", 0.0, 0.0, 3.0,
         "How many of the person's transcripts before a new one the live chunker reads beside it, both sides, to tell what words like it, " +
         "them and yes point to; they are never chunked. Zero reads none.", HeuristicStages.Chunk, whole: true);
 
@@ -35,6 +23,21 @@ public sealed class RecallRankSetting
     public static RecallRankSetting SilverPaddingAfter { get; } = new(
         "chunkSilverPaddingAfter", "silver padding after", 0.0, 0.0, 5.0,
         "How many of the person's transcripts after a Bronze chunk's own Re-Chunk reads beside it to make it stand alone.", HeuristicStages.Chunk, whole: true);
+
+    // Whether a turn's Silver is made as its Bronze lands: off until the owner says so, and a row like the others, so turning it on is no deploy.
+    public static RecallRankSetting SilverFollowsBronze { get; } = new(
+        "silverFollowsBronze", "Silver following Bronze", 0.0, 0.0, 1.0,
+        "One makes a turn's Silver as soon as its Bronze lands, its memories by the Silver Chunk prompts in use and its nodes by Silver Node's two; zero makes none.", HeuristicStages.Chunk, whole: true);
+
+    // Whether recall goes through the nodes, as the Recall Rule Set draws it, or scores every memory. decision-recall-uses-only-what-the-recall-rule-set-shows
+    public static RecallRankSetting ThroughNodes { get; } = new(
+        "recallThroughNodes", "recall through nodes", 0.0, 0.0, 1.0,
+        "One reads only the memories tied to the nodes a prompt's nouns and places match, by the Recall Rule Set's rules alone; zero scores every memory.", whole: true);
+
+    // The page draws no line a node must pass, so this stands where eighteen askings of December 29, 2026 left the owner to choose: 0.5 let strangers in, 0.8 lost a misspelt name.
+    public static RecallRankSetting NodeScore { get; } = new(
+        "recallNodeScore", "node score", 0.7, 0.0, 1.0,
+        "How close a node must come to a noun or place of the prompt, by cosine, for the memories tied to it to be read.");
 
     public string HeuristicId { get; }
     public string Noun { get; }

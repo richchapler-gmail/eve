@@ -1,0 +1,141 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace maas.Data;
+
+// What each prompt did to what a turn became, a step at a time in the order they ran: kept beside the memories and nodes it made, and told by a try in the same words.
+// decision-what-each-prompt-did-is-kept-a-step-a-row
+public static class PromptSteps
+{
+    // What a step came to, as a page shows it.
+    public const string Added = "Added";
+    public const string Written = "Written";
+    public const string Rewritten = "Rewritten";
+    public const string Changed = "Changed";
+    public const string Refused = "Refused";
+    public const string Dropped = "Dropped";
+    public const string Passed = "Passed";
+    public const string Joined = "Joined";
+    public const string FoundNothing = "Found Nothing";
+    public const string Unread = "Unread";
+
+    // What became of one word: a thing, no thing, or one whose verdict could not be read.
+    public const string Thing = "Thing";
+    public const string NoThing = "No Thing";
+
+    // A word as a node prompt left it: why it is no thing, or the node it came out as, its type and the words that went in.
+    public sealed record Word(string Text, string Outcome, string Why, string Type, IReadOnlyList<string> From);
+
+    // One prompt and one memory, or one prompt and a turn's words. MemoryId tells a memory from the others of its making and nothing outside it.
+    public sealed record Step(string Tier, string Prompt, int Place, int? Version, string Outcome, IReadOnlyList<string> TranscriptIds)
+    {
+        public string MemoryId { get; init; } = string.Empty;
+        public string About { get; init; } = string.Empty;
+        public string Before { get; init; } = string.Empty;
+        public string After { get; init; } = string.Empty;
+        public string Kind { get; init; } = string.Empty;
+
+        // Why it was turned down or taken out, or what of the reply could not be read.
+        public string Why { get; init; } = string.Empty;
+
+        // The Bronze the memory names; empty where it names none.
+        public IReadOnlyList<string> BronzeKeys { get; init; } = [];
+        public IReadOnlyList<Word> Words { get; init; } = [];
+    }
+
+    // A step as the table keeps it; the names are its columns.
+    public sealed record Row(string UserId, IReadOnlyList<string> TranscriptIds, DateTime Made, int Step, string Tier, string Prompt, int Place, int? Version, string Outcome, string MemoryId, string About,
+        string Before, string After, string Kind, string Why, IReadOnlyList<string> BronzeKeys, IReadOnlyList<Word> Words);
+
+    // One making's steps, numbered from 1 in the order they ran.
+    public static IReadOnlyList<Row> Rows(string userId, IReadOnlyList<Step> steps, DateTime made)
+        => steps.Select((step, at) => new Row(userId, step.TranscriptIds, made, at + 1, step.Tier, step.Prompt, step.Place, step.Version, step.Outcome, step.MemoryId, step.About,
+            step.Before, step.After, step.Kind, step.Why, step.BronzeKeys, step.Words)).ToList();
+
+    // A step of the prompt at work on a talk's memories.
+    public static Step Of(ModelPrompt prompt, string outcome, SilverMaking.Talk talk, SilverMaking.Draft? draft, IReadOnlyList<string> cites)
+    {
+        var turns = talk.Turns.Where(turn => cites.Contains(turn.Label, StringComparer.Ordinal)).ToList();
+        // One that names no turn could be about any of them, so it goes when any of them does.
+        var ids = (turns.Count > 0 ? turns : talk.Turns).Select(turn => turn.TranscriptId).ToList();
+        return new Step(PromptTable.SilverChunk.Name, prompt.Name, prompt.Place, prompt.Version, outcome, ids)
+        {
+            MemoryId = draft?.Id ?? string.Empty, About = draft?.About ?? string.Empty, After = draft?.Memory ?? string.Empty, Kind = draft?.Kind ?? string.Empty,
+            BronzeKeys = draft is null ? [] : talk.About(cites).Bronze.Where(chunk => draft.Chunks.Contains(chunk.Label, StringComparer.Ordinal)).Select(chunk => chunk.Key).ToList(),
+        };
+    }
+
+    // What a reply did to a memory it was handed, by comparing the two: `left` is null for one it took out, whose words end there.
+    public static Step Of(ModelPrompt prompt, SilverMaking.Talk talk, SilverMaking.Draft held, SilverMaking.Draft? left, string dropped)
+    {
+        if (left is null)
+            return Of(prompt, Dropped, talk, held, held.Cites) with { Before = held.Memory, After = string.Empty, Why = dropped };
+        bool written = left.Memory != held.Memory;
+        bool refused = left.Refused.Count > (written ? 0 : held.Refused.Count);
+        string outcome = refused ? Refused : written ? (held.Memory.Length == 0 ? Written : Rewritten) : left.About != held.About || left.Kind != held.Kind ? Changed : Passed;
+        return Of(prompt, outcome, talk, left, left.Cites) with { Before = held.Memory, Why = refused ? left.Refused[^1] : string.Empty };
+    }
+
+    // Judge Words' step for each turn, a word at a time: a making by hand can read several, and each turn's words are its own.
+    public static IEnumerable<Step> Judged(ModelPrompt prompt, IReadOnlyList<NodeMaking.Turn> turns, IReadOnlyList<NodeMaking.Mention> mentions, NodeJudging.Reading read)
+        => PerTurn(prompt, turns, mentions, read.Problems, places => places
+            .Select(at => read.Wrong.TryGetValue(at, out string? why) ? new Word(mentions[at].Word, NoThing, why, string.Empty, []) : new Word(mentions[at].Word, read.Unread.Contains(at) ? Unread : Thing, string.Empty, string.Empty, [])).ToList(),
+            words => words.Any(word => word.Outcome == NoThing) ? Dropped : Passed);
+
+    // Group Words' step for each turn: what each node is called, and which of the turn's words went into it.
+    public static IEnumerable<Step> Grouped(ModelPrompt prompt, IReadOnlyList<NodeMaking.Turn> turns, IReadOnlyList<NodeMaking.Mention> things, NodeMaking.Grouped read)
+        => PerTurn(prompt, turns, things, read.Problems, places => read.Groups.Select(group => (Group: group, From: group.Places.Where(places.Contains).Select(at => things[at].Word).Distinct(StringComparer.Ordinal).ToList()))
+            .Where(each => each.From.Count > 0)
+            // A name only another turn's words hold stays with that turn.
+            .Select(each => new Word(each.From.Contains(each.Group.Words, StringComparer.Ordinal) ? each.Group.Words : each.From[0], each.From.Count > 1 ? Joined : Passed, string.Empty,
+                each.Group.Type.Length > 0 ? each.Group.Type : NodeMaking.OtherType, each.From)).ToList(),
+            words => words.Any(word => word.Outcome == Joined) ? Joined : Passed);
+
+    private static IEnumerable<Step> PerTurn(ModelPrompt prompt, IReadOnlyList<NodeMaking.Turn> turns, IReadOnlyList<NodeMaking.Mention> mentions, IReadOnlyList<string> problems,
+        Func<IReadOnlyList<int>, IReadOnlyList<Word>> wordsOf, Func<IReadOnlyList<Word>, string> outcomeOf)
+    {
+        foreach (var turn in turns)
+        {
+            var places = Enumerable.Range(0, mentions.Count).Where(at => mentions[at].TranscriptId == turn.TranscriptId).ToList();
+            if (places.Count == 0)
+                continue;
+            var words = wordsOf(places);
+            // A problem names a word and not its turn, so among several it is left to the message.
+            yield return new Step(PromptTable.SilverNode.Name, prompt.Name, prompt.Place, prompt.Version, outcomeOf(words), [turn.TranscriptId]) { Words = words, Why = turns.Count == 1 ? string.Join("; ", problems) : string.Empty };
+        }
+    }
+
+    // Each step once, however often the hub delivered it, by tier and then in the order they ran.
+    public const string InOrder = " | summarize take_any(*) by Made, Tier, Step | order by Tier asc, Made asc, Step asc";
+
+    // What the prompts did to one of the person's turns.
+    public static string Query(string userId, string turnId)
+        => $"{EveTables.PromptSteps} | where UserId == {KustoText.Quote(userId)} and TranscriptIds has {KustoText.Quote(turnId)}"
+            + InOrder;
+
+    public static Step Read(KustoRow row)
+        => new(row.Text("Tier") ?? string.Empty, row.Text("Prompt") ?? string.Empty, row.Int("Place"), row.Number("Version") is { } version ? (int)version : null, row.Text("Outcome") ?? string.Empty, row.Strings("TranscriptIds"))
+        {
+            MemoryId = row.Text("MemoryId") ?? string.Empty, About = row.Text("About") ?? string.Empty, Before = row.Text("Before") ?? string.Empty, After = row.Text("After") ?? string.Empty,
+            Kind = row.Text("Kind") ?? string.Empty, Why = row.Text("Why") ?? string.Empty, BronzeKeys = row.Strings("BronzeKeys"), Words = WordsIn(row.Raw("Words")),
+        };
+
+    private static IReadOnlyList<Word> WordsIn(string json) => json.Length > 0 && json[0] == '[' ? JsonSerializer.Deserialize<List<Word>>(json) ?? [] : [];
+
+    private static JsonArray Lines(IEnumerable<string> lines) => new(lines.Select(line => (JsonNode?)line).ToArray());
+
+    // A step as a page is given it, a kept one and a try's alike; its Bronze goes by the key a turn's own memories carry.
+    public static JsonObject Json(Step step, string turnId)
+    {
+        var told = new JsonObject { ["tier"] = step.Tier, ["prompt"] = step.Prompt, ["place"] = step.Place, ["version"] = step.Version, ["outcome"] = step.Outcome, ["why"] = step.Why };
+        if (step.Tier == PromptTable.SilverNode.Name)
+            told["words"] = new JsonArray(step.Words.Select(word => (JsonNode?)new JsonObject { ["word"] = word.Text, ["outcome"] = word.Outcome, ["why"] = word.Why, ["type"] = word.Type, ["from"] = Lines(word.From) }).ToArray());
+        else
+            (told["memoryId"], told["about"], told["before"], told["after"], told["kind"], told["from"]) = (step.MemoryId, step.About, step.Before, step.After, step.Kind.Length == 0 ? string.Empty : ChunkKinds.Shown(step.Kind),
+                Lines(step.BronzeKeys.Where(key => key.StartsWith(turnId + "|", StringComparison.Ordinal)).Select(key => key[(turnId.Length + 1)..])));
+        return told;
+    }
+}

@@ -20,6 +20,8 @@ public static class PullRequestReport
         var credential = DeployAll.Credential(DeployAll.Required("AZURE_TENANT_ID"));
         var (context, _) = await DeployAll.ContextAsync(credential, DeployAll.Required("AZURE_TENANT_ID"), DeployAll.Required("AZURE_SUBSCRIPTION_ID"));
         await DeployAll.SendToLogsAsync(credential, context, [new LogEntry(DateTimeOffset.UtcNow, Guid.NewGuid().ToString("n"), "INFO", line, LogTypes.Test, Source: "github")]);
+        // Beside the list, since GitHub is off the factory's clock and runs this after every build and deploy.
+        await CheckClock.RunAsync(credential, context);
         return 0;
     }
 

@@ -98,6 +98,7 @@ public sealed record DeployContext(
             GitHubDeployPrefix = TestDeployPrefix,
             GitHubDeployStorageAccountName = TestDeployStorageAccountName,
             GitHubDeployDeclaredResourceGroupName = TestDeployDeclaredResourceGroupName,
+            SharedParentsStorageAccountName = GitHubDeployStorageAccountName,
             SharedParentsPrefix = TestDeploySharedParentsPrefix ?? GitHubDeployPrefix,
             SharedParentsResourceGroupName = TestDeploySharedParentsResourceGroupName ?? GitHubDeployResourceGroupName
         };
@@ -117,6 +118,7 @@ public sealed record DeployContext(
     // they live in; null when this instance owns its own, as prod does. decision-a-test-instance-shares-prods-billed-parents
     public string? SharedParentsPrefix { get; init; }
     public string? SharedParentsResourceGroupName { get; init; }
+    public string? SharedParentsStorageAccountName { get; init; }
 
     public bool SharesParents => !string.IsNullOrWhiteSpace(SharedParentsPrefix);
 
@@ -152,6 +154,19 @@ public sealed record DeployContext(
     // The sharing instance as this context, where what both instances use lives, as the one GitHub deploy identity does; itself when it shares nothing.
     public DeployContext SharedParentsHome()
         => SharesParents ? this with { PermanentPrefix = ParentPrefix, DeclaredResourceGroupName = ParentResourceGroupName } : this;
+
+    // The live eve whole, whichever instance this is, so a copy's try can ask what she declares and not what the copy does.
+    public DeployContext LiveEve()
+        => !SharesParents ? this : (this with
+        {
+            GitHubDeployPrefix = ParentPrefix,
+            GitHubDeployDeclaredResourceGroupName = ParentResourceGroupName,
+            GitHubDeployStorageAccountName = SharedParentsStorageAccountName,
+            SharedParentsPrefix = null,
+            SharedParentsResourceGroupName = null,
+            SharedStoragePrefix = null,
+            SharedStorageResourceGroupName = null
+        }).ForGitHubDeploy();
 
     // This context aimed at the GitHub deploy's instance: every name composes from its prefix, and its group and storage are the ones declared for it.
     public DeployContext ForGitHubDeploy()
@@ -205,7 +220,10 @@ public sealed record DeployContext(
     // Hearth's certificate, base64, the only key its door trusts; declared by the owner alone, in the local settings file.
     public string? TrustedDeviceCertificate { get; init; }
 
-    // The settings file of the owner's own clone when a person's run read the certificate from it, so its row can say where it looked.
+    // The owner's public backup certificate, base64, which his nightly copy is locked to; declared by him alone, in the local settings file.
+    public string? BackupCertificate { get; init; }
+
+    // The settings file of the owner's own clone when a person's run read a certificate from it, so its row can say where it looked.
     public string? OwnerSettingsFile { get; init; }
 
     // The catalog's default family's newest model at the time the context is built, which Deploy All writes for the function app,

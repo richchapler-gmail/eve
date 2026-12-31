@@ -20,15 +20,16 @@ public static class ChunkingComparison
 
     public sealed record Variant(string Name, string Model, string Thinking);
 
-    // Haiku as live turns run it, Haiku at its lowest effort with thinking left on, and Sonnet 5.6, which always thinks, at its lowest effort.
-    public static readonly IReadOnlyList<Variant> Variants =
-    [
-        new("Haiku 5.5, thinking off", TurnSummary.SummarizeModel, ModelThinking.Off),
-        new("Haiku 5.5, low effort", TurnSummary.SummarizeModel, ModelThinking.Low),
-        new("Sonnet 5.6, low effort", "claude-sonnet-5-6", ModelThinking.Low),
-    ];
+    // A small model with thinking off, the same at its lowest effort as live turns run it, and a medium one at its lowest effort; each is named with the
+    // model behind it, since what is compared is a real model and a size's may change.
+    public static IReadOnlyList<Variant> Variants(ModelCatalog catalog)
+    {
+        Variant Of(string size, string thinking, string said)
+            => catalog.OfSize(size) is { } sized ? new($"{size}, {sized.DisplayName}, {said}", sized.Model, thinking) : throw new InvalidOperationException($"No model is behind the size {size}.");
+        return [Of(ModelSizes.Small, ModelThinking.Off, "thinking off"), Of(ModelSizes.Small, ModelThinking.Low, "low effort"), Of(ModelSizes.Medium, ModelThinking.Low, "low effort")];
+    }
 
-    public sealed record Turn(string TranscriptId, DateTime Said, string Person, string Prompt, string Pasted, string Response);
+    public sealed record Turn(string TranscriptId, DateTime Said, string Person, string Prompt, string Pasted, string Response, string ConversationId = "");
 
     public static int TurnsAsked(int? asked) => Math.Clamp(asked is > 0 ? asked.Value : DefaultTurns, 1, MostTurns);
 
@@ -40,20 +41,15 @@ public static class ChunkingComparison
                 ? $"| where TranscriptId in ({string.Join(", ", transcriptIds.Distinct(StringComparer.Ordinal).Select(KustoText.Quote))})"
                 : string.Empty,
             "| extend Person = tostring(Payload.UserDisplayName), Pasted = tostring(Payload.Pasted)",
-            "| summarize arg_min(Timestamp, TranscriptId, Prompt, Pasted, Response, Person) by ExchangeId",
+            "| summarize arg_min(Timestamp, TranscriptId, Prompt, Pasted, Response, Person, ConversationId) by ExchangeId",
             $"| top {(transcriptIds.Count > 0 ? MostTurns : turns).ToString(CultureInfo.InvariantCulture)} by Timestamp desc",
-            "| project TranscriptId, Timestamp, Person, Prompt, Pasted, Response");
+            "| project TranscriptId, Timestamp, Person, Prompt, Pasted, Response, ConversationId");
 
-    // Each piece the live summarize call would be asked, both sides, the prompt side skipped when it says nothing, as transcribe skips it.
-    public static IReadOnlyList<string> Pieces(Turn turn, string person)
+    // Each question the live turn is asked, with the exchanges read before it, both sides.
+    public static IReadOnlyList<ChunkQuestion> Questions(Turn turn, string person, IReadOnlyList<ChunkRechunking.PriorTurn> before, string? instruction = null)
     {
-        string said = TranscriptPlaceholders.Prompt(turn.Prompt, turn.Pasted);
-        var pieces = new List<string>();
-        if (!string.IsNullOrWhiteSpace(said) && !TurnSummary.HoldsNothing(said))
-            pieces.AddRange(TurnSummary.Prompts(said, person));
-        if (!string.IsNullOrWhiteSpace(turn.Response))
-            pieces.AddRange(TurnSummary.Prompts(turn.Response, TurnSummary.AnswerSpeaker));
-        return pieces;
+        var asked = new ChunkQuestions.Turn(person, TranscriptPlaceholders.Prompt(turn.Prompt, turn.Pasted), turn.Response, before) { Instruction = instruction ?? TurnSummary.Instruction };
+        return ChunkQuestions.OfPerson(asked).Concat(ChunkQuestions.OfAnswer(asked)).ToArray();
     }
 
     // One model's replies to one turn's pieces: its chunks with their kinds, how many pieces it answered NONE, the first failure and its tokens.

@@ -24,6 +24,12 @@ public static class CheckCaller
     private static readonly string[] ScopeClaims = ["scp", "http://schemas.microsoft.com/identity/claims/scope"];
     private static readonly string[] ObjectIdClaims = ["oid", "http://schemas.microsoft.com/identity/claims/objectidentifier"];
 
+    // Whether the caller is the one managed identity named by its object id: false for a person, and whenever the id or the header is missing.
+    public static bool IsIdentity(string? principalHeader, string? objectId, string role)
+        => !string.IsNullOrWhiteSpace(objectId)
+            && Run(principalHeader, role) is { Allowed: true, PersonId: null } caller
+            && string.Equals(caller.ObjectId, objectId.Trim(), StringComparison.OrdinalIgnoreCase);
+
     public static CallerCheckResult Run(string? principalHeader, string? requiredRole)
     {
         string? role = requiredRole?.Trim();
@@ -63,10 +69,11 @@ public static class CheckCaller
             ?? "an unnamed caller";
 
         bool holdsRole = Values(RolesClaim, LongRoleClaim, roleType).Contains(role, StringComparer.Ordinal);
-        string? personId = Values(ScopeClaims).Length > 0 ? Values(ObjectIdClaims).FirstOrDefault() : null;
+        string? objectId = Values(ObjectIdClaims).FirstOrDefault();
+        string? personId = Values(ScopeClaims).Length > 0 ? objectId : null;
 
         return holdsRole
-            ? new CallerCheckResult(true, $"{caller} holds {role}.", caller, personId)
+            ? new CallerCheckResult(true, $"{caller} holds {role}.", caller, personId, objectId)
             : new CallerCheckResult(false,
                 $"{caller} does not hold the app role {role}, so it may not invoke this function. A Role Assignment step assigns it.",
                 caller);
@@ -74,7 +81,7 @@ public static class CheckCaller
 }
 
 // PersonId is the object id of a person signed in, and null for a managed identity, which acts for whoever it names.
-public sealed record CallerCheckResult(bool Allowed, string Reason, string? Caller, string? PersonId = null)
+public sealed record CallerCheckResult(bool Allowed, string Reason, string? Caller, string? PersonId = null, string? ObjectId = null)
 {
     public static CallerCheckResult Refused(string reason) => new(false, reason, null);
 }

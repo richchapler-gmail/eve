@@ -451,10 +451,10 @@ public sealed class DataExplorerGrantTests
 
         string[] writes =
         [
-            $"Contributor {own}", $"Role Based Access Control Administrator {own}", $"{DeployTestCopyRole.Database.Name} {database}", $"Admin {database}",
+            $"Contributor {own}", $"Role Based Access Control Administrator {own}", $"{DeployCustomRole.Database.Name} {database}", $"Admin {database}",
             $"Contributor {hub}records", $"Contributor {hub}lexicon-jobs", $"Contributor {hub}benchmark-jobs",
             $"Contributor {DeployManifest.ArmIdFor("azure-call-handler-storage", context)}", $"Contributor {DeployManifest.ArmIdFor("azure-call-handler-network", context)}",
-            $"{DeployTestCopyRole.SharedGroup.Name} /subscriptions/{DeployContexts.SubscriptionId}/resourceGroups/everg",
+            $"{DeployCustomRole.SharedGroup.Name} /subscriptions/{DeployContexts.SubscriptionId}/resourceGroups/everg",
             $"Functions.Invoke {DeployManifest.ArmIdFor("azure-application-registration", context)}"
         ];
         Assert.True(writes.Order(StringComparer.Ordinal).SequenceEqual(held.Where(grant => grant.Role != "Reader").Select(grant => $"{grant.Role} {grant.Scope}").Order(StringComparer.Ordinal)), equivalenceClass);
@@ -469,10 +469,10 @@ public sealed class DataExplorerGrantTests
     public void EveryCopyGetsItsOwnIdentityFromAPersonsRows()
     {
         var declared = DeployManifest.Steps();
-        var rows = declared.Where(step => step.Id is DeployGitHubDeployIdentity.TestCopyStepId or DeployTestCopyRole.SharedGroupStepId or DeployTestCopyRole.DatabaseStepId || step.RoleAssignment?.Grantee == RoleAssignmentGrantee.TestCopyKey).ToArray();
+        var rows = declared.Where(step => step.Id is DeployGitHubDeployIdentity.TestCopyStepId or DeployCustomRole.SharedGroupStepId or DeployCustomRole.DatabaseStepId || step.RoleAssignment?.Grantee == RoleAssignmentGrantee.TestCopyKey).ToArray();
 
         Assert.Equal(6, rows.Length);
-        Assert.All(rows, row => Assert.True(row.NeedsPerson && DeployStepCatalog.IsTestOnly(row, declared) && row.EachCopy == (row.Id is not (DeployTestCopyRole.SharedGroupStepId or DeployTestCopyRole.DatabaseStepId)), row.Id));
+        Assert.All(rows, row => Assert.True(row.NeedsPerson && DeployStepCatalog.IsTestOnly(row, declared) && row.EachCopy == (row.Id is not (DeployCustomRole.SharedGroupStepId or DeployCustomRole.DatabaseStepId)), row.Id));
         Assert.Contains(DeployManifest.StepsWithCopies(["test02"]), row => row.Step.Id == "test02-deploy-own-identity");
     }
 
@@ -483,9 +483,51 @@ public sealed class DataExplorerGrantTests
     [InlineData("", "\"x/read\"", false, "a data action, which it has none of")]
     public void TheTestCopyRoleIsReadWhole(string more, string data, bool matches, string equivalenceClass)
     {
-        string actions = string.Join(",", DeployTestCopyRole.SharedGroup.Actions.Select(action => $"\"{action}\""));
-        Assert.True(matches == DeployTestCopyRole.Matches(DeployTestCopyRole.SharedGroup, $"{{\"properties\":{{\"permissions\":[{{\"actions\":[{actions}{more}],\"dataActions\":[{data}]}}]}}}}"), equivalenceClass);
+        string actions = string.Join(",", DeployCustomRole.SharedGroup.Actions.Select(action => $"\"{action}\""));
+        Assert.True(matches == DeployCustomRole.Matches(DeployCustomRole.SharedGroup, $"{{\"properties\":{{\"permissions\":[{{\"actions\":[{actions}{more}],\"dataActions\":[{data}]}}]}}}}"), equivalenceClass);
     }
+
+    // The signer's role is its data actions alone, so one more would let the function app do more with the key than sign.
+    [Theory]
+    [InlineData("\"Microsoft.KeyVault/vaults/keys/read\",\"Microsoft.KeyVault/vaults/keys/sign/action\"", true, "as declared")]
+    [InlineData("\"Microsoft.KeyVault/vaults/keys/read\",\"Microsoft.KeyVault/vaults/keys/sign/action\",\"Microsoft.KeyVault/vaults/keys/decrypt/action\"", false, "a data action more")]
+    [InlineData("\"Microsoft.KeyVault/vaults/keys/read\"", false, "a data action less")]
+    public void TheBackupSignersRoleSignsAndReadsAndNothingElse(string data, bool matches, string equivalenceClass)
+        => Assert.True(matches == DeployCustomRole.Matches(DeployCustomRole.BackupSigner, $"{{\"properties\":{{\"permissions\":[{{\"actions\":[],\"dataActions\":[{data}]}}]}}}}"), equivalenceClass);
+
+    // The function app is granted the one key and no more of the vault, a test copy nothing that reaches any key, and only a person's run makes any of it.
+    [Fact]
+    public void TheBackupKeyIsSignedWithByTheLiveFunctionAppAlone()
+    {
+        var live = DeployContexts.Prod();
+        string row = DeployRoleAssignment.IdFor(RoleAssignmentGrantee.CallHandler, "Backup Signing Key");
+        var grant = Assert.Single(DeployAccess.Declared(row, live));
+        Assert.Equal((DeployCustomRole.BackupSigner.Name, $"{DeployManifest.ArmIdFor("azure-key-vault", live)}/keys/{DeployBackupSigningKey.KeyName(live)}"), (grant.Role, grant.Scope));
+        Assert.Empty(DeployAccess.Declared(row, DeployContexts.TestCopy()));
+        Assert.All(new[] { row, DeployBackupSigningKey.StepId, DeployCustomRole.BackupSignerStepId, DeployBackupCertificate.StepId },
+            id => Assert.True(DeployManifest.Step(id).NeedsPerson, id));
+    }
+
+    [Fact]
+    public async Task ATestCopyIsMadeNoBackupKeyRoleOrCertificate()
+    {
+        var copy = DeployContexts.TestCopy() with { BackupCertificate = "named" };
+        Func<string, global::Azure.Core.TokenCredential> none = _ => throw new InvalidOperationException("signed in");
+        IDeployStep[] steps = [new DeployBackupSigningKey(none), new DeployCustomRole(none, DeployCustomRole.BackupSignerStepId, DeployCustomRole.BackupSigner), new DeployBackupCertificate(none)];
+        foreach (var step in steps)
+            Assert.True((await step.RunAsync(copy, new CapturingLog(), CancellationToken.None)).WasSkipped, step.Id);
+    }
+
+    // The signing key must stay in the vault and only sign, and one that is anything else is reported rather than taken.
+    [Theory]
+    [InlineData("RSA", "\"sign\",\"verify\"", "", true, "as made, ARM leaving exportable out")]
+    [InlineData("RSA", "\"verify\",\"sign\"", ",\"exportable\":false", true, "as made, exportable said false")]
+    [InlineData("RSA", "\"sign\",\"verify\"", ",\"exportable\":true", false, "a key that can be exported")]
+    [InlineData("RSA", "\"sign\",\"verify\"", ",\"enabled\":false", false, "a disabled key")]
+    [InlineData("RSA", "\"sign\",\"verify\",\"decrypt\"", "", false, "a key that also decrypts")]
+    [InlineData("oct", "\"sign\",\"verify\"", "", false, "another kind of key")]
+    public void TheBackupSigningKeyIsReadWhole(string kind, string operations, string attributes, bool right, string equivalenceClass)
+        => Assert.True(right == (DeployBackupSigningKey.Wrong($"{{\"properties\":{{\"kty\":\"{kind}\",\"keyOps\":[{operations}],\"attributes\":{{\"created\":1{attributes}}}}}}}") is null), equivalenceClass);
 
     // The grant on the whole parent goes only once every narrower one was already held, so the app never waits minutes on a role just made.
     [Theory]

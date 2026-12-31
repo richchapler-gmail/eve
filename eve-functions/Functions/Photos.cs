@@ -21,7 +21,7 @@ public interface IPhotoStore
 }
 
 // MCP tool: add_photo, a picture taken in pieces small enough for one call, checked against its fingerprint, its words written inside it and its
-// row sent through the Event Hub; MCP tool: find_photos, photos by the meaning of their words; MCP tool: get_photo, the picture in pieces; and MCP tool: set_portrait, a node's picture.
+// row sent through the Event Hub, or left on Hearth with only its words and path taken; MCP tool: find_photos, photos by the meaning of their words; MCP tool: get_photo, the picture in pieces; and MCP tool: set_portrait, a node's picture.
 public sealed class Photos
 {
     // What one answer of get_photo holds, and the most a picture may come in and weigh.
@@ -54,6 +54,8 @@ public sealed class Photos
         string fingerprint = (Text(body, "fingerprint") ?? string.Empty).ToLowerInvariant();
         if (!PhotosTable.IsFingerprint(fingerprint))
             return Refused("Not added: fingerprint is the whole picture's SHA-256 in hexadecimal, 64 digits.");
+        if (Text(body, "keptAt") is { Length: > 0 } keptAt)
+            return await AddKeptOnHearthAsync(body, person, fingerprint, keptAt, cancellationToken).ConfigureAwait(false);
         int piece = Integer(body, "piece") ?? 1, pieces = Integer(body, "pieces") ?? 1;
         if (pieces is < 1 or > MostPieces || piece < 1 || piece > pieces)
             return Refused($"Not added: piece counts from 1 to pieces, at most {MostPieces}.");
@@ -96,9 +98,9 @@ public sealed class Photos
         byte[] worded = PhotoMetadata.Write(picture, photo);
         photo = photo with { Bytes = worded.Length };
 
-        var vector = (await _embed([PhotosTable.SearchText(photo)], cancellationToken).ConfigureAwait(false))[0];
-        if (vector.Vector is not { Count: > 0 } embedding)
-            return Refused("Not added: its words got no vector, so it could not be found. " + vector.Refusal);
+        var (embedding, unfound) = await VectorOfAsync(photo, cancellationToken).ConfigureAwait(false);
+        if (embedding is null)
+            return Refused(unfound);
 
         await _store.WriteAsync(OriginalsFolder + photo.StoredAt, picture, cancellationToken).ConfigureAwait(false);
         await _store.WriteAsync(PhotosFolder + photo.StoredAt, worded, cancellationToken).ConfigureAwait(false);
@@ -107,6 +109,38 @@ public sealed class Photos
             await _store.DeleteAsync(Name(number), cancellationToken).ConfigureAwait(false);
         return new JsonObject { ["added"] = true, ["photo"] = PhotosTable.Json(photo), ["message"] = $"Added {photo.Name}; it can be found within a minute" };
     }
+
+    // A photo whose picture stays on Hearth: its words are embedded and sent as any photo's are, and no picture is read or stored.
+    private async Task<JsonNode?> AddKeptOnHearthAsync(JsonObject body, string person, string fingerprint, string keptAt, CancellationToken cancellationToken)
+    {
+        if (Text(body, "content") is { Length: > 0 })
+            return Refused("Not added: send keptAt for a picture that stays on Hearth, or content for one eve keeps, not both.");
+        if (PhotosTable.KeptAtRefusal(keptAt) is { } outside)
+            return Refused(outside);
+        var (photo, refusal) = PhotosTable.New(body, person, fingerprint, string.Empty, _now());
+        if (photo is null)
+            return Refused(refusal!);
+        // The stored file says Azure holds it before its row can be read; only a later row saying otherwise lets Hearth's take its place.
+        if (await _store.ReadAsync(PhotosFolder + photo.StoredAt, cancellationToken).ConfigureAwait(false) is not null
+            && (await ReadOneAsync(person, photo.PhotoId, cancellationToken).ConfigureAwait(false))?.StoredIn is not (PhotosTable.HearthStore or PhotosTable.DeletedStore))
+            return Refused("Not added: eve already keeps this picture in Azure, and naming it on Hearth would lose that; to correct its words, add it again with content.");
+        photo = photo with { StoredIn = PhotosTable.HearthStore, StoredAt = keptAt };
+
+        var (embedding, unfound) = await VectorOfAsync(photo, cancellationToken).ConfigureAwait(false);
+        if (embedding is null)
+            return Refused(unfound);
+        await _send(SendEvent.Encode(PhotosTable.Row(photo, embedding), SendEvent.PhotoKind), cancellationToken).ConfigureAwait(false);
+        return new JsonObject { ["added"] = true, ["photo"] = PhotosTable.Json(photo), ["message"] = $"Added {photo.Name}, its picture left on Hearth; it can be found within a minute" };
+    }
+
+    private async Task<(IReadOnlyList<double>? Embedding, string Refusal)> VectorOfAsync(Photo photo, CancellationToken cancellationToken)
+    {
+        var vector = (await _embed([PhotosTable.SearchText(photo)], cancellationToken).ConfigureAwait(false))[0];
+        return vector.Vector is { Count: > 0 } embedding ? (embedding, string.Empty) : (null, "Not added: its words got no vector, so it could not be found. " + vector.Refusal);
+    }
+
+    private async Task<Photo?> ReadOneAsync(string person, string photoId, CancellationToken cancellationToken)
+        => (await _query(PhotosTable.OneQuery(person, photoId), cancellationToken).ConfigureAwait(false)) is [var row, ..] ? PhotosTable.Read(row) : null;
 
     public async Task<JsonNode?> FindAsync(JsonObject body, CancellationToken cancellationToken)
     {
@@ -128,9 +162,12 @@ public sealed class Photos
     {
         if (Person(body) is not { } person || Text(body, "photoId") is not { Length: > 0 } photoId)
             return new JsonObject { ["message"] = "Name the photo by its photoId, as find_photos gives it." };
-        var rows = await _query(PhotosTable.OneQuery(person, photoId), cancellationToken).ConfigureAwait(false);
-        if (rows.Count == 0 || PhotosTable.Read(rows[0]) is not { } photo)
+        if (await ReadOneAsync(person, photoId, cancellationToken).ConfigureAwait(false) is not { } photo)
             return new JsonObject { ["message"] = $"No photo {photoId}." };
+        if (photo.StoredIn == PhotosTable.DeletedStore)
+            return new JsonObject { ["message"] = $"{photo.Name} was deleted." };
+        if (photo.StoredIn == PhotosTable.HearthStore)
+            return new JsonObject { ["message"] = $"{photo.Name}'s picture is kept on Hearth, at {photo.StoredAt} in its Storage share; eve holds its words, not the picture.", ["keptAt"] = photo.StoredAt };
         if (photo.StoredIn != PhotosTable.AzureStore)
             return new JsonObject { ["message"] = $"{photo.Name} is kept in {photo.StoredIn}, which cannot be read from here." };
         if (await _store.ReadAsync(PhotosFolder + photo.StoredAt, cancellationToken).ConfigureAwait(false) is not { } picture)

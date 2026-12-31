@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging;
 
 namespace maas.Functions;
 
-// Eve Remote's HTTP entry points: get_hearth_status, stop_hearth and start_hearth on the routes Eve MCP's tools call, an admin's alone, and the two routes Hearth's
+// Eve Remote's HTTP entry points: get_hearth_status, stop_hearth, start_hearth, the memory files' three and run_hearth_job on the routes Eve MCP's tools call, an admin's alone, and the two routes Hearth's
 // service reaches through the gateway's device route, which the function app admits only from the gateway's own identity.
 public sealed class HearthWorkFunctions
 {
@@ -24,6 +24,8 @@ public sealed class HearthWorkFunctions
         _settings = settings;
         _log = log;
     }
+
+    private static string? Gateway() => System.Environment.GetEnvironmentVariable(HomeBackup.GatewaySetting);
 
     // get_hearth_status, MCP tool: Hearth asked how it is, its answer or why none came.
     [Function(HearthWork.GetStatusFunctionName)]
@@ -45,6 +47,48 @@ public sealed class HearthWorkFunctions
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + HearthWork.StartFunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
         => AnswerHttpInvoke.RunPressedAsync(request, _settings, _log, _press, HearthWork.StartFunctionName, context.CancellationToken);
+
+    // list_memory_files, MCP tool: the memory files Hearth holds.
+    [Function(HearthWork.ListMemoryFilesFunctionName)]
+    public Task<IActionResult> ListMemoryFilesAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + HearthWork.ListMemoryFilesFunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, HearthWork.ListMemoryFilesFunctionName, _work.ListMemoryFilesAsync, context.CancellationToken, adminOnly: true);
+
+    // read_memory_file, MCP tool: one part of one memory file, as Hearth holds it.
+    [Function(HearthWork.ReadMemoryFileFunctionName)]
+    public Task<IActionResult> ReadMemoryFileAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + HearthWork.ReadMemoryFileFunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, HearthWork.ReadMemoryFileFunctionName, _work.ReadMemoryFileAsync, context.CancellationToken, adminOnly: true);
+
+    // write_memory_file, MCP tool: one part of a memory file, for Hearth to keep.
+    [Function(HearthWork.WriteMemoryFileFunctionName)]
+    public Task<IActionResult> WriteMemoryFileAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + HearthWork.WriteMemoryFileFunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, HearthWork.WriteMemoryFileFunctionName, _work.WriteMemoryFileAsync, context.CancellationToken, adminOnly: true);
+
+    // run_hearth_job, MCP tool: one named job Hearth does, never a command.
+    [Function(HearthWork.RunJobFunctionName)]
+    public Task<IActionResult> RunJobAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + HearthWork.RunJobFunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, HearthWork.RunJobFunctionName, _work.RunJobAsync, context.CancellationToken, adminOnly: true);
+
+    // list_hearth_photos, MCP tool: a page of the pictures in Hearth's Photos folder, for the web page alone, since a chat would hand them to a model.
+    [Function(HearthPhotos.ListFunctionName)]
+    public Task<IActionResult> ListPhotosAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + HearthPhotos.ListFunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunPageAsync(request, _settings, _log, HearthPhotos.ListFunctionName, _work.ListPhotosAsync, null, context.CancellationToken, gatewayOnly: Gateway);
+
+    // get_hearth_photo, MCP tool: one of those pictures, large, for the web page alone.
+    [Function(HearthPhotos.GetFunctionName)]
+    public Task<IActionResult> GetPhotoAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + HearthPhotos.GetFunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunPageAsync(request, _settings, _log, HearthPhotos.GetFunctionName, _work.GetPhotoAsync, null, context.CancellationToken, gatewayOnly: Gateway);
 
     // take_hearth_work, private, run by Hearth's service: the oldest request still wanted.
     [Function(HearthWork.TakeFunctionName)]

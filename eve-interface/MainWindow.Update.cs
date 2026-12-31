@@ -471,16 +471,16 @@ public sealed partial class MainWindow
             });
     }
 
-    private const string ServiceInstalledBuildSetting = "Service.InstalledBuild";
+    private const string ServiceCheckedBuildSetting = "Service.CheckedBuild";
 
-    // eve-service follows the desktop as an update does: once per build, in the background, written to Logs, so it is watched where an update is.
-    private async Task InstallServiceIfStaleAsync()
+    // Once per build, in the background: eve-service is there, runs and has this device's settings. Its updates are its own, which wait for a passing main.
+    private async Task EnsureServiceAsync()
     {
         if (!IsInstalledPackage() || RepositoryFolder.FindUpward(DesktopPackage.SolutionFileName) is not { } root)
             return;
         var running = Windows.ApplicationModel.Package.Current.Id.Version;
         string build = $"{running.Major}.{running.Minor}.{running.Build}.{running.Revision}";
-        if (LocalSetting.Read(ServiceInstalledBuildSetting) == build)
+        if (LocalSetting.Read(ServiceCheckedBuildSetting) == build)
             return;
 
         var declared = DeclaredSettings.LoadLayered(DeclaredSettings.FindPath()).Root;
@@ -496,13 +496,13 @@ public sealed partial class MainWindow
         var clock = System.Diagnostics.Stopwatch.StartNew();
         try
         {
-            string done = await Task.Run(() => maas.Service.EveServiceInstall.InstallAsync(root, tenant, subscription, CancellationToken.None, ServiceWebInterface(), build));
-            LocalSetting.Write(ServiceInstalledBuildSetting, build);
-            _log.Info($"Service: build {build}: {done}, elapsed {maas.Data.ElapsedClock.Text(clock.Elapsed)}", maas.Data.LogTypes.Update);
+            string done = await Task.Run(() => maas.Service.EveServiceInstall.EnsureAsync(root, tenant, subscription, CancellationToken.None, ServiceWebInterface(), build));
+            LocalSetting.Write(ServiceCheckedBuildSetting, build);
+            _log.Info($"Service: {done}, elapsed {maas.Data.ElapsedClock.Text(clock.Elapsed)}", maas.Data.LogTypes.Update);
         }
         catch (Exception ex)
         {
-            _log.Error($"Service: build {build} could not be installed: {ex.Message}", maas.Data.LogTypes.Update);
+            _log.Error($"Service: could not be checked or started by build {build}: {ex.Message}", maas.Data.LogTypes.Update);
         }
     }
 

@@ -55,7 +55,6 @@ public sealed class EnrichEntryPoints
             cancellationToken,
             JsonKinds.StringOrNull(body["userId"]) ?? string.Empty,
             ReadRecallOverrides(body),
-            ReadSpeakers(body),
             progress,
             _embed,
             _sendRecords).ConfigureAwait(false);
@@ -68,6 +67,40 @@ public sealed class EnrichEntryPoints
             ["queryUri"] = _kusto.QueryUri,
         };
         return result;
+    }
+
+    // try_recall, an admin's: what would come back for a prompt through nodes beside what comes back today, kept nowhere.
+    public async Task<JsonNode?> TryRecallAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        string prompt = (JsonKinds.StringOrNull(body[maas.Data.NodeRecall.PromptField]) ?? string.Empty).Trim();
+        string userId = (JsonKinds.StringOrNull(body["userId"]) ?? string.Empty).Trim();
+        if (prompt.Length == 0 || userId.Length == 0)
+            return new JsonObject { ["message"] = prompt.Length == 0 ? $"Give the words to recall for as {maas.Data.NodeRecall.PromptField}." : EnrichPrompt.NoUserMessage };
+        if (body[maas.Data.NodeRecall.TurnField] is JsonValue drawn && drawn.TryGetValue(out bool turn) && turn)
+            return await TryTurnAsync(prompt, userId, JsonKinds.StringOrNull(body["timeZone"]) ?? string.Empty, QueryRowsAsync, _embed, new DateTimeOffset(_utcNow(), TimeSpan.Zero), cancellationToken).ConfigureAwait(false);
+        double? nodeScore = JsonKinds.TryReadPythonFloat(body[maas.Data.NodeRecall.NodeScoreField], out double given) ? given : null;
+        return await EnrichPrompt.TryRecallAsync(prompt, userId, nodeScore, QueryRowsAsync, _embed, cancellationToken,
+            timed: body[maas.Data.NodeRecall.TimedField] is JsonValue asked && asked.TryGetValue(out bool timed) && timed).ConfigureAwait(false);
+    }
+
+    // try_recall's turn: the words packed by enrich_prompt's own steps with nothing sent to be kept, then read back as a Transcript's row is, so the Spike draws a
+    // try with what draws a turn. decision-a-try-runs-the-real-prompts-and-keeps-nothing
+    public static async Task<JsonObject> TryTurnAsync(string prompt, string userId, string timeZone, EnrichPrompt.QueryRows kusto, EmbedTexts embed, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var shown = await EnrichPromptCoreAsync(prompt, kusto, cancellationToken, embed, send: null, now, userId, timeZone: timeZone).ConfigureAwait(false);
+        if (JsonKinds.StringOrNull(shown["recallError"]) is { Length: > 0 } error)
+            return new JsonObject { ["message"] = error };
+        string packed = ShownText(shown);
+        IEnumerable<maas.Data.EntityShown> Named(string key, string kind) => (JsonKinds.StringOrNull(shown[key]) ?? string.Empty).Split(" | ", StringSplitOptions.RemoveEmptyEntries)
+            .Select(word => new maas.Data.EntityShown(kind, word.Split(" → ")[0], string.Empty));
+        var exchange = new maas.Data.TranscriptExchange(now, string.Empty, maas.Data.PromptTrial.TranscriptId, maas.Data.PromptTrial.TranscriptId, prompt, packed, string.Empty, string.Empty, packed.Length, string.Empty, string.Empty, string.Empty)
+        {
+            UserId = userId,
+            PromptEntities = [.. Named("nouns", "noun"), .. Named("locations", "location")],
+            Timing = new maas.Data.RecordedTurnTiming(null, maas.Data.TurnTimingAnalysis.FromEnrichSteps(packed)),
+        };
+        return new JsonObject { [maas.Data.NodeRecall.TurnField] = maas.Data.TranscriptTurnView.Of(exchange, now, null) };
     }
 
     // enrich_prompt, the one enrichment: for the person the gateway names, enrich_prompt's own steps, recall and packing included, answered in a few
@@ -193,12 +226,18 @@ public sealed class EnrichEntryPoints
             .Select(line => JsonKinds.StringOrNull(shown[line.Key]) is { Length: > 0 } text ? $"{line.Label}: {text}" : null)
             .Append(JsonKinds.StringOrNull(shown["failure"]?["message"]) is { Length: > 0 } failure ? $"failed: {failure}" : null)
             .OfType<string>().ToList();
+        // Every read fails at once while the database is stopped, and one plain sentence says it better than a line for each.
+        if (failed.Any(maas.Diagnostics.DataExplorerStoppedFailure.Names))
+            failed = [$"{NotReadLabel}: {maas.Diagnostics.DataExplorerStoppedFailure.Sentence}"];
         return failed.Count == 0 ? enriched : enriched + "\n" + SectionRule + "\n" + string.Join("\n", failed);
     }
+
+    public const string NotReadLabel = "memory not read";
 
     private static readonly (string Key, string Label)[] ShownLines =
     [
         (maas.Data.PromptCorrection.CorrectedKey, maas.Data.PromptCorrection.CorrectedLabel), (maas.Data.PromptCorrection.WordsKey, maas.Data.PromptCorrection.WordsLabel),
+        (maas.Data.RecallPath.Key, maas.Data.RecallPath.Label),
         ("nouns", "nouns"), ("locations", "locations"), ("turns", "turns"), ("embedding", "vector"),
         ("recallError", "recall failed"), (WhereErrorKey, "where we are not read"), (ChunksErrorKey, "memories not read"), ("instructionError", "instructions not read"), ("nounError", "nouns not read"),
         ("locationError", "locations not read"), ("embeddingError", "vector not made"), ("cacheError", "cache"), ("packedPromptError", "packed prompt not kept"),
@@ -228,6 +267,13 @@ public sealed class EnrichEntryPoints
             if (recalled is not null)
                 return recalled;
             recallError = error;
+        }
+        // The reads below would each wait out the same stop and find nothing.
+        if (maas.Diagnostics.DataExplorerStoppedFailure.Names(recallError))
+        {
+            var unread = PackedWithInstructions(prompt, [], null);
+            unread["recallError"] = recallError;
+            return unread;
         }
 
         var call = System.Diagnostics.Stopwatch.StartNew();
@@ -280,7 +326,7 @@ public sealed class EnrichEntryPoints
         Func<IReadOnlyList<byte[]>, CancellationToken, Task>? send, string userId, string turnId, string timeZone,
         Task<WhereRead>? where)
     {
-        var result = await EnrichPrompt.EnrichResultAsync(prompt, null, kusto, turnId, timeZone, cancellationToken, userId, null, null, null, embed, send).ConfigureAwait(false);
+        var result = await EnrichPrompt.EnrichResultAsync(prompt, null, kusto, turnId, timeZone, cancellationToken, userId, null, null, embed, send).ConfigureAwait(false);
         if (result["ok"] is not JsonValue ok || !ok.TryGetValue(out bool succeeded) || !succeeded)
             return (null, JsonKinds.StringOrNull(result["failure"]?["message"]) ?? "recall failed");
         if (where is null)
@@ -322,12 +368,12 @@ public sealed class EnrichEntryPoints
 
         var asked = Read(maas.Data.WhereWeAre.AskedQuery(userId, turnId));
         var waiting = Read(maas.Data.WhereWeAre.WaitingQuery(userId));
-        var (turns, askedError) = await asked.ConfigureAwait(false);
+        var (questions, askedError) = await asked.ConfigureAwait(false);
         var (items, waitingError) = await waiting.ConfigureAwait(false);
-        var last = turns.Select(turn => (At: JsonKinds.PythonText(turn["AskedAt"]), Question: maas.Data.WhereWeAre.QuestionIn(JsonKinds.StringOrNull(turn["Response"]))))
-            .FirstOrDefault(turn => turn.Question is not null);
-        string text = maas.Data.WhereWeAre.Text(last.Question, last.Question is null ? string.Empty : EnrichPrompt.FormatRecalledDatetime(last.At, timeZone),
-            maas.Data.WhereWeAre.WaitingIn(items.Select(item => (JsonKinds.PythonText(item["WaitingTitle"]), JsonKinds.PythonText(item["Description"]))).ToList()));
+        string? question = questions.Count == 0 ? null : maas.Data.WhereWeAre.QuestionOf(JsonKinds.StringOrNull(questions[0]["Question"]));
+        string text = maas.Data.WhereWeAre.Text(question, question is null ? string.Empty : EnrichPrompt.FormatRecalledDatetime(JsonKinds.PythonText(questions[0]["AskedAt"]), timeZone),
+            maas.Data.WhereWeAre.WaitingIn(items.Select(item => JsonKinds.PythonText(item["WaitingTitle"])).ToList(),
+                items.Count > 0 && JsonKinds.TryReadInteger(items[0]["WaitingCount"], out long all) ? all : items.Count));
         return new WhereRead(text, askedError ?? waitingError, clock.ElapsedMilliseconds);
     }
 
@@ -343,8 +389,6 @@ public sealed class EnrichEntryPoints
             .OrderBy(step => step.Start).ToList();
         var embedStep = steps.FirstOrDefault(step => step.Name == EnrichPrompt.StepEmbed).Detail;
         var vector = (result["promptEmbedding"] as JsonArray ?? new JsonArray()).Select(value => value is JsonValue number && number.TryGetValue(out double read) ? read : 0d).ToArray();
-        var packed = (result["packedTurns"] as JsonArray ?? new JsonArray()).OfType<JsonObject>().ToList();
-        int before = packed.Count(turn => turn["precedes"] is not null);
         var places = (result["lookup"]?["places"] as JsonArray ?? new JsonArray()).OfType<JsonObject>()
             .Select(place => (Name: JsonKinds.StringOrNull(place["name"]) ?? string.Empty, Location: JsonKinds.StringOrNull(place["location"]) ?? string.Empty))
             .Where(place => place.Name.Length > 0).ToList();
@@ -356,7 +400,7 @@ public sealed class EnrichEntryPoints
             ["nouns"] = string.Join(" | ", (result["lookup"]?["terms"] as JsonArray ?? new JsonArray()).Select(term => JsonKinds.StringOrNull(term) ?? string.Empty)
                 .Where(term => term.Length > 0 && !placeNames.Contains(term))),
             ["locations"] = string.Join(" | ", places.Select(LocationShown)),
-            ["turns"] = ChunksOrTurns(result, packed.Count - before, before),
+            ["turns"] = ChunksPacked(result),
             ["report"] = maas.Data.PackedPromptReport.Of(enriched, result.ToJsonString()).Text(),
             ["embedding"] = vector.Length > 0 ? $"{maas.Data.TextCache.Shown(vector)} ({JsonKinds.StringOrNull(embedStep?["source"]) ?? "embedded"})" : string.Empty,
             ["steps"] = StepsShown(steps.Select(step => (step.Name, step.Start, step.End))),
@@ -375,16 +419,19 @@ public sealed class EnrichEntryPoints
         // A chunk read that failed packs no memories, so the reason is shown rather than read as nothing matching.
         if (steps.FirstOrDefault(step => step.Name == EnrichPrompt.StepEnrich).Detail is { } packStep && JsonKinds.StringOrNull(packStep["chunksError"]) is { Length: > 0 } chunksError)
             shown[ChunksErrorKey] = chunksError;
+        // Which nodes the prompt's words matched and which chunks those led to, kept with the turn for its Matched and Pulled rows.
+        if (JsonKinds.StringOrNull(steps.FirstOrDefault(step => step.Name == EnrichPrompt.StepEnrich).Detail?[maas.Data.RecallPath.Key]) is { Length: > 0 } recallPath)
+            shown[maas.Data.RecallPath.Key] = recallPath;
         return shown;
     }
 
     public const string ChunksErrorKey = "chunksError";
 
-    // What was packed, in one line: the transcripts, their Turns Before and the chunks, which share one list and are packed side by side.
-    private static string ChunksOrTurns(JsonObject result, int turns, int before)
+    // What was packed, in one line.
+    private static string ChunksPacked(JsonObject result)
     {
         int chunks = result["packedChunks"] is JsonArray packed ? packed.Count : 0;
-        return $"{turns} packed, {before} Turn Before" + (chunks > 0 ? $", {chunks} {(chunks == 1 ? "chunk" : "chunks")}" : string.Empty);
+        return $"{chunks} {(chunks == 1 ? "chunk" : "chunks")}";
     }
 
     // The prompt's vector and where it came from, "cached" or "embedded"; a cache that could not be read or written is said in CacheError and
@@ -472,21 +519,8 @@ public sealed class EnrichEntryPoints
         ArgumentNullException.ThrowIfNull(body);
         double? similarity = body["recallSimilarity"] is JsonValue bar && bar.TryGetValue(out double read) ? read : null;
         int? packed = body["recallPackedTurns"] is JsonValue cap && cap.TryGetValue(out int count) ? count : null;
-        double? eveWeight = body["recallEveWeight"] is JsonValue weight && weight.TryGetValue(out double weighed) ? weighed : null;
-        int? turnsBefore = body["recallTurnsBefore"] is JsonValue before && before.TryGetValue(out int walked) ? walked : null;
-        var overrides = new maas.Data.RecallOverrides(similarity, packed, eveWeight, turnsBefore);
+        var overrides = new maas.Data.RecallOverrides(similarity, packed);
         return overrides.IsEmpty ? null : overrides;
-    }
-
-    // A trial's speaker names, sent only for a benchmark that names them; either side missing is none.
-    public static maas.Data.SpeakerNames? ReadSpeakers(JsonObject body)
-    {
-        ArgumentNullException.ThrowIfNull(body);
-        if (body["speakers"] is not JsonObject speakers)
-            return null;
-        string user = JsonKinds.FirstText(speakers["User"], speakers["user"]).Trim();
-        string assistant = JsonKinds.FirstText(speakers["Assistant"], speakers["assistant"]).Trim();
-        return user.Length > 0 && assistant.Length > 0 ? new maas.Data.SpeakerNames(user, assistant) : null;
     }
 
     // One v2 query; a refusal is a recall failure carrying the cluster's own words, which the embed and similarity steps relabel as theirs.

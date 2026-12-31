@@ -27,6 +27,9 @@ public sealed record PackedSelection(int Place, PackedTurnRows Turn, IReadOnlyLi
 public sealed record NotPackedMemory(bool IsChunk, string Said, string Text, double Score, double? WordScore, double? PromptScore, string Why)
 {
     public string Equation { get; init; } = string.Empty;
+
+    // Empty for one left out before its tier was kept.
+    public string Tier { get; init; } = string.Empty;
 }
 
 // What a packed prompt holds and why, read once from the packed prompt and the recall record, for every screen that shows it: Run draws it and
@@ -101,7 +104,11 @@ public sealed class PackedPromptReport
         }
         var chunks = PackedChunks(recallJson);
         return new PackedPromptReport(PackedTable.WithoutTable(packed), selections, TurnScore.CutInOrder(recallJson),
-            chunks.Count > 0 ? chunks : ChunkRecall.ReadBlock(packed), packed);
+            chunks.Count > 0 ? chunks : ChunkRecall.ReadBlock(packed), packed)
+        {
+            // Where nothing was packed, why the closest was left out is all there is to say.
+            NotPackedNext = LeftOut(ReadRecord(recallJson)),
+        };
     }
 
     // A prompt packed as memories: each transcript's last pair is the turn recall found and the pairs above it its turns before; each chunk keeps the
@@ -130,6 +137,7 @@ public sealed class PackedPromptReport
                     WordScore = kept?.WordScore,
                     PromptScore = kept?.PromptScore,
                     Equation = kept?.Equation ?? string.Empty,
+                    MatchReason = kept?.MatchReason ?? string.Empty,
                     Tier = kept?.Tier ?? string.Empty,
                 });
                 continue;
@@ -150,16 +158,19 @@ public sealed class PackedPromptReport
         {
             Cap = record?["packedTurnCap"] is System.Text.Json.Nodes.JsonValue cap && cap.TryGetValue(out int most) ? most : null,
             Bar = ReadNumber(record?["similarityThreshold"]),
-            NotPackedNext = (record?["notPacked"] as System.Text.Json.Nodes.JsonArray ?? []).OfType<System.Text.Json.Nodes.JsonObject>().Select(next => new NotPackedMemory(
-                next["kind"]?.ToString() == "chunk",
-                When(next["said"]?.ToString() ?? string.Empty),
-                next["text"]?.ToString() ?? string.Empty,
-                ReadNumber(next["score"]) ?? 0,
-                ReadNumber(next["wordScore"]),
-                ReadNumber(next["promptScore"]),
-                next["why"]?.ToString() ?? string.Empty) { Equation = next["equation"]?.ToString() ?? string.Empty }).ToArray(),
+            NotPackedNext = LeftOut(record),
         };
     }
+
+    private static IReadOnlyList<NotPackedMemory> LeftOut(System.Text.Json.Nodes.JsonObject? record)
+        => (record?["notPacked"] as System.Text.Json.Nodes.JsonArray ?? []).OfType<System.Text.Json.Nodes.JsonObject>().Select(next => new NotPackedMemory(
+            next["kind"]?.ToString() == "chunk",
+            When(next["said"]?.ToString() ?? string.Empty),
+            next["text"]?.ToString() ?? string.Empty,
+            ReadNumber(next["score"]) ?? 0,
+            ReadNumber(next["wordScore"]),
+            ReadNumber(next["promptScore"]),
+            next["why"]?.ToString() ?? string.Empty) { Equation = next["equation"]?.ToString() ?? string.Empty, Tier = next["tier"]?.ToString() ?? string.Empty }).ToArray();
 
     private static System.Text.Json.Nodes.JsonObject? ReadRecord(string? recallJson)
     {
@@ -238,7 +249,7 @@ public sealed class PackedPromptReport
         {
             why.Add("Chunks, best first, each scored on the recall list by its words or the whole prompt");
             foreach (var chunk in Chunks.OrderByDescending(chunk => chunk.Similarity))
-                why.Add($"  {chunk.Similarity.ToString("0.0000", CultureInfo.InvariantCulture)} · {ChunkRecall.Day(chunk.Said)} · {chunk.Kind} · {chunk.Chunk}"
+                why.Add($"  {chunk.Similarity.ToString("0.0000", CultureInfo.InvariantCulture)} · {ChunkRecall.Day(chunk.Said)} · {ChunkKinds.Shown(chunk.Kind)} · {chunk.Chunk}"
                     + (chunk.Reason.Length > 0 ? $" · {chunk.Reason}" : string.Empty));
         }
         foreach (var selection in Selections)
@@ -292,18 +303,25 @@ public sealed class PackedPromptReport
     // Not Sent is read only by a person, so it says how each score was made in plain arithmetic: a line per memory, then each word's part of it, best
     // first, indented; nothing is padded into columns, since a chat wraps lines where it likes.
     // The first line of Not Sent: how memories are picked, in one plain sentence, with the bar and the count this run used.
-    public static IEnumerable<string> HowPicked(int? cap, double? bar, bool eachChunk = false)
+    public static IEnumerable<string> HowPicked(int? cap, double? bar, bool eachChunk = false, bool byWords = false)
     {
+        if (!byWords)
+        {
+            string over = bar is double lowest ? $"at least {lowest.ToString("0.00", CultureInfo.InvariantCulture)} and " : string.Empty;
+            yield return $"How memories were picked: every memory was scored from 0 to 1 by how close it is in meaning to {(eachChunk ? "each chunk of your message" : "your message")}, and one was packed when it scored "
+                + $"{over}well over the rest, two standard deviations above their average{(cap is int top ? $", {top.ToString(CultureInfo.InvariantCulture)} at most{(eachChunk ? " for each chunk" : string.Empty)}" : string.Empty)}.";
+            yield break;
+        }
         string best = cap is int most ? $"the {most.ToString(CultureInfo.InvariantCulture)} best" : "the best";
         string least = bar is double floor ? $" that scored at least {floor.ToString("0.00", CultureInfo.InvariantCulture)}" : string.Empty;
         if (eachChunk)
         {
             string highest = cap is int each ? $"the highest sums of those that stood out for it, {each.ToString(CultureInfo.InvariantCulture)} at most for each chunk" : "the highest sums";
             string leftOut = bar is double under ? $", leaving out any that scored under {under.ToString("0.00", CultureInfo.InvariantCulture)} on every chunk" : string.Empty;
-            yield return $"How memories were picked: every saved fact was scored from 0 to 1 against each chunk of your message, by its words or its meaning, whichever came closer; its scores were added up, and each chunk's own best, then {highest}, were packed{leftOut}.";
+            yield return $"How memories were picked: every saved statement was scored from 0 to 1 against each chunk of your message, by its words or its meaning, whichever came closer; its scores were added up, and each chunk's own best, then {highest}, were packed{leftOut}.";
             yield break;
         }
-        yield return $"How memories were picked: every saved fact was scored from 0 to 1 by its words or its meaning, whichever came closer to your message, and {best}{least} were packed.";
+        yield return $"How memories were picked: every saved statement was scored from 0 to 1 by its words or its meaning, whichever came closer to your message, and {best}{least} were packed.";
     }
 
     // The line under a memory that writes its score as its sum, read back by RecallScoreLines.
@@ -311,6 +329,9 @@ public sealed class PackedPromptReport
 
     // The line under a packed fact that names its tier, Gold, Silver or Bronze, read back by RecallScoreLines.
     public const string TierLabel = "Tier:";
+
+    // The line under a packed fact that says what matched it, read back by RecallScoreLines.
+    public const string MatchReasonLabel = "Match Reason:";
 
     // Each word's part, said once in full so the rest can be read as numbers.
     public const string HowWordsScore = "Each of your words was matched to the closest word in this memory, where 1.000 is an exact match, then multiplied by "
@@ -323,7 +344,7 @@ public sealed class PackedPromptReport
         if (Memories.Count == 0)
             lines.Add("Nothing was packed.");
         else
-            lines.AddRange(HowPicked(Cap, Bar, Memories.Any(memory => memory.PromptChunk.Length > 0)));
+            lines.AddRange(HowPicked(Cap, Bar, Memories.Any(memory => memory.PromptChunk.Length > 0), byWords: selections.Count > 0 || Chunks.Any(chunk => chunk.WordScore is not null)));
         bool explained = false;
         foreach (var memory in Memories)
         {
@@ -333,15 +354,19 @@ public sealed class PackedPromptReport
             {
                 var chunk = Chunks.FirstOrDefault(chunk => memory.Lines[0].EndsWith(chunk.Chunk, StringComparison.Ordinal));
                 string closest = chunk?.Reason.IndexOf(" by ", StringComparison.Ordinal) is int by and > 0 ? $", closest words {chunk.Reason[(by + 4)..]}" : string.Empty;
-                lines.Add($"{place}, a saved fact: score {Number(chunk?.Similarity)}, from {Winner(chunk?.WordScore, chunk?.PromptScore, chunk?.Reason)}");
+                lines.Add($"{place}, a saved statement: score {Number(chunk?.Similarity)}, from {Winner(chunk?.WordScore, chunk?.PromptScore, chunk?.Reason)}");
                 if (memory.PromptChunk.Length > 0)
                     lines.Add($"  Recalled for {memory.PromptChunk}");
-                lines.Add($"  Its words: {Number(chunk?.WordScore)}{closest}");
+                // Kept only by a memory packed before cosine alone matched it.
+                if (chunk?.WordScore is not null)
+                    lines.Add($"  Its words: {Number(chunk.WordScore)}{closest}");
                 lines.Add($"  Its meaning: {Number(chunk?.PromptScore)}");
                 if (chunk?.Equation is { Length: > 0 } equation)
                     lines.Add($"  {EquationLabel} {equation}");
                 if (chunk?.Tier is { Length: > 0 } tier)
                     lines.Add($"  {TierLabel} {tier}");
+                if (chunk?.MatchReason is { Length: > 0 } matched)
+                    lines.Add($"  {MatchReasonLabel} {matched}");
                 continue;
             }
             if (!selections.TryGetValue(memory.Place, out var selection))
@@ -378,10 +403,12 @@ public sealed class PackedPromptReport
             lines.Add($"Not packed, the next {NotPackedNext.Count.ToString(CultureInfo.InvariantCulture)}:");
             foreach (var next in NotPackedNext)
             {
-                lines.Add($"  {Number(next.Score)}, {(next.IsChunk ? "a saved fact" : "a past conversation")}{(next.Said.Length > 0 ? " from " + next.Said : string.Empty)}: "
-                    + $"\"{Clip(next.Text)}\"; words {Number(next.WordScore)}, meaning {Number(next.PromptScore)}; {next.Why}");
+                lines.Add($"  {Number(next.Score)}, {(next.IsChunk ? "a saved statement" : "a past conversation")}{(next.Said.Length > 0 ? " from " + next.Said : string.Empty)}: "
+                    + $"\"{Clip(next.Text)}\"; {(next.WordScore is null ? string.Empty : $"words {Number(next.WordScore)}, ")}meaning {Number(next.PromptScore)}; {next.Why}");
                 if (next.Equation.Length > 0)
                     lines.Add($"    {EquationLabel} {next.Equation}");
+                if (next.Tier.Length > 0)
+                    lines.Add($"    {TierLabel} {next.Tier}");
             }
         }
         return string.Join("\n", lines).TrimEnd();

@@ -30,6 +30,72 @@
 	Author: string
 )
 
+// Silver's verdict on a word of the graph read where it was said, by judge_nodes: whether it was a thing in that turn, and when not, why. Nodes keeps every
+// word; a verdict is appended through the Event Hub and a word's newest in a turn stands.
+.create-merge table NodeVerdicts (
+	UserId: string,
+	NodeId: string,
+	TranscriptId: string,
+	IsThing: bool,
+	Reason: string,
+	Model: string,
+	Judged: datetime
+)
+
+// Silver nodes: one thing, its word's forms together, said in one turn, or in the few make_silver_nodes was given, with all behind it; a SilverNodeId's newest Made is its current version. Its vector is
+// EntityVectors' for its Words. Written by follow_bronze, or by hand: decision-silver-and-gold-nodes-are-versions-with-their-whole-lineage
+.create-merge table SilverNodes (
+	UserId: string,
+	SilverNodeId: string,
+	Words: string,
+	Forms: dynamic,
+	Type: string,
+	BronzeNodeIds: dynamic,
+	ChunkIds: dynamic,
+	TranscriptIds: dynamic,
+	IsCurrent: bool,
+	Model: string,
+	Made: datetime
+)
+
+// Gold nodes: the thing itself, every name for it joined, made from Silver nodes, versioned and read as they are.
+.create-merge table GoldNodes (
+	UserId: string,
+	GoldNodeId: string,
+	Words: string,
+	Names: dynamic,
+	Type: string,
+	SilverNodeIds: dynamic,
+	BronzeNodeIds: dynamic,
+	ChunkIds: dynamic,
+	TranscriptIds: dynamic,
+	IsCurrent: bool,
+	Model: string,
+	Made: datetime
+)
+
+// What each prompt did to a turn's memories and words, a step a row, sent in one piece with what the prompts made; Step is its order in that making.
+// decision-what-each-prompt-did-is-kept-a-step-a-row
+.create-merge table PromptSteps (
+	UserId: string,
+	TranscriptIds: dynamic,
+	Made: datetime,
+	Step: int,
+	Tier: string,
+	Prompt: string,
+	Place: int,
+	Version: int,
+	Outcome: string,
+	MemoryId: string,
+	About: string,
+	Before: string,
+	After: string,
+	Kind: string,
+	Why: string,
+	BronzeKeys: dynamic,
+	Words: dynamic
+)
+
 // Each turn's nouns and places as it said them, a row each, sent by Transcribe as the turn is recorded.
 .create-merge table TranscriptEntities (
 	TranscriptId: string,
@@ -87,7 +153,9 @@
 
 // Gold, Distilled Chunks: an atomic fact two or more of a person's chunks about one subject support, how many and when, every turn and chunk
 // behind it; appended through the Event Hub, a subject's rows with the newest Distilled are its current Gold, older ones its history. A row of no
-// words marks a distillation that made nothing, so the subject waits for new Silver.
+// words marks a distillation that made nothing, so the subject waits for new Silver. SilverIds is null on a row made before it was kept.
+// A Gold married from memories that say the same is known by its Subject and Topic, both empty until a prompt names them, and has a GoldId every version of it
+// shares, the newest current; IsCurrent is false on the row that ends one taken into another, and null on a row made before Gold had ids.
 .create-merge table GoldChunks (
 	UserId: string,
 	Subject: string,
@@ -99,7 +167,23 @@
 	TranscriptIds: dynamic,
 	ChunkKeys: dynamic,
 	Model: string,
-	Distilled: datetime
+	Distilled: datetime,
+	SilverIds: dynamic,
+	GoldId: string,
+	GoldIds: dynamic,
+	IsCurrent: bool,
+	Topic: string
+)
+
+// Each look back from a memory for others of the same matter: those it was compared with and the Gold it gave, so no pair is paid for twice.
+.create-merge table GoldComparisons (
+	UserId: string,
+	MemoryId: string,
+	NearIds: dynamic,
+	GoldId: string,
+	TranscriptIds: dynamic,
+	Model: string,
+	Compared: datetime
 )
 
 // What enrich_prompt packed for each prompt, kept for the record and shown beside the turn that prompt became.
@@ -118,7 +202,7 @@
 	Created: datetime
 )
 
-// Each distinct text a turn said, embedded once, so a word said in many turns has one vector.
+// Each distinct text a turn said, and each Silver and Gold memory's words, embedded once, so a word said in many turns has one vector.
 .create-merge table EntityVectors (
 	Entity: string,
 	Embedding: dynamic,
@@ -202,13 +286,6 @@
 	| extend Label = "Noun"
 	| summarize FirstSeen = min(Created), LastSeen = max(Created) by Id = NodeId, Label
 }
-
-.create-merge table LearnState (
-	Watermark: datetime,
-	TranscriptId: string,
-	UpdatedAt: datetime,
-	Stage: string
-)
 
 // One row per model call, stored as tokens and never money: decision-costs-store-tokens-and-money-is-derived-on-read.
 // Cache tokens are parts of InputTokens, not additions to it: decision-token-counts-split-input-and-output-with-cache-inside-input.
@@ -294,6 +371,26 @@ datatable(Id: string, Version: int, SavedAt: datetime, SavedBy: string, Text: st
 ]
 | where Id !in ((Instructions | distinct Id))
 
+// Every saved version of each prompt eve sends a model, the newest in force. A tier runs those not Retired, lowest Position first; Reads is which memories
+// one is handed, Size its own size of model. The deploy adds a first version where there is none. decision-a-prompts-words-are-data
+.create-merge table Prompts (
+	PromptId: string,
+	Version: int,
+	SavedAt: datetime,
+	SavedBy: string,
+	Kind: string,
+	Name: string,
+	Purpose: string,
+	Text: string,
+	UsedBy: string,
+	Source: string,
+	Sha256: string,
+	Retired: bool,
+	Position: int,
+	Reads: string,
+	Size: string
+)
+
 // The name each person's assistant goes by, one row per save, never updated, the newest winning; no row is the default, eve.
 // decision-the-assistant-answers-to-the-name-its-person-chose
 .create-merge table AssistantNames (
@@ -334,6 +431,21 @@ datatable(Id: string, Version: int, SavedAt: datetime, SavedBy: string, Text: st
 	Topics: dynamic,
 	ItemIds: dynamic,
 	Corrects: string
+)
+
+// eve's own code as nodes of her graph, a card for each type and function; Calls holds its edges by name, and Path with the two lines says where to read
+// it. decision-the-code-index-is-made-from-the-code-at-every-deploy
+.create-merge table Code (
+	Name: string,
+	Kind: string,
+	Path: string,
+	FromLine: int,
+	ToLine: int,
+	Says: string,
+	Calls: dynamic,
+	SearchText: string,
+	Commit: string,
+	IndexedAt: datetime
 )
 
 // Every saved version of every decision, his and the build's, one row per change, never updated: a decision is its latest row by SavedAt.
@@ -596,27 +708,6 @@ datatable(Id: string, Text: string, Timestamp: datetime, Source: string, Reason:
 ]
 | where Id !in ((Heuristics | distinct Id))
 
-// One row per learned turn, written by evefunction_learn after the answer was delivered. Scores and HeuristicVersions
-// are JSON strings rather than dynamic columns so the row is one .set-or-append with no parse_json on the way in.
-// HeuristicVersions is Id to the Timestamp of the row used, which is the only thing that makes a score readable later.
-// The suggestion is at most one per turn and is often empty, because a rewording that fixes nothing is not a suggestion.
-// NO ConversationId: evefunction_learn is not sent one, and a column of empty strings reads like a conversation with no
-// id rather than a turn nobody told. See issue #198.
-.create-merge table Learnings (
-	Timestamp: datetime,
-	TranscriptId: string,
-	Channel: string,
-	Model: string,
-	Scores: string,
-	HeuristicVersions: string,
-	Suggestion: string,
-	SuggestionAction: string,
-	SuggestionTarget: string,
-	SuggestionTurns: string,
-	SuggestionReason: string,
-	InstructionSha256: string
-)
-
 // One row per entry per version of every list heuristic, so a query joins its entries rather than carrying them as literals; Heuristics.Words keeps older versions and is not written again.
 // Append-only and keyed by Id plus Timestamp, the version a turn records, so a turn's query joins the entries it ran with; Kind and Position are fixed on the way in.
 .create-merge table HeuristicEntries (
@@ -868,39 +959,6 @@ HeuristicEntries
 | join kind=leftanti (HeuristicEntries | distinct Id, Timestamp, Entry) on Id, Timestamp, Entry
 | project Id, Timestamp, Position, Entry, Kind
 
-// One row per scored turn per heuristic, apart from Learnings, which holds only suggestions; HeuristicTimestamp is the version scored under.
-// It is also the guard against scoring a turn twice: eve-documentation/archive/DECISIONS-LEARN-2026-11.md#incident-learn-scored-one-turn-twenty-one-times.
-.create-merge table HeuristicScores (
-	Timestamp: datetime,
-	TranscriptId: string,
-	Channel: string,
-	Model: string,
-	HeuristicId: string,
-	HeuristicTimestamp: datetime,
-	Score: real,
-	Reason: string
-)
-
-// Carries the scores already in Learnings over, unchanged and already whole percents. Re-runnable on the row's own identity.
-.set-or-append HeuristicScores <|
-Learnings
-| extend Parsed = parse_json(Scores), Versions = parse_json(HeuristicVersions)
-| mv-expand Entry = Parsed
-| extend HeuristicId = tostring(Entry.id)
-| where isnotempty(HeuristicId)
-| extend HeuristicTimestamp = todatetime(Versions[HeuristicId])
-| project
-	Timestamp,
-	TranscriptId,
-	Channel,
-	Model,
-	HeuristicId,
-	HeuristicTimestamp,
-	Score = toreal(Entry.score),
-	Reason = tostring(Entry.reason)
-| join kind=leftanti (HeuristicScores | distinct TranscriptId, HeuristicId) on TranscriptId, HeuristicId
-| project Timestamp, TranscriptId, Channel, Model, HeuristicId, HeuristicTimestamp, Score, Reason
-
 // Enrich's vector recall threshold, seeded once; the Configure tab's Recall group appends the versions after it.
 // decision-vector-recall-is-scored-in-kql-against-a-heuristics-threshold
 .set-or-append Heuristics <|
@@ -932,9 +990,7 @@ Heuristics
 // `.alter` rather than `.alter-merge`, because docstring has no merge form and setting it twice is safe.
 .alter table Logs docstring "One row per thing this system did, whatever did it. Type is the discriminator and is a row value: 'app' narration, 'pipeline' one scheduled run, 'sleep' a historical extraction attempt, 'verdict' one refined turn. Adding a pipeline adds a Type value, never a table. Outcome is never a boolean: an attempt that produced nothing and an attempt that failed are different findings and both are written. SourceTranscriptIds is the once-per-row ledger join and stays a first-class column for that reason; everything Type-specific rides in Detail. NEVER give this table a retention policy - retention is per table and cannot be scoped to a Type, so a policy set for narration would delete corpus history."
 .alter table Heuristics docstring "Every heuristic Eve runs on, whichever stage runs it, append-only. One row is one version of one heuristic: the latest row per Id is the live one, and a retired heuristic is a new row with Retired true rather than a deletion. Stage says which stage runs it - Analyze shapes a prompt with its own, Enrich packs past turns by recallSimilarity, and Learn's seven are kept unread while it is buried - and Purpose says what an Analyze or Enrich heuristic is for. Threshold is the declared number and lives here and nowhere else: a change to it takes effect on the next turn on every channel, with nothing republished. Words held the declared list for the versions written before HeuristicEntries existed and is kept for them, but nothing writes to it again - the entries of a new version are rows in HeuristicEntries, so a query can join them instead of carrying them as literals. Nothing here is ever updated in place, because a score already recorded was given under the wording that stood at the time and rewriting it would restate what the score meant."
-.alter table Learnings docstring "One row per suggestion, written by evefunction_learn on the Extract schedule, after the answer was delivered. A learning is something somebody has to act on - add, change or delete a heuristic - so a turn Learn had nothing to say about writes no row here at all. The scores of every scored turn, including those ones, are in HeuristicScores; HeuristicVersions is Id to the Timestamp of the Heuristics row used, which is what makes a score readable once a heuristic has moved on. At most one suggestion per turn."
 .alter table HeuristicEntries docstring "One row per entry per version of every heuristic that declares a list. Append-only, keyed by Id plus Timestamp, so a query copied off an old turn joins the entries that turn ran with and not today's. Kind is 'word' or 'phrase'; Position is the entry's place in the list as it was saved, because a set of rows has no order of its own."
-.alter table HeuristicScores docstring "One row per scored turn per heuristic, on the one 0-100 scale every heuristic is read on. Split out of Learnings so that a learning is a suggestion and a score is evidence, and so the anti-join that stops a turn being scored twice survives Learn writing no row for a quiet turn. HeuristicTimestamp is the version the score was given under, so the curve of a heuristic's scores over time is a query."
 
 // Caching is not retention: every row is kept the ten years the database declares, and Logs alone is kept hot for seven days.
 // Every other table keeps the inherited default, because their read patterns differ.
@@ -958,28 +1014,34 @@ Heuristics
 
 // What each table is for, in the words the Tables tab on Documentation shows; a table made without one fails a test.
 .alter table Nodes docstring "One row per noun or place occurrence, linked to its turn and speaker."
+.alter table NodeVerdicts docstring "Silver's verdicts: whether each word read where it was said was a thing there, and why not."
+.alter table SilverNodes docstring "Silver nodes: one thing said in one turn, or in a few taken together by hand, the forms of its word together, a version a row, the newest current."
+.alter table GoldNodes docstring "Gold nodes: the thing itself, every name for it joined, made from Silver nodes, a version a row, the newest current."
+.alter table PromptSteps docstring "What each prompt did to a turn's memories and words, a step a row in the order they ran."
 .alter table TranscriptEntities docstring "Each turn's nouns and places as it said them, a row each."
 .alter table Chunks docstring "Bronze: each fact of each speaker's summary, a row each with its own vector."
 .alter table SilverChunks docstring "Silver: each Bronze chunk made to stand alone, a version a row, the newest current."
 .alter table SilverQuarantine docstring "What was kept out of Silver, each with the gate it failed."
-.alter table GoldChunks docstring "Gold: each fact two or more of a person's chunks about one subject support, a subject's newest rows current."
+.alter table GoldChunks docstring "Gold: one memory for several that say the same, a version a row, the newest current; and each older fact distilled by subject."
+.alter table GoldComparisons docstring "Each look back from a memory for others of the same matter, with those it was compared with and the Gold it gave."
 .alter table PackedPrompts docstring "What enrich_prompt packed for each prompt, a row each."
 .alter table SummaryCache docstring "A model's summary of a benchmark's history turn, kept so it is summarized once ever."
-.alter table EntityVectors docstring "Each distinct text a turn said, with its vector once."
+.alter table EntityVectors docstring "Each distinct text a turn said and each Silver and Gold memory's words, with its vector once."
 .alter table Words_Wiktionary docstring "Wiktionary's words and the parts it gives them, loaded by Import."
 .alter table Words_Brown docstring "The Brown corpus's words and the parts it gives them, loaded by Import."
 .alter table ExcludedWords docstring "The words kept out of the graph, a row per change, a word's newest row in force."
 .alter table Edges docstring "One row per verb with the nearest noun on either side of it in its sentence."
 .alter table Locations_GeoNames docstring "GeoNames' continents, countries and regions, a row per name a place goes by, loaded by Import."
-.alter table LearnState docstring "Where Learn had got to; unread since Learn was retired."
 .alter table Costs docstring "One row per model call: its tokens, never its money."
 .alter table TurnConfigurations docstring "One row per turn: the model each of its stages ran on."
 .alter table Rates docstring "What each model costs a million tokens, a row per price from the day it took effect."
 .alter table Instructions docstring "Every saved version of every instruction, a row per save, the newest in force."
+.alter table Prompts docstring "Every saved version of each prompt's words, a row per save, the newest in force."
 .alter table AssistantNames docstring "The name each person's assistant goes by, a row per save, the newest in force."
 .alter table DictionaryWords docstring "Each person's own dictionary, the words their prompts keep as typed, a row per change, a word's newest row in force."
 .alter table Evaluations docstring "Every saved version of every evaluation, a row per save."
 .alter table Journal docstring "eve's journal, a row per entry, never changed."
+.alter table Code docstring "A card for each type and function of eve's own code and what it calls, replaced whole by every deploy."
 .alter table Decisions docstring "Every decision, a row per change, the newest in force."
 .alter table Photos docstring "Every photo's words, a row per save, the newest current; the picture itself is in storage."
 .alter table QueueItems docstring "Every queue item, a row per change, the newest current."
