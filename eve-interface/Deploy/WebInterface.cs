@@ -4149,17 +4149,17 @@ const RULE_PICTURES = {
       ["Alex says popcorn is good.", "an opinion, and it says whose", "Alex said on December 30, 2026 that popcorn is good.", true],
       ["Alex asked if the vet is open on Friday.", "a question waiting on an answer", "stays Bronze", false],
       ["Alex says Juniper ran a million miles an hour.", "figurative", "stays Bronze", false]],
-    ends: ["Right, but it may be said twice", "Who said it, what it was and when, one speaker at a time. Nothing older is looked up: joining is Gold's job."] },
+    ends: ["Right, but it may be said twice", "Who said it, what it was and when, one speaker at a time. It goes by quality and meaning, not by how often a thing was said. Nothing older is looked up: joining is Gold's job."] },
   "Gold Chunk": {
-    says: "What gets in, and what joins.", facts: [["Type", "schedule, not on yet"], ["Lookback", "similar Silver and Gold, same speaker"]],
+    says: "What gets in, and what joins.", facts: [["Type", "schedule"], ["Lookback", "similar Silver and Gold, same speaker"]],
     columns: ["subject", "topic", "gold chunk id", "silver chunk id", "bronze chunk id", "transcript id"],
     sides: ["Silver", "What the rules say", "Gold"], from: "Silver", rows: [
       ["Juniper is a collie.\nJuniper is black and white.", "two facts only you could know, about one thing: **Juniper, appearance**", "Juniper is a black and white collie.", true],
-      ["Juniper loves to chase squirrels.", "a fact, and yours: **Juniper, behavior**, said once", "stays Silver until it is said again", false],
+      ["Juniper loves to chase squirrels.", "a fact, and yours: **Juniper, behavior**. Once is enough", "Juniper loves to chase squirrels.", true],
       ["Popcorn is good.", "an opinion", "stays Silver", false],
       ["Collies shed.", "a fact, but anybody can look it up", "stays Silver", false],
       ["Juniper ran a million miles an hour.", "hyperbole", "stays Silver", false]],
-    ends: ["The subject is the node, the topic is its attribute", "Juniper, appearance: a black and white collie. These are the rules as they are settled; nothing is kept as Gold yet."] },
+    ends: ["The subject is the node, the topic is its attribute", "Juniper, appearance: a black and white collie. Gold goes by quality and meaning, not by how often a thing was said; said again, or more of it, it becomes that Gold's next version."] },
   "Bronze Node": {
     says: "A program picks out the nouns and places.", facts: [["Type", "event-driven"], ["Padding", "0 prior turns"]], columns: ["chunk id", "transcript id"],
     said: "By the way, Juniper chased squirrels around Maple Ridge until one squirrel let an acorn fall.",
@@ -4184,7 +4184,7 @@ const RULE_PICTURES = {
       ["fall", "**{Judge Words}**: something done", "no node, and the reason is kept", false]],
     ends: ["Right, but it may be there twice", "One thing said in one turn. A word left out here is neither drawn nor matched for that turn, though Bronze keeps it. Whether it is the same Juniper as last week is Gold's to say."] },
   "Gold Node": {
-    says: "Every name for one thing, in one node.", facts: [["Type", "schedule, not on yet"], ["Lookback", "similar Silver and Gold"]],
+    says: "Every name for one thing, in one node.", facts: [["Type", "schedule"], ["Lookback", "similar Silver and Gold"]],
     columns: ["gold node id", "silver node id", "bronze node id", "chunk id", "transcript id"],
     sides: ["Silver", "What the prompts say", "Gold"], from: "Silver", rows: [
       ["juniper, last week\njuniper, today", "the same name for the same dog", "**Juniper**", true],
@@ -4200,7 +4200,7 @@ const INFORMATION = {
   ...Object.fromEntries(Object.keys(RULE_PICTURES).map(name => [name, { heading: `${name} Rules`, pictures: [name], more: "Read Me" }])),
   "Overview": { heading: "Overview", words: "One turn, start to end: how your prompt was answered across the middle, the memories made of it above, and the things it named below. Press a box on the page to see it in detail.", pictures: ["recall rule set"], more: "Read Me" },
   "Prompt-Response": { heading: "Prompt-Response", words: "How the turn was answered: what was found in memory, how each piece scored, and what was packed for the model that answered.", pictures: ["one prompt", "enrich"], more: "eve-functions" },
-  "Chunk Creation": { heading: "Chunk Creation", words: "A chunk is one memory in a sentence or two. Bronze cuts what was said into pieces, Silver keeps what is worth a month and puts it right, and Gold joins what was said more than once.", pictures: ["Bronze Chunk", "Silver Chunk", "Gold Chunk"], more: "Read Me" },
+  "Chunk Creation": { heading: "Chunk Creation", words: "A chunk is one memory in a sentence or two. Bronze cuts what was said into pieces, Silver keeps what is worth a month and puts it right, and Gold holds the facts of your own life, said once or many times, one for each side of each thing.", pictures: ["Bronze Chunk", "Silver Chunk", "Gold Chunk"], more: "Read Me" },
   "Node Creation": { heading: "Node Creation", words: "A node is one thing you talk about: a person, a place, a pet. Bronze picks out the words, Silver leaves out what names no thing, and Gold puts every name for one thing together.", pictures: ["Bronze Node", "Silver Node", "Gold Node"], more: "Read Me" },
   "Raw": { heading: "Raw", words: "Each turn as it is kept, and every memory by its tier. The drawing is one message on its way from your chat to eve and back.", pictures: ["one call"], more: "eve-functions" },
   "Prompts": { heading: "Prompts", words: "Every prompt eve sends to a model, and where each one runs as a turn is answered and remembered.", pictures: ["prompted"], more: "eve-functions" },

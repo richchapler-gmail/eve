@@ -607,13 +607,13 @@ public static class TestInstanceUse
     // What follow_bronze runs, by file.
     private static readonly string[] FollowingFiles = ["SilverFunctions.cs", "SilverTools.cs", "SilverMaking.cs", "NodeTools.cs", "NodeMaking.cs", "NodeJudging.cs", "TurnClaims.cs", "TurnsSaid.cs", "KeptList.cs", "PromptSteps.cs", "BoxTimes.cs", "TurnAverages.cs"];
 
-    // Made-up memories again: of those written since the clock was given Gold to make, only the ones in no Gold, not looked back from since and not let go, one that has failed behind the rest.
+    // Made-up memories again: of those written since the clock was given Gold to make, only the ones in no Gold, not looked back from since, or once in vain while a Gold wanted two, and not let go, one that has failed behind the rest.
     public static string PretendDueQuery => PretendMemories + GoldMaking.DueQuery("u1", new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero), new GoldMaking.Failed(["s3"], ["s5"], []));
 
     public static (Outcome Outcome, string Detail) JudgePretendDue(IReadOnlyList<KustoRow> rows)
     {
         string due = string.Join(", ", rows.Select(row => row.Text("Chunk")));
-        return (due == "what eve said, written again since compared, written again since married" ? Outcome.Answered : Outcome.Failed, $"due by the clock: {due}");
+        return (due == "what eve said, the one looked back from, written again since compared, written again since married" ? Outcome.Answered : Outcome.Failed, $"due by the clock: {due}");
     }
 
     // Whether this try follows a turn: for a change to what follows one, or one whose files are not known, since it adds minutes.
@@ -677,6 +677,7 @@ public static class TestInstanceUse
             'u1', 's6', '', 'its Gold erased', 'fact', dynamic(['b6']), dynamic(['t6']), datetime(2026-12-02), true, datetime(2026-12-02),
             'u1', 's8', '', 'what eve said', 'fact', dynamic(['t10|EveSummary|0']), dynamic(['t10']), datetime(2026-12-02), true, datetime(2026-12-02),
             'u1', 's9', '', 'what both said', 'fact', dynamic(['t10|UserSummary|0', 't10|EveSummary|0']), dynamic(['t10']), datetime(2026-12-02), true, datetime(2026-12-02),
+            'u1', 's10', '', 'looked back from twice', 'fact', dynamic(['b10']), dynamic(['t10']), datetime(2026-12-02), true, datetime(2026-12-02),
             'u2', 's7', '', 'somebody else', 'fact', dynamic(['b7']), dynamic(['t7']), datetime(2026-12-02), true, datetime(2026-12-02)];
         let GoldChunks = datatable(UserId:string, Subject:string, Chunk:string, Kind:string, FirstSaid:datetime, LastSaid:datetime, TranscriptIds:dynamic, ChunkKeys:dynamic, Distilled:datetime, SilverIds:dynamic, GoldId:string, GoldIds:dynamic, IsCurrent:bool, Topic:string)[
             'u1', '', 'first version', 'fact', datetime(2026-12-01), datetime(2026-12-02), dynamic(['t2']), dynamic(['b2']), datetime(2026-12-04), dynamic(['s2']), 'g1', dynamic([]), true, '',
@@ -692,7 +693,8 @@ public static class TestInstanceUse
             'u1', 'Rex', 'called Rex now', 'fact', datetime(2026-12-01), datetime(2026-12-01), dynamic(['t9']), dynamic(['b9']), datetime(2026-12-02), dynamic([]), 'g4', dynamic([]), true, 'looks',
             'u1', 'Rex', 'a Gold of what eve said', 'fact', datetime(2026-12-01), datetime(2026-12-01), dynamic(['t9']), dynamic(['t9|EveSummary|0']), datetime(2026-12-02), dynamic([]), 'g5', dynamic([]), true, 'looks'];
         let GoldComparisons = datatable(UserId:string, MemoryId:string, NearIds:dynamic, GoldId:string, Compared:datetime)[
-            'u1', 's1', dynamic(['s3', 's4']), '', datetime(2026-12-11), 'u1', 's6', dynamic(['s1']), 'gone', datetime(2026-12-11)];
+            'u1', 's1', dynamic(['s3', 's4']), '', datetime(2026-12-11), 'u1', 's6', dynamic(['s1']), 'gone', datetime(2026-12-11),
+            'u1', 's10', dynamic(['s1']), '', datetime(2026-12-11), 'u1', 's10', dynamic(['s1']), '', datetime(2026-12-12)];
         let EntityVectors = union (SilverChunks | project Chunk), (GoldChunks | project Chunk) | distinct Chunk | project Entity = Chunk, Embedding = dynamic([1.0, 0.0]), Created = datetime(2026-12-12);
 
         """;

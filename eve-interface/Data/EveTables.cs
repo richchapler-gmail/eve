@@ -41,7 +41,7 @@ public static class EveTables
     // What Re-Chunk kept out of Silver, each with the gate it failed.
     public const string SilverQuarantine = "SilverQuarantine";
 
-    // Gold: a memory married from several that say the same, a version a row and a GoldId's newest current; and, until they are retired, a subject's distilled facts, its newest distillation current.
+    // Gold: what is so of one subject and topic, from one memory or several, a version a row and a GoldId's newest current; and, until they are retired, a subject's distilled facts, its newest distillation current.
     public const string GoldChunks = "GoldChunks";
 
     // Each look back from a memory for others of the same matter, with those it was compared with, so none is paid for twice.

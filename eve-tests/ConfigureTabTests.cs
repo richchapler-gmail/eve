@@ -1016,7 +1016,7 @@ public sealed class InstructionsTabTests
         Assert.Equal(("Joined with 1", "Alex takes Rex to the lake.", "s1,try"), (one["message"]!.GetValue<string>(), one["gold"]!["memory"]!.GetValue<string>(), string.Join(",", one["gold"]!["silverIds"]!.AsArray().Select(id => id!.GetValue<string>()).Order(System.StringComparer.Ordinal))));
 
         var (alone, _) = await TryAsync(Trier([]), TrySaid);
-        Assert.Equal("Nothing is close to it, so no model was asked.", alone["gold"]!["memories"]![0]!["message"]!.GetValue<string>());
+        Assert.Equal("Nothing is left beside it, and no prompt in use names what it is of.", alone["gold"]!["memories"]![0]!["message"]!.GetValue<string>());
     }
 
     // Words not saved run in place of the saved ones, on the very replies the saved ones were given up to there, so what differs is what the change did.

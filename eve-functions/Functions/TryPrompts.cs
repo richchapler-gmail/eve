@@ -195,11 +195,9 @@ public sealed class TryPrompts
                 var made = await Task.WhenAll(looked.Select(async (memory, at) =>
                 {
                     IReadOnlyList<GoldMaking.Source> sources = [new GoldMaking.Source("M1", GoldMaking.Silver, PromptTrial.TranscriptId, memory.Memory, memory.Kind, saidAt, saidAt, [], [PromptTrial.TranscriptId], 1) { Who = userId }, .. GoldMaking.Read(near[at], 2)];
-                    if (sources.Count < GoldMaking.FewestSources)
-                        return (JsonNode)One(sources, [], GoldMaking.Nothing);
                     var (went, draft, met) = await GoldTools.MarryAsync((prompt, given, token) => steps.AskAsync(prompt, given, GoldMaking.MaxTokens, token), userId, sources, prompts, pairs,
                         async pairId => GoldMaking.Read(await _query(GoldMaking.PairQuery(userId, pairId), cancellationToken).ConfigureAwait(false), 1).FirstOrDefault(), cancellationToken).ConfigureAwait(false);
-                    return One(met, went, draft);
+                    return (JsonNode)One(met, went, draft);
                 })).ConfigureAwait(false);
                 gold["memories"] = new JsonArray(made);
 
@@ -207,7 +205,7 @@ public sealed class TryPrompts
                 {
                     var stands = GoldMaking.Stands(draft) ? GoldMaking.Married(userId, sources, draft) : null;
                     var one = GoldMaking.Json(sources, went, draft, stands);
-                    one["message"] = stands is null ? GoldMaking.WhyNone(sources, draft) : $"Joined with {draft.Sources.Count - 1}";
+                    one["message"] = stands is null ? GoldMaking.WhyNone(sources, draft) : GoldMaking.MadeOf(draft);
                     return one;
                 }
             }
