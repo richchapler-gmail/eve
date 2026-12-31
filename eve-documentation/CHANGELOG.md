@@ -10,6 +10,19 @@ The tiny line is one primitive, trendLine, which an evaluation's scores are draw
 A failed try over made-up rows names itself, where it printed braces (q-8bc473e224).
 Diagram: the Recall Rule Set's boxes and their names are the ones drawn; no change.
 Substrate: Azure one tool more; Data Explorer unchanged; code about 190 lines more; tests 4 more (10 cases), one browser test changed.
+
+### 2026-12-30 · Build 1.2026.1230.2036 · Testing: Prompt Walk Waits Right
+
+Queue item q-5374e63e8e. The walk through the Prompts page in a real browser pressed Copy and gave the clipboard 20 milliseconds to answer. On GitHub's machine that was too few four times in one evening, so main's build and finished changes failed over nothing. It waits now until the step says Copied or Not copied, five seconds at most. A clipboard slowed on purpose failed it the same way before and not after.
+Diagram: no box touched.
+Substrate: Azure unchanged; Data Explorer unchanged; code unchanged; no test more, one made to wait.
+
+### 2026-12-30 · Build 1.2026.1230.2020 · Interface: Lines Miss The Headings
+
+Queue item q-3ccf388f18. On Node Creation the line to a word that Silver made is no longer drawn through the prompts that stand before it, where it ran across "1. Judge" and read as crossed out. It stops at the box's edge and goes on where the prompts end. In Bronze Chunk a memory scrolled out of sight holds its line to the edge of its own half, and not to the prompts above it. Found while Three Flows, Three Tabs was read.
+Diagram: no box touched.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 1 line more; one browser test extended, and an answer it worked out twice is worked out once.
+
 ### 2026-12-30 · Build 1.2026.1230.2001 · Interface: Information Icon Opens Drawings
 
 Queue item q-4c664ef0a6, its first part. A small i now stands beside what eve can explain, and a press opens the explanation over the page: a few words, its drawing and a link to more in Documentation. It opens in the one popup the photos brought, wide on a desk and the whole window on a phone. The i is the Button Primitive with a drawn icon, shown on Interface, Button.
