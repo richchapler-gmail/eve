@@ -2180,6 +2180,23 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             Assert.StartsWith($".create-or-alter function with (folder = \"ingestion\"", commands[^1], StringComparison.Ordinal);
     }
 
+    // A copy another change was tried on takes this one's schema: only what nobody here declares goes, and never from the live eve, whose columns hold the owner's data.
+    [Theory]
+    [InlineData(true, "Subject:string, Topic:string", 3, "a copy with two columns of another's try, dropped, then the function")]
+    [InlineData(true, "", 0, "a copy with its own columns alone")]
+    [InlineData(false, "Subject:string", 0, "the live eve, left for the owner's yes")]
+    public void OnlyACopyForgetsATriedColumn(bool testCopy, string left, int expected, string equivalenceClass)
+    {
+        var table = DataExplorerTables.Tables().Single(definition => definition.Name == EveTables.PromptSteps);
+        var live = DataExplorerSchemaScript.ColumnNames(string.Join(", ", [.. table.Columns, left]));
+
+        var commands = DataExplorerSchemaScript.LeftoverCommands(testCopy, table.Name, table.Columns, live, DataExplorerTables.RoutingFunctionCommand(table.Name));
+
+        Assert.True(commands.Count == expected, $"{equivalenceClass}: {string.Join(" / ", commands)}");
+        if (expected > 0)
+            Assert.Equal([".drop column PromptSteps.Subject ifexists", ".drop column PromptSteps.Topic ifexists", DataExplorerTables.RoutingFunctionCommand(table.Name)], commands);
+    }
+
     // Every ordered drop names a column the schema no longer declares, so the script never adds it back.
     [Fact]
     public void EveryColumnDropIsAColumnNoLongerDeclared()
@@ -4012,19 +4029,27 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.EndsWith("Last Updated: 7:08:09 AM", widgets.GetProperty("toDo").GetString(), StringComparison.Ordinal);
     }
 
-    // Hearth's pictures come a page at a time after the photos eve has words for, one with both on one card, and one pressed is drawn larger until pressed again.
+    // Every photo is one Polaroid of one size. Hearth's come a page at a time after those eve has words for, one with both on one card, and one pressed opens over the page.
     [Fact]
     public async Task ThePhotosPageShowsThePicturesOnHearth()
     {
         using var seen = System.Text.Json.JsonDocument.Parse(await PagesWalked.Value);
         var photos = seen.RootElement.GetProperty("photos");
 
-        Assert.Equal("[[false,true,false],[true,false,true]]", photos.GetProperty("first").GetRawText()); // each card's picture hidden, words, and why not drawn
-        Assert.Equal(("Photos: 1 | On Hearth: 3 of 3", false), (photos.GetProperty("status").GetString(), photos.GetProperty("more").GetBoolean()));
-        Assert.Equal("2026-11-02 08:30dock.jpg", photos.GetProperty("last").GetString());
-        Assert.Equal((1, true), (photos.GetProperty("expanded").GetInt32(), photos.GetProperty("collapsed").GetBoolean()));
+        // Each picture hidden or not, and why: brought by the first page, asked for by name, gone, and one Hearth can't draw.
+        Assert.Equal("""[[false,"Reading from Hearth"],[false,"Reading from Hearth"],[true,"Not read from Hearth: Hearth has no picture of that name"],[true,"Not drawn"]]""", photos.GetProperty("first").GetRawText());
+        Assert.Equal(["Lake Day / Rex / Rex swims", "Old Barn / Alex \u00b7 Oslo \u00b7 Taken about Jul 4, 2025 / A long day at the barn. A long day at th", "Lost / Taken Jul 2025 / Gone", "File from Dec 1"],
+            photos.GetProperty("words").EnumerateArray().Select(each => each.GetString()));
+        Assert.Equal(1, photos.GetProperty("sizes").GetInt32()); // every one the same size, however long its words
+        Assert.Equal(("Photos: 3 | On Hearth: 3 of 3", false), (photos.GetProperty("status").GetString(), photos.GetProperty("more").GetBoolean()));
+        Assert.Equal("Taken Nov 2 8:30 AM", photos.GetProperty("last").GetString());
+        Assert.Equal("""{"white":"rgb(255, 255, 255)","name":true,"others":true,"centered":true}""", photos.GetProperty("looks").GetRawText());
+        // Opened, the whole picture is larger, in the window, and the cards behind neither move nor grow.
+        Assert.Equal("""{"words":"Taken Nov 2 8:30 AM","still":true,"small":true,"whole":true,"fits":true,"larger":true}""", photos.GetProperty("opened").GetRawText());
+        Assert.Equal("[true,true,true]", photos.GetProperty("closed").GetRawText()); // by its x, by Escape and by a press outside it
+        Assert.Equal(["No file chosen", "lake.jpg", "1"], photos.GetProperty("chosen").EnumerateArray().Select(each => each.GetString())); // the page's own button opens the same choosing
         Assert.Equal(0, photos.GetProperty("spilling").GetInt32()); // no card runs over the one beneath it
-        Assert.Equal(["list_hearth_photos 1", "list_hearth_photos 2", "get_hearth_photo dock.jpg"], photos.GetProperty("asked").EnumerateArray().Select(each => each.GetString()));
+        Assert.Equal(["list_hearth_photos 1", "get_hearth_photo barn.jpg", "get_hearth_photo gone.jpg", "list_hearth_photos 2", "get_hearth_photo dock.jpg"], photos.GetProperty("asked").EnumerateArray().Select(each => each.GetString()));
     }
 
     // The Spike draws a turn as the Recall Rule Set is drawn, its boxes by the page's names: all of it at a high level, then recall, chunks and nodes each in
@@ -4078,14 +4103,14 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         var trial = spike.GetProperty("trial");
         Assert.Equal(["User Prompt", "Bronze Chunk", "Silver Chunk", "Gold Chunk", "Response"], Texts(trial.GetProperty("boxes")));
-        Assert.Equal(["1. Listen"], Texts(trial.GetProperty("inBronze"))); // each prompt inside its tier's box, in the order they run
-        Assert.Equal(["1. Find", "2. Write"], Texts(trial.GetProperty("inSilver")));
+        Assert.Equal(["1. Listen: 900 ms"], Texts(trial.GetProperty("inBronze"))); // each prompt inside its tier's box, in the order they run
+        Assert.Equal(["1. Find: 900 ms", "2. Write: 900 ms"], Texts(trial.GetProperty("inSilver")));
         Assert.Equal(["1. Judge"], Texts(trial.GetProperty("inNodes")));
         Assert.Equal(["User Prompt", "Bronze Node", "Silver Node", "Gold Node", "Response"], Texts(trial.GetProperty("nodes")));
         Assert.Equal(["prompt: 300 ms", "bronzeChunk: 900 ms", "silverChunk: 1.8 s", "goldChunk: not timed", "response: not timed"], Texts(trial.GetProperty("stepFeet")));
         Assert.All(["pull: 3.6 s < >", "bronzeChunk: 900 ms", "silverChunk: 1.8 s", "silverNode: not timed"], foot => Assert.Contains(foot, Texts(trial.GetProperty("feet"))));
         Assert.Contains("the shed", trial.GetProperty("gave").GetString(), StringComparison.Ordinal);
-        Assert.Contains("$0.0012, 0.9 seconds", trial.GetProperty("gave").GetString(), StringComparison.Ordinal);
+        Assert.Contains("$0.0012", trial.GetProperty("gave").GetString(), StringComparison.Ordinal);
         Assert.Equal(["Alex asked about the shed", "Alex wonders if the shed is green"], Texts(trial.GetProperty("lit")));
         Assert.StartsWith("A try stops here", Texts(trial.GetProperty("all"))[0], StringComparison.Ordinal);
         Assert.Equal("1 statement", Texts(trial.GetProperty("all"))[1]);
@@ -4095,6 +4120,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         var kept = trial.GetProperty("kept");
         Assert.Equal(["User Prompt", "Bronze Chunk", "Silver Chunk", "Gold Chunk", "Response"], Texts(kept.GetProperty("boxes")));
         Assert.Equal(["User Prompt", "Bronze Node", "Silver Node", "Gold Node", "Response"], Texts(kept.GetProperty("nodes")));
+        Assert.Equal(["1. Find: 1.2 s", "2. Check: 3.0 s"], Texts(kept.GetProperty("inside"))); // one answer's steps are one call, and what was asked side by side one stretch
+        Assert.Equal(["1. Judge", "2. Group"], Texts(kept.GetProperty("insideNodes"))); // made before calls were timed, so nothing is said of a time
         // Its words, what it was given, what it answered and what came of that.
         string[] found = ["Prompt", "Find <b>what</b> matters.", "ran on version 1; these are version 2's words", "Response: the M1: Result: Worth remembering, so it goes on to be written", "Response: the M2\nmomentary: Result: Left out, it goes no further"];
         Assert.Equal(found, Texts(kept.GetProperty("find")));
@@ -4102,8 +4129,9 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             "Given: It is green.: Response: The shed is green.: Result: These are the memory's words now, in place of the old", "1 found right and passed on as it was"], Texts(kept.GetProperty("check")));
         Assert.Equal(["Given: my: Response: a pointer: Result: Not a node, since it names no thing", "one word had no verdict", "Thing", "shed"], Texts(kept.GetProperty("judge")));
         Assert.Equal(["Given: shed, sheds: Response: shed (place): Result: One node in place of these", "Kept as it was", "oslo (place)"], Texts(kept.GetProperty("group")));
-        Assert.Equal([.. found, "$0.0012, 0.9 seconds"], Texts(kept.GetProperty("tried"))); // a try tells it the same way
-        Assert.Equal("[true,true]", kept.GetProperty("whole").GetRawText()); // a prompt pressed is read whole, and leads nowhere
+        Assert.Equal([.. found, "$0.0012"], Texts(kept.GetProperty("tried"))); // a try tells it the same way
+        Assert.Equal("[true,true,true]", kept.GetProperty("whole").GetRawText()); // a prompt pressed is read whole, and leads nowhere; Enter makes it short again
+        Assert.Equal("[true]", kept.GetProperty("twice").GetRawText()); // a statement said twice hides no other statement's line
         Assert.Equal(["Alex asked about the shed", "The shed is green", "The shed stays green"], Texts(kept.GetProperty("word"))); // a word leads to the statements that hold it
         Assert.True(kept.GetProperty("nowhere").GetBoolean()); // and one no statement holds dims nothing
         Assert.Equal(0, kept.GetProperty("wrong").GetInt32());
@@ -4843,7 +4871,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         string page = WebInterface.Page("o", "m", "h");
 
         Assert.Contains("{ group: \"Manage\", name: \"Interface\", id: \"interface\", load: () => openInterfaceTab(keptInterfaceTab()), open: child => openInterfaceTab(child || keptInterfaceTab()) },", page, StringComparison.Ordinal);
-        Assert.Contains("<div class=\"tabs\" id=\"interfaceTabs\"><button class=\"current\" data-tab=\"spacing\">Spacing</button><button data-tab=\"pill\">Pill</button><button data-tab=\"gap\">Gap</button><button data-tab=\"filter\">Filter</button><button data-tab=\"button\">Button</button><button data-tab=\"font\">Fonts</button><button data-tab=\"colour\">Colours</button></div>", page, StringComparison.Ordinal);
+        Assert.Contains("<div class=\"tabs\" id=\"interfaceTabs\"><button class=\"current\" data-tab=\"spacing\">Spacing</button><button data-tab=\"pill\">Pill</button><button data-tab=\"gap\">Gap</button><button data-tab=\"filter\">Filter</button><button data-tab=\"button\">Button</button><button data-tab=\"photo\">Photo</button><button data-tab=\"font\">Fonts</button><button data-tab=\"colour\">Colours</button></div>", page, StringComparison.Ordinal);
         Assert.Contains("corner: { variable: \"--corner-radius\", steps: { \"-1\": \"0px\", \"0\": \"6px\", \"1\": \"12px\" } },", page, StringComparison.Ordinal);
         // Outline was .5px before it was a setting, so a browser that never picked one keeps Thin rather than thickening every line.
         Assert.Contains("Object.entries({ spacing: \"0\", corner: \"0\", outline: \"-1\" })", page, StringComparison.Ordinal);
