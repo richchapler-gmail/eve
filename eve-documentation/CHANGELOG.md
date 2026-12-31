@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-30 · Build 1.2026.1230.2310 · Memory: Search Plans Once
+### 2026-12-30 · Build 1.2026.1230.2308 · Memory: Search Plans Once
 
 Queue item q-9611de3b4e. The search for memories takes less of a prompt's wait and brings back the same ones. Data Explorer plans a name again wherever it is used, kept or not, and timed part by part over the owner's own memories, about eight tenths of a second of two went after every memory was already found: the answer named them three times, to spread the scores, to keep the closest and to draw which node led where. The read now ends with the memories, each once, and the function app does those three sums from them.
 The read before it, which matches the words to nodes, named what it matched four times since The Better One Alone, and each brought every word's whole vector with it. It names them once: a better node and the sayings behind it are sorted together, so a saying already taken stands right under what took it.
