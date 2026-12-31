@@ -2,6 +2,14 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-30 · Build 1.2026.1230.1932 · Interface: Approve All Shows
+
+Queue item q-e63f078530. Approve All is there whenever two or more things wait, on the web page's Pending Approval and on the panel by the clock alike. Since 1.2026.1226.1311 it showed only when it could cover two, so with one it covered and one it did not there was no button and nothing said why. When some are left out it now says how many it covers, as Approve 1 of 2, and when it covers none it stands but is held; why is on its hover, and on the panel in the line beneath the questions, since a held button shows no hover there. The rule and the button's words are written once, in ApproveAllRules and ApprovalList.
+What it covers of the questions is still only a finished change going live. Left for a press of its own, besides what was before: one that says it cannot be undone, one that costs money, and one that would let eve go on without his press or changes how his yes or her rules work. A first form covered any question that said it could be undone; the Security Manager and eve both found wordings that slipped past, so an ordinary question keeps its own Yes.
+A question that says it cannot be undone now takes a second press by itself too.
+Diagram: no box touched.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 30 lines more; tests 13 cases more.
+
 ### 2026-12-30 · Build 1.2026.1230.2020 · Interface: Lines Miss The Headings
 
 Queue item q-3ccf388f18. On Node Creation the line to a word that Silver made is no longer drawn through the prompts that stand before it, where it ran across "1. Judge" and read as crossed out. It stops at the box's edge and goes on where the prompts end. In Bronze Chunk a memory scrolled out of sight holds its line to the edge of its own half, and not to the prompts above it. Found while Three Flows, Three Tabs was read.
