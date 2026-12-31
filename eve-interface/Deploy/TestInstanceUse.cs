@@ -719,6 +719,10 @@ public static class TestInstanceUse
         string told = $"{output?["message"]}: {string.Join(" / ", each.Select(memory => $"{memory.Near} close, {memory.Says}{(memory.Gold is null ? string.Empty : $": {memory.Gold}")}"))}";
         // What each prompt replied, since one that is not followed shows nowhere else.
         told += string.Concat((output?["memories"] as JsonArray ?? []).Select((memory, at) => $"\n    {at + 1}. {string.Join("\n       ", (memory?["steps"] as JsonArray ?? []).Select(step => $"{step?["prompt"]}: {OneLine(step?["reply"]?.ToString())}"))}"));
+        // Known by its subject and topic wherever its memories were judged and named, so one without both was joined on nobody's word.
+        if ((output?["memories"] as JsonArray ?? []).Any(memory => memory?["gold"] is JsonObject gold && !GoldMaking.IsPair(gold["subject"]?.ToString() ?? string.Empty, gold["topic"]?.ToString() ?? string.Empty)
+            && (memory["steps"] as JsonArray ?? []).Any(step => step?["reply"]?.ToString().Contains("\"memories\"", StringComparison.Ordinal) == true)))
+            return (Outcome.Failed, $"200, a Gold of no subject and topic: {told}");
         return each.Any(memory => memory.Steps > 0) && each.All(memory => !memory.Says.StartsWith(GoldMaking.FailedPrefix, StringComparison.Ordinal)) ? (Outcome.Answered, told) : (Outcome.Failed, $"200, without a memory looked back from: {told}");
     }
 
