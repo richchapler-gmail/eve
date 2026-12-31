@@ -292,6 +292,7 @@
 
 // One row per model call, stored as tokens and never money: decision-costs-store-tokens-and-money-is-derived-on-read.
 // Cache tokens are parts of InputTokens, not additions to it: decision-token-counts-split-input-and-output-with-cache-inside-input.
+// TranscriptIds holds every turn the call was made for, and TranscriptId the turn when it was for one alone.
 .create-merge table Costs (
 	Timestamp: datetime,
 	CallId: string,
@@ -303,7 +304,8 @@
 	CacheReadTokens: int,
 	OutputTokens: int,
 	Measured: bool,
-	TranscriptId: string
+	TranscriptId: string,
+	TranscriptIds: dynamic
 )
 
 // One row per turn: the model each stage ran on, whether that was the baseline or something a caller asked for instead, and how the row came to be known.
@@ -1035,7 +1037,7 @@ Heuristics
 .alter table ExcludedWords docstring "The words kept out of the graph, a row per change, a word's newest row in force."
 .alter table Edges docstring "One row per verb with the nearest noun on either side of it in its sentence."
 .alter table Locations_GeoNames docstring "GeoNames' continents, countries and regions, a row per name a place goes by, loaded by Import."
-.alter table Costs docstring "One row per model call: its tokens, never its money."
+.alter table Costs docstring "One row per model call: its tokens, never its money, and every turn it was made for."
 .alter table TurnConfigurations docstring "One row per turn: the model each of its stages ran on."
 .alter table Rates docstring "What each model costs a million tokens, a row per price from the day it took effect."
 .alter table Instructions docstring "Every saved version of every instruction, a row per save, the newest in force."

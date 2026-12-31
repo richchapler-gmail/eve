@@ -1405,6 +1405,15 @@ public class DeploySurfaceTests
         Assert.Contains(maas.Data.EveTables.SilverChunks, maas.Purge.PurgeRecordedData.Transcripts.Tables);
     }
 
+    // What a call cost goes with the turn it was for, or with any of the several it was for; one that was for no turn is no one's and stays.
+    [Fact]
+    public void ACostIsPurgedWithAnyTurnItWasFor()
+    {
+        Assert.Equal("TranscriptId in (\"t1\") or array_length(set_intersect(TranscriptIds, dynamic([\"t1\"]))) > 0", maas.Purge.PurgeRecordedData.TurnPredicate(maas.Data.EveTables.Costs, "\"t1\""));
+        Assert.Equal("isnotempty(TranscriptId) or array_length(TranscriptIds) > 0", maas.Purge.PurgeRecordedData.OtherTurnsPredicate(maas.Data.EveTables.Costs, []));
+        Assert.Equal("(isnotempty(TranscriptId) and TranscriptId !in (\"t1\")) or array_length(set_difference(TranscriptIds, dynamic([\"t1\"]))) > 0", maas.Purge.PurgeRecordedData.OtherTurnsPredicate(maas.Data.EveTables.Costs, ["t1"]));
+    }
+
     // The audit's own examples say so, and a line that does is never a finding.
     [Fact]
     public void ALineMarkedAsTheAuditsOwnExampleIsNoFinding()

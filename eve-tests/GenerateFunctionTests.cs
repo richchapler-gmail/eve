@@ -576,16 +576,27 @@ public sealed class GenerateFunctionTests
     [Fact]
     public void The_cost_record_carries_the_call_as_the_costs_row_holds_it()
     {
+        var row = CostRecord();
+
+        // A record compares a list by reference, so the list is compared by itself.
         Assert.Equal(
-            new maas.Data.CostCapture(new DateTimeOffset(2026, 10, 2, 12, 0, 0, TimeSpan.Zero), "abc123", "submit", "relay", "claude-haiku-4-5-20251001", 273, 1, 2, 125, true, "turn-1"),
-            CostRecord());
+            new maas.Data.CostCapture(new DateTimeOffset(2026, 10, 2, 12, 0, 0, TimeSpan.Zero), "abc123", "submit", "relay", "claude-haiku-4-5-20251001", 273, 1, 2, 125, true, "turn-1", row.TranscriptIds),
+            row);
+        Assert.Equal(["turn-1"], row.TranscriptIds);
     }
 
     // Without the turn, a Costs row cannot be joined back to the turn that caused it.
     [Theory]
-    [InlineData("turn-77")] // a turn other than the fixture's default
-    public void The_turn_the_call_was_made_for_reaches_the_row(string turnId)
-        => Assert.Equal(turnId, CostRecord(turnId: turnId).TranscriptId);
+    [InlineData("turn-77", null, "turn-77", "turn-77")] // the one turn it answered
+    [InlineData("", "turn-1", "turn-1", "turn-1")] // a memory of one turn
+    [InlineData("", "turn-1,turn-2,turn-1", "", "turn-1,turn-2")] // a memory of several, none of which it cost alone
+    [InlineData("", null, "", "")] // a call for no turn
+    public void The_turns_the_call_was_made_for_reach_the_row(string turnId, string? turnIds, string alone, string all)
+    {
+        var row = CostRecord(turnId: turnId, turnIds: turnIds?.Split(','));
+
+        Assert.Equal((alone, all), (row.TranscriptId, string.Join(",", row.TranscriptIds)));
+    }
 
     // An unmeasured call is recorded as unmeasured, never as free.
     [Fact]
@@ -1676,7 +1687,7 @@ public sealed class GenerateFunctionTests
             ["error"] = new JsonObject { ["type"] = errorType, ["message"] = message },
         }.ToJsonString();
 
-    private static maas.Data.CostCapture CostRecord(string caller = "submit", string turnId = "turn-1", JsonObject? usage = null)
+    private static maas.Data.CostCapture CostRecord(string caller = "submit", string turnId = "turn-1", JsonObject? usage = null, IReadOnlyList<string>? turnIds = null)
         => GenerateModelCall.BuildCostRecord(
             new DateTimeOffset(2026, 10, 2, 12, 0, 0, TimeSpan.Zero), "abc123", caller, "relay", "claude-haiku-4-5-20251001",
             usage ?? new JsonObject
@@ -1687,7 +1698,7 @@ public sealed class GenerateFunctionTests
                 ["outputTokens"] = 125,
                 ["measured"] = true,
             },
-            turnId);
+            turnId, turnIds);
 
     private static JsonObject Result(bool ok, string? usage)
         => new() { ["ok"] = ok, ["usage"] = usage is null ? null : JsonNode.Parse(usage) };

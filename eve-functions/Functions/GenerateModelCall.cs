@@ -456,9 +456,11 @@ public static partial class GenerateModelCall
         string? channel,
         string? model,
         JsonObject? usage,
-        string? turnId = "")
+        string? turnId = "",
+        IReadOnlyList<string>? turnIds = null)
     {
         usage ??= new JsonObject();
+        var turns = (turnIds ?? []).Append(turnId ?? string.Empty).Where(id => id.Length > 0).Distinct(StringComparer.Ordinal).ToArray();
         return new maas.Data.CostCapture(
             timestamp,
             callId,
@@ -470,7 +472,8 @@ public static partial class GenerateModelCall
             WholeNumber(usage["cacheReadInputTokens"]),
             WholeNumber(usage["outputTokens"]),
             JsonKinds.IsTruthy(usage["measured"]),
-            turnId ?? string.Empty);
+            turns.Length == 1 ? turns[0] : string.Empty,
+            turns);
     }
 
     // Python's int(value or 0).
@@ -559,7 +562,8 @@ public sealed record GenerateArguments(
     string? TurnId,
     string? Thinking = null,
     IReadOnlyList<ConversationTurn>? Thread = null,
-    string? ThreadMode = null)
+    string? ThreadMode = null,
+    IReadOnlyList<string>? TurnIds = null)
 {
     public static GenerateArguments FromWire(JsonObject body)
     {

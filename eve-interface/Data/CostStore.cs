@@ -141,7 +141,7 @@ public sealed class DataExplorerCostStore
             // Missing historical values read as measured because every writer has always set this flag.
             row.Bool("Measured") ?? true,
             row.Text("CallId") ?? string.Empty,
-            row.Text("TranscriptId") ?? string.Empty)).ToList();
+            row.Text("TranscriptId") ?? string.Empty) { TurnIds = row.Strings("TranscriptIds") }).ToList();
     }
 
     // Query the whole rates table so each call is priced against the row that was effective when it ran.
@@ -171,23 +171,4 @@ public sealed class DataExplorerCostStore
     }
 
     // KustoTable centralizes the shared row reader so stores cannot drift on JsonDocument lifetime handling.
-}
-
-// Write path for the Costs table, using KustoStore only for shared transport, auth and retry behavior.
-// The write stays best effort: a failed cost row must not fail the call it was recording.
-public sealed class DataExplorerCostSink(KustoStore transport, string table)
-{
-    public async Task<bool> WriteAsync(IReadOnlyList<CostEntry> entries, CancellationToken cancellationToken = default)
-    {
-        if (entries.Count == 0)
-            return true;
-
-        // Batch rows into one ingest command because the fixed per-command overhead dominates this path.
-        string command = KustoRowRenderer.RenderCosts(entries, table);
-        await transport.ExecuteCommandAsync(command, cancellationToken).ConfigureAwait(false);
-        return true;
-    }
-
-    public Task<bool> WriteAsync(CostEntry entry, CancellationToken cancellationToken = default)
-        => WriteAsync([entry], cancellationToken);
 }

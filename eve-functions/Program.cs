@@ -370,7 +370,7 @@ public static class Program
         ClockTries Tries(string job) => new(new ReadingStorage(FunctionSettings.Required(Environment.GetEnvironmentVariable(FunctionSettings.StorageAccountSetting), FunctionSettings.StorageAccountSetting),
             StorageContainers.Named(ReadingStorage.ContainerName, Environment.GetEnvironmentVariable(StorageContainers.PrefixSetting)), credential), job, GoldMaking.MostWaited);
         services.AddSingleton(provider => new NodeTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()),
-            (model, instruction, prompt, token) => ModelWithUsageThrough(provider, model, NodeMaking.MaxTokens, instruction.Caller, ModelThinking.Low)(instruction, prompt, token),
+            (model, instruction, prompt, turnIds, token) => ModelWithUsageThrough(provider, model, NodeMaking.MaxTokens, instruction.Caller, ModelThinking.Low, turnIds)(instruction, prompt, token),
             provider.GetRequiredService<JobModelTools>().ForAsync, new EmbedTexts(embed.EmbedAsync),
             provider.GetRequiredService<SendEvent>().SendAsync, provider.GetRequiredService<SendEvent>().SendWholeAsync, prompts: provider.GetRequiredService<PromptTools>().InForceAsync, tries: Tries(NodeMaking.GoldFunctionName)));
         // Small, the owner's choice of December 29, 2026, whatever Re-Chunk is set to, at the effort its words were tried at.
@@ -379,14 +379,14 @@ public static class Program
             string model = EvaluationTools.EmbeddedCatalog().OfSize(ModelSizes.Small)?.Model ?? throw new InvalidOperationException("No model is behind the size Small, so no Silver can be made.");
             return new SilverTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()),
                 // A prompt whose row names a size of its own runs on that.
-                (prompt, given, token) => ModelThrough(provider, JobModels.HeldModel(prompt.Job, EvaluationTools.EmbeddedCatalog()) ?? model, SilverMaking.MaxTokens, SilverMaking.Caller, ModelThinking.Low)(prompt, given, token),
+                (prompt, given, turnIds, token) => ModelThrough(provider, JobModels.HeldModel(prompt.Job, EvaluationTools.EmbeddedCatalog()) ?? model, SilverMaking.MaxTokens, SilverMaking.Caller, ModelThinking.Low, turnIds)(prompt, given, token),
                 model, new EmbedTexts(embed.EmbedAsync), provider.GetRequiredService<SendEvent>().SendWholeAsync, provider.GetRequiredService<PromptTools>().InForceAsync,
                 nodes: provider.GetRequiredService<NodeTools>().FollowAsync,
                 claims: new TurnClaims(TurnStorage()), turnsSaid: provider.GetRequiredService<TurnsSaid>());
         });
         services.AddSingleton(provider => new GoldTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()),
-            (prompt, given, token) => ModelThrough(provider, JobModels.HeldModel(prompt.Job, EvaluationTools.EmbeddedCatalog()) ?? throw new InvalidOperationException($"No model is behind {prompt.Job.Name}, so no Gold can be made."),
-                GoldMaking.MaxTokens, GoldMaking.Caller, ModelThinking.Low)(prompt, given, token),
+            (prompt, given, turnIds, token) => ModelThrough(provider, JobModels.HeldModel(prompt.Job, EvaluationTools.EmbeddedCatalog()) ?? throw new InvalidOperationException($"No model is behind {prompt.Job.Name}, so no Gold can be made."),
+                GoldMaking.MaxTokens, GoldMaking.Caller, ModelThinking.Low, turnIds)(prompt, given, token),
             provider.GetRequiredService<PromptTools>().InForceAsync, prompt => JobModels.HeldModel(prompt.Job, EvaluationTools.EmbeddedCatalog()) ?? string.Empty,
             new EmbedTexts(embed.EmbedAsync), provider.GetRequiredService<SendEvent>().SendWholeAsync, tries: Tries(GoldMaking.ToolName)));
         // The words typed on the Prompts page, put through the same steps; what it is given can write a Costs row and nothing else.
@@ -426,9 +426,10 @@ public static class Program
     }
 
     // A model call through fnGenerate, so it writes its own Costs row under its Caller, such as distill-chunks.
-    static Func<string, string, CancellationToken, Task<(string Text, string Error)>> ModelThrough(IServiceProvider provider, string model, int maxTokens, string caller, string thinking = ModelThinking.Off)
+    static Func<string, string, CancellationToken, Task<(string Text, string Error)>> ModelThrough(IServiceProvider provider, string model, int maxTokens, string caller, string thinking = ModelThinking.Off,
+        IReadOnlyList<string>? turnIds = null)
     {
-        var call = ModelWithUsageThrough(provider, model, maxTokens, caller, thinking);
+        var call = ModelWithUsageThrough(provider, model, maxTokens, caller, thinking, turnIds);
         return async (instruction, prompt, token) =>
         {
             var (text, error, _, _) = await call(instruction, prompt, token).ConfigureAwait(false);
@@ -439,9 +440,9 @@ public static class Program
     // A model call through fnGenerate that also hands back its tokens, so a tool can show what one run used beside its Costs row. Thinking is off:
     // Haiku thinks by default, and its thinking spent the whole of MaxTokens, leaving Re-Chunk an empty or cut-off reply.
     static Func<string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>> ModelWithUsageThrough(IServiceProvider provider, string model, int maxTokens, string caller,
-        string thinking = ModelThinking.Off)
+        string thinking = ModelThinking.Off, IReadOnlyList<string>? turnIds = null)
     {
-        var call = ModelWithEveryTokenThrough(provider, model, maxTokens, caller, thinking);
+        var call = ModelWithEveryTokenThrough(provider, model, maxTokens, caller, thinking, turnIds);
         return async (instruction, prompt, token) =>
         {
             var (text, error, usage) = await call(instruction, prompt, token).ConfigureAwait(false);
@@ -452,14 +453,16 @@ public static class Program
     private static long Tokens(System.Text.Json.Nodes.JsonObject? usage, string name) => usage?[name] is System.Text.Json.Nodes.JsonValue value && value.TryGetValue(out long count) ? count : 0;
 
     // The same call with its whole usage, those read from the cache and written to it apart, since each has a price of its own.
-    static Func<string, string, CancellationToken, Task<(string Text, string Error, System.Text.Json.Nodes.JsonObject? Usage)>> ModelWithEveryTokenThrough(IServiceProvider provider, string model, int maxTokens, string caller, string thinking)
+    // turnIds are the turns whose memory it makes, so what a turn cost can be added up; none for a call that is for no turn.
+    static Func<string, string, CancellationToken, Task<(string Text, string Error, System.Text.Json.Nodes.JsonObject? Usage)>> ModelWithEveryTokenThrough(IServiceProvider provider, string model, int maxTokens, string caller, string thinking,
+        IReadOnlyList<string>? turnIds = null)
         => async (instruction, prompt, token) =>
         {
             try
             {
                 var output = await provider.GetRequiredService<GenerateEntryPoints>().GenerateAsync(new GenerateArguments(
                     Prompt: prompt, Interpretation: string.Empty, Context: string.Empty, Model: model, MaxTokens: maxTokens,
-                    Instruction: instruction, Caller: caller, Channel: CostChannels.Automated, TurnId: null, Thinking: thinking), token).ConfigureAwait(false);
+                    Instruction: instruction, Caller: caller, Channel: CostChannels.Automated, TurnId: null, Thinking: thinking, TurnIds: turnIds), token).ConfigureAwait(false);
                 var usage = output["usage"] as System.Text.Json.Nodes.JsonObject;
                 if (!JsonKinds.IsTruthy(output["ok"]))
                     return (string.Empty, JsonKinds.StringOrNull(output["failure"]?["message"]) ?? "the model call failed", usage);

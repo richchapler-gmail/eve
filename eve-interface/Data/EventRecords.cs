@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -48,7 +49,8 @@ public sealed record CostCapture(
     long CacheReadTokens,
     long OutputTokens,
     bool Measured,
-    string TranscriptId);
+    string TranscriptId,
+    IReadOnlyList<string> TranscriptIds);
 
 public static class TranscriptRoles
 {

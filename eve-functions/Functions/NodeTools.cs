@@ -13,7 +13,7 @@ namespace maas.Functions;
 public sealed class NodeTools
 {
     private readonly Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> _query;
-    private readonly Func<string, ModelPrompt, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>> _ask;
+    private readonly Func<string, ModelPrompt, string, IReadOnlyList<string>, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>> _ask;
     private readonly Func<ModelJob, CancellationToken, Task<string>> _modelFor;
     private readonly EmbedTexts _embed;
     private readonly Func<IReadOnlyList<byte[]>, CancellationToken, Task> _sendRecords;
@@ -23,7 +23,7 @@ public sealed class NodeTools
     private readonly ClockTries? _tries;
 
     public NodeTools(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query,
-        Func<string, ModelPrompt, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>> ask, Func<ModelJob, CancellationToken, Task<string>> modelFor, EmbedTexts embed,
+        Func<string, ModelPrompt, string, IReadOnlyList<string>, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>> ask, Func<ModelJob, CancellationToken, Task<string>> modelFor, EmbedTexts embed,
         Func<IReadOnlyList<byte[]>, CancellationToken, Task> sendRecords, Func<IReadOnlyList<byte[]>, CancellationToken, Task<bool>> sendWhole, Func<DateTimeOffset>? now = null,
         Func<CancellationToken, Task<IReadOnlyList<PromptTable.Version>>>? prompts = null, ClockTries? tries = null)
     {
@@ -158,9 +158,10 @@ public sealed class NodeTools
         var versions = await _prompts(cancellationToken).ConfigureAwait(false);
         var prompts = await PromptsAsync(userId, nodes.SelectMany(node => NodeMaking.LastTurns(node.TranscriptIds)).Concat(known.SelectMany(node => NodeMaking.LastTurns(node.TranscriptIds))), cancellationToken).ConfigureAwait(false);
         long inputTokens = 0, outputTokens = 0;
+        var turnIds = nodes.SelectMany(node => node.TranscriptIds).Distinct(StringComparer.Ordinal).ToList();
         async Task<(string Text, string Error)> ask(ModelPrompt instruction, string given, CancellationToken token)
         {
-            var (text, error, readTokens, wroteTokens) = await _ask(model, instruction, given, token).ConfigureAwait(false);
+            var (text, error, readTokens, wroteTokens) = await _ask(model, instruction, given, turnIds, token).ConfigureAwait(false);
             (inputTokens, outputTokens) = (inputTokens + readTokens, outputTokens + wroteTokens);
             return (text, error);
         }
@@ -383,9 +384,10 @@ public sealed class NodeTools
         // Read once a making, so both prompts are of one moment.
         var versions = await _prompts(cancellationToken).ConfigureAwait(false);
         long inputTokens = 0, outputTokens = 0;
+        var turnIds = mentions.Select(mention => mention.TranscriptId).Distinct(StringComparer.Ordinal).ToList();
         async Task<(string Text, string Error)> ask(ModelPrompt instruction, string given, CancellationToken token)
         {
-            var (text, error, readTokens, wroteTokens) = await _ask(model, instruction, given, token).ConfigureAwait(false);
+            var (text, error, readTokens, wroteTokens) = await _ask(model, instruction, given, turnIds, token).ConfigureAwait(false);
             inputTokens += readTokens;
             outputTokens += wroteTokens;
             return (text, error);

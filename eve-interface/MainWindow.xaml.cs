@@ -49,9 +49,6 @@ public sealed partial class MainWindow : Window
     // The desktop's door to fnGenerate, which answers the turn: decision-fngenerate-is-the-one-model-door-and-never-retries.
     private GenerateClient? _generateClient;
 
-    // The Costs table's writer inside the application; null until a Kusto connection exists, which the Cost tab reports as nothing having happened yet.
-    private DataExplorerCostSink? _costSink;
-
     private SendEvent? _sendEvent;
     private DataExplorerLogStore? _logStore;
 

@@ -20,6 +20,9 @@ public sealed record CostEntry(
     string CallId = "",
     string TurnId = "")
 {
+    // Every turn the call was made for; empty for one that was for none, and for a row written before the column was.
+    public IReadOnlyList<string> TurnIds { get; init; } = [];
+
     // What was billed as fresh input: the cache numbers are a breakdown of InputTokens, so this is what is left after removing them.
     // Clamped at zero so an impossible split cannot produce a negative charge; HasImpossibleSplit reports it.
     public int UncachedInputTokens => Math.Max(0, InputTokens - CacheWriteTokens - CacheReadTokens);

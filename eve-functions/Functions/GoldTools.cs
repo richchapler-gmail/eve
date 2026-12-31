@@ -13,7 +13,7 @@ namespace maas.Functions;
 public sealed class GoldTools
 {
     private readonly Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> _query;
-    private readonly SilverTools.Ask _ask;
+    private readonly SilverTools.AskFor _ask;
     private readonly Func<CancellationToken, Task<IReadOnlyList<PromptTable.Version>>> _prompts;
     private readonly Func<ModelPrompt, string> _model;
     private readonly EmbedTexts _embed;
@@ -21,7 +21,7 @@ public sealed class GoldTools
     private readonly Func<DateTimeOffset> _now;
     private readonly ClockTries? _tries;
 
-    public GoldTools(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, SilverTools.Ask ask, Func<CancellationToken, Task<IReadOnlyList<PromptTable.Version>>> prompts,
+    public GoldTools(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, SilverTools.AskFor ask, Func<CancellationToken, Task<IReadOnlyList<PromptTable.Version>>> prompts,
         Func<ModelPrompt, string> model, EmbedTexts embed, Func<IReadOnlyList<byte[]>, CancellationToken, Task<bool>> sendWhole, Func<DateTimeOffset>? now = null, ClockTries? tries = null)
     {
         _query = query;
@@ -135,7 +135,7 @@ public sealed class GoldTools
             {
                 var near = GoldMaking.InHand(GoldMaking.Read(await _query(GoldMaking.NearQuery(userId, memory.Id, again: !keep), cancellationToken).ConfigureAwait(false), 2), married);
                 IReadOnlyList<GoldMaking.Source> sources = [memory with { Label = "M1" }, .. near];
-                (var steps, var draft, sources) = await MarryAsync(_ask, userId, sources, sent, [.. pairs, .. married.Values.Select(each => new GoldMaking.Pair(each.Who, each.Subject, each.Topic)).Where(pair => GoldMaking.IsPair(pair.Subject, pair.Topic))], OfPairAsync, cancellationToken).ConfigureAwait(false);
+                (var steps, var draft, sources) = await MarryAsync((prompt, given, token) => _ask(prompt, given, memory.TranscriptIds, token), userId, sources, sent, [.. pairs, .. married.Values.Select(each => new GoldMaking.Pair(each.Who, each.Subject, each.Topic)).Where(pair => GoldMaking.IsPair(pair.Subject, pair.Topic))], OfPairAsync, cancellationToken).ConfigureAwait(false);
                 var gold = GoldMaking.Stands(draft) ? GoldMaking.Married(userId, sources, draft) : null;
                 if (byClock && gold is { Named: false })
                     (draft, gold) = (draft with { Dropped = "it was given no subject and topic" }, null);

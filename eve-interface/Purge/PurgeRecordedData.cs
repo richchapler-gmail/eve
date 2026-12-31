@@ -162,7 +162,8 @@ public static class PurgeRecordedData
     {
         EveTables.EventHubRecords => $"tostring(Record.TranscriptId) in ({quotedIds}) or tostring(Record.TurnId) in ({quotedIds})",
         EveTables.Transcripts or EveTables.Nodes or EveTables.NodeVerdicts or EveTables.Edges or EveTables.TranscriptEntities or EveTables.Chunks or EveTables.TurnConfigurations or EveTables.Logs => $"TranscriptId in ({quotedIds})",
-        EveTables.Costs => $"TranscriptId in ({quotedIds})",
+        // A call that made memory from several turns goes when any of them goes, as that memory does.
+        EveTables.Costs => $"TranscriptId in ({quotedIds}) or array_length(set_intersect(TranscriptIds, dynamic([{quotedIds}]))) > 0",
         // A Silver or Gold chunk or node goes when any turn behind it goes, since its words came from that turn too; it is made again from what is left.
         EveTables.SilverChunks or EveTables.SilverQuarantine or EveTables.GoldChunks or EveTables.GoldComparisons or EveTables.SilverNodes or EveTables.GoldNodes or EveTables.PromptSteps => $"array_length(set_intersect(TranscriptIds, dynamic([{quotedIds}]))) > 0",
         _ => null
@@ -178,7 +179,8 @@ public static class PurgeRecordedData
             EveTables.EventHubRecords => "(isnotempty(tostring(Record.TranscriptId)) or isnotempty(tostring(Record.TurnId)))"
                 + (any ? $" and not(tostring(Record.TranscriptId) in ({kept}) or tostring(Record.TurnId) in ({kept}))" : string.Empty),
             EveTables.Transcripts or EveTables.Nodes or EveTables.NodeVerdicts or EveTables.Edges or EveTables.TranscriptEntities or EveTables.Chunks or EveTables.TurnConfigurations or EveTables.Logs => "isnotempty(TranscriptId)" + (any ? $" and TranscriptId !in ({kept})" : string.Empty),
-            EveTables.Costs => "isnotempty(TranscriptId)" + (any ? $" and TranscriptId !in ({kept})" : string.Empty),
+            EveTables.Costs => any ? $"(isnotempty(TranscriptId) and TranscriptId !in ({kept})) or array_length(set_difference(TranscriptIds, dynamic([{kept}]))) > 0"
+                : "isnotempty(TranscriptId) or array_length(TranscriptIds) > 0",
             EveTables.SilverChunks or EveTables.SilverQuarantine or EveTables.GoldChunks or EveTables.GoldComparisons or EveTables.SilverNodes or EveTables.GoldNodes or EveTables.PromptSteps => any ? $"array_length(set_difference(TranscriptIds, dynamic([{kept}]))) > 0" : "true",
             _ => null
         };

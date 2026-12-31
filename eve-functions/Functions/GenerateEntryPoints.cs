@@ -74,7 +74,7 @@ public sealed class GenerateEntryPoints
             : await WriteCostAsync(
                 arguments.Caller, arguments.Channel,
                 JsonKinds.StringOrNull(result["model"]) is { Length: > 0 } reported ? reported : arguments.Model,
-                usage, arguments.TurnId, cancellationToken).ConfigureAwait(false);
+                usage, arguments.TurnId, arguments.TurnIds, cancellationToken).ConfigureAwait(false);
 
         if (result["_meta"] is not JsonObject meta)
         {
@@ -124,7 +124,7 @@ public sealed class GenerateEntryPoints
 
     // Best effort, because the money is already spent: a refused row is reported in the result and never fails the call.
     public async Task<JsonObject> WriteCostAsync(
-        string? caller, string? channel, string? model, JsonObject usage, string? turnId, CancellationToken cancellationToken)
+        string? caller, string? channel, string? model, JsonObject usage, string? turnId, IReadOnlyList<string>? turnIds, CancellationToken cancellationToken)
     {
         try
         {
@@ -135,7 +135,8 @@ public sealed class GenerateEntryPoints
                 channel ?? string.Empty,
                 model ?? string.Empty,
                 usage,
-                turnId ?? string.Empty);
+                turnId,
+                turnIds);
 
             await _sendRecords([SendEvent.Encode(row, SendEvent.CostKind)], cancellationToken).ConfigureAwait(false);
             return new JsonObject { ["written"] = true };

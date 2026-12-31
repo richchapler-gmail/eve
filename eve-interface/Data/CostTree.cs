@@ -128,7 +128,8 @@ public static class CostTree
         var entry = call.Entry;
         string time = entry.Timestamp.UtcDateTime.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
         string detail = $"{entry.Caller} · {entry.Channel} · {entry.InputTokens.ToString("N0", CultureInfo.InvariantCulture)} in, {entry.OutputTokens.ToString("N0", CultureInfo.InvariantCulture)} out"
-                        + (call.Cost is null ? " · unpriced" : string.Empty);
+                        + (call.Cost is null ? " · unpriced" : string.Empty)
+                        + (entry.TurnIds.Count == 0 ? string.Empty : $" · for {Plural(entry.TurnIds.Count, "turn")}: {string.Join(", ", entry.TurnIds)}");
         return new CostTreeNode($"{dayKey}|{entry.Timestamp.UtcTicks}|{entry.CallId}", CostTreeLevel.Item, $"{time} UTC", call.Cost ?? 0m, string.Empty, detail, []);
     }
 
