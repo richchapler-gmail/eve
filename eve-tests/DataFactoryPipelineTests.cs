@@ -1664,7 +1664,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
 
     // Each prompt's reply by its name and the matter it is asked about, "Write Memory the boat", or by its name alone; one not named here changes nothing.
     private static maas.Functions.SilverTools SilverMaker(IReadOnlyDictionary<string, string> replies, List<System.Text.Json.Nodes.JsonObject> sent, List<(string Step, string Prompt)>? asked = null, bool embeds = true, List<string>? queries = null, bool waiting = true, IReadOnlyList<PromptTable.Version>? versions = null, Func<DateTimeOffset>? now = null,
-        maas.Functions.SilverTools.FollowNodes? nodes = null, maas.Functions.TurnClaims? claims = null, List<string>? sentWords = null)
+        maas.Functions.SilverTools.FollowNodes? nodes = null, maas.Functions.TurnClaims? claims = null, List<string>? sentWords = null, maas.Functions.TurnsSaid? turnsSaid = null)
     {
         var times = new Dictionary<string, int>();
         return new(SilverRows(queries, waiting), (instruction, prompt, _) =>
@@ -1687,7 +1687,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
             }, "a-model",
             (texts, _) => Task.FromResult<IReadOnlyList<maas.Functions.TextEmbedding>>(texts.Select(text => new maas.Functions.TextEmbedding(embeds ? [1, 0] : null, embeds ? string.Empty : "busy")).ToList()),
             (records, _) => { sent.AddRange(records.Select(record => (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(record)!)); return Task.FromResult(true); },
-            _ => Task.FromResult(versions ?? []), now ?? (() => new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero)), nodes, claims);
+            _ => Task.FromResult(versions ?? []), now ?? (() => new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero)), nodes, claims, turnsSaid);
     }
 
     private static Task<maas.Functions.SilverTools.Made> MakeSilver(maas.Functions.SilverTools maker) => maker.MakeSilverAsync("u1", TimeSpan.FromSeconds(100), CancellationToken.None);
@@ -2342,6 +2342,25 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
 
         Assert.Single(MemoriesIn(sent));
         Assert.Contains("storage could not say", Assert.Single(errors), StringComparison.Ordinal);
+    }
+
+    // Silver reads the turns before its own the way Bronze does: without one that never landed, or without any when storage can't say, and its memories are made all the same.
+    [Theory]
+    [InlineData(false, "; made without a turn said before it, which never landed", "never landed")]
+    [InlineData(true, "; made without what was said before, which could not be told: InvalidOperationException", "storage is down")]
+    public async Task SilverSaysWhenATurnBeforeWasLeftOut(bool down, string says, string equivalenceClass)
+    {
+        // LandedRecord's own moment.
+        var at = new DateTimeOffset(2026, 12, 2, 18, 0, 0, TimeSpan.Zero);
+        var said = new maas.Functions.TurnsSaid(down ? new NoStorage() : new ManagerJobTests.Shelf(), (_, _) => Task.FromResult<IReadOnlyList<KustoRow>>([]), () => at, NoWait);
+        if (!down)
+            await said.NoteAsync([("t1", "u1", "c1", at.AddSeconds(-11))], CancellationToken.None);
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+        var lines = new List<string>();
+
+        await SilverMaker(BoatAlone, sent, turnsSaid: said).FollowAsync([LandedRecord()], lines.Add, lines.Add, CancellationToken.None, NoWait);
+
+        Assert.True(MemoriesIn(sent).Count() == 1 && Assert.Single(lines).Contains(says, StringComparison.Ordinal), $"{equivalenceClass}: {string.Join(" ", lines)}");
     }
 
     private sealed class NoStorage : maas.Functions.IReadingStore

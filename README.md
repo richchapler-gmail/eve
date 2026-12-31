@@ -61,7 +61,7 @@ The current graph is Ant Trails: update policies in Azure Data Explorer produce 
 
 What was said climbs three tiers, one road for memories and for nodes, drawn as the Medallion lane on the diagram's prompted page. The transcript itself is never changed.
 
-- **Bronze** is fast and may be wrong: embed_turn cuts a turn into single statements, reading the one turn before it only to tell what words like "that" or "yes" point to (Bronze Padding, under Settings, Packing), and an update policy picks its nouns and places with no model. Nothing is taken away
+- **Bronze** is fast and may be wrong: embed_turn cuts a turn into single statements, reading the one turn before it only to tell what words like "that" or "yes" point to (Bronze Padding, under Settings, Packing), waiting up to 45 seconds for that turn to land and never taking an older one in its place, and an update policy picks its nouns and places with no model. Nothing is taken away
 - **Silver takes out errors**, right after, by follow_bronze. A memory that is not so is refused. A word that was no thing where it was said makes no node, is neither drawn on the graph nor matched by recall for that turn, and why is kept in `NodeVerdicts`; the forms of one word are put together. It looks up nothing older, so a thing said twice may stand twice
 - **Gold joins duplicates**: every name for one thing in one node, and a pair it is unsure of is left apart and written down in `PromptSteps` for a person; and the facts of one subject and topic in one memory. Neither Gold runs by itself until its switch is turned on, Gold On A Schedule and Gold Nodes On A Schedule, and what is kept of Gold today was made by an older prompt that is paused
 

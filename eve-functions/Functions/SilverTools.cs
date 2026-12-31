@@ -25,10 +25,11 @@ public sealed class SilverTools
     private readonly Func<DateTimeOffset> _now;
     private readonly FollowNodes? _nodes;
     private readonly TurnClaims? _claims;
+    private readonly TurnsSaid? _turnsSaid;
 
     public SilverTools(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, Ask ask, string model,
         EmbedTexts embed, Func<IReadOnlyList<byte[]>, CancellationToken, Task<bool>> sendWhole, Func<CancellationToken, Task<IReadOnlyList<PromptTable.Version>>> prompts, Func<DateTimeOffset>? now = null,
-        FollowNodes? nodes = null, TurnClaims? claims = null)
+        FollowNodes? nodes = null, TurnClaims? claims = null, TurnsSaid? turnsSaid = null)
     {
         _query = query;
         _ask = ask;
@@ -39,6 +40,7 @@ public sealed class SilverTools
         _now = now ?? (() => DateTimeOffset.UtcNow);
         _nodes = nodes;
         _claims = claims;
+        _turnsSaid = turnsSaid;
     }
 
     // What one read made: how many turns waited and since when, how many it read, and why it wrote nothing where it failed, when the next run reads them again.
@@ -158,7 +160,7 @@ public sealed class SilverTools
             var names = _query(TurnSummary.PersonNameQuery(turn.UserId), cancellationToken);
             var inForce = _prompts(cancellationToken);
             int padding = RecallRankSetting.SilverPaddingBefore.Count(await _query(RecallRankSetting.SilverPaddingBefore.LiveQuery, cancellationToken).ConfigureAwait(false));
-            var before = padding == 0 || turn.ConversationId.Length == 0 ? [] : SilverMaking.Turns(await _query(SilverMaking.BeforeQuery(turn, padding), cancellationToken).ConfigureAwait(false)).Before;
+            var (before, unshown) = await BeforeAsync(turn, padding, cancellationToken).ConfigureAwait(false);
             if ((await made.ConfigureAwait(false)).Count > 0)
                 return new Made(0, turn.Said, 0, 0, "Its Silver was made already.");
             var prompts = PromptTable.InUse(PromptTable.SilverChunk, await inForce.ConfigureAwait(false));
@@ -167,8 +169,27 @@ public sealed class SilverTools
             var talk = TalkOf(await names.ConfigureAwait(false), [new SilverMaking.Turn("T1", turn.TranscriptId, turn.ConversationId, turn.Said, turn.Prompt, turn.Response)], before, turn.Bronze, padding);
             var now = _now();
             var (kept, _, message) = await KeepAsync(turn.UserId, talk, prompts, SilverMaking.MarkOf(turn.UserId, turn.TranscriptId, now, _model), now, write: true, cancellationToken).ConfigureAwait(false);
-            return new Made(1, turn.Said, 1, kept.Count, message);
+            return new Made(1, turn.Said, 1, kept.Count, message + unshown);
         }, why => new Made(1, turn.Said, 0, 0, $"{SilverMaking.FailedPrefix}{why}", why), wait, cancellationToken);
+
+    // What was said just before a turn, once it has landed, and why any of it is left out: an older turn never stands in for the one before.
+    private async Task<(IReadOnlyList<SilverMaking.Turn> Before, string Unshown)> BeforeAsync(SilverMaking.Landed turn, int padding, CancellationToken cancellationToken)
+    {
+        if (padding == 0 || turn.ConversationId.Length == 0)
+            return ([], string.Empty);
+        var waited = new TurnsSaid.Wait(null, TimeSpan.Zero);
+        try
+        {
+            if (_turnsSaid is not null)
+                waited = await _turnsSaid.BeforeAsync(turn.UserId, turn.ConversationId, turn.TranscriptId, turn.Said, padding, [], cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception refused) when (refused is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            return ([], $"; made without what was said before, which could not be told: {refused.GetType().Name}");
+        }
+        var before = SilverMaking.Turns(await _query(SilverMaking.BeforeQuery(turn, padding), cancellationToken).ConfigureAwait(false)).Before;
+        return (before.Where(each => waited.Shows(each.Said)).ToList(), waited.Missing is null ? string.Empty : "; made without a turn said before it, which never landed");
+    }
 
     // Two turns at once, since each waits half a minute for its words to land and a spoken call hands over a dozen together.
     private const int TurnsAtOnce = 2;
