@@ -8,6 +8,11 @@ Queue item q-9611de3b4e. Build 1.2026.1230.1723 made recall about a quarter quic
 So the search is two reads. The first matches the prompt's words to nodes; the second is given those nodes by name, holds no word's vector, finds what they lead to, and only then scores the Gold and Silver among it. Words close to no node ask for no memories. The rows are meant to be the same, which is read live with the three prompts on the item. With Recall Through Nodes off the query is unchanged. try_recall's timed list gives both reads, and Whole is the two together.
 Diagram: the Recall Rule Set draws Match Nodes, Pull Associated, then Scoring, and the two reads run in that order; no change.
 Substrate: Azure unchanged; Data Explorer unchanged; code about 60 lines more; tests 1 case more and five changed.
+### 2026-12-30 · Build 1.2026.1230.1750 · Memory: One Gold Per Topic
+
+Queue item q-6e0f82340e, the first piece of Gold as it is drawn on the Recall Rule Set. A Gold memory is known by its subject and its topic, such as a dog and its looks, and there is one current Gold of the two for each speaker: a new one is the next version of the one before, however either was spelled or spaced. Once a prompt names the two, the code hands the prompts after it the Gold that stands already, close or not, and makes nothing where that one is left out, so nothing it says is lost; a Gold of another topic can't be a source. Looking back is held to one speaker in code: what the person said is compared only with what they said, and what eve said only with hers. A memory that stands on both, 32 of the 150 Silver read on December 30, stays Silver. The two prompts in use name no subject or topic, so until the six take their place only the speaker rule is felt. Gold is still made by hand alone, and none of the owner's is kept.
+Diagram: Gold Chunk on the page named prompted says the same speaker, and one current for each subject and topic; the recall rule set, drawn by #995, already says both.
+Substrate: Azure unchanged; Data Explorer one column more, Topic on GoldChunks; code about 70 lines more; tests 6 cases more.
 
 ### 2026-12-30 · Build 1.2026.1230.1749 · Interface: Prompts Inside Their Box
 
