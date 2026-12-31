@@ -131,9 +131,9 @@ public static class GoldMaking
 
     private static ModelPrompt Asked(ModelPrompt prompt, string reads) => prompt with { Caller = Caller, Reads = reads, Adds = Adds(reads) };
 
-    public static ModelPrompt IsItAFact { get; } =
-        Asked(ModelPrompt.Opening("Is It a Fact", "Leaves out each memory that does not tell a fact.", JobModels.WholeGold,
-            "Judge each memory by itself, by its words and not by its kind. A fact is what is so, was so or happened: what somebody or something is, has, does or did, or what somebody chose. A fact stays. Leave out every other one, and say which of these it is:\n"
+    public static ModelPrompt KeepFacts { get; } =
+        Asked(ModelPrompt.Opening(key: "Is It a Fact", name: "Keep Facts", does: "Leaves out each memory that does not tell a fact.", job: JobModels.WholeGold,
+            rest: "Judge each memory by itself, by its words and not by its kind. A fact is what is so, was so or happened: what somebody or something is, has, does or did, or what somebody chose. A fact stays. Leave out every other one, and say which of these it is:\n"
             + "- opinion: what somebody likes, doubts, hopes or thinks of something.\n"
             + "- figurative: a joke, teasing or an exaggeration.\n"
             + "- advice: what somebody was told, offered or asked to do.\n"
@@ -148,9 +148,9 @@ public static class GoldMaking
             + "\"Dana Reyes said Juniper ran a million miles an hour.\" is out: figurative.\n"
             + "</examples>"), EachMemory);
 
-    public static ModelPrompt IsItOnlyYours { get; } =
-        Asked(ModelPrompt.Opening("Is It Only Yours", $"Leaves out each fact that is not of {ModelPrompt.Person}'s own life.", JobModels.WholeGold,
-            $"Each memory tells a fact. Judge each by itself. It stays when only {ModelPrompt.Person}'s own life holds it: it is about {ModelPrompt.Person}, or a person, a pet, a place, a thing or a piece of work that is part of that life. Leave out every other one, and say which of these it is:\n"
+    public static ModelPrompt DropTrivia { get; } =
+        Asked(ModelPrompt.Opening(key: "Is It Only Yours", name: "Drop Trivia", does: $"Leaves out each fact that is not of {ModelPrompt.Person}'s own life.", job: JobModels.WholeGold,
+            rest: $"Each memory tells a fact. Judge each by itself. It stays when only {ModelPrompt.Person}'s own life holds it: it is about {ModelPrompt.Person}, or a person, a pet, a place, a thing or a piece of work that is part of that life. Leave out every other one, and say which of these it is:\n"
             + "- can be looked up: it is so whoever asks, as a book or a web page would tell it.\n"
             + "- nothing of theirs: a passing thing, such as a snack or the weather, that tells nothing about anybody in that life.\n"
             + "A thing of theirs stays though its kind can be looked up, since nobody else could say that it is theirs.\n"
@@ -162,9 +162,9 @@ public static class GoldMaking
             + "\"The popcorn was salted.\" is out: nothing of theirs.\n"
             + "</examples>"), EachMemory);
 
-    public static ModelPrompt NameSubjectAndTopic { get; } =
-        Asked(ModelPrompt.Opening("Name Subject and Topic", "Names what each fact is about, and which side of it.", JobModels.WholeGold,
-            "Give each memory a subject and a topic. Facts are joined only where both are the same, so one thing has one subject and one side of it has one topic, in the same words every time.\n"
+    public static ModelPrompt NameTopic { get; } =
+        Asked(ModelPrompt.Opening(key: "Name Subject and Topic", name: "Name Topic", does: "Names what each fact is about, and which side of it.", job: JobModels.WholeGold,
+            rest: "Give each memory a subject and a topic. Facts are joined only where both are the same, so one thing has one subject and one side of it has one topic, in the same words every time.\n"
             + "- subject: the one person, pet, place, thing or piece of work the fact tells something about, by its own name, as short as still says which: Juniper, not \"Dana's dog Juniper\". Whoever said it, bought it or decided it is not the subject, unless the fact is about that person.\n"
             + "- topic: which side of the subject it tells of, in one or two lower case words, such as appearance, which takes in its kind, breed and color, behavior, health, food, home, family, work, history, cost or equipment. Make it as narrow as its facts: two facts share a topic when one short sentence could tell both. That Juniper is a collie and that she is black and white are both appearance; that she chases squirrels is behavior.\n"
             + "- Look first in <named> and at the memories that have a subject and topic already. When one fits, copy it exactly. A memory that has both keeps them.\n"
@@ -199,9 +199,9 @@ public static class GoldMaking
             + "- Keep every fact, name, day, number and reason it holds, who said or did each, and whether it was planned, offered, thought or done. Add nothing, not even from the sources: what they say was settled before you.\n"
             + "When it already reads well, change nothing. That is a good answer."), TheGoldAlone);
 
-    public static ModelPrompt CheckTheSources { get; } =
-        Asked(ModelPrompt.Opening("Check the Sources", "Checks the one memory against every memory it was made from.", JobModels.WholeGold,
-            "Go through the memory in gold a statement at a time, find in its sources the words that say it, and only then judge.\n"
+    public static ModelPrompt CheckSources { get; } =
+        Asked(ModelPrompt.Opening(key: "Check the Sources", name: "Check Sources", does: "Checks the one memory against every memory it was made from.", job: JobModels.WholeGold,
+            rest: "Go through the memory in gold a statement at a time, find in its sources the words that say it, and only then judge.\n"
             + "- When a name, a day, a number or a whole statement is in no source, or says more than its source does, write the memory again without it, or as the source says it.\n"
             + "- When a source tells something of the very same subject and topic that the memory leaves out, and no later source changes it, write the memory again with it. What a source tells besides, of somebody else or of another side of the same thing, stays out: it has a memory of its own. Of red canoe, condition, \"The red canoe leaks at the seam, and Dana Reyes caught a cold while mending it.\" gives that it leaks at the seam, and not the cold.\n"
             + "- When it speaks of the memories themselves, such as what one of them gives or that two disagree, write it again without that.\n"
@@ -211,7 +211,7 @@ public static class GoldMaking
     // The six, each its prompt's first version, by place, and whether it starts in use: those added since the first two are off until the person turns them on.
     // What runs is whatever the Prompts table has in use. decision-a-prompts-words-are-data
     public static IReadOnlyList<(ModelPrompt Prompt, int Place, bool InUse)> Prompts { get; } =
-        [(IsItAFact, 2, false), (IsItOnlyYours, 4, false), (NameSubjectAndTopic, 6, false), (MarryDuplicates, 10, true), (ImproveLanguage, 20, true), (CheckTheSources, 30, false)];
+        [(KeepFacts, 2, false), (DropTrivia, 4, false), (NameTopic, 6, false), (MarryDuplicates, 10, true), (ImproveLanguage, 20, true), (CheckSources, 30, false)];
 
     private const string Columns = "Tier, MemoryId, Chunk, Kind, FirstSaid, LastSaid, BronzeKeys, TranscriptIds, SilverIds, GoldIds, Married, Who, Subject, Topic";
 
@@ -245,20 +245,26 @@ public static class GoldMaking
     public static string PeopleQuery(DateTimeOffset since)
         => $"{EveTables.SilverChunks} | where Rechunked > {KustoText.Time(since)} and isnotempty(UserId) | distinct UserId";
 
-    // How a clock's work is taken: what was let go after its last try left out, what has failed behind the rest, so it holds up nothing newer, and then the one that has waited longest.
-    public static string InTurn(string id, IReadOnlyDictionary<string, int> tries, int mostTries, int most)
+    // The ids of a clock's work that has failed: Left is let go or resting until its next try, Again is due that try, and Last are those of them it is the last one for.
+    public sealed record Failed(IReadOnlyList<string> Left, IReadOnlyList<string> Again, IReadOnlyList<string> Last)
     {
-        string Of(IEnumerable<KeyValuePair<string, int>> some) => string.Join(", ", some.Select(each => KustoText.Quote(each.Key)).DefaultIfEmpty("''"));
-        return $"| where {id} !in ({Of(tries.Where(each => each.Value >= mostTries))}) | extend Tried = {id} in ({Of(tries.Where(each => each.Value < mostTries))})\n"
+        public static Failed None { get; } = new([], [], []);
+    }
+
+    // How a clock's work is taken: what is left alone taken out, what has failed behind the rest, so it holds up nothing newer, and then the one that has waited longest.
+    public static string InTurn(string id, Failed failed, int most)
+    {
+        string Of(IReadOnlyList<string> some) => string.Join(", ", some.Select(each => KustoText.Quote(each)).DefaultIfEmpty("''"));
+        return $"| where {id} !in ({Of(failed.Left)}) | extend Tried = {id} in ({Of(failed.Again)})\n"
             + $"| sort by Tried asc, Made asc | take {most.ToString(CultureInfo.InvariantCulture)}";
     }
 
     // The Silver the clock takes next: made since, in no Gold, and not looked back from since it was written.
-    public static string DueQuery(string userId, DateTimeOffset since, IReadOnlyDictionary<string, int> tries, int mostTries)
+    public static string DueQuery(string userId, DateTimeOffset since, Failed failed)
         => string.Join("\n", Held(userId),
             $"let Looked = {EveTables.GoldComparisons} | where UserId == {KustoText.Quote(userId)} | summarize LookedAt = max(Compared) by MemoryId;",
             $"Held | where Tier == '{Silver}' and Made > {KustoText.Time(since)} | join kind=leftouter Looked on MemoryId | where isnull(LookedAt) or Made > LookedAt",
-            $"{InTurn("MemoryId", tries, mostTries, MostByHand)} | project {Columns}, Score = 1.0");
+            $"{InTurn("MemoryId", failed, MostByHand)} | project {Columns}, Score = 1.0");
 
     // The current Gold of one subject and topic, by the id PairId gives them; it is handed over whatever its closeness, which is given as none.
     public static string PairQuery(string userId, string goldId)

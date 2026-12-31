@@ -68,7 +68,7 @@ public static class PromptSteps
         var turns = talk.Turns.Where(turn => cites.Contains(turn.Label, StringComparer.Ordinal)).ToList();
         // One that names no turn could be about any of them, so it goes when any of them does.
         var ids = (turns.Count > 0 ? turns : talk.Turns).Select(turn => turn.TranscriptId).ToList();
-        return new Step(PromptTable.SilverChunk.Name, prompt.Name, prompt.Place, prompt.Version, outcome, ids)
+        return new Step(PromptTable.SilverChunk.Name, prompt.Key, prompt.Place, prompt.Version, outcome, ids)
         {
             MemoryId = draft?.Id ?? string.Empty, About = draft?.About ?? string.Empty, After = draft?.Memory ?? string.Empty, Kind = draft?.Kind ?? string.Empty,
             BronzeKeys = draft is null ? [] : talk.About(cites).Bronze.Where(chunk => draft.Chunks.Contains(chunk.Label, StringComparer.Ordinal)).Select(chunk => chunk.Key).ToList(),
@@ -103,21 +103,24 @@ public static class PromptSteps
 
     // Join Names' step: each new word with what became of it, and each pair left apart because it was unsure, with why, for the person to settle. It holds the words of its own turns alone:
     // a name an older turn gave the thing would stay here when that turn is erased.
-    public static Step NamesJoined(ModelPrompt prompt, IReadOnlyList<NodeTiers.GoldNode> golds, IReadOnlyList<NodeTiers.SilverNode> asked, NodeMaking.GoldReply reply)
+    public static Step NamesJoined(ModelPrompt prompt, IReadOnlyList<NodeTiers.GoldNode> golds, IReadOnlyList<NodeTiers.SilverNode> asked, IReadOnlyList<NodeTiers.GoldNode> known, NodeMaking.GoldReply reply)
     {
         var words = golds.Select(gold => (Gold: gold, From: NewIn(gold, asked))).Where(each => each.From.Count > 0).Select(each => new Word(each.From.Contains(each.Gold.Words, StringComparer.Ordinal) ? each.Gold.Words : each.From[0],
             each.Gold.SilverNodeIds.Count > 1 ? Joined : Passed, string.Empty, each.Gold.Type, each.From)).ToList();
-        return new(PromptTable.GoldNode.Name, prompt.Name, prompt.Place, prompt.Version, reply.Unsure.Count > 0 ? Unsure : words.Any(word => word.Outcome == Joined) ? Joined : Passed, Said(asked))
+        // The model writes its reason having read the older names too, so one that says any of them is left out whole.
+        var older = known.SelectMany(node => node.Names.Append(node.Words)).Except(asked.SelectMany(node => node.Forms.Append(node.Words)), StringComparer.OrdinalIgnoreCase).ToList();
+        string Why(string why) => older.Any(name => NodeJudging.Saying(why, name).Length > 0) ? string.Empty : why;
+        return new(PromptTable.GoldNode.Name, prompt.Key, prompt.Place, prompt.Version, reply.Unsure.Count > 0 ? Unsure : words.Any(word => word.Outcome == Joined) ? Joined : Passed, Said(asked))
         {
-            Words = [.. words, .. reply.Unsure.Select(pair => new Word(string.Join(" / ", pair.Places.Select(at => asked[at].Words)), Unsure, pair.Why, string.Empty, pair.Places.Select(at => asked[at].Words).ToList()))],
+            Words = [.. words, .. reply.Unsure.Select(pair => new Word(string.Join(" / ", pair.Places.Select(at => asked[at].Words)), Unsure, Why(pair.Why), string.Empty, pair.Places.Select(at => asked[at].Words).ToList()))],
         };
     }
 
-    // Improve Name's step: each thing now called by a word of these turns, with what it went by where that is theirs too.
+    // Improve Names' step: each thing now called by a word of these turns, with what it went by where that is theirs too.
     public static Step NamesImproved(ModelPrompt prompt, IReadOnlyList<NodeTiers.GoldNode> before, IReadOnlyList<NodeTiers.GoldNode> after, IReadOnlyList<NodeTiers.SilverNode> asked)
     {
         var renamed = before.Zip(after).Where(pair => pair.First.Words != pair.Second.Words).ToList();
-        return new(PromptTable.GoldNode.Name, prompt.Name, prompt.Place, prompt.Version, renamed.Count > 0 ? Changed : Passed, Said(asked))
+        return new(PromptTable.GoldNode.Name, prompt.Key, prompt.Place, prompt.Version, renamed.Count > 0 ? Changed : Passed, Said(asked))
         {
             Words = renamed.Select(pair => (pair.First, pair.Second, New: NewIn(pair.Second, asked))).Where(each => each.New.Contains(each.Second.Words, StringComparer.Ordinal))
                 .Select(each => new Word(each.Second.Words, Changed, string.Empty, each.Second.Type, each.New.Contains(each.First.Words, StringComparer.Ordinal) ? [each.First.Words] : [])).ToList(),
@@ -140,7 +143,7 @@ public static class PromptSteps
                 continue;
             var words = wordsOf(places);
             // A problem names a word and not its turn, so among several it is left to the message.
-            yield return new Step(PromptTable.SilverNode.Name, prompt.Name, prompt.Place, prompt.Version, outcomeOf(words), [turn.TranscriptId]) { Words = words, Why = turns.Count == 1 ? string.Join("; ", problems) : string.Empty };
+            yield return new Step(PromptTable.SilverNode.Name, prompt.Key, prompt.Place, prompt.Version, outcomeOf(words), [turn.TranscriptId]) { Words = words, Why = turns.Count == 1 ? string.Join("; ", problems) : string.Empty };
         }
     }
 
@@ -167,7 +170,7 @@ public static class PromptSteps
     // A step as a page is given it, a kept one and a try's alike; its Bronze goes by the key a turn's own memories carry.
     public static JsonObject Json(Step step, string turnId)
     {
-        var told = new JsonObject { ["tier"] = step.Tier, ["prompt"] = step.Prompt, ["place"] = step.Place, ["version"] = step.Version, ["outcome"] = step.Outcome, ["why"] = step.Why };
+        var told = new JsonObject { ["tier"] = step.Tier, ["prompt"] = PromptTable.NameOf(step.Prompt), ["key"] = step.Prompt, ["place"] = step.Place, ["version"] = step.Version, ["outcome"] = step.Outcome, ["why"] = step.Why };
         if (step.Tier is NodeTiers.SilverNodeTier or NodeTiers.GoldNodeTier)
             told["words"] = new JsonArray(step.Words.Select(word => (JsonNode?)new JsonObject { ["word"] = word.Text, ["outcome"] = word.Outcome, ["why"] = word.Why, ["type"] = word.Type, ["from"] = Lines(word.From) }).ToArray());
         else

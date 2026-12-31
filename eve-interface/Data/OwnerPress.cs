@@ -202,7 +202,7 @@ public sealed class OwnerPress
     private static string NameOf(JsonObject input) => TextOf(input, PromptTable.NameField) is { } name ? $"\"{name}\"" : "with no name";
 
     private static string Changes(JsonObject input)
-        => string.Join(", ", new[] { (PromptTable.WordsField, "the words"), (PromptTable.PositionField, "the place"), (PromptTable.ReadsField, "what is handed to it"), (PromptTable.SizeField, "the size"), (PromptTable.InUseField, "whether it is in use") }
+        => string.Join(", ", new[] { (PromptTable.NewNameField, $"the name, to \"{TextOf(input, PromptTable.NewNameField)}\""), (PromptTable.WordsField, "the words"), (PromptTable.PositionField, "the place"), (PromptTable.ReadsField, "what is handed to it"), (PromptTable.SizeField, "the size"), (PromptTable.InUseField, "whether it is in use") }
             .Where(each => input[each.Item1] is not null).Select(each => each.Item2));
 
     // The name shown for them is a chat's to choose, so it stands in quotation marks after what is really given.

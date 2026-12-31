@@ -167,7 +167,7 @@ public sealed class NodeTools
         var steps = new List<PromptSteps.Step>();
         try
         {
-            var (join, improve) = (PromptTable.InForce(NodeMaking.JoinNames, versions), PromptTable.InForce(NodeMaking.ImproveName, versions));
+            var (join, improve) = (PromptTable.InForce(NodeMaking.JoinNames, versions), PromptTable.InForce(NodeMaking.ImproveNames, versions));
             var reply = new NodeMaking.GoldReply([], []);
             PromptSteps.Call? joinedIn = null;
             // One thing with nothing known beside it has no other name to be joined to.
@@ -192,7 +192,7 @@ public sealed class NodeTools
             }
             var golds = NodeMaking.MakeGold(userId, groups, all, known, model, _now().UtcDateTime).ToList();
             if (joinedIn is not null)
-                steps.Add(PromptSteps.NamesJoined(join, golds, asked, reply) with { Asked = joinedIn });
+                steps.Add(PromptSteps.NamesJoined(join, golds, asked, known, reply) with { Asked = joinedIn });
 
             // A thing given a name it did not have is asked about; one that goes by what it always did was settled before.
             var gained = Enumerable.Range(0, golds.Count).Where(at => golds[at].Names.Count > (known.FirstOrDefault(node => node.GoldNodeId == golds[at].GoldNodeId)?.Names.Count ?? 1)).ToList();
@@ -219,15 +219,16 @@ public sealed class NodeTools
     {
         if (await GoldTools.SinceAsync(_query, RecallRankSetting.GoldNodesOnSchedule, _now(), cancellationToken).ConfigureAwait(false) is not { } since)
             return null;
-        IReadOnlyDictionary<string, int> tries = _tries is null ? new Dictionary<string, int>() : await _tries.ReadAsync(cancellationToken).ConfigureAwait(false);
+        var tries = _tries is null ? GoldMaking.Failed.None : await _tries.ReadAsync(cancellationToken).ConfigureAwait(false);
         var (taken, made, unsure, told) = (0, 0, 0, string.Empty);
         foreach (string userId in (await _query(NodeMaking.PeopleQuery(since), cancellationToken).ConfigureAwait(false)).Select(row => row.Text("UserId") ?? string.Empty).Where(id => id.Length > 0).Distinct(StringComparer.Ordinal))
         {
             if (!more())
                 break;
-            var due = (await _query(NodeMaking.DueQuery(userId, since, tries, ClockTries.Most), cancellationToken).ConfigureAwait(false)).Select(NodeMaking.Silver).ToList();
-            // Those that failed are taken by themselves and a few at a time, so one the model can't answer for lets the others through.
-            due = due.Where(node => !tries.ContainsKey(node.SilverNodeId)).ToList() is { Count: > 0 } fresh ? fresh : due.Take(NodeMaking.MostAgain).ToList();
+            var due = (await _query(NodeMaking.DueQuery(userId, since, tries), cancellationToken).ConfigureAwait(false)).Select(NodeMaking.Silver).ToList();
+            // Those that failed are taken by themselves and a few at a time, and each alone at its last try, so one the model can't answer for takes no other with it.
+            due = new[] { due.Where(node => !tries.Again.Contains(node.SilverNodeId, StringComparer.Ordinal)).ToList(), due.Where(node => !tries.Last.Contains(node.SilverNodeId, StringComparer.Ordinal)).Take(NodeMaking.MostAgain).ToList(), due.Take(1).ToList() }
+                .First(some => some.Count > 0 || due.Count == 0);
             if (due.Count == 0)
                 continue;
             taken += due.Count;

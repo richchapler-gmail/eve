@@ -54,7 +54,10 @@ public static class PromptCosts
         var measured = since.Count > 0 ? since : own;
         var day = own.Where(each => each.InDay).ToList();
         var priced = day.Select(each => (each, Rate: rates.Resolve(each.Model, now))).ToList();
-        int sharing = prompt.Caller.Length == 0 ? 1 : Math.Max(1, Sharing(prompts, prompt.Caller).Count);
+        var together = prompt.Caller.Length == 0 ? [prompt] : Sharing(prompts, prompt.Caller);
+        int sharing = Math.Max(1, together.Count);
+        // One sum is said once, by the first of those it is for, and the rest say whose it is counted with.
+        string with = sharing > 1 && together[0].Key != prompt.Key ? together[0].Name : string.Empty;
         decimal perCall = measured.Count > 0 ? Price(rate, measured) / measured.Sum(each => each.Count) : prompt.Words.Length / CharactersPerToken * rate.InputPerMillion / 1_000_000m;
         long callsInDay = day.Sum(each => each.Count);
         // A call on a model with no price must never read as free.
@@ -67,10 +70,10 @@ public static class PromptCosts
         {
             ["perCall"] = Math.Round(perCall, 8), ["estimated"] = since.Count == 0, ["promptsCounted"] = sharing, ["callsInDay"] = callsInDay,
             ["dayCost"] = dayCost is { } total ? Math.Round(total, 6) : null, ["says"] = says,
-            // The same in two short lines, for a column of them.
-            ["call"] = (since.Count > 0 ? "" : "About ") + CostMoney.Format(perCall) + " a call" + (sharing > 1 && own.Count > 0 ? " on average" : ""),
-            ["day"] = callsInDay == 0 ? "None in the last day"
-                : string.Create(CultureInfo.InvariantCulture, $"{callsInDay:N0} in the last day, {(dayCost is { } spentInDay ? CostMoney.Format(spentInDay) : "an unknown price")}"),
+            // The same in two short lines, for the page.
+            ["call"] = with.Length > 0 ? $"With {with}" : (since.Count > 0 ? "" : "About ") + CostMoney.Format(perCall) + " a call" + (sharing > 1 && own.Count > 0 ? " on average" : ""),
+            ["day"] = with.Length > 0 ? string.Empty : callsInDay == 0 ? "None in the last day"
+                : string.Create(CultureInfo.InvariantCulture, $"{callsInDay:N0} in the last day, {(dayCost is { } spentInDay ? CostMoney.Format(spentInDay) : "an unknown price")}{(sharing > 1 ? $", all {sharing} together" : string.Empty)}"),
         };
     }
 }

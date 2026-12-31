@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using maas.Data;
 
 namespace maas.Functions;
 
@@ -11,7 +12,10 @@ namespace maas.Functions;
 // tries and never paid for without end. Only ids and counts are in it, and one is forgotten once it is too old to be due.
 public sealed class ClockTries
 {
-    public const int Most = 3;
+    // How long what failed is left before it is tried again, by how often it has: a model that is down is back before the last try, and is not asked every tick meanwhile.
+    private static readonly TimeSpan[] Rests = [TimeSpan.FromMinutes(30), TimeSpan.FromHours(6)];
+
+    public static int Most => Rests.Length + 1;
 
     private sealed record Tried(int Times, DateTimeOffset Last);
 
@@ -38,9 +42,12 @@ public sealed class ClockTries
 
     private string Name => $"tries-{_job}";
 
-    // Each id that has failed, with how many times.
-    public async Task<IReadOnlyDictionary<string, int>> ReadAsync(CancellationToken cancellationToken)
-        => (await LoadAsync(cancellationToken).ConfigureAwait(false)).Tried.ToDictionary(each => each.Key, each => each.Value.Times, StringComparer.Ordinal);
+    // What has failed: the ids left alone now, let go or resting, those whose next try has come, and which of them have no other after it.
+    public async Task<GoldMaking.Failed> ReadAsync(CancellationToken cancellationToken)
+    {
+        var again = (await LoadAsync(cancellationToken).ConfigureAwait(false)).Tried.ToLookup(each => each.Value.Times < Most && _now() - each.Value.Last >= Rests[each.Value.Times - 1]);
+        return new GoldMaking.Failed(again[false].Select(each => each.Key).ToList(), again[true].Select(each => each.Key).ToList(), again[true].Where(each => each.Value.Times == Most - 1).Select(each => each.Key).ToList());
+    }
 
     // One failure more for each, and how many of them have now had their last.
     public async Task<int> FailedAsync(IReadOnlyList<string> ids, CancellationToken cancellationToken)
@@ -56,5 +63,5 @@ public sealed class ClockTries
 
     // What a run says of those that failed: that they come back, or that they were let go.
     public static string Told(int failed, int letGo, string why)
-        => failed == 0 ? string.Empty : $"; {failed} failed{(letGo == failed ? string.Empty : ", to be taken again after the rest")}{(letGo == 0 ? string.Empty : $", {letGo} let go after {Most} tries")}: {why}";
+        => failed == 0 ? string.Empty : $"; {failed} failed{(letGo == failed ? string.Empty : ", to be tried again later")}{(letGo == 0 ? string.Empty : $", {letGo} let go after {Most} tries")}: {why}";
 }

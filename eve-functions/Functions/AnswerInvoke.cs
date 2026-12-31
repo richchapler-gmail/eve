@@ -144,11 +144,14 @@ public static class AnswerInvoke
         Func<JsonObject, CancellationToken, Task<JsonNode?>>? ask,
         CancellationToken cancellationToken,
         bool ownRowsOnly = false,
-        Func<string?>? gatewayOnly = null)
+        Func<string?>? gatewayOnly = null,
+        bool namedOnly = false)
     {
         // The owner's own pictures are nobody's but a person's at the page, and only the gateway's word names one; every other identity is refused as a chat is.
         bool chat = CheckAdmin.ComesFromAChat(forwardedUser, forwardedChannel, signedInFrom) || (gatewayOnly is not null
-            && (string.IsNullOrWhiteSpace(forwardedUser) || !CheckCaller.IsIdentity(principalHeader, gatewayOnly(), requiredRole ?? "")));
+            && (string.IsNullOrWhiteSpace(forwardedUser) || !CheckCaller.IsIdentity(principalHeader, gatewayOnly(), requiredRole ?? "")))
+            // Eve's own identity, which names no one, is let past where a press is asked for, but not where only the owner's own will do.
+            || (namedOnly && string.IsNullOrWhiteSpace(forwardedUser));
         if (chat && ask is null && CheckCaller.Run(principalHeader, requiredRole).Allowed)
             return Task.FromResult(new InvokeAnswer(403, InvokeEnvelope.Refused(OnlyFromThePageReason), null));
         return RunAdminAsync(principalHeader, requiredRole, forwardedUser, forwardedChannel, forwardedAdmin, bodyText, chat && ask is not null ? ask : work, cancellationToken, ownRowsOnly);
