@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-31 · Build 1.2026.1231.1 · Documentation: Words After Nodes
+### 2026-12-31 · Build 1.2026.1231.218 · Documentation: Words After Nodes
 
 Queue item q-94e48f83fc, from the Nightly Round: the documentation audit of what went live since 1.2026.1230.218, and Housekeeping 34, its first part, the backlog. No behaviour changes.
 The words had fallen behind recall going through nodes. The README said a prompt is matched by its words and by meaning; it says now that its words find nodes and that a memory is scored by meaning alone. Three boxes of eveDiagram.drawio said the same or that recall reads no node yet, one on prompted and two on enrich. The README's scheduled tasks have Eve Professional's new clock, every hour. The README's line that says the best three are packed is left, though it is five now: an open change, #1017, rewrites the lines beside it. eve-tests' README names ManagerJobTests, which it lacked. Five comments of three lines or more on code changed since are one or two.
