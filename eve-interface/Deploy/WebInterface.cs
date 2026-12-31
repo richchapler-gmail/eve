@@ -230,7 +230,6 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
             .Replace("__SUBJECTICONS__", SubjectIcons.Json(), StringComparison.Ordinal)
             .Replace("__MAGNIFICATIONS__", FontScale.MagnificationsJson(), StringComparison.Ordinal)
             .Replace("__STORAGELAYOUT__", StorageLayout.Json(), StringComparison.Ordinal)
-            .Replace("__ADDUSER__", maas.Data.AddUser.FunctionName, StringComparison.Ordinal)
             .Replace("__QUEUEAGENT__", maas.Data.QueueTable.AgentPattern, StringComparison.Ordinal)
             .Replace("__MANAGERNAME__", maas.Data.AgentNames.ManagerPattern, StringComparison.Ordinal)
             .Replace("__FORTHEM__", maas.Data.AgentNames.ForThemPattern, StringComparison.Ordinal)
@@ -2377,9 +2376,9 @@ async function loadFunctions() {
 // Pending Approval, a widget of the Dashboard: what a chat asked for that only a press here starts, and each yes-or-no question on the queue, a line each in eve's own words, which pressed
 // expands to exactly what would run; read as the Dashboard is and each time it is looked at again. What cannot be undone takes a second press.
 // askSaid outlasts a look at another tab, since a new person's one-time password is shown here once and kept nowhere.
-let waitingAsks = [], asksOpen = new Set(), askArmed = null, askBusy = false, asksRead = 0, askSaid = "";
-// Approve All leaves out what cannot be taken back, who may sign in, and any question that is not a finished change going live: each is worth a press of its own.
-const askInAll = ask => ask.undone && ask.action !== "__ADDUSER__" && (ask.action !== "question" || ask.inApproveAll === true);
+let waitingAsks = [], asksOpen = new Set(), askArmed = null, askBusy = false, asksRead = 0, askSaid = "", approveAll = null;
+// Which asks Approve All answers, and its words, come with them, so the page and the panel by the clock go by one rule.
+const askInAll = ask => ask.undone && ask.inApproveAll === true;
 
 async function loadWaitingAsks() {
   if (!token() || askBusy || !$("waitingAsks")) return;
@@ -2387,7 +2386,7 @@ async function loadWaitingAsks() {
   try {
     const answer = await callTool("get_waiting_asks", {});
     if (read !== asksRead || askBusy) return;
-    waitingAsks = answer.asks || [];
+    waitingAsks = answer.asks || []; approveAll = answer.approveAll || null;
     if (!waitingAsks.some(ask => ask.id === askArmed)) askArmed = null;
     drawWaitingAsks(askSaid);
   } catch (error) { /* a person who may not press has nothing waiting */ }
@@ -2403,8 +2402,8 @@ function drawWaitingAsks(says) {
   const box = $("waitingAsks"), status = $("waitingAsksStatus");
   if (!box) return;
   const all = waitingAsks.filter(askInAll);
-  status.innerHTML = all.length > 1 ? buttonPrimitive({ words: "Approve All", main: true, disabled: askBusy }) : "";
-  if (all.length > 1) status.querySelector("button").onclick = () => answerWaitingAsks(all, true);
+  status.innerHTML = approveAll ? buttonPrimitive({ words: approveAll.words, title: approveAll.why, main: true, disabled: askBusy || !approveAll.enabled }) : "";
+  if (approveAll) status.querySelector("button").onclick = () => answerWaitingAsks(all, true);
   box.innerHTML = waitingAsks.map(ask => `<div data-ask="${escapeText(ask.id)}"><div class="ask-line"><span class="says" title="${escapeText(ask.says)}">${escapeText(ask.says)}</span>`
       + buttonPrimitive({ words: askArmed === ask.id ? "Press again, this cannot be undone" : "Approve", main: true, disabled: askBusy, data: { yes: "" } })
       + buttonPrimitive({ words: "No", disabled: askBusy, data: { no: "" } }) + `</div>`

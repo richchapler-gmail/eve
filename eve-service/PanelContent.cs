@@ -64,11 +64,12 @@ public static class PanelContent
 
     // The questions' heading, the web page's words for the same box, and the button at its right.
     public const string ApprovalsHeading = "Pending Approval";
-    public const string ApproveAll = "Approve All";
 
-    // What one press of Approve All says yes to; with fewer than two there is no button, since a question's own Yes does as much.
+    // What one press of Approve All says yes to, and the button as the web page draws it; with one waiting there is none, since its own Yes does as much.
     public static IReadOnlyList<Approval> ForApproveAll(IReadOnlyList<Approval> shown) => shown.Where(approval => approval.InApproveAll).ToArray();
-    public static bool OffersApproveAll(IReadOnlyList<Approval> shown) => ForApproveAll(shown).Count > 1;
+    public static ApproveAllButton? ApproveAll(IReadOnlyList<Approval> shown) => ApprovalList.ApproveAll(ForApproveAll(shown).Count, shown.Count);
+    // The line beneath the questions: why some are left out where some are, on the panel itself since a button that is held shows no hover.
+    public static string BeneathQuestions(IReadOnlyList<Approval> shown) => ApproveAll(shown) is { Why.Length: > 0 } button ? button.Why : HowToAnswer;
 
     // How far Approve All is: the one being answered of how many.
     public static string Progress(int answering, int of) => $"{answering} of {of}";
