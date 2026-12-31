@@ -160,7 +160,7 @@ public sealed class GoldTools
             gold = GoldMaking.Changed(gold, reply["gold"] as JsonObject, sources);
             string pairId = GoldMaking.PairOf(userId, sources, gold);
             gold = GoldMaking.OfOnePair(pairId, sources, gold);
-            steps.Add(new GoldMaking.Step(prompt.Name, gold, sources.Except(before).ToList()));
+            steps.Add(new GoldMaking.Step(prompt.Name, gold, sources.Except(before).ToList(), GoldMaking.Told(reply)));
             if (sources[0].Out.Length > 0 || gold.Dropped.Length > 0 || (!GoldMaking.Stands(gold) && !GoldMaking.Judges(reply)))
                 break;
             if (pairId.Length > 0 && sources.All(source => source.Id != pairId) && await ofPair(pairId).ConfigureAwait(false) is { } current)

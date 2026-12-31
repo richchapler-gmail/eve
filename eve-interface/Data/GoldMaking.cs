@@ -76,8 +76,8 @@ public static class GoldMaking
 
     public static Draft Nothing { get; } = new(string.Empty, string.Empty, []);
 
-    // One step: the prompt, the Gold as it left it, and each memory it left out or named.
-    public sealed record Step(string Prompt, Draft After, IReadOnlyList<Source> Judged);
+    // One step: the prompt, the Gold as it left it, each memory it left out or named, and its reply as it was read.
+    public sealed record Step(string Prompt, Draft After, IReadOnlyList<Source> Judged, string Reply);
 
     // What every Gold Chunk prompt is handed and the one shape its reply is read by, added beneath each as it is sent, so a prompt's own words say only what to do.
     public const string Adds =
@@ -261,6 +261,8 @@ public static class GoldMaking
         return Day(source.FirstSaid) == Day(source.LastSaid) ? Day(source.FirstSaid) : $"{Day(source.FirstSaid)} to {Day(source.LastSaid)}";
     }
 
+    public static string Told(JsonObject reply) => reply.ToJsonString(Plain);
+
     private static JsonArray Lines(IEnumerable<string> lines) => new(lines.Select(line => (JsonNode?)line).ToArray());
 
     // What every prompt is handed, whichever it is: the memories still in, M1 first, the Gold so far, and, until M1 is named, the subjects and topics in use.
@@ -393,7 +395,7 @@ public static class GoldMaking
         => new()
         {
             ["memory"] = Json(sources[0]), ["near"] = new JsonArray(sources.Skip(1).Select(source => (JsonNode?)Json(source)).ToArray()),
-            ["steps"] = new JsonArray(steps.Select(step => (JsonNode?)new JsonObject { ["prompt"] = step.Prompt, ["sources"] = Lines(step.After.Sources), ["memory"] = step.After.Memory, ["dropped"] = step.After.Dropped,
+            ["steps"] = new JsonArray(steps.Select(step => (JsonNode?)new JsonObject { ["prompt"] = step.Prompt, ["sources"] = Lines(step.After.Sources), ["memory"] = step.After.Memory, ["dropped"] = step.After.Dropped, ["reply"] = step.Reply,
                 ["memories"] = new JsonArray(step.Judged.Select(source => (JsonNode?)new JsonObject { ["label"] = source.Label, ["out"] = source.Out, ["subject"] = source.Subject, ["topic"] = source.Topic }).ToArray()) }).ToArray()),
             ["gold"] = gold is null ? null : new JsonObject
             {
