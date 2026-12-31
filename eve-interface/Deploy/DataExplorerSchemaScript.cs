@@ -92,15 +92,15 @@ public static class DataExplorerSchemaScript
         return drops;
     }
 
-    // On a test copy alone, whose rows are made up: a column another change's try left on a routed table goes before the script, since the script's update
-    // policy is refused while it stands and every row after it is then not attempted. On the live eve a column nobody declares still waits for the owner.
-    // incident-a-tried-column-turned-other-changes-back
-    public static IReadOnlyList<string> LeftoverCommands(bool isTestCopy, DataExplorerTableDefinition table, IReadOnlyCollection<string>? liveColumns)
+    // The commands that take a column only a tried change declared off a test copy's routed table, for the same reason as an ordered drop: none for the live eve,
+    // whose undeclared columns wait for the owner's yes in the table's own row. decision-a-test-copy-forgets-a-tried-column
+    public static IReadOnlyList<string> LeftoverCommands(bool testCopy, string table, IReadOnlyList<string> declaredColumns, IReadOnlyCollection<string>? liveColumns, string? routingFunction)
     {
-        if (!isTestCopy || liveColumns is null || DataExplorerTables.RoutingFunctionCommand(table.Name) is not { } routingFunction)
+        if (!testCopy || liveColumns is null || routingFunction is null)
             return [];
-        var leftover = liveColumns.Except(ColumnNames(string.Join(',', table.Columns)), StringComparer.Ordinal).Select(column => $".drop column {table.Name}.{column} ifexists").ToList();
-        return leftover.Count == 0 ? [] : [.. leftover, routingFunction];
+        var declared = ColumnNames(string.Join(",", declaredColumns)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var drops = liveColumns.Where(column => !declared.Contains(column)).Select(column => $".drop column {table}.{column} ifexists").ToList();
+        return drops.Count == 0 ? [] : [.. drops, routingFunction];
     }
 
     // The one command a rename needs against the table's live columns: none when the table is absent or already renamed, and a refusal

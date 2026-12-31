@@ -34,8 +34,8 @@ public static class PromptTrial
     // The prompts a try runs, in the order of their tiers: every one in use in the table, so one added there is tried with nothing more to change here.
     public static IReadOnlyList<PromptTable.Kept> Prompts(IReadOnlyList<PromptTable.Version> versions) => PromptTable.Standing(versions).Where(kept => kept.InUse && kept.Tier.Tried).ToList();
 
-    // One call a try made: which prompt, what it was given, what came back or why nothing did, its cost, null when its model has no price, and its time.
-    public sealed record Call(string Key, string Prompt, string Given, string Gave, string Error, decimal? Cost, long Milliseconds);
+    // One call a try made: which prompt, what it was given, what came back or why nothing did, its cost, null when its model has no price, its time, and when it was asked, so those asked side by side are not added up.
+    public sealed record Call(string Key, string Prompt, string Given, string Gave, string Error, decimal? Cost, long Milliseconds, string AskedAt = "");
 
     // What tells one call from another: the words sent and what they were given, so a reply is used again only where nothing that made it has changed.
     public static string KeyOf(ModelPrompt prompt, string given)
@@ -43,7 +43,7 @@ public static class PromptTrial
 
     public static JsonObject Json(Call call) => new()
     {
-        ["key"] = call.Key, ["prompt"] = call.Prompt, ["given"] = call.Given, ["gave"] = call.Gave, ["error"] = call.Error, ["cost"] = call.Cost is { } cost ? Math.Round(cost, 8) : null, ["milliseconds"] = call.Milliseconds,
+        ["key"] = call.Key, ["prompt"] = call.Prompt, ["given"] = call.Given, ["gave"] = call.Gave, ["error"] = call.Error, ["cost"] = call.Cost is { } cost ? Math.Round(cost, 8) : null, ["milliseconds"] = call.Milliseconds, ["askedAt"] = call.AskedAt,
     };
 
     // A call as the page shows it: the memories its reply holds, each with its kind, read as eve reads them, and the rest of the reply as it came, empty where nothing else is in it.
@@ -83,7 +83,7 @@ public static class PromptTrial
     public static IReadOnlyList<Call> Replies(string? json)
         => (Parsed(json) as JsonArray ?? []).OfType<JsonObject>().Where(one => Text(one["key"]).Length > 0)
             .Select(one => new Call(Text(one["key"]), Text(one["prompt"]), string.Empty, Text(one["gave"]), Text(one["error"]),
-                one["cost"] is JsonValue cost && cost.TryGetValue(out decimal paid) ? paid : null, one["milliseconds"] is JsonValue time && time.TryGetValue(out long took) ? took : 0)).ToList();
+                one["cost"] is JsonValue cost && cost.TryGetValue(out decimal paid) ? paid : null, one["milliseconds"] is JsonValue time && time.TryGetValue(out long took) ? took : 0, Text(one["askedAt"]))).ToList();
 
     // Words not saved yet, each as a version of its prompt ahead of the saved one; refused as a save would be, since a reply eve can't read shows nothing.
     public static (IReadOnlyList<PromptTable.Version> Versions, string? Refusal) Unsaved(string? json, IReadOnlyList<PromptTable.Version> saved)

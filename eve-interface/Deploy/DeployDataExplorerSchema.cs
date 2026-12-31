@@ -83,7 +83,7 @@ public sealed class DeployDataExplorerSchema : IDeployStep
         return (Text("forceUpdateTag"), Text("provisioningState"));
     }
 
-    // Each ordered rename and drop the live table still needs, run one at a time so a deploy stopped part way resumes; a cluster not yet made has none.
+    // Each ordered rename and drop the live table still needs, and on a test copy each column a tried change left behind, run one at a time so a deploy stopped part way resumes; a cluster not yet made has none.
     private async Task RenameColumnsAsync(DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)
     {
         var credential = _credentialFactory(context.TenantId);
@@ -105,11 +105,14 @@ public sealed class DeployDataExplorerSchema : IDeployStep
             foreach (string command in DataExplorerSchemaScript.DropCommands(table, live, DataExplorerTables.RoutingFunctionCommand(table)))
                 await kusto.ExecuteAsync(command.StartsWith(".drop ", StringComparison.Ordinal) ? $"Dropping {command.Split(' ')[2]}, as the owner ordered" : $"Declaring {table}'s routing function without the dropped columns", command, cancellationToken);
         }
-        foreach (var table in context.SharesParents ? DataExplorerTables.Tables().Where(table => table.UpdatePolicy is not null) : [])
+        if (!context.SharesParents)
+            return;
+        foreach (var table in DataExplorerTables.Tables().Where(table => table.UpdatePolicy is not null))
         {
             string? schema = await kusto.ReadExistingSchemaAsync(table.Name, cancellationToken);
-            foreach (string command in DataExplorerSchemaScript.LeftoverCommands(context.SharesParents, table, schema is null ? null : DataExplorerSchemaScript.ColumnNames(schema)))
-                await kusto.ExecuteAsync(command.StartsWith(".drop ", StringComparison.Ordinal) ? $"Dropping {command.Split(' ')[2]}, left on this test copy by another change" : $"Declaring {table.Name}'s routing function without it", command, cancellationToken);
+            var live = schema is null ? null : DataExplorerSchemaScript.ColumnNames(schema);
+            foreach (string command in DataExplorerSchemaScript.LeftoverCommands(context.SharesParents, table.Name, table.Columns, live, DataExplorerTables.RoutingFunctionCommand(table.Name)))
+                await kusto.ExecuteAsync(command.StartsWith(".drop ", StringComparison.Ordinal) ? $"Dropping {command.Split(' ')[2]}, left on this copy by another change's try" : $"Declaring {table.Name}'s routing function without it", command, cancellationToken);
         }
     }
 
