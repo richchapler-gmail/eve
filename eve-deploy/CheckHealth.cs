@@ -517,7 +517,7 @@ public static class CheckHealth
             detail = OneLine(ex.Message);
         }
         bool answered = outcome == TestInstanceUse.Outcome.Answered;
-        Console.WriteLine($"{(answered ? "Healthy: " : "::error title={title}::")}{context.PermanentPrefix}, asked {asked}: {detail}");
+        Console.WriteLine($"{(answered ? "Healthy: " : $"::error title={title}::")}{context.PermanentPrefix}, asked {asked}: {detail}");
         return answered ? 0 : 1;
     }
 
