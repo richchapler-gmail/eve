@@ -55,6 +55,12 @@ public sealed class OperationalFunctions
         FunctionContext context)
         => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, TranscriptTurnView.FunctionName, _operational.GetTranscriptTurnAsync, context.CancellationToken, adminOnly: true);
 
+    [Function(TurnAverages.FunctionName)]
+    public Task<IActionResult> GetTurnAveragesAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + TurnAverages.FunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, TurnAverages.FunctionName, _operational.GetTurnAveragesAsync, context.CancellationToken, adminOnly: true);
+
     [Function(GraphDrawing.GetDrawingFunctionName)]
     public Task<IActionResult> GetGraphDrawingAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + GraphDrawing.GetDrawingFunctionName + "/invoke")] HttpRequest request,

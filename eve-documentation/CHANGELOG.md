@@ -8,6 +8,20 @@ Queue item q-fd7e49e6f1. What the owner asked for over the live page. The tab Pr
 Pressing a word dimmed the prompt it stands in, since the rule that keeps it lit was no stronger than the one that dims; it stays lit now, the word marked. Read by Vigil, who mended two things in it: the word marked was pale on yellow and is black now, and on the Recall Rule Set the time frame that had been Split's covered User Prompt while its own stood empty to the left.
 Diagram: on the Recall Rule Set, User Prompt holds split into child prompts, and the Split box is gone.
 Substrate: Azure unchanged; Data Explorer unchanged; page script; one browser test extended.
+### 2026-12-30 · Build 1.2026.1230.2034 · Interface: What Gold Stands For
+
+Queue item q-d38d7917a1. On Prompt Response a Gold says beneath its pill how many Silver and how many Bronze it took the place of, in Pull Associated, Scoring, Merge and Pack Prompt alike; a Silver says so where it joined several Bronze, and not where it is one Bronze checked. In Scoring, one that was packed also says how many of those matched this prompt too and were left out for it. The counts are read with the memories a prompt's nodes lead to, one column more in the query already asked, and kept with the turn's recall path, so a turn kept before today says nothing. What comes back, its scores and its order are as they were.
+Diagram: no box touched; what Pull Associated and Scoring do is unchanged, and these lines are drawn on a turn and not on the Recall Rule Set.
+Substrate: Azure unchanged; Data Explorer unchanged, one column more in recall's query; code about 70 lines more; tests 2 methods more (7 cases more), three extended.
+
+### 2026-12-30 · Build 1.2026.1230.2022 · Interface: Overview In Averages
+
+Queue item q-1a0d4184ae. Overview says what every step of the Recall Rule Set comes to on an average turn, where it drew one transcript: prompts a day and the share the spelling pass changed, child prompts, words, nodes by tier, memories pulled, the closest score and the average, what was included and what just missed, what was packed, how sure the answer was, and the memories and nodes made of it, each with a tiny line of how that number has moved and its average time beneath. It is drawn by day until three months hold a number and by month after; a day without one is a gap in the line, never a zero, and the words beneath say which. Prompt Response, Chunk Creation and Node Creation draw one transcript as before. Newer, Older and the time chart leave Overview; Try stays and is drawn on Prompt Response.
+The numbers come from a new tool, get_turn_averages, read from what turns already keep, over twelve months of whole days through last midnight. The question's words stay the same all day, so Data Explorer works it out once and answers from its cache until the next day. Every number asked for was kept already. Some began lately: nodes matched and memories pulled with the recall path, and the share of Silver kept with PromptSteps on December 30, so its line begins on December 31. Gold is off and says None Yet.
+The tiny line is one primitive, trendLine, which an evaluation's scores are drawn with too.
+A failed try over made-up rows names itself, where it printed braces (q-8bc473e224).
+Diagram: the Recall Rule Set's boxes and their names are the ones drawn; no change.
+Substrate: Azure one tool more; Data Explorer unchanged; code about 190 lines more; tests 4 more (10 cases), one browser test changed.
 
 ### 2026-12-30 · Build 1.2026.1230.2036 · Testing: Prompt Walk Waits Right
 
