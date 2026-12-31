@@ -457,6 +457,24 @@ public sealed class InstructionsTabTests
         Assert.Equal("Nobody Has Asked You", Shown(RecallRules.Questions)["word"]!.ToString());
     }
 
+    // Gold's clock is turned on from the page alone, since it spends by itself from then on; a chat may turn it off, and change everything else.
+    [Theory]
+    [InlineData("""{"goldOnSchedule":1}""", 0, "Gold's memories on")]
+    [InlineData("""{"goldNodesOnSchedule":1,"mostPacked":7}""", 0, "Gold's nodes on, and nothing beside it saved")]
+    [InlineData("""{"goldOnSchedule":0,"mostPacked":7}""", 1, "off, which it is already, and another setting")]
+    public async System.Threading.Tasks.Task A_chat_never_turns_Golds_clock_on(string given, int written, string equivalenceClass)
+    {
+        var commands = new List<string>();
+        var tools = new maas.Functions.ConfigureTools((_, _) => System.Threading.Tasks.Task.FromResult<IReadOnlyList<KustoRow>>([]), (command, _) => { commands.Add(command); return System.Threading.Tasks.Task.CompletedTask; });
+
+        var chat = (await tools.SetEnrichSettingsFromAChatAsync(System.Text.Json.Nodes.JsonNode.Parse(given)!.AsObject(), default))!;
+        Assert.True(written == commands.Count && written > 0 == chat["saved"]!.GetValue<bool>(), $"{equivalenceClass}: {commands.Count}, {chat["message"]}");
+
+        commands.Clear();
+        await tools.SetEnrichSettingsAsync(System.Text.Json.Nodes.JsonNode.Parse(given)!.AsObject(), default);
+        Assert.NotEmpty(commands);
+    }
+
     // set_enrich_settings writes a row only for a setting that differs from the live one, and refuses the whole change when one is out of bounds.
     [Fact]
     public void SetEnrichSettingsWritesOnlyWhatChangedAndRefusesOutOfBounds()

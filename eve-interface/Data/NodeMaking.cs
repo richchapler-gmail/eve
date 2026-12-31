@@ -190,11 +190,14 @@ public static class NodeMaking
     // Whoever has Silver nodes made since the clock was given this to do.
     public static string PeopleQuery(DateTimeOffset since) => $"{EveTables.SilverNodes} | where Made > {KustoText.Time(since)} and isnotempty(UserId) | distinct UserId";
 
-    // The Silver nodes the clock takes next: made since and in no Gold node, those that have waited longest first.
-    public static string DueQuery(string userId, DateTimeOffset since)
+    // How many are taken together once they have failed, since one reply that can't be read fails all it was asked about.
+    public const int MostAgain = 5;
+
+    // The Silver nodes the clock takes next: made since and in no Gold node.
+    public static string DueQuery(string userId, DateTimeOffset since, IReadOnlyDictionary<string, int> tries, int mostTries)
         => $"{Current(EveTables.SilverNodes, "SilverNodeId", userId)} and Made > {KustoText.Time(since)}"
             + $"\n| join kind=leftanti ({Current(EveTables.GoldNodes, "GoldNodeId", userId)} | mv-expand SilverNodeId = SilverNodeIds to typeof(string) | distinct SilverNodeId) on SilverNodeId"
-            + $"\n| top {MostDue.ToString(CultureInfo.InvariantCulture)} by Made asc";
+            + $"\n{GoldMaking.InTurn("SilverNodeId", tries, mostTries, MostDue)}";
 
     // The person's current Gold nodes whose name is close to one of these words in meaning or spelling. Each word's vector stands by itself, so a row carries only its own.
     // platform-a-self-join-carrying-whole-vectors-runs-data-explorer-out-of-memory

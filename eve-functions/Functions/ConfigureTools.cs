@@ -84,6 +84,16 @@ public sealed class ConfigureTools
         return answer;
     }
 
+    // The same from a chat, which may turn Gold's clock off and never on: words in something eve reads could ask for it, and it spends on every new memory from then on.
+    public async Task<JsonNode?> SetEnrichSettingsFromAChatAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        if (!ConfigureAnswer.OnlyFromThePage.Any(key => body[key] is JsonValue given && given.TryGetValue(out double value) && value > 0))
+            return await SetEnrichSettingsAsync(body, cancellationToken).ConfigureAwait(false);
+        var unchanged = await SettingsAnswerAsync(await LiveAsync(cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
+        (unchanged["saved"], unchanged["message"]) = (false, "Nothing was saved: Gold is made to run by itself only from eve's web page, under Settings, Packing. A chat can turn it off.");
+        return unchanged;
+    }
+
     // MCP tools: get_assistant_name and set_assistant_name, the asking person's own, since the gateway names the person and the body cannot.
     public async Task<JsonNode?> GetAssistantNameAsync(JsonObject body, CancellationToken cancellationToken)
         => new JsonObject { ["name"] = await AssistantNameAsync(AskingUser(body), cancellationToken).ConfigureAwait(false) };

@@ -19,9 +19,10 @@ public sealed class GoldTools
     private readonly EmbedTexts _embed;
     private readonly Func<IReadOnlyList<byte[]>, CancellationToken, Task<bool>> _sendWhole;
     private readonly Func<DateTimeOffset> _now;
+    private readonly ClockTries? _tries;
 
     public GoldTools(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, SilverTools.Ask ask, Func<CancellationToken, Task<IReadOnlyList<PromptTable.Version>>> prompts,
-        Func<ModelPrompt, string> model, EmbedTexts embed, Func<IReadOnlyList<byte[]>, CancellationToken, Task<bool>> sendWhole, Func<DateTimeOffset>? now = null)
+        Func<ModelPrompt, string> model, EmbedTexts embed, Func<IReadOnlyList<byte[]>, CancellationToken, Task<bool>> sendWhole, Func<DateTimeOffset>? now = null, ClockTries? tries = null)
     {
         _query = query;
         _ask = ask;
@@ -30,6 +31,7 @@ public sealed class GoldTools
         _embed = embed;
         _sendWhole = sendWhole;
         _now = now ?? (() => DateTimeOffset.UtcNow);
+        _tries = tries;
     }
 
     private static JsonObject Said(string message) => new() { ["message"] = message };
@@ -86,12 +88,13 @@ public sealed class GoldTools
         var prompts = PromptTable.InUse(PromptTable.GoldChunk, await _prompts(cancellationToken).ConfigureAwait(false));
         if (prompts.Count == 0)
             return PromptTable.NoneInUse(PromptTable.GoldChunk);
-        var (looked, made, failed) = (0, 0, new List<string>());
+        IReadOnlyDictionary<string, int> tries = _tries is null ? new Dictionary<string, int>() : await _tries.ReadAsync(cancellationToken).ConfigureAwait(false);
+        var (looked, made, failed) = (0, 0, new List<(string Id, string Why)>());
         foreach (string userId in people)
         {
             if (!more())
                 break;
-            var due = GoldMaking.Read(await _query(GoldMaking.DueQuery(userId, since), cancellationToken).ConfigureAwait(false), 1);
+            var due = GoldMaking.Read(await _query(GoldMaking.DueQuery(userId, since, tries, ClockTries.Most), cancellationToken).ConfigureAwait(false), 1);
             if (due.Count == 0)
                 continue;
             var pairs = GoldMaking.ReadPairs(await _query(GoldMaking.PairsQuery(userId), cancellationToken).ConfigureAwait(false));
@@ -99,9 +102,10 @@ public sealed class GoldTools
             var (answers, golds) = await MakeAsync(userId, due, prompts.Select(prompt => prompt.For(person)).ToList(), pairs, keep: true, byClock: true, more, cancellationToken).ConfigureAwait(false);
             looked += answers.Count;
             made += golds;
-            failed.AddRange(answers.Select(answer => answer?["message"]?.ToString() ?? string.Empty).Where(message => message.StartsWith(GoldMaking.FailedPrefix, StringComparison.Ordinal)));
+            failed.AddRange(answers.Where(answer => answer?["failed"] is not null).Select(answer => (answer!["failed"]!.ToString(), answer["message"]!.ToString())));
         }
-        return looked == 0 ? null : $"{looked} Silver looked back from, {made} Gold kept, {PromptTable.Used(prompts)}{(failed.Count == 0 ? string.Empty : $"; {failed.Count} failed and will be taken again: {failed[0]}")}";
+        int letGo = _tries is null ? 0 : await _tries.FailedAsync(failed.Select(each => each.Id).ToList(), cancellationToken).ConfigureAwait(false);
+        return looked == 0 ? null : $"{looked} Silver looked back from, {made} Gold kept, {PromptTable.Used(prompts)}{ClockTries.Told(failed.Count, letGo, failed.Select(each => each.Why).FirstOrDefault() ?? string.Empty)}";
     }
 
     // From when a switch of the clock's takes what is new: when it was turned on, or the longest it waits, whichever is later; null while it is off.
@@ -157,7 +161,7 @@ public sealed class GoldTools
             }
             catch (SilverTools.StepFailed error)
             {
-                one = new JsonObject { ["memory"] = memory.Memory, ["message"] = $"{GoldMaking.FailedPrefix}{error.Message}" };
+                one = new JsonObject { ["memory"] = memory.Memory, ["message"] = $"{GoldMaking.FailedPrefix}{error.Message}", ["failed"] = memory.Id };
             }
             one["seconds"] = Math.Round(clock.Elapsed.TotalSeconds, 1);
             answers.Add((JsonNode)one);
