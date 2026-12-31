@@ -655,8 +655,13 @@ public static class CheckHealth
         try
         {
             if (await DataExplorerDatabase.LocateAsync(credential, context, CancellationToken.None) is { } database)
-                (outcome, detail) = TestInstanceUse.JudgeAveragesOfToday(maas.Data.KustoTable.Read(await new DataExplorerClient(database.QueryUri, database.DatabaseName, credential, new SilentLog())
-                    .QueryAsync(TestInstanceUse.AveragesOfTodayQuery(DateTimeOffset.UtcNow), CancellationToken.None)));
+            {
+                var client = new DataExplorerClient(database.QueryUri, database.DatabaseName, credential, new SilentLog());
+                async Task<IReadOnlyList<maas.Data.KustoRow>> ReadAsync(string query) => maas.Data.KustoTable.Read(await client.QueryAsync(query, CancellationToken.None));
+                (outcome, detail) = TestInstanceUse.JudgeAveragesOfToday(await ReadAsync(TestInstanceUse.AveragesOfTodayQuery(DateTimeOffset.UtcNow)));
+                var (pretend, came) = TestInstanceUse.JudgePretendAverages(await ReadAsync(TestInstanceUse.PretendAveragesQuery(DateTimeOffset.UtcNow)));
+                (outcome, detail) = (outcome == TestInstanceUse.Outcome.Answered ? pretend : outcome, $"{detail}; {came}");
+            }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {

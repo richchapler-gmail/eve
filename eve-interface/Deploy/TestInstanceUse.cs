@@ -456,10 +456,39 @@ public static class TestInstanceUse
         return JudgeAverages(OutputOf(body), [TurnAverages.Prompts, "parse", "closest", "kept", "instructions", TurnAverages.TimeOf("query"), "bronzeChunks", "bronzeNodes"]);
     }
 
-    // The same through tomorrow's midnight, so what this try itself said is in it and every number but Gold's, which is off, has something behind it: a turn has kept some of them only lately.
+    // The same through tomorrow's midnight, so what this try itself said is in it: a turn has kept some of them only lately.
     public static string AveragesOfTodayQuery(DateTimeOffset now) => TurnAverages.Query(UserId, now.AddDays(1), null);
 
-    public static (Outcome Outcome, string Detail) JudgeAveragesOfToday(IReadOnlyList<KustoRow> rows) => JudgeAverages(TurnAverages.Of(rows), TurnAverages.Names.Where(name => !name.StartsWith("gold", StringComparison.Ordinal)));
+    public static (Outcome Outcome, string Detail) JudgeAveragesOfToday(IReadOnlyList<KustoRow> rows) => JudgeAverages(TurnAverages.Of(rows), TurnAverages.Names.Where(name => !name.StartsWith("gold", StringComparison.Ordinal) && !NotOnACopy.Contains(name, StringComparer.Ordinal)));
+
+    // Kept only where recall goes through nodes and the lexicons are there to spell by, and a copy has neither, so these are read from two made-up turns: one of two questions with everything in it, one of nothing.
+    private static readonly string[] NotOnACopy = ["corrected", "match", "matchGold", "matchSilver", "matchBronze", "pull"];
+    private const string PretendUser = "somebody-made-up";
+
+    public static string PretendAveragesQuery(DateTimeOffset now)
+    {
+        var path = new RecallPath([new PathWord("shed", [new PathNode("shed", ChunkTiers.Silver, 1), new PathNode("barn", ChunkTiers.Bronze, 0.8)])],
+            [new PathPull("shed", ChunkTiers.Silver, [new PathChunk("k1", ChunkTiers.Silver, "The \"shed\" is green", 0.8)], 9), new PathPull("barn", ChunkTiers.Bronze, [], 1)]);
+        string whole = string.Join("\n", $"{PackedInstructions.Label}Be brief.{PackedInstructions.Separator}Say why.", "Prompt Chunk 1: Is the shed green?", "Prompt Chunk 2: Is the barn?",
+            "Memory 1, a saved statement: score 0.8000, from its meaning", "Memory 2, a saved statement: score 0.6000, from its words", "Memory 3, a past conversation: score 0.5000, from its words",
+            "Not packed, the next 1:", "  0.4000, a saved statement from December 1: \"The barn is red\"; meaning 0.4000; under the 0.5 bar", "Took 900 ms", "• query chunks: 600 ms (1–601)",
+            $"• {PromptCorrection.CorrectedLabel}: Is the shed green? Is the barn?", $"• {PromptCorrection.WordsLabel}: teh{PromptCorrection.Arrow}the", $"• {RecallPath.Label}: {path.Line()}", "• nouns: shed | barn", "• locations: oslo (city)");
+        string nothing = string.Join("\n", "Hello", "Took 200 ms", "• query chunks: 100 ms (1–101)", $"• {PromptCorrection.CorrectedLabel}: {PromptCorrection.NoChanges}");
+        string rows = $"let {EveTables.PackedPrompts} = datatable(UserId:string, Prompt:string, PackedPrompt:string, Created:datetime) [{string.Join(", ", new[] { whole, nothing }.Select(text => $"{KustoText.Quote(PretendUser)}, '', {KustoText.Quote(text)}, {KustoText.Time(now)}"))}];\n";
+        string query = TurnAverages.Query(PretendUser, now.AddDays(1), null);
+        return query.Insert(query.IndexOf('\n', StringComparison.Ordinal) + 1, rows);
+    }
+
+    // What the two come to, by hand.
+    public const string PretendAverages = "closest 0.8, corrected 50, instructions 1, kept 1, match 2, matchBronze 1, matchGold 0, matchSilver 1, memories 1.5, missed 0.5, parse 1.5, passed 0.7, pull 10, queryMs 350, scored 0.6, split 1.5";
+
+    public static (Outcome Outcome, string Detail) JudgePretendAverages(IReadOnlyList<KustoRow> rows)
+    {
+        string read = TurnAverages.Of(rows)["averages"] is JsonObject averages ? Said(averages) : string.Empty;
+        return read == PretendAverages ? (Outcome.Answered, "two made-up turns come to what they hold") : (Outcome.Failed, $"two made-up turns came to {read} and not {PretendAverages}");
+    }
+
+    private static string Said(JsonObject averages) => string.Join(", ", averages.Select(each => $"{each.Key} {each.Value?["average"]}"));
 
     private static (Outcome Outcome, string Detail) JudgeAverages(JsonNode? output, IEnumerable<string> names)
     {
@@ -468,7 +497,7 @@ public static class TestInstanceUse
         if (days.Count == 0)
             return (Outcome.Answered, "no whole day of turns to average yet");
         var missing = names.Where(name => averages[name] is null).ToList();
-        string said = $"{days.Count} days averaged: {string.Join(", ", averages.Select(each => $"{each.Key} {each.Value?["average"]}"))}";
+        string said = $"{days.Count} days averaged: {Said(averages)}";
         return missing.Count > 0 ? (Outcome.Failed, $"{said}; without {string.Join(", ", missing)}") : (Outcome.Answered, said);
     }
 
