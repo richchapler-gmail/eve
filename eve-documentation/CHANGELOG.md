@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-31 · Build 1.2026.1231.1505 · Interface: Benchmark Badges Hang Whole
+### 2026-12-31 · Build 1.2026.1231.1506 · Interface: Benchmark Badges Hang Whole
 
 Queue item q-d2b488d5a4. On Benchmarks the badge that says STAGED or NOT IMPORTED lost its lower half beneath the next set's box.
 The badge already hung by the one rule for what hangs, which draws it above what comes after; what was left is the room. Sets stand far enough apart for the whole badge, and it is one badge now and not a badge in a second frame. A long revision wraps on a phone, where it ran out of its box.
