@@ -75,6 +75,7 @@
 )
 
 // What each prompt did to a turn's memories and words, a step a row, sent in one piece with what the prompts made; Step is its order in that making.
+// AskedAt and Milliseconds are of the call a step came from, so every step of one answer has the same two.
 // decision-what-each-prompt-did-is-kept-a-step-a-row
 .create-merge table PromptSteps (
 	UserId: string,
@@ -93,7 +94,9 @@
 	Kind: string,
 	Why: string,
 	BronzeKeys: dynamic,
-	Words: dynamic
+	Words: dynamic,
+	AskedAt: datetime,
+	Milliseconds: int
 )
 
 // Each turn's nouns and places as it said them, a row each, sent by Transcribe as the turn is recorded.
