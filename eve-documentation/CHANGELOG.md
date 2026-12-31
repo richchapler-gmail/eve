@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-30 · Build 1.2026.1230.1757 · Interface: Information Icon Opens Drawings
+### 2026-12-30 · Build 1.2026.1230.1805 · Interface: Information Icon Opens Drawings
 
 Queue item q-4c664ef0a6, its first part. A small i now stands beside what eve can explain, and a press opens the explanation over the page: a few words, its drawing and a link to more in Documentation. It is wide on a desk, the whole window on a phone, and closes by its cross, Escape or a press outside. It is the Button Primitive with a drawn icon, shown on Interface, Button.
 Six drawings are new and made by the page: the rules of Bronze, Silver and Gold, each for chunks and for nodes, with the prompts in the box read from what is in use, so one added or turned off changes the drawing. They open from each tier's box on Conversations, its pill on Raw and its heading on Prompts. Gold's say it is not on yet. The people and places in the examples are made up.
