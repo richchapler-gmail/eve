@@ -2180,6 +2180,23 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             Assert.StartsWith($".create-or-alter function with (folder = \"ingestion\"", commands[^1], StringComparison.Ordinal);
     }
 
+    // A copy another change was tried on takes this one's schema: only what nobody here declares goes, and never from the live eve, whose columns hold the owner's data.
+    [Theory]
+    [InlineData(true, "Subject:string, Topic:string", 3, "a copy with two columns of another's try, dropped, then the function")]
+    [InlineData(true, "", 0, "a copy with its own columns alone")]
+    [InlineData(false, "Subject:string", 0, "the live eve, left for the owner's yes")]
+    public void OnlyACopyForgetsATriedColumn(bool testCopy, string left, int expected, string equivalenceClass)
+    {
+        var table = DataExplorerTables.Tables().Single(definition => definition.Name == EveTables.PromptSteps);
+        var live = DataExplorerSchemaScript.ColumnNames(string.Join(", ", [.. table.Columns, left]));
+
+        var commands = DataExplorerSchemaScript.LeftoverCommands(testCopy, table.Name, table.Columns, live, DataExplorerTables.RoutingFunctionCommand(table.Name));
+
+        Assert.True(commands.Count == expected, $"{equivalenceClass}: {string.Join(" / ", commands)}");
+        if (expected > 0)
+            Assert.Equal([".drop column PromptSteps.Subject ifexists", ".drop column PromptSteps.Topic ifexists", DataExplorerTables.RoutingFunctionCommand(table.Name)], commands);
+    }
+
     // Every ordered drop names a column the schema no longer declares, so the script never adds it back.
     [Fact]
     public void EveryColumnDropIsAColumnNoLongerDeclared()
@@ -4086,14 +4103,14 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         var trial = spike.GetProperty("trial");
         Assert.Equal(["User Prompt", "Bronze Chunk", "Silver Chunk", "Gold Chunk", "Response"], Texts(trial.GetProperty("boxes")));
-        Assert.Equal(["1. Listen"], Texts(trial.GetProperty("inBronze"))); // each prompt inside its tier's box, in the order they run
-        Assert.Equal(["1. Find", "2. Write"], Texts(trial.GetProperty("inSilver")));
+        Assert.Equal(["1. Listen: 900 ms"], Texts(trial.GetProperty("inBronze"))); // each prompt inside its tier's box, in the order they run
+        Assert.Equal(["1. Find: 900 ms", "2. Write: 900 ms"], Texts(trial.GetProperty("inSilver")));
         Assert.Equal(["1. Judge"], Texts(trial.GetProperty("inNodes")));
         Assert.Equal(["User Prompt", "Bronze Node", "Silver Node", "Gold Node", "Response"], Texts(trial.GetProperty("nodes")));
         Assert.Equal(["prompt: 300 ms", "bronzeChunk: 900 ms", "silverChunk: 1.8 s", "goldChunk: not timed", "response: not timed"], Texts(trial.GetProperty("stepFeet")));
         Assert.All(["pull: 3.6 s < >", "bronzeChunk: 900 ms", "silverChunk: 1.8 s", "silverNode: not timed"], foot => Assert.Contains(foot, Texts(trial.GetProperty("feet"))));
         Assert.Contains("the shed", trial.GetProperty("gave").GetString(), StringComparison.Ordinal);
-        Assert.Contains("$0.0012, 0.9 seconds", trial.GetProperty("gave").GetString(), StringComparison.Ordinal);
+        Assert.Contains("$0.0012", trial.GetProperty("gave").GetString(), StringComparison.Ordinal);
         Assert.Equal(["Alex asked about the shed", "Alex wonders if the shed is green"], Texts(trial.GetProperty("lit")));
         Assert.StartsWith("A try stops here", Texts(trial.GetProperty("all"))[0], StringComparison.Ordinal);
         Assert.Equal("1 statement", Texts(trial.GetProperty("all"))[1]);
@@ -4103,6 +4120,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         var kept = trial.GetProperty("kept");
         Assert.Equal(["User Prompt", "Bronze Chunk", "Silver Chunk", "Gold Chunk", "Response"], Texts(kept.GetProperty("boxes")));
         Assert.Equal(["User Prompt", "Bronze Node", "Silver Node", "Gold Node", "Response"], Texts(kept.GetProperty("nodes")));
+        Assert.Equal(["1. Find: 1.2 s", "2. Check: 3.0 s"], Texts(kept.GetProperty("inside"))); // one answer's steps are one call, and what was asked side by side one stretch
+        Assert.Equal(["1. Judge", "2. Group"], Texts(kept.GetProperty("insideNodes"))); // made before calls were timed, so nothing is said of a time
         // Its words, what it was given, what it answered and what came of that.
         string[] found = ["Prompt", "Find <b>what</b> matters.", "ran on version 1; these are version 2's words", "Response: the M1: Result: Worth remembering, so it goes on to be written", "Response: the M2\nmomentary: Result: Left out, it goes no further"];
         Assert.Equal(found, Texts(kept.GetProperty("find")));
@@ -4110,7 +4129,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             "Given: It is green.: Response: The shed is green.: Result: These are the memory's words now, in place of the old", "1 found right and passed on as it was"], Texts(kept.GetProperty("check")));
         Assert.Equal(["Given: my: Response: a pointer: Result: Not a node, since it names no thing", "one word had no verdict", "Thing", "shed"], Texts(kept.GetProperty("judge")));
         Assert.Equal(["Given: shed, sheds: Response: shed (place): Result: One node in place of these", "Kept as it was", "oslo (place)"], Texts(kept.GetProperty("group")));
-        Assert.Equal([.. found, "$0.0012, 0.9 seconds"], Texts(kept.GetProperty("tried"))); // a try tells it the same way
+        Assert.Equal([.. found, "$0.0012"], Texts(kept.GetProperty("tried"))); // a try tells it the same way
         Assert.Equal("[true,true,true]", kept.GetProperty("whole").GetRawText()); // a prompt pressed is read whole, and leads nowhere; Enter makes it short again
         Assert.Equal("[true]", kept.GetProperty("twice").GetRawText()); // a statement said twice hides no other statement's line
         Assert.Equal(["Alex asked about the shed", "The shed is green", "The shed stays green"], Texts(kept.GetProperty("word"))); // a word leads to the statements that hold it
