@@ -335,15 +335,9 @@ public sealed class SilverTools
 
     // The prompts in use, in order: the first reads the whole talk, each after it one memory with that memory's own turns. A memory written again goes past the
     // prompts that read its old words, a step more each time. Names no prompt and writes nothing, so try_prompts runs these same steps. decision-a-prompts-words-are-data
-    public static async Task<Standing> KeptAsync(Ask model, SilverMaking.Talk talk, IReadOnlyList<ModelPrompt> prompts, List<PromptSteps.Step> steps, CancellationToken cancellationToken)
+    public static async Task<Standing> KeptAsync(Ask ask, SilverMaking.Talk talk, IReadOnlyList<ModelPrompt> prompts, List<PromptSteps.Step> steps, CancellationToken cancellationToken)
     {
         using var gate = new SemaphoreSlim(SilverMaking.MostCallsAtOnce);
-        async Task<(string Text, string Error)> ask(ModelPrompt instruction, string prompt, CancellationToken token)
-        {
-            await gate.WaitAsync(token).ConfigureAwait(false);
-            try { return await model(instruction, prompt, token).ConfigureAwait(false); }
-            finally { gate.Release(); }
-        }
         if (prompts.Count == 0)
             return new Standing([], 0, []);
 
@@ -353,14 +347,14 @@ public sealed class SilverTools
         var writer = new Dictionary<string, int>(StringComparer.Ordinal);
         int made = 0;
         IEnumerable<SilverMaking.Draft> InOrder() => memories.Values.OrderBy(memory => int.Parse(memory.Id[1..], System.Globalization.CultureInfo.InvariantCulture));
-        void Add(System.Text.Json.Nodes.JsonObject given, IReadOnlyList<string> cites, int by)
+        void Add(System.Text.Json.Nodes.JsonObject given, IReadOnlyList<string> cites, int by, PromptSteps.Call call)
         {
             string id = $"M{++made}", dropped = SilverMaking.LeftOutIn(given);
             var draft = SilverMaking.Added(id, given, talk, cites);
             if (draft is not null)
                 (memories[id], writer[id]) = (draft, by);
             var named = draft?.Cites ?? (SilverMaking.CitedIn(given, talk) is { Count: > 0 } told ? told : cites);
-            var step = PromptSteps.Of(prompts[by], draft is null ? dropped.Length > 0 ? PromptSteps.Dropped : PromptSteps.Unread : draft.Refused.Count > 0 ? PromptSteps.Refused : PromptSteps.Added, talk, draft, named);
+            var step = PromptSteps.Of(prompts[by], draft is null ? dropped.Length > 0 ? PromptSteps.Dropped : PromptSteps.Unread : draft.Refused.Count > 0 ? PromptSteps.Refused : PromptSteps.Added, talk, draft, named) with { Asked = call };
             steps.Add(draft is not null ? step with { Why = string.Join(" ", draft.Refused) }
                 : step with { MemoryId = id, About = ChunkDistilling.Text(given["about"]), Before = ChunkDistilling.Text(given["memory"]), Why = dropped.Length > 0 ? dropped : "it named no turn, or no matter" });
         }
@@ -369,14 +363,14 @@ public sealed class SilverTools
         {
             var asked = ids.Where(memories.ContainsKey).Select(id => memories[id]).ToList();
             var replies = await Task.WhenAll(asked.Select(async held =>
-                await AskOrAsync(ask, prompts[at], SilverMaking.Handed(talk.About(held.Cites), [held]), SilverMaking.ReadChanges, [], cancellationToken).ConfigureAwait(false))).ConfigureAwait(false);
+                await AskOrAsync(ask, prompts[at], SilverMaking.Handed(talk.About(held.Cites), [held]), SilverMaking.ReadChanges, [], gate, cancellationToken).ConfigureAwait(false))).ConfigureAwait(false);
             // Taken in the order asked, so the same replies always leave the same memories.
-            foreach (var (held, (changes, read)) in asked.Zip(replies))
+            foreach (var (held, (changes, read, call)) in asked.Zip(replies))
             {
                 if (!read)
                 {
                     unread.Add($"{prompts[at].Name}'s reply about \"{held.About}\" could not be read, so it changed nothing");
-                    steps.Add(PromptSteps.Of(prompts[at], PromptSteps.Unread, talk, held, held.Cites) with { Before = held.Memory, Why = "its reply could not be read, so it changed nothing" });
+                    steps.Add(PromptSteps.Of(prompts[at], PromptSteps.Unread, talk, held, held.Cites) with { Before = held.Memory, Why = "its reply could not be read, so it changed nothing", Asked = call });
                     continue;
                 }
                 // It was handed one memory, so a reply that names it nowhere and only turns down, or gives words to one that had none, is about that one: a refusal that went astray would keep what a check refused.
@@ -387,11 +381,11 @@ public sealed class SilverTools
                 {
                     bool own = unnamed || SilverMaking.IdIn(given) == held.Id;
                     if (!own && SilverMaking.IdIn(given).Length == 0)
-                        Add(given, held.Cites, at);
+                        Add(given, held.Cites, at, call);
                     else if (own && memories.TryGetValue(held.Id, out var now))
                     {
                         var after = SilverMaking.Changed(now, given, talk);
-                        steps.Add(PromptSteps.Of(prompts[at], talk, now, after, SilverMaking.DroppedIn(given)));
+                        steps.Add(PromptSteps.Of(prompts[at], talk, now, after, SilverMaking.DroppedIn(given)) with { Asked = call });
                         judged = true;
                         if (after is not { } left)
                             memories.Remove(held.Id);
@@ -401,15 +395,16 @@ public sealed class SilverTools
                 }
                 // A reply that says nothing of the memory it was handed lets it pass.
                 if (!judged)
-                    steps.Add(PromptSteps.Of(prompts[at], talk, held, held, string.Empty));
+                    steps.Add(PromptSteps.Of(prompts[at], talk, held, held, string.Empty) with { Asked = call });
             }
         }
 
-        foreach (var given in await AskAsync(ask, prompts[0], SilverMaking.Handed(talk, []), SilverMaking.ReadChanges, cancellationToken).ConfigureAwait(false))
-            Add(given, [], 0);
+        var (first, firstCall) = await AskTimedAsync(ask, prompts[0], SilverMaking.Handed(talk, []), SilverMaking.ReadChanges, cancellationToken).ConfigureAwait(false);
+        foreach (var given in first)
+            Add(given, [], 0, firstCall);
         int found = memories.Count;
         if (steps.Count == 0)
-            steps.Add(PromptSteps.Of(prompts[0], PromptSteps.FoundNothing, talk, null, []));
+            steps.Add(PromptSteps.Of(prompts[0], PromptSteps.FoundNothing, talk, null, []) with { Asked = firstCall });
         for (int at = 1; at < prompts.Count && memories.Count > 0; at++)
         {
             var before = InOrder().Where(memory => prompts[at].Reads == PromptTable.EveryMemory || memory.Refused.Count > 0).ToDictionary(memory => memory.Id, memory => (memory.Memory, By: writer[memory.Id]), StringComparer.Ordinal);
@@ -425,18 +420,40 @@ public sealed class SilverTools
 
     // One call's reply as it is read; one that can't be read twice ends the work.
     public static async Task<TReply> AskAsync<TReply>(Ask ask, ModelPrompt instruction, string prompt, Func<string, TReply?> read, CancellationToken cancellationToken) where TReply : class
-        => (await AskOrAsync(ask, instruction, prompt, read, null, cancellationToken).ConfigureAwait(false)).Reply;
+        => (await AskTimedAsync(ask, instruction, prompt, read, cancellationToken).ConfigureAwait(false)).Reply;
+
+    // The same, with when it was asked and how long it took.
+    public static async Task<(TReply Reply, PromptSteps.Call Call)> AskTimedAsync<TReply>(Ask ask, ModelPrompt instruction, string prompt, Func<string, TReply?> read, CancellationToken cancellationToken) where TReply : class
+    {
+        var (reply, _, call) = await AskOrAsync(ask, instruction, prompt, read, null, null, cancellationToken).ConfigureAwait(false);
+        return (reply, call);
+    }
 
     // The same, but one that can't be read twice is `unread`, and said to be, where the caller can go on without it.
-    private static async Task<(TReply Reply, bool Read)> AskOrAsync<TReply>(Ask ask, ModelPrompt instruction, string prompt, Func<string, TReply?> read, TReply? unread, CancellationToken cancellationToken) where TReply : class
+    // Several asked at once pass one `gate`, and the clock starts past it.
+    private static async Task<(TReply Reply, bool Read, PromptSteps.Call Call)> AskOrAsync<TReply>(Ask ask, ModelPrompt instruction, string prompt, Func<string, TReply?> read, TReply? unread, SemaphoreSlim? gate, CancellationToken cancellationToken) where TReply : class
     {
         string error = string.Empty;
+        PromptSteps.Call? call = null;
         for (int attempt = 0; attempt < TriesPerCall; attempt++)
         {
-            (string text, error) = await ask(instruction, prompt, cancellationToken).ConfigureAwait(false);
+            string text;
+            if (gate is not null)
+                await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                call ??= new PromptSteps.Call(DateTime.UtcNow, 0);
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                (text, error) = await ask(instruction, prompt, cancellationToken).ConfigureAwait(false);
+                call = call with { Milliseconds = call.Milliseconds + (int)clock.ElapsedMilliseconds };
+            }
+            finally
+            {
+                gate?.Release();
+            }
             if (error.Length == 0 && read(text) is { } reply)
-                return (reply, true);
+                return (reply, true, call);
         }
-        return error.Length == 0 && unread is not null ? (unread, false) : throw new StepFailed(instruction.Name, error.Length > 0 ? $"did not answer: {error}" : "gave an answer that could not be read");
+        return error.Length == 0 && unread is not null ? (unread, false, call!) : throw new StepFailed(instruction.Name, error.Length > 0 ? $"did not answer: {error}" : "gave an answer that could not be read");
     }
 }

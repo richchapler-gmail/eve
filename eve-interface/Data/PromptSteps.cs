@@ -29,6 +29,9 @@ public static class PromptSteps
     // A word as a node prompt left it: why it is no thing, or the node it came out as, its type and the words that went in.
     public sealed record Word(string Text, string Outcome, string Why, string Type, IReadOnlyList<string> From);
 
+    // When a model was asked and how long it took to answer, its wait for a free place left out. One that answered twice has both answers' time.
+    public sealed record Call(DateTime AskedAt, int Milliseconds);
+
     // One prompt and one memory, or one prompt and a turn's words. MemoryId tells a memory from the others of its making and nothing outside it.
     public sealed record Step(string Tier, string Prompt, int Place, int? Version, string Outcome, IReadOnlyList<string> TranscriptIds)
     {
@@ -44,16 +47,19 @@ public static class PromptSteps
         // The Bronze the memory names; empty where it names none.
         public IReadOnlyList<string> BronzeKeys { get; init; } = [];
         public IReadOnlyList<Word> Words { get; init; } = [];
+
+        // The call whose answer this is, the same on every step of one answer; null on a row made before calls were timed.
+        public Call? Asked { get; init; }
     }
 
     // A step as the table keeps it; the names are its columns.
     public sealed record Row(string UserId, IReadOnlyList<string> TranscriptIds, DateTime Made, int Step, string Tier, string Prompt, int Place, int? Version, string Outcome, string MemoryId, string About,
-        string Before, string After, string Kind, string Why, IReadOnlyList<string> BronzeKeys, IReadOnlyList<Word> Words);
+        string Before, string After, string Kind, string Why, IReadOnlyList<string> BronzeKeys, IReadOnlyList<Word> Words, DateTime? AskedAt, int? Milliseconds);
 
     // One making's steps, numbered from 1 in the order they ran.
     public static IReadOnlyList<Row> Rows(string userId, IReadOnlyList<Step> steps, DateTime made)
         => steps.Select((step, at) => new Row(userId, step.TranscriptIds, made, at + 1, step.Tier, step.Prompt, step.Place, step.Version, step.Outcome, step.MemoryId, step.About,
-            step.Before, step.After, step.Kind, step.Why, step.BronzeKeys, step.Words)).ToList();
+            step.Before, step.After, step.Kind, step.Why, step.BronzeKeys, step.Words, step.Asked?.AskedAt, step.Asked?.Milliseconds)).ToList();
 
     // A step of the prompt at work on a talk's memories.
     public static Step Of(ModelPrompt prompt, string outcome, SilverMaking.Talk talk, SilverMaking.Draft? draft, IReadOnlyList<string> cites)
@@ -121,6 +127,7 @@ public static class PromptSteps
         {
             MemoryId = row.Text("MemoryId") ?? string.Empty, About = row.Text("About") ?? string.Empty, Before = row.Text("Before") ?? string.Empty, After = row.Text("After") ?? string.Empty,
             Kind = row.Text("Kind") ?? string.Empty, Why = row.Text("Why") ?? string.Empty, BronzeKeys = row.Strings("BronzeKeys"), Words = WordsIn(row.Raw("Words")),
+            Asked = row.Time("AskedAt") is { } asked && row.Number("Milliseconds") is { } took ? new Call(asked.UtcDateTime, (int)took) : null,
         };
 
     private static IReadOnlyList<Word> WordsIn(string json) => json.Length > 0 && json[0] == '[' ? JsonSerializer.Deserialize<List<Word>>(json) ?? [] : [];
@@ -136,6 +143,8 @@ public static class PromptSteps
         else
             (told["memoryId"], told["about"], told["before"], told["after"], told["kind"], told["from"]) = (step.MemoryId, step.About, step.Before, step.After, step.Kind.Length == 0 ? string.Empty : ChunkKinds.Shown(step.Kind),
                 Lines(step.BronzeKeys.Where(key => key.StartsWith(turnId + "|", StringComparison.Ordinal)).Select(key => key[(turnId.Length + 1)..])));
+        if (step.Asked is { } call)
+            (told["askedAt"], told["milliseconds"]) = (call.AskedAt.ToString("O", System.Globalization.CultureInfo.InvariantCulture), call.Milliseconds);
         return told;
     }
 }
