@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-30 · Build 1.2026.1230.1821 · Interface: Pop-Up Header Aligned Right
+### 2026-12-30 · Build 1.2026.1230.1830 · Interface: Pop-Up Header Right
 
 Queue item q-656e5704cb. In the panel by the clock, Build and Last Updated stand against the right edge, as far from it as eve's name is from the left, with nothing else moved. Drawn on a throwaway Windows machine with a short build number and a long one.
 Diagram: no box touched.
