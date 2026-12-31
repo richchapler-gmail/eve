@@ -2,6 +2,15 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-31 · Build 1.2026.1231.218 · Documentation: Words After Nodes
+
+Queue item q-94e48f83fc, from the Nightly Round: the documentation audit of what went live since 1.2026.1230.218, and Housekeeping 34, its first part, the backlog. No behaviour changes.
+The words had fallen behind recall going through nodes. The README said a prompt is matched by its words and by meaning; it says now that its words find nodes and that a memory is scored by meaning alone. Three boxes of eveDiagram.drawio said the same or that recall reads no node yet, one on prompted and two on enrich. The README's scheduled tasks have Eve Professional's new clock, every hour. The README's line that says the best three are packed is left, though it is five now: an open change, #1017, rewrites the lines beside it. eve-tests' README names ManagerJobTests, which it lacked. Five comments of three lines or more on code changed since are one or two.
+The backlog loses thirteen items. Overtaken: Summaries or chunks, Quick Summary, Summarize twice and A turn worth nothing, since no person's turn is summarized any more; Recall scoring, Recall's algorithm written out, The Not Sent scoring, Meaning scores of 0.0000, Recall packs talk about eve, and Keyword beside vector, since no word scores a memory and the drawing is the rule. Done: A priority setting on the queue item, One table control for the web interface, and How Scoring Works, which is the Try on Prompt-Response. Three second copies killed since are named: the buttons and the tabs written by hand, and Find Jokes.
+Not checked: the changed code line by line, the diagram's other pages box by box, and the backlog's items against each other for sense; they were read by title, and the ones that leave were read whole.
+Diagram check: What recall reads, 3b query_chunks and 4 PackList now agree with EnrichPrompt.QueryChunksAsync, NodeRecall and RecallList. The Recall Rule Set agrees as it stood, but for Gold Chunk's six prompts, which #1017 builds.
+Substrate: Azure unchanged; Data Explorer unchanged; code 4 lines less; tests unchanged; BACKLOG 364 items to 354.
+
 ### 2026-12-31 · Build 1.2026.1231.130 · Interface: Pressed Marks Show It
 
 Queue item q-4e22c0bb96, two small faults seen while Last Buttons By Hand was built, both older than it. A button held down has one look wherever it stands: the pressed look belonged to a row of keys alone, so As It Is Sent on Prompts read the same pressed as not. It is the button's own now, in a row or by itself, and a thumb keeps its bright one with the blue edge.

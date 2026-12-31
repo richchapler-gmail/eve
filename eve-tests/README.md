@@ -46,6 +46,7 @@ GitHub runs the suite on every push and, on main, writes its verdict, each failu
 - **LoadHistoryTests.cs**: Load history on its own: a slice of a question's sessions into Transcripts per call, and nothing for Ephemeral
 - **LogsTabTests.cs**: Logs' queries, the get_logs and read_logs tools, and failure reporting
 - **OneLogTests.cs**: The one Logs table: every component's Type, and every line in a turn carrying its id and channel
+- **ManagerJobTests.cs**: The managers' jobs on the factory's clock: how one is asked, what a tick does with it, and what it may never do
 - **PermanentResourceTests.cs**: Permanent resources reported, never replaced
 - **PhotosTests.cs**: Photos: the words written inside a picture, the pieces it is sent in, and the row it is found by
 - **PurgeMemoryTests.cs**: The purge pieces: each shared-purge function's own kind
@@ -60,5 +61,5 @@ GitHub runs the suite on every push and, on main, writes its verdict, each failu
 - **TranscribeFunctionTests.cs**: The Transcribe function: the row, the prompt and response embeddings, an MCP turn of prompt and response alone under its channel, and the send; the response embedding the desktop reads back
 - **GatherChangeTests.cs**: What Hearth picks from a change for its reader, and how she reads it from her clone
 - **ServiceTests.cs**: eve-service's pass over its jobs, its install, its self-update and reading main
-- **TranscriptTabTests.cs**: The transcript reads the web's Transcripts page draws from
+- **TranscriptTabTests.cs**: The transcript reads the web's Raw tab draws from
 - **TurnRecordTests.cs**: One turn record, sent after delivery

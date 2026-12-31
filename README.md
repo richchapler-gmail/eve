@@ -49,7 +49,7 @@ Eve is being built around staged persistent memory rather than direct transcript
 
 1. **Receive** takes the prompt in on its channel and gives the turn its identity
 2. **Analyze** derives the turn's declared findings before recall; since 1.2026.1203.1914 none of them is packed
-3. **Enrich** embeds the prompt and finds its nouns and places, scores each of the person's memories, Gold, Silver and Bronze, by how close it is in meaning to what was said and by nothing else, and packs the instructions in force with the best few. A chunk is one statement cut from a side of a turn, as said (Bronze), a whole memory of one matter (Silver) or distilled from several turns (Gold); no whole transcript is searched or packed. No language model is called
+3. **Enrich** embeds the prompt and finds its nouns and places, matches them to the nodes made before, scores the memories those nodes stand on, Gold, Silver and Bronze, by how close each is in meaning to what was said and by nothing else, and packs the instructions in force with the best few. A chunk is one statement cut from a side of a turn, as said (Bronze), a whole memory of one matter (Silver) or distilled from several turns (Gold); no whole transcript is searched or packed. No language model is called
 4. **Submit** sends the person's words and packed prompt to the answering model through fnGenerate
 5. **Deliver** returns the response in the person's channel and logs whether it arrived in full or was interrupted, and where; after delivery it records the completed interaction in `Transcripts`: every channel through send_event, and run_turn and a trial's history load through the same code in process: embed_text embeds the prompt and the response before the send, Data Explorer then finds the turn's nouns and places, and embed_entity_vectors gives each new one its vector
 
@@ -73,7 +73,7 @@ Each Silver and Gold keeps the ids of everything beneath it, which get_node_line
 | --- | --- | --- |
 | Record | Working | Every turn lands in Azure Data Explorer `Transcripts` through the Event Hub |
 | Enrich | Working | Packs the instructions in force and the recalled chunks, the same for the desktop and for Claude through enrich_prompt; no turn is ever packed |
-| Recall | Working, early | Chunks, never whole transcripts, are matched to the prompt by its words and by meaning; the best few for each part of the prompt are packed, above a similarity bar. Both are set on the web. The current turn is excluded, and a turn too recent to have been recorded is not found |
+| Recall | Working, early | Chunks, never whole transcripts, are found through the nodes the prompt's words match and scored by meaning alone; the best few for each part of the prompt are packed, above a similarity bar. Both are set on the web. The current turn is excluded, and a turn too recent to have been recorded is not found |
 | Evaluate | Missing | A model reading the recalled turns against the prompt and writing instructions for the answer returns as its own step; see `Prompt v2 · Evaluate after recall` in `eve-documentation/BACKLOG.md` |
 | Use | Partial | Enriched memories reach the final prompt, but nothing proves the answer used them well |
 | Explain | Partial | What enrich_prompt packed and why, and how long each step took, are shown in the chat with every answer |
@@ -141,14 +141,14 @@ Eve reaches a person through MCP in any client that carries it, and through her 
 - **Empty the cache when the embedding model changes**: EntityVectors holds one vector per text and says nothing of the model that made it, so a new model means `.clear table EntityVectors data`: `decision-one-embedding-cache-for-every-text`
 - **For a release, the owner**: merge the pull request a round could not merge, then the checks every pull request lists; GitHub tests and deploys on the merge
 
-What is set by hand to have eve build and tend herself, none of it in a script, as it stood on 2026-12-29. Whoever changes one changes it here in the same round.
+What is set by hand to have eve build and tend herself, none of it in a script, as it stood on 2026-12-31. Whoever changes one changes it here in the same round.
 
 In Claude:
 
 - **The project**: one named eve, with its own instructions and the memory graph files, attached to every scheduled task
 - **The websites a cloud session may reach**: Settings, Capabilities, Allowed websites, with `api.nuget.org` and `globalcdn.nuget.org` added, or no developer can compile or test what it builds: `tools/check-before-push.sh`
 - **GitHub**: the Claude GitHub App installed on the repository, and the owner's GitHub account connected, or no run can push
-- **The scheduled tasks**: two, both in the project eve, with the connectors eve, Claude Docs and Claude Code Remote, set to run without waiting for approval: vigil, every hour at a minute before the hour, Central time, which builds; and Eve Professional, every four hours from 2:29 AM Central, which reads and approves what was built and builds nothing. Every other job runs on eve's own clock in Data Factory, which a deploy makes. Each task's prompt is kept word for word on eve's queue rather than here, since one may name or quote the owner and this repository is public
+- **The scheduled tasks**: two, both in the project eve, with the connectors eve, Claude Docs and Claude Code Remote, set to run without waiting for approval: vigil, every hour at a minute before the hour, Central time, which builds; and Eve Professional, every hour at 29 minutes past, which gets finished work live first, and reads and approves what was built. Every other job runs on eve's own clock in Data Factory, which a deploy makes. Each task's prompt is kept word for word on eve's queue rather than here, since one may name or quote the owner and this repository is public
 
 In GitHub, on the repository:
 
@@ -213,7 +213,7 @@ One `Exchange` row holds the prompt, packed prompt and response; older `User`/`A
 ## Design constraints
 
 - Keep project folders at the repository root using `eve-*` names
-- Deploy Azure infrastructure from the.NET steps in `eve-interface/Deploy/`, one step per resource. A step that deploys a template deploys ARM, never Bicep
+- Deploy Azure infrastructure from the .NET steps in `eve-interface/Deploy/`, one step per resource. A step that deploys a template deploys ARM, never Bicep
 - Preserve raw episode provenance when adding memory capabilities
 - Treat repeated similar memories as evidence, not as duplicates to discard
 - Prefer incremental memory capabilities that can be evaluated independently

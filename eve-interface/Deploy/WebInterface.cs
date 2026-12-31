@@ -4141,8 +4141,8 @@ async function newQuestionSetVersion() {
 
 </script>
 <script data-file="information">
-// What the i beside a thing opens: its heading, a few words, its drawings and where in Documentation there is more. The one table of them; a test holds every
-// i to a name here and every drawing in eveDiagram.drawio to an i. decision-anything-worth-explaining-carries-an-information-icon
+// What the i beside a thing opens, the one table of them; a test holds every i to a name here and every drawing in eveDiagram.drawio to an i.
+// decision-anything-worth-explaining-carries-an-information-icon
 // A tier's rules, drawn by the page. The prompts in its box are read from what is in use; the rows are examples, about people and places that are made up.
 const RULE_PICTURES = {
   "Bronze Chunk": {
@@ -4775,9 +4775,8 @@ async function loadTurn(quiet) {
   turnTimer = setTimeout(() => { if ($("turnAuto").checked && turnPage === 0 && !$("opTranscripts").hidden && !$("page-memory").hidden) loadTurn(true); }, AUTO_REFRESH_MILLISECONDS);
 }
 
-// A turn drawn as the Recall Rule Set is, with a line from each thing to what it led to, each drawing one way through in full: how the turn was recalled
-// for, its chunks, and its nodes. flowOf says what is in each box and what leads where, from the turn alone, and drawFlow what each box shows. One more drawing
-// holds every box with what it comes to on an average turn, drawOverview. Both are laid out by layFlow, and flowLines draws the lines where the things stand.
+// A turn drawn as the Recall Rule Set is. flowOf says what is in each box and what leads where, from the turn alone, so drawFlow shows only what happened;
+// drawOverview holds every box as an average turn has it. Both are laid out by layFlow.
 const FLOW_BOXES = {
   turn: ["Prompt-Response"], prompt: ["User Prompt"], parse: ["Parse Words"],
   match: ["Match Nodes"], pull: ["Pull Associated"],

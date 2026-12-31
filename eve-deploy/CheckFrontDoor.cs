@@ -7,8 +7,7 @@ using maas.Diagnostics;
 
 namespace maas.DeployFromGitHub;
 
-// A test copy's front door used once, just after main wrote it and before the live eve's is touched, since a branch's try may not write it: every
-// tool this build offers is there, a chat with no sign-in is told where to get one, and the web page is this build's.
+// A test copy's front door used once, after main wrote it and before the live eve's is touched, since a branch's try may not write it.
 // decision-main-writes-every-copys-front-door
 public static class CheckFrontDoor
 {
