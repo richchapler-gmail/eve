@@ -418,9 +418,15 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
         const names = () => [...host.querySelectorAll('.flow-name')].map(name => name.textContent), drawn = () => host.querySelectorAll('.flow-line:not(.tail)').length, pills = () => [...host.querySelectorAll('.tpill.lit .words')].map(words => words.textContent);
         const wrong = () => [...host.querySelectorAll('.flow-line')].filter(line => /NaN|undefined/.test(line.getAttribute('d'))).length;
         const feet = () => [...host.querySelectorAll('.flow-box')].map(box => { const foot = box.querySelector('.flow-foot'); return box.dataset.box + ': ' + (!foot ? 'none' : foot.textContent + (foot.classList.contains('joined') ? ' <' : '') + (foot.classList.contains('joins') ? ' >' : '')); });
-        // The high level, then the chunks, the nodes and the recall in detail, and a word's line stays in its own drawing.
-        drawFlow(turn, host, 'all'); await settled();
-        const all = { boxes: names(), lines: lines(), drawn: drawn(), wrong: wrong(), tall: host.scrollHeight > host.clientHeight + 1, sideways: host.scrollWidth > host.clientWidth, counts: ['split', 'match', 'pull', 'score', 'merge', 'pack', 'goldChunk'].map(box => host.querySelector('[data-box=' + box + '] .flow-text').textContent), feet: feet(), spelled: host.querySelector('[data-box=prompt] .flow-half + .flow-half').textContent };
+        // An average turn, then the chunks, the nodes and the recall of one in detail, and a word's line stays in its own drawing. No Gold is made yet, and one day held no turn.
+        const over = (average, line) => ({ average, line }), averages = { by: 'day', days: ['2026-12-27', '2026-12-28', '2026-12-29', '2026-12-30'], averages: { prompts: over(61.7, [50, null, 60, 75]), corrected: over(18, [20, null, 16, 18]), split: over(1.25, [1, null, 1.5, 1.25]), parse: over(6, [6, null, 6, 6]), match: over(9.3, [null, null, null, 9.3]),
+            matchGold: over(0, [null, null, null, 0]), matchSilver: over(2.1, [null, null, null, 2.1]), matchBronze: over(7.2, [null, null, null, 7.2]), pull: over(1214.4, [null, null, 900, 1528.8]), closest: over(0.712, [0.7, null, 0.71, 0.73]), scored: over(0.42, [0.4, null, 0.42, 0.44]), passed: over(0.61, [0.6, null, 0.61, 0.62]),
+            kept: over(6.2, [6, null, 6.2, 6.4]), missed: over(8.1, [8, null, 8, 8.3]), memories: over(7.4, [7, null, 7.4, 7.8]), instructions: over(9, [9, null, 9, 9]), confidence: over(93.6, [92, null, 94, 95]), bronzeChunks: over(8.2, [8, null, 8.2, 8.4]), silverChunks: over(2.1, [null, null, 2, 2.2]), silverKept: over(61.4, [null, null, null, 61.4]),
+            embedMs: over(340, []), wordsMs: over(310, []), queryMs: over(3400, []), packMs: over(12, []), bronzeChunkMs: over(36200, []) } };
+        drawOverview(averages, host); await settled();
+        const trends = box => [...host.querySelectorAll('[data-box=' + box + '] .flow-trend polyline')].map(line => line.getAttribute('points').split(' ').length);
+        const all = { boxes: names(), lines: lines(), drawn: drawn(), wrong: wrong(), tall: host.scrollHeight > host.clientHeight + 1, sideways: host.scrollWidth > host.clientWidth, feet: feet(), says: Object.fromEntries([...host.querySelectorAll('.flow-box')].map(box => [box.dataset.box, [...box.querySelectorAll('.flow-text')].map(line => line.textContent)])),
+            trends: { prompt: trends('prompt'), pull: trends('pull'), match: trends('match') }, hover: host.querySelector('[data-box=score] .flow-trend title').textContent, spilling: [...host.querySelectorAll('.flow-list')].filter(list => list.scrollWidth > list.clientWidth + 1).length };
         drawFlow(turn, host, 'chunk'); await settled();
         const chunk = { boxes: names(), lines: lines(), drawn: drawn(), wrong: wrong(), tall: host.scrollHeight > host.clientHeight + 1 };
         drawFlow(turn, host, 'node'); await settled();
@@ -437,7 +443,7 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
         const trial = { stepFeet: feet(), boxes: names(), inBronze: prompts('bronzeChunk'), inSilver: prompts('silverChunk'), wrong: wrong(), gave: inside('silverChunk', 0).textContent, figurative: [host.querySelector('[data-box=bronzeChunk] .left-out .words').textContent, [...host.querySelectorAll('[data-box=bronzeChunk] .flow-made > .flow-says')].at(-1).textContent] };
         host.querySelector('[data-box=silverChunk] .tpill[data-thing]').click(); trial.lit = pills();
         drawFlow(tried, host, 'node'); await settled(); trial.nodes = names(); trial.inNodes = prompts('silverNode');
-        drawFlow(tried, host, 'all'); await settled(); trial.feet = feet(); trial.all = [host.querySelector('[data-box=response] .flow-text').textContent, host.querySelector('[data-box=silverChunk] .flow-text').textContent];
+        drawFlow(tried, host, 'recall'); await settled(); trial.feet = feet(); trial.stops = host.querySelector('[data-box=response] .flow-text').textContent;
         // A kept turn's prompts, each with what it did: what it changed or turned down told with why, and what it let pass only counted; one that ran twice has one box.
         const did = (prompt, outcome, memoryId, before, after, why) => ({ tier: 'Silver Chunk', prompt, place: prompt === 'Find' ? 10 : 20, version: 1, outcome, why: why || '', memoryId, about: 'the ' + memoryId, before, after, kind: 'fact', from: ['U|1'] });
         // The two steps of one answer, then two asked half a second apart and one long after, and node prompts no clock was kept for.
@@ -454,7 +460,7 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
         drawFlow(triedTurn(turn, { done: true, message: '', prompts: [{ tierName: 'Silver Chunk', name: 'Find' }], calls: [asked('Find', [], '{"matters":[]}')], silver: [], graph: { nodes: [], wrong: [], unread: [], message: '' }, steps }), host, 'chunk'); await settled(); trial.kept.tried = told('silverChunk', 0); flowPromptWords = null;
         drawFlow(turn, host, 'recall'); await settled();
         const reads = box => host.querySelector('[data-box=' + box + '] .flow-list').innerText.split('\\n').join(' ').split(' ').filter(word => word).join(' ');
-        const answer = { trial, all, chunk, node, lines: lines(), drawn: drawn(), wrong: wrong(), spell: reads('prompt'), halves: [...host.querySelectorAll('[data-box=prompt] .flow-half')].map(half => Math.round(half.getBoundingClientRect().height)), widths: new Set([...host.querySelectorAll('.flow-box')].map(box => Math.round(box.getBoundingClientRect().width))).size, split: [...host.querySelectorAll('[data-box=split] .tpill')].map(pill => pill.textContent), score: reads('score'), pull: reads('pull'),
+        const answer = { trial, all, chunk, node, feet: feet(), lines: lines(), drawn: drawn(), wrong: wrong(), spell: reads('prompt'), halves: [...host.querySelectorAll('[data-box=prompt] .flow-half')].map(half => Math.round(half.getBoundingClientRect().height)), widths: new Set([...host.querySelectorAll('.flow-box')].map(box => Math.round(box.getBoundingClientRect().width))).size, split: [...host.querySelectorAll('[data-box=split] .tpill')].map(pill => pill.textContent), score: reads('score'), pull: reads('pull'),
             boxes: names(), marked: [...host.querySelectorAll('[data-box=prompt] .flow-word')].map(word => word.textContent),
             sideways: host.scrollWidth > host.clientWidth, tall: host.scrollHeight > host.clientHeight + 1 };
         const word = host.querySelector('.flow-word');
@@ -475,6 +481,11 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
         const kept = callTool, pages = [], silent = { ...turn, prompt: { ...turn.prompt, text: '' } }; turn.timeline = silent.timeline = { start: turn.timestamp, rows: [{ title: 'Real-Time: 1.0 s', steps: ['embed prompt', 'query chunks', 'pack prompt', 'chunk and embed', 'read elsewhere', 'where we are'].map((name, at) => ({ name, startMs: at * 10, ms: 10, seconds: '10 ms', color: '#59A14F' })) }], stretches: [{ fromMs: 0, toMs: 1000, cut: '', ticks: [], start: turn.timestamp }] };
         callTool = async (tool, given) => { if (tool === 'get_prompts') return { prompts: [] }; pages.push(given.page); return { turn: given.page < 2 ? silent : turn, more: given.page < 3, page: given.page }; };
         await loadSpike(); answer.times = $('spikeTimes').querySelector('.label').textContent + ': ' + $('spikeTimes').querySelector('.stretch > :last-child').textContent.replace(/\\s+/g, ' ').trim() + ': ' + $('spikeTimes').querySelectorAll('.step').length; answer.opens = $('spikeStatus').textContent; $('spikeNewer').click(); await settled(); answer.opens += ' / ' + $('spikeStatus').textContent + ' / ' + pages; callTool = kept; spikeNewest = true; spikePage = 0;
+        // The Overview is read once a day however often it is opened, holds nothing of one turn, and what is tried from it is drawn on Recall.
+        const asks2 = []; callTool = async tool => { asks2.push(tool); return tool === 'get_turn_averages' ? averages : { message: 'Nothing came back' }; };
+        const shows = () => ['overviewView', 'spikeView', 'spikeTimes', 'spikePager'].filter(id => !$(id).hidden);
+        openOperationalTab('rules'); await settled(); openOperationalTab('rules'); await settled(); answer.overview = { asked: [...asks2], status: $('overviewStatus').textContent, shows: shows(), boxes: $('overviewView').querySelectorAll('.flow-box').length };
+        openOperationalTab('recall'); answer.overview.recall = shows(); callTool = kept;
         drawFlow(null, host, 'recall');
         answer.none = host.textContent; answer.transcriptsLeftAlone = $('turnView').innerHTML === before;
         host.remove();

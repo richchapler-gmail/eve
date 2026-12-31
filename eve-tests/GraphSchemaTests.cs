@@ -4125,8 +4125,20 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         string[] recall = ["User Prompt", "Split", "Parse Words", "Match Nodes", "Pull Associated", "Scoring", "Merge", "Pack Prompt", "Response"];
 
         Assert.Equal(["Bronze Chunk", "Silver Chunk", "Gold Chunk", .. recall, "Bronze Node", "Silver Node", "Gold Node"], Texts(all.GetProperty("boxes")));
-        Assert.Equal("Spelling Correctionteh → the", all.GetProperty("spelled").GetString()); // the bottom half of User Prompt, in every drawing
-        Assert.Equal(["One child prompt", "2 nodes: 1 Silver, 1 Bronze", "10 memories", "Closest 0.70: 1 included, 1 not", "1 memory, each once", "1 memory, 1 instruction", "1 statement"], Texts(all.GetProperty("counts")));
+        // Every box in averages, and None Yet where nothing is counted; a day with no turn breaks the line, and one number alone draws none.
+        var says = all.GetProperty("says");
+        Assert.Equal(["61.7 prompts a day", "Spelling corrected in 18%"], Texts(says.GetProperty("prompt")));
+        Assert.Equal(["9.3 nodes each", "0.0 Gold, 2.1 Silver, 7.2 Bronze"], Texts(says.GetProperty("match")));
+        Assert.Equal(["1.3 child prompts each", "1,214 memories each", "Closest 0.71, average 0.42", "0.61 for what is included", "6.2 included, 8.1 just missed", "6.2 memories, each once", "7.4 memories, 9.0 instructions", "94% sure", "2.1 statements each", "61% of what was found is kept", "None yet"],
+            new[] { "split", "pull", "score", "merge", "pack", "response", "silverChunk", "goldChunk" }.SelectMany(box => Texts(says.GetProperty(box))));
+        Assert.Equal("""{"prompt":[2,2],"pull":[2],"match":[]}""", all.GetProperty("trends").GetRawText());
+        Assert.StartsWith("Dec 27: Closest 0.70, average 0.40\nDec 29: Closest 0.71", all.GetProperty("hover").GetString(), StringComparison.Ordinal);
+        Assert.Equal(0, all.GetProperty("spilling").GetInt32());
+        var overview = spike.GetProperty("overview");
+        Assert.Equal(["get_turn_averages"], Texts(overview.GetProperty("asked")));
+        Assert.Equal(("An average turn, drawn by day: Dec 27 to Dec 30", 15), (overview.GetProperty("status").GetString(), overview.GetProperty("boxes").GetInt32()));
+        Assert.Equal(["overviewView"], Texts(overview.GetProperty("shows")));
+        Assert.Equal(["spikeView", "spikeTimes", "spikePager"], Texts(overview.GetProperty("recall")));
         Assert.Equal(recall, Texts(spike.GetProperty("boxes")));
         Assert.Equal(["Prompt Response", "Bronze Chunk", "Silver Chunk", "Gold Chunk"], Texts(chunk.GetProperty("boxes")));
         Assert.Equal(["Prompt Response", "Bronze Node", "Silver Node", "Gold Node"], Texts(node.GetProperty("boxes")));
@@ -4143,6 +4155,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(["bronzeChunk: avg 36.2 s", "silverChunk: not timed", "goldChunk: not timed", "prompt: avg 340 ms", "split:  >", "parse: avg 310 ms <", "match:  >", "pull: avg 3.4 s < >", "score:  <",
             "merge:  >", "pack: avg 12 ms <", "response: not timed", "bronzeNode: not timed", "silverNode: not timed", "goldNode: not timed"], Texts(all.GetProperty("feet")));
         Assert.Equal(["Only your words go on to Silver; the response's stay here, where a search finds them"], Texts(node.GetProperty("stays")));
+        Assert.Equal(["prompt: avg 340 ms", "split:  >", "parse: avg 310 ms <"], Texts(spike.GetProperty("feet"))[..3]); // on one turn too, until something is tried
         Assert.Equal(2, node.GetProperty("tails").GetInt32()); // the way from one node to another, drawn to the word itself at both ends
         Assert.Equal("Is teh shed or the boat (old) in Oslo green? Spelling Correction teh → the Read as Is the shed or the boat (old) in Oslo green?", spike.GetProperty("spell").GetString());
         Assert.InRange(spike.GetProperty("halves")[0].GetInt32() - spike.GetProperty("halves")[1].GetInt32(), -12, 12); // what was typed and its spelling correction have half each
@@ -4171,12 +4184,11 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(["1. Judge"], Texts(trial.GetProperty("inNodes")));
         Assert.Equal(["Prompt Response", "Bronze Node", "Silver Node", "Gold Node"], Texts(trial.GetProperty("nodes")));
         Assert.Equal(["turn: none", "bronzeChunk: 900 ms", "silverChunk: 1.8 s", "goldChunk: not timed"], Texts(trial.GetProperty("stepFeet")));
-        Assert.All(["pull: 3.6 s < >", "bronzeChunk: 900 ms", "silverChunk: 1.8 s", "silverNode: not timed"], foot => Assert.Contains(foot, Texts(trial.GetProperty("feet"))));
+        Assert.All(["pull: 3.6 s < >", "prompt: 300 ms"], foot => Assert.Contains(foot, Texts(trial.GetProperty("feet"))));
         Assert.Contains("the shed", trial.GetProperty("gave").GetString(), StringComparison.Ordinal);
         Assert.Contains("$0.0012", trial.GetProperty("gave").GetString(), StringComparison.Ordinal);
         Assert.Equal(["Alex asked about the shed", "Alex wonders if the shed is green"], Texts(trial.GetProperty("lit")));
-        Assert.StartsWith("A try stops here", Texts(trial.GetProperty("all"))[0], StringComparison.Ordinal);
-        Assert.Equal("1 statement", Texts(trial.GetProperty("all"))[1]);
+        Assert.StartsWith("A try stops here", trial.GetProperty("stops").GetString(), StringComparison.Ordinal);
         Assert.Equal(0, trial.GetProperty("wrong").GetInt32());
         Assert.Equal(["Every shed gets its day", "Dashed: not meant word for word, so it goes no further"], Texts(trial.GetProperty("figurative")));
 
@@ -4222,6 +4234,31 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         string query = BoxTimes.AverageQuery("ash\"");
         Assert.Contains(KustoText.Quote("ash\""), query, StringComparison.Ordinal);
         Assert.Contains(BoxTimes.ChunksMadeIn, query, StringComparison.Ordinal);
+    }
+
+    // An average is over every turn and not over its days, a day without one is a gap, and three months of them are drawn by month.
+    [Theory]
+    [InlineData("kept 2026-12-01 10 2,kept 2026-12-03 8 1", """{"by":"day","days":["2026-12-01","2026-12-02","2026-12-03"],"averages":{"kept":{"average":6,"line":[5,null,8]}}}""", "a day between with no turn")]
+    [InlineData("kept 2026-10-30 4 1,kept 2026-11-02 8 2,kept 2027-01-05 6 1", """{"by":"month","days":["2026-10-01","2026-11-01","2026-12-01","2027-01-01"],"averages":{"kept":{"average":4.5,"line":[4,4,null,6]}}}""", "three months with one, over a month without")]
+    [InlineData("", """{"by":"day","days":[],"averages":{}}""", "no whole day yet")]
+    public void AveragesAreOverTurnsAndLeaveGaps(string rows, string expected, string equivalenceClass)
+    {
+        var read = KustoTable.Read(RoutedKustoScript.Frames(["Name", "Day", "Total", "Count"], rows.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(row => row.Split(' '))
+            .Select(row => new System.Text.Json.Nodes.JsonNode?[] { row[0], row[1] + "T00:00:00Z", double.Parse(row[2], System.Globalization.CultureInfo.InvariantCulture), double.Parse(row[3], System.Globalization.CultureInfo.InvariantCulture) }).ToArray()));
+
+        Assert.Equal((expected, equivalenceClass), (TurnAverages.Of(read).ToJsonString(), equivalenceClass));
+    }
+
+    // The same words all day where the person is, so Data Explorer answers from what it kept, and new ones past their midnight; every table read is held to the person.
+    [Fact]
+    public void AveragesAreWorkedOutOnceADay()
+    {
+        string At(string moment) => TurnAverages.Query("ash\"", DateTimeOffset.Parse(moment, System.Globalization.CultureInfo.InvariantCulture), "America/Chicago");
+
+        Assert.Equal(At("2026-12-30T06:00:01Z"), At("2026-12-31T05:59:00Z"));
+        Assert.NotEqual(At("2026-12-31T05:59:00Z"), At("2026-12-31T06:01:00Z"));
+        Assert.Contains("Created < datetime(2026-12-30T06:00:00.0000000Z)", At("2026-12-30T12:00:00Z"), StringComparison.Ordinal);
+        Assert.Empty(KustoReservedWords.ReservedNamesBound(At("2026-12-30T12:00:00Z")));
     }
 
     // What a turn became names only this turn's Bronze, by the same key its own memories carry, so a line can join the two.

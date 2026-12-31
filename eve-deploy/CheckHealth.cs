@@ -185,6 +185,8 @@ public static class CheckHealth
         failed += await joking;
         if (token is not null)
             failed += await AskBackAsync(context, TestInstanceUse.QuestionsAsked(), TestInstanceUse.JudgeQuestionsAsked, token);
+        if (token is not null)
+            failed += await AskBackAsync(context, TestInstanceUse.AverageTurns(), TestInstanceUse.JudgeAverages, token);
         if (TestInstanceUse.SilverWritten(learned) > 0)
             failed += await ReadSilverBackAsync(credential, context, said);
         // After the learning run, so its newest Silver is among what is looked back from.
@@ -196,6 +198,7 @@ public static class CheckHealth
             failed += await FollowATurnAsync(credential, context, token);
             // After it, since its line in Logs is what Silver's times are read from.
             failed += await AskBackAsync(context, TestInstanceUse.DrawTimes(), TestInstanceUse.JudgeTimes, token);
+            failed += await AverageTodayAsync(credential, context);
         }
         // Words from the code would chunk a turn as well, so only its line says the Prompts table was read.
         if (token is not null)
@@ -514,7 +517,7 @@ public static class CheckHealth
             detail = OneLine(ex.Message);
         }
         bool answered = outcome == TestInstanceUse.Outcome.Answered;
-        Console.WriteLine($"{(answered ? "Healthy: " : "::error title={title}::")}{context.PermanentPrefix}, asked {asked}: {detail}");
+        Console.WriteLine($"{(answered ? "Healthy: " : $"::error title={title}::")}{context.PermanentPrefix}, asked {asked}: {detail}");
         return answered ? 0 : 1;
     }
 
@@ -647,6 +650,30 @@ public static class CheckHealth
         }
         Console.WriteLine($"::error title=Health::the Silver {context.PermanentPrefix} wrote did not read back in {watch.Elapsed.TotalSeconds:0}s: {found}");
         return 1;
+    }
+
+    private static async Task<int> AverageTodayAsync(TokenCredential credential, DeployContext context)
+    {
+        var (outcome, detail) = (TestInstanceUse.Outcome.Failed, "no database was found");
+        try
+        {
+            if (await DataExplorerDatabase.LocateAsync(credential, context, CancellationToken.None) is { } database)
+            {
+                var client = new DataExplorerClient(database.QueryUri, database.DatabaseName, credential, new SilentLog());
+                async Task<IReadOnlyList<maas.Data.KustoRow>> ReadAsync(string query) => maas.Data.KustoTable.Read(await client.QueryAsync(query, CancellationToken.None));
+                (outcome, detail) = TestInstanceUse.JudgeAveragesOfToday(await ReadAsync(TestInstanceUse.AveragesOfTodayQuery(DateTimeOffset.UtcNow)));
+                var (pretend, came) = TestInstanceUse.JudgePretendAverages(await ReadAsync(TestInstanceUse.PretendAveragesQuery(DateTimeOffset.UtcNow)));
+                (outcome, detail) = (outcome == TestInstanceUse.Outcome.Answered ? pretend : outcome, $"{detail}; {came}");
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            detail = OneLine(ex.Message);
+        }
+        bool ok = outcome == TestInstanceUse.Outcome.Answered;
+        string said = $"{context.PermanentPrefix}, today among its averages: {detail}";
+        Console.WriteLine(ok ? $"Healthy: {said}" : $"::error title=Health::{said}");
+        return ok ? 0 : 1;
     }
 
     // The app reads the switch once a minute.

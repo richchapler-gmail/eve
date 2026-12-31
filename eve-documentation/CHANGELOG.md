@@ -2,6 +2,15 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-30 · Build 1.2026.1230.2022 · Interface: Overview In Averages
+
+Queue item q-1a0d4184ae. Overview says what every step of the Recall Rule Set comes to on an average turn, where it drew one transcript: prompts a day and the share the spelling pass changed, child prompts, words, nodes by tier, memories pulled, the closest score and the average, what was included and what just missed, what was packed, how sure the answer was, and the memories and nodes made of it, each with a tiny line of how that number has moved and its average time beneath. It is drawn by day until three months hold a number and by month after; a day without one is a gap in the line, never a zero, and the words beneath say which. Prompt Response, Chunk Creation and Node Creation draw one transcript as before. Newer, Older and the time chart leave Overview; Try stays and is drawn on Prompt Response.
+The numbers come from a new tool, get_turn_averages, read from what turns already keep, over twelve months of whole days through last midnight. The question's words stay the same all day, so Data Explorer works it out once and answers from its cache until the next day. Every number asked for was kept already. Some began lately: nodes matched and memories pulled with the recall path, and the share of Silver kept with PromptSteps on December 30, so its line begins on December 31. Gold is off and says None Yet.
+The tiny line is one primitive, trendLine, which an evaluation's scores are drawn with too.
+A failed try over made-up rows names itself, where it printed braces (q-8bc473e224).
+Diagram: the Recall Rule Set's boxes and their names are the ones drawn; no change.
+Substrate: Azure one tool more; Data Explorer unchanged; code about 190 lines more; tests 4 more (10 cases), one browser test changed.
+
 ### 2026-12-30 · Build 1.2026.1230.1932 · Interface: Approve All Shows
 
 Queue item q-e63f078530. Approve All is there whenever two or more things wait, on the web page's Pending Approval and on the panel by the clock alike. Since 1.2026.1226.1311 it showed only when it could cover two, so with one it covered and one it did not there was no button and nothing said why. When some are left out it now says how many it covers, as Approve 1 of 2, and when it covers none it stands but is held; why is on its hover, and on the panel in the line beneath the questions, since a held button shows no hover there. The rule and the button's words are written once, in ApproveAllRules and ApprovalList.
