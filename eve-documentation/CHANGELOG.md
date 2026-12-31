@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-31 · Build 1.2026.1231.600 · Interface: Prompts Page Reworked
+### 2026-12-31 · Build 1.2026.1231.546 · Interface: Prompts Page Reworked
 
 Queue item q-e31ca9a8d1, thirteen points the owner asked for, with what was left of q-75be536cfb and most of q-bf53d43a25.
 A prompt is one line, in the order it runs with an arrow to the next: its name, what it does, on or off, its size and what a call costs. Pressed, it opens to its words across the whole width. In a window of 1322 by 793 none was seen whole before and 16 are now, and the page is 926 pixels tall where it was 8,160. A tier has its own metal on its heading alone, and every second line is shaded.
