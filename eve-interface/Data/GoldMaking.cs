@@ -44,6 +44,11 @@ public static class GoldMaking
 
         // A Gold kept by an id of its own, which can have another version; one distilled by subject can only be ended.
         public bool Married { get; init; }
+
+        // Whose words it stands on, the person's id or eve; and what a Gold is of, where it is known.
+        public string Who { get; init; } = string.Empty;
+        public string Subject { get; init; } = string.Empty;
+        public string Topic { get; init; } = string.Empty;
     }
 
     // One look back that was paid for: the memory, those it was compared with and the Gold it gave, empty when none; with the turns behind every one of them, so an erase of any takes it.
@@ -52,8 +57,12 @@ public static class GoldMaking
     // The Gold as it stands between prompts; it has no words until a prompt writes them.
     public sealed record Draft(string Memory, string Kind, IReadOnlyList<string> Sources)
     {
-        // Why a prompt took it out; empty while it stands.
+        // Why it was taken out; empty while it stands.
         public string Dropped { get; init; } = string.Empty;
+
+        // What it is of, such as a dog and its looks; empty until a prompt names both.
+        public string Subject { get; init; } = string.Empty;
+        public string Topic { get; init; } = string.Empty;
     }
 
     public static Draft Nothing { get; } = new(string.Empty, string.Empty, []);
@@ -100,16 +109,17 @@ public static class GoldMaking
     // The two eve was built with, in their order, each its prompt's first version. What runs is whatever the Prompts table has in use. decision-a-prompts-words-are-data
     public static IReadOnlyList<ModelPrompt> Prompts { get; } = [MarryDuplicates, ImproveLanguage];
 
-    private const string Columns = "Tier, MemoryId, Chunk, Kind, FirstSaid, LastSaid, BronzeKeys, TranscriptIds, SilverIds, GoldIds, Married";
+    private const string Columns = "Tier, MemoryId, Chunk, Kind, FirstSaid, LastSaid, BronzeKeys, TranscriptIds, SilverIds, GoldIds, Married, Who, Subject, Topic";
 
     // A person's current Silver and Gold, each under the words its vector is kept by. Silver married into a Gold is left to that Gold until it is written again.
+    // One that stands on both the person's words and eve's is left out, or what eve said would become the person's in the Gold.
     internal static string Held(string userId)
         => $"let Golds = materialize({ChunkDistilling.CurrentQuery} | where UserId == {KustoText.Quote(userId)});\n"
-            + "let Behind = Golds | where isempty(Subject) | mv-expand SilverId = SilverIds to typeof(string) | summarize MarriedAt = max(Distilled) by SilverId;\n"
+            + "let Behind = Golds | where Married | mv-expand SilverId = SilverIds to typeof(string) | summarize MarriedAt = max(Distilled) by SilverId;\n"
             + $"let Held = materialize(union ({ChunkRechunking.CurrentRows} | where UserId == {KustoText.Quote(userId)} and isnotempty(Chunk) | join kind=leftouter Behind on SilverId | where isnull(MarriedAt) or Rechunked > MarriedAt\n"
-            + $"    | project Tier = '{Silver}', MemoryId = SilverId, Chunk, Kind, FirstSaid = ValidFrom, LastSaid = ValidFrom, BronzeKeys, TranscriptIds, SilverIds = dynamic([]), GoldIds = dynamic([]), Married = false, Made = Rechunked),\n"
-            + $"  (Golds | project Tier = '{Gold}', MemoryId = GoldId, Chunk, Kind, FirstSaid, LastSaid, BronzeKeys = ChunkKeys, TranscriptIds, SilverIds, GoldIds, Married = isempty(Subject), Made = Distilled)\n"
-            + $"  | extend Entity = {MemoryVectors.Text("Chunk")});";
+            + $"    | project Tier = '{Silver}', MemoryId = SilverId, Chunk, Kind, FirstSaid = ValidFrom, LastSaid = ValidFrom, BronzeKeys, TranscriptIds, SilverIds = dynamic([]), GoldIds = dynamic([]), Married = false, Who = {ChunkTiers.KeysWho("BronzeKeys")}, Subject = '', Topic = '', Made = Rechunked),\n"
+            + $"  (Golds | project Tier = '{Gold}', MemoryId = GoldId, Chunk, Kind, FirstSaid, LastSaid, BronzeKeys = ChunkKeys, TranscriptIds, SilverIds, GoldIds, Married, Who = {ChunkTiers.KeysWho("ChunkKeys")}, Subject, Topic, Made = Distilled)\n"
+            + $"  | where Who != 'both' | extend Entity = {MemoryVectors.Text("Chunk")});";
 
     // What a memory was compared with, when neither was written again since. A look back whose Gold is gone, by an erase, counts for nothing, so what it joined can be joined again.
     private static string Compared(string userId, string silverId)
@@ -124,17 +134,22 @@ public static class GoldMaking
             $"Held | where Tier == '{Silver}'{(silverIds.Count == 0 ? string.Empty : $" and MemoryId in ({string.Join(", ", silverIds.Distinct(StringComparer.Ordinal).Select(KustoText.Quote))})")}",
             $"| top {MostByHand.ToString(CultureInfo.InvariantCulture)} by Made desc | project {Columns}, Score = 1.0");
 
-    // The memories closest to one of them, of either tier, the closest first. One at a time, so only one whole vector is carried.
+    // The current Gold of one subject and topic, by the id PairId gives them; it is handed over whatever its closeness, which is given as none.
+    public static string PairQuery(string userId, string goldId)
+        => string.Join("\n", Held(userId), $"Held | where Tier == '{Gold}' and MemoryId == {KustoText.Quote(goldId)} | project {Columns}, Score = 0.0");
+
+    // The memories closest to one of them, of either tier and the same speaker, the closest first. One at a time, so only one whole vector is carried.
     // platform-a-self-join-carrying-whole-vectors-runs-data-explorer-out-of-memory
     // Those it was compared with already are left out, unless it is only being shown again.
     public static string NearQuery(string userId, string silverId, bool again)
         => string.Join("\n", Held(userId),
             $"let Own = toscalar(Held | where Tier == '{Silver}' and MemoryId == {KustoText.Quote(silverId)} | project Entity);",
+            $"let OwnWho = toscalar(Held | where Tier == '{Silver}' and MemoryId == {KustoText.Quote(silverId)} | project Who);",
             $"let OwnVector = toscalar({EveTables.EntityVectors} | where Entity == Own | top 1 by Created desc | project Embedding);",
             $"let Close = {EveTables.EntityVectors} | where Entity in ((Held | distinct Entity)) | project Entity, Score = round(series_cosine_similarity(Embedding, OwnVector), 4)",
             $"  | where Score >= {Near.ToString("0.0#", CultureInfo.InvariantCulture)} | summarize Score = max(Score) by Entity;",
             again ? "Held" : $"{Compared(userId, silverId)}\nHeld | join kind=leftouter Compared on MemoryId | where isnull(ComparedAt) or max_of(Made, OwnMade) > ComparedAt",
-            $"| where not(Tier == '{Silver}' and MemoryId == {KustoText.Quote(silverId)}) | join kind=inner Close on Entity",
+            $"| where Who == OwnWho and not(Tier == '{Silver}' and MemoryId == {KustoText.Quote(silverId)}) | join kind=inner Close on Entity",
             $"| top {MostNear.ToString(CultureInfo.InvariantCulture)} by Score desc | project {Columns}, Score");
 
     // Each row as a memory, labelled in the order it came, from the number given.
@@ -143,6 +158,7 @@ public static class GoldMaking
             SilverMaking.KindOf(JsonValue.Create(row.Text("Kind"))), row.Time("FirstSaid") ?? default, row.Time("LastSaid") ?? default, row.Strings("BronzeKeys"), row.Strings("TranscriptIds"), row.Number("Score") ?? 0)
         {
             SilverIds = row.Strings("SilverIds"), GoldIds = row.Strings("GoldIds"), Married = row.Flag("Married"),
+            Who = row.Text("Who") ?? string.Empty, Subject = row.Text("Subject") ?? string.Empty, Topic = row.Text("Topic") ?? string.Empty,
         }).ToList();
 
     private static readonly JsonSerializerOptions Plain = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
@@ -158,10 +174,15 @@ public static class GoldMaking
 
     private static JsonArray Lines(IEnumerable<string> lines) => new(lines.Select(line => (JsonNode?)line).ToArray());
 
-    // What every prompt is handed, whichever it is: the memories, M1 first, and the Gold so far.
+    // What every prompt is handed, whichever it is: the memories, M1 first, and the Gold so far, with its subject and topic once they are named.
     public static string Handed(IReadOnlyList<Source> sources, Draft gold, TimeZoneInfo zone)
-        => "<memories>\n" + new JsonArray(sources.Select(source => (JsonNode?)new JsonObject { ["id"] = source.Label, ["said"] = Said(source, zone), ["memory"] = OneLine(source.Memory), ["kind"] = source.Kind }).ToArray()).ToJsonString(Plain)
-            + "\n</memories>\n<gold>\n" + new JsonObject { ["sources"] = Lines(gold.Sources), ["memory"] = OneLine(gold.Memory), ["kind"] = gold.Kind }.ToJsonString(Plain) + "\n</gold>\n";
+    {
+        var standing = new JsonObject { ["sources"] = Lines(gold.Sources), ["memory"] = OneLine(gold.Memory), ["kind"] = gold.Kind };
+        if (IsPair(gold.Subject, gold.Topic))
+            (standing["subject"], standing["topic"]) = (OneLine(gold.Subject), OneLine(gold.Topic));
+        return "<memories>\n" + new JsonArray(sources.Select(source => (JsonNode?)new JsonObject { ["id"] = source.Label, ["said"] = Said(source, zone), ["memory"] = OneLine(source.Memory), ["kind"] = source.Kind }).ToArray()).ToJsonString(Plain)
+            + "\n</memories>\n<gold>\n" + standing.ToJsonString(Plain) + "\n</gold>\n";
+    }
 
     // What a reply changes, or null when it is not in the shape every prompt is told to reply in.
     public static JsonObject? ReadChange(string reply) => ChunkDistilling.Whole(reply)?["gold"] as JsonObject;
@@ -178,28 +199,57 @@ public static class GoldMaking
             Memory = ChunkDistilling.Text(given["memory"]) is { Length: > 0 } written ? written : held.Memory,
             Kind = ChunkDistilling.Text(given["kind"]).Length > 0 ? SilverMaking.KindOf(given["kind"]) : held.Kind,
             Sources = sources,
+            Subject = ChunkDistilling.Text(given["subject"]) is { Length: > 0 } subject ? subject : held.Subject,
+            Topic = ChunkDistilling.Text(given["topic"]) is { Length: > 0 } topic ? topic : held.Topic,
         };
     }
+
+    public static bool IsPair(string subject, string topic) => subject.Trim().Length > 0 && topic.Trim().Length > 0;
+
+    private static string Plainly(string words) => string.Join(' ', words.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).ToLowerInvariant();
+
+    private static string Hash(IEnumerable<string> parts) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(string.Join('|', parts)))).ToLowerInvariant();
+
+    // One id for one speaker's subject and topic, whatever their case or spacing, so there is one current Gold of the two and each new one is its next version.
+    public static string PairId(string userId, string who, string subject, string topic) => Hash([userId, who, Plainly(subject), Plainly(topic)]);
+
+    // The Gold's own id by its subject and topic, or empty while either is unnamed. Every memory handed over is one speaker's, so the first says whose.
+    public static string PairOf(string userId, IReadOnlyList<Source> sources, Draft gold) => IsPair(gold.Subject, gold.Topic) ? PairId(userId, sources[0].Who, gold.Subject, gold.Topic) : string.Empty;
+
+    // A Gold of another subject or topic is no source of this one, whatever a prompt says of it. While this one's are unnamed, those of the first Gold in it that has them count.
+    public static Draft OfOnePair(string pairId, IReadOnlyList<Source> sources, Draft gold)
+    {
+        var known = sources.Where(source => IsPair(source.Subject, source.Topic) && gold.Sources.Contains(source.Label, StringComparer.Ordinal)).ToList();
+        string kept = pairId.Length > 0 ? pairId : known.FirstOrDefault()?.Id ?? string.Empty;
+        return gold with { Sources = gold.Sources.Except(known.Where(source => source.Id != kept).Select(source => source.Label), StringComparer.Ordinal).ToList() };
+    }
+
+    // Taken out where the current Gold of its subject and topic was handed over and not joined, since this one would stand in its place without what it says.
+    public static Draft NotOverAnother(string pairId, IReadOnlyList<Source> sources, Draft gold)
+        => Stands(gold) && sources.FirstOrDefault(source => source.Id == pairId) is { } current && !gold.Sources.Contains(current.Label, StringComparer.Ordinal)
+            ? gold with { Dropped = $"the Gold of {gold.Subject}, {gold.Topic} was not joined with it" } : gold;
 
     // Whether it stands: it has words, and rests on the new memory and one more at least. Older ones alone would be older memories worked through on their own account.
     public static bool Stands(Draft gold) => gold.Dropped.Length == 0 && gold.Memory.Length > 0 && gold.Sources.Count >= FewestSources && gold.Sources.Contains("M1", StringComparer.Ordinal);
 
-    // The memory a Gold is, with everything behind each it was made from. It is the next version of the first married Gold among them, or a new one whose id comes from what it was made of,
-    // so the same marriage made twice is one Gold.
+    // The memory a Gold is, with everything behind each it was made from. Its id is its subject and topic's; until a prompt names both, it is the next version of the first married Gold
+    // among them, or a new one whose id comes from what it was made of, so the same marriage made twice is one Gold.
     public static Source Married(string userId, IReadOnlyList<Source> sources, Draft gold)
     {
         var behind = sources.Where(source => gold.Sources.Contains(source.Label, StringComparer.Ordinal)).ToList();
-        string id = behind.FirstOrDefault(source => source.Married)?.Id
-            ?? Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(string.Join('|', behind.Select(source => source.Id).Order(StringComparer.Ordinal).Prepend(userId))))).ToLowerInvariant();
+        var held = behind.FirstOrDefault(source => source.Married);
+        string id = PairOf(userId, sources, gold) is { Length: > 0 } pair ? pair : held?.Id ?? Hash(behind.Select(source => source.Id).Order(StringComparer.Ordinal).Prepend(userId));
+        var (subject, topic) = IsPair(gold.Subject, gold.Topic) ? (gold.Subject, gold.Topic) : (held?.Subject ?? string.Empty, held?.Topic ?? string.Empty);
         IReadOnlyList<string> Every(Func<Source, IEnumerable<string>> of) => behind.SelectMany(of).Where(each => each.Length > 0 && each != id).Distinct(StringComparer.Ordinal).ToList();
         return new Source(string.Empty, Gold, id, gold.Memory, gold.Kind, behind.Min(source => source.FirstSaid), behind.Max(source => source.LastSaid), Every(source => source.BronzeKeys), Every(source => source.TranscriptIds), 1)
         {
             SilverIds = Every(source => source.Tier == Silver ? [source.Id] : source.SilverIds), GoldIds = Every(source => source.Tier == Gold ? [source.Id, .. source.GoldIds] : []), Married = true,
+            Who = sources[0].Who, Subject = subject, Topic = topic,
         };
     }
 
     private static ChunkDistilling.GoldRow Row(string userId, Source gold, string model, DateTime made)
-        => new(userId, string.Empty, gold.Memory, gold.Kind, gold.BronzeKeys.Count, gold.FirstSaid.UtcDateTime, gold.LastSaid.UtcDateTime, gold.TranscriptIds, gold.BronzeKeys, model, made, gold.SilverIds) { GoldId = gold.Id, GoldIds = gold.GoldIds };
+        => new(userId, gold.Subject, gold.Memory, gold.Kind, gold.BronzeKeys.Count, gold.FirstSaid.UtcDateTime, gold.LastSaid.UtcDateTime, gold.TranscriptIds, gold.BronzeKeys, model, made, gold.SilverIds) { GoldId = gold.Id, GoldIds = gold.GoldIds, Topic = gold.Topic };
 
     // The Gold's row, and one that ends each other Gold it took in, or both would be remembered.
     public static IReadOnlyList<ChunkDistilling.GoldRow> Rows(string userId, IReadOnlyList<Source> sources, Draft draft, Source gold, string model, DateTime made)
@@ -224,7 +274,7 @@ public static class GoldMaking
             ["steps"] = new JsonArray(steps.Select(step => (JsonNode?)new JsonObject { ["prompt"] = step.Prompt, ["sources"] = Lines(step.After.Sources), ["memory"] = step.After.Memory, ["dropped"] = step.After.Dropped }).ToArray()),
             ["gold"] = gold is null ? null : new JsonObject
             {
-                ["id"] = gold.Id, ["memory"] = gold.Memory, ["kind"] = gold.Kind, ["sources"] = Lines(draft.Sources), ["goldIds"] = Lines(gold.GoldIds), ["silverIds"] = Lines(gold.SilverIds),
+                ["id"] = gold.Id, ["subject"] = gold.Subject, ["topic"] = gold.Topic, ["memory"] = gold.Memory, ["kind"] = gold.Kind, ["sources"] = Lines(draft.Sources), ["goldIds"] = Lines(gold.GoldIds), ["silverIds"] = Lines(gold.SilverIds),
                 ["bronzeKeys"] = Lines(gold.BronzeKeys), ["transcriptIds"] = Lines(gold.TranscriptIds),
             },
         };
