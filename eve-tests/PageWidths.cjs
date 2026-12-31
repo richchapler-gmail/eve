@@ -155,6 +155,28 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
         Object.defineProperty(navigator, 'clipboard', { configurable: true, value: kept });
         return answer;
     })()`);
+    // An i on the Nodes tab, pressed at a phone's width: its panel fills the window and scrolls no way but down, another key shows another tier, a prompt
+    // turned off is left out, Escape closes it and the i has the keyboard again, and a press outside or the cross closes it too.
+    widgets.information = await evaluate(`(async () => {
+        const answer = {}, panel = $('informationPopover'), answers = callTool, wait = () => new Promise(resolve => setTimeout(resolve, 50));
+        callTool = async name => name === 'get_prompts' ? { prompts: [{ name: 'Judge Words', tier: 'Silver Node', inUse: true }, { name: 'Old Words', tier: 'Silver Node', inUse: false }] } : answers(name, {});
+        location.hash = 'memory/cache'; await wait(); answer.nothingToExplain = $('memoryTabs').querySelectorAll('[data-information]').length;
+        location.hash = 'memory/nodes'; await wait();
+        const press = () => $('memoryTabs').querySelector('[data-information]').click();
+        press(); await wait();
+        answer.opened = [$('informationHeading').textContent, document.activeElement.id];
+        $('informationKeys').querySelector('[data-picture="Silver Node"]').click(); await wait();
+        answer.prompts = [...panel.querySelectorAll('.rule-box .rule-lines')][2].textContent;
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        answer.escape = [panel.hidden, document.activeElement.dataset.information];
+        press(); document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); answer.outside = panel.hidden;
+        press(); $('informationClose').click(); answer.cross = panel.hidden;
+        callTool = answers;
+        return answer;
+    })()`);
+    await size(390);
+    widgets.information.phone = await evaluate(`(() => { openInformation('Gold Chunk'); const panel = $('informationPopover'), at = panel.getBoundingClientRect();
+        const answer = [at.width === innerWidth, at.height === innerHeight, panel.scrollWidth <= panel.clientWidth]; closeInformation(); return answer; })()`);
     // A long turn on the Transcripts page in a window of 1322 by 793 at 90%: each box three lines and no more, the rest scrolled to, Packed's legend still
     // in view, and a box scrolled partway left there when the same turn is read again.
     await send('Emulation.setDeviceMetricsOverride', { width: 1322, height: 793, deviceScaleFactor: 1, mobile: false });

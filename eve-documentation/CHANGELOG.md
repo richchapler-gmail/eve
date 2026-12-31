@@ -2,6 +2,15 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-30 · Build 1.2026.1230.1757 · Interface: Information Icon Opens Drawings
+
+Queue item q-4c664ef0a6, its first part. A small i now stands beside what eve can explain, and a press opens the explanation over the page: a few words, its drawing and a link to more in Documentation. It is wide on a desk, the whole window on a phone, and closes by its cross, Escape or a press outside. It is the Button Primitive with a drawn icon, shown on Interface, Button.
+Six drawings are new and made by the page: the rules of Bronze, Silver and Gold, each for chunks and for nodes, with the prompts in the box read from what is in use, so one added or turned off changes the drawing. They open from each tier's box on Conversations, its pill on Raw and its heading on Prompts. Gold's say it is not on yet. The people and places in the examples are made up.
+All twelve pages of eveDiagram.drawio open from an i too: the recall rule set, one prompt, enrich and one call from Conversations; prompted from Prompts; mcp from Users; a request's road and the team from Queue; evaluation from Evaluations; triggers and deploy from Activity; hearth from Hearth. A request's road is on Queue and not on Conversations, since it draws how something asked for goes live. The Diagrams page stays until these have been seen live. What a page is for, on every other page's heading, comes next.
+The page is served as one more script file, information. The diagrams.net viewer could not be reached where this was built, so its frame was tried with a stand-in; the real one is to be looked at live.
+Diagram: no box touched.
+Substrate: Azure one more file served by the gateway; Data Explorer unchanged; code about 195 lines more; tests 3 methods more (6 cases) and one count changed.
+
 ### 2026-12-30 · Build 1.2026.1230.1723 · Error: Recall Reads Led Turns
 
 Queue item q-9611de3b4e. Build 1.2026.1230.1439 gave the same rows and was no quicker live: 4.6, 5.8 and 6.3 seconds for three prompts in try_recall, against 4.8, 5.3 and 6.2 before. Nothing here could say where the wait was, so try_recall, asked with timed true, now runs the search through nodes cut off after each part it keeps, one at a time, and gives the times.

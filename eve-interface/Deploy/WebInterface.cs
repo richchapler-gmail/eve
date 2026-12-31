@@ -188,6 +188,7 @@ window.addEventListener("message", event => {
   document.getElementById("drawing").replaceChildren(holder);
   window.GraphViewer.processElements();
 });
+window.addEventListener("keydown", event => { if (event.key === "Escape") window.parent.postMessage({ diagramEscape: true }, "*"); });
 </script>
 <script src="https://viewer.diagrams.net/js/viewer-static.min.js"></script>
 <script>window.parent.postMessage({ diagramViewer: window.GraphViewer ? "ready" : "missing" }, "*");</script>
@@ -976,6 +977,20 @@ window.addEventListener("message", event => {
   .popover { position: fixed; top: 52px; right: 24px; width: 380px; max-height: 70vh; overflow: auto; z-index: 10; background: var(--field); color: var(--control-ink); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-medium) var(--gap-medium); box-shadow: 0 6px 24px rgba(0,0,0,.35); }
   .popover > .panel-title { display: flex; justify-content: space-between; align-items: center; gap: var(--gap-small); }
   .popover.sources { width: 560px; }
+  /* What an i opens: wide over the page on a desk, the whole window on a phone. */
+  .popover.information { top: 24px; left: 24px; right: 24px; width: auto; max-width: 1280px; max-height: calc(100vh - 48px); margin: 0 auto; box-sizing: border-box; z-index: 80; display: flex; flex-direction: column; gap: var(--gap-medium); padding: var(--gap-large); }
+  .popover.information > .panel-title { flex: none; margin: 0; } #informationHeading { font-size: var(--font-panel-heading); color: var(--panel-ink); } #informationKeys { margin-right: auto; } .popover.information a { color: var(--link); font-size: var(--font-label); }
+  #informationDiagram { flex: 0 0 auto; width: 100%; height: calc(100vh - 220px); min-height: 260px; border: 0; background: var(--surface); }
+  /* The i: a button as quiet as the words it stands beside, in their colour. */
+  .std[data-information] { height: 22px; padding: 0 3px; border: 0; background: none; color: inherit; opacity: .7; vertical-align: middle; } .std[data-information]:is(:hover, :focus-visible) { opacity: 1; }
+  .pill > .std[data-information] { height: 16px; } .tabs > .std[data-information] { position: sticky; right: 0; align-self: center; color: var(--panel-ink); }
+  .rule-picture { display: grid; grid-template-columns: 215px minmax(0, 1fr); gap: var(--gap-large); align-items: start; font-size: var(--font-body); line-height: 1.4; user-select: text; }
+  .rule-box { border: 2px solid; border-radius: var(--corner-radius); padding: var(--gap-medium) var(--gap-large); display: flex; flex-direction: column; gap: var(--gap-medium); } .rule-title { display: flex; align-items: center; gap: var(--gap-small); font-size: var(--font-panel-heading); } .rule-title > .pill { order: -1; }
+  :is(.rule-box, .rule-cell).tier-line-Bronze { border-color: var(--bronze); background: color-mix(in srgb, var(--bronze) 16%, transparent); } :is(.rule-box, .rule-cell).tier-line-Silver { border-color: var(--silver); background: color-mix(in srgb, var(--silver) 16%, transparent); } :is(.rule-box, .rule-cell).tier-line-Gold { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 16%, transparent); }
+  .rule-rows { display: flex; flex-direction: column; gap: var(--gap-medium); min-width: 0; } .rule-says { font-size: var(--font-panel-heading); } .rule-said { border-left: 3px solid var(--link); background: var(--tint); padding: var(--gap-small) var(--gap-medium); }
+  .rule-row { display: grid; grid-template-columns: minmax(0, 5fr) 20px minmax(0, 5fr) 20px minmax(0, 6fr); gap: var(--gap-small); align-items: center; } .rule-sides { color: var(--panel-quiet); font-size: var(--font-label); } .rule-way { text-align: center; color: var(--panel-quiet); }
+  .rule-cell { border: 1px solid var(--panel-quiet); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); white-space: pre-line; overflow-wrap: anywhere; } .rule-cell.left-out { border-style: dashed; color: var(--panel-quiet); }
+  .rule-ends { border-top: 1px solid var(--panel-line); padding-top: var(--gap-medium); }
   .popover.sources .dim { color: var(--panel-quiet); }
   .popover.sources .source { padding: var(--gap-small) 0; border-top: 1px solid var(--panel-line); white-space: pre-wrap; }
   /* A table: AG Grid Community, every table on the web drawn through dataTable, its headings its filters as the desktop's HeaderFilter is. */
@@ -1023,6 +1038,10 @@ window.addEventListener("message", event => {
     .graph-page.collapsed { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; } .graph-side-name { writing-mode: horizontal-tb; }
     /* The Queue's list, and in its place the item pressed, until it is closed. */
     .queue-split:has(> .queue-detail:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
+    .popover.information { inset: 0; max-height: none; border: 0; border-radius: 0; padding: var(--gap-medium); } .popover.information > .panel-title { flex-wrap: wrap; } #informationKeys { order: 1; flex-basis: 100%; overflow-x: auto; }
+    .std[data-information] { min-width: 32px; min-height: 32px; justify-content: center; } .pill > .std[data-information] { min-height: 24px; }
+    /* An example reads down a phone: what was said, what is made of it, and what comes of it. */
+    .rule-picture { grid-template-columns: minmax(0, 1fr); } .rule-row { grid-template-columns: minmax(0, 1fr); padding-bottom: var(--gap-medium); border-bottom: 1px solid var(--panel-line); } .rule-sides, .rule-way { display: none; }
     .queue-split > .splitter, .queue-split:has(.detail-head) > .panel:first-child, .queue-split > .queue-detail:not(:has(.detail-head)) { display: none; }
   }
 </style>
@@ -1034,6 +1053,8 @@ __BORROWED__
 <div id="chunkSourcesPopover" class="popover sources" hidden><div class="panel-title"><span>Sources</span><span data-button="chunkSourcesClose"></span></div><div id="chunkSourcesList"></div></div>
 <div id="whyPopover" class="popover sources" hidden><div class="panel-title"><span>Why</span><span data-button="whyClose"></span></div><div id="whyList"></div></div>
 <div id="whatsNewPopover" class="popover" hidden><div class="panel-title"><span>What's New</span><span data-button="whatsNewClose"></span></div><div id="whatsNewList"></div></div>
+<div id="informationPopover" class="popover information" role="dialog" aria-labelledby="informationHeading" hidden><div class="panel-title"><span id="informationHeading"></span><span id="informationKeys"></span><span data-button="informationClose"></span></div>
+  <div class="lead" id="informationWords"></div><div id="informationPicture"></div><iframe id="informationDiagram" title="Diagram" hidden sandbox="allow-scripts"></iframe><div class="lead" id="informationStatus" role="status"></div><a id="informationMore" href="#documentation"></a></div>
 <main>
   <div id="signedOut" hidden>
     <p>Sign in with your Microsoft Entra account, from the upper right.</p>
@@ -1047,7 +1068,7 @@ __BORROWED__
       <div class="updated" data-updated></div>
     </section>
     <section id="page-queue" class="page" hidden>
-      <div class="toolbar"><span data-cassette="queueStates"></span></div>
+      <div class="toolbar"><span data-cassette="queueStates"></span><span data-information-place="Queue"></span></div>
       <div class="toolbar">
         <span data-button="queueAdd"></span>
         <span data-refresh="queueRefresh" data-what="your queue"></span>
@@ -1257,7 +1278,7 @@ __BORROWED__
       <div class="updated" data-updated></div>
     </section>
     <section id="page-hearth" class="page" hidden>
-      <div class="toolbar"><span data-refresh="hearthRefresh" data-what="how Hearth is"></span><span class="status" id="hearthStatus"></span></div>
+      <div class="toolbar"><span data-refresh="hearthRefresh" data-what="how Hearth is"></span><span data-information-place="Hearth"></span><span class="status" id="hearthStatus"></span></div>
       <div class="blue-box"><div class="box-head"><span class="title">Hearth</span><span data-button="hearthSwitch"></span></div>
         <div class="white-box"><div id="hearthFacts"></div></div></div>
       <div class="panel fill"><div class="panel-title">Files</div><div class="fill" id="hearthFiles"></div></div>
@@ -1265,7 +1286,7 @@ __BORROWED__
       <div class="updated" data-updated></div>
     </section>
     <section id="page-activity" class="page" hidden>
-      <div class="toolbar"><span data-refresh="activityRefresh" data-what="what Data Factory runs"></span><span class="status" id="activityStatus"></span></div>
+      <div class="toolbar"><span data-refresh="activityRefresh" data-what="what Data Factory runs"></span><span data-information-place="Activity"></span><span class="status" id="activityStatus"></span></div>
       <div class="panel activity-chart"><div class="panel-title">Last 24 Hours</div><div class="chart" id="activityChart"></div></div>
       <div class="panel activity-jobs"><div class="panel-title">Data Factory</div><div class="queue-list" id="activityJobs"></div></div>
       <div class="panel fill"><div class="panel-title">What Each Run Did, Last 7 Days</div><div class="fill" id="activityTable"></div></div>
@@ -1349,7 +1370,7 @@ __BORROWED__
 <div id="correctedMenu" class="popover menu" hidden></div>
 <footer class="page-foot"><span data-cassette="colourSteps"></span><span data-slider="magnification"></span></footer>
 <script data-file="contents">
-// What the page holds beside its own code: the Graph tab's and the Diagrams page's frames, each a whole page, and What's New, the releases of the
+// What the page holds beside its own code: the Graph tab's frame and the one a drawing opens in, each a whole page, and What's New, the releases of the
 // build that deployed this page, newest first.
 const GRAPH_PAGE = __GRAPHPAGE__;
 const DIAGRAM_PAGE = __DIAGRAMPAGE__;
@@ -1935,12 +1956,13 @@ async function loadCost() {
 // Storage, how much each table holds and was written, read through get_data_size.
 // Every tab bar works one way: the pressed tab is marked current and only the panel named for it shows; each page adds only what is its own.
 function showTab(barId, tab, panels) {
-  $(barId).querySelectorAll("button").forEach(button => button.classList.toggle("current", button.dataset.tab === tab));
+  $(barId).querySelectorAll("[data-tab]").forEach(button => button.classList.toggle("current", button.dataset.tab === tab));
+  placeTabInformation(barId, tab);
   Object.entries(panels).forEach(([name, panelId]) => $(panelId).hidden = name !== tab);
 }
 
 function wireTabs(barId, open) {
-  $(barId).querySelectorAll("button").forEach(button => button.onclick = () => open(button.dataset.tab));
+  $(barId).querySelectorAll("[data-tab]").forEach(button => button.onclick = () => open(button.dataset.tab));
 }
 
 let costTab = "spend";
@@ -2831,41 +2853,48 @@ async function loadJournal() {
 
 // eveDiagram.drawio as committed on main, read from GitHub and drawn by the diagrams.net viewer, every page of it, so the diagram is never packaged.
 const DIAGRAM_URL = "__DIAGRAM__";
-let diagramViewer = null;
-// The viewer's frame, loaded once and told each drawing; one that did not load is loaded again the next time the page is opened.
-function openDiagramViewer() {
-  if (!diagramViewer) diagramViewer = new Promise((resolve, reject) => {
+const diagramViewers = new Map();
+// A frame's viewer, loaded once and told each drawing; one that did not load is loaded again the next time it is asked for.
+function openDiagramViewer(frame) {
+  if (!diagramViewers.has(frame)) diagramViewers.set(frame, new Promise((resolve, reject) => {
     const answered = event => {
-      if (event.source !== $("diagramView").contentWindow || !event.data || !event.data.diagramViewer) return;
+      if (event.source !== frame.contentWindow || !event.data || !event.data.diagramViewer) return;
       window.removeEventListener("message", answered);
       if (event.data.diagramViewer === "ready") resolve();
-      else { diagramViewer = null; reject(new Error("the diagrams.net viewer did not load")); }
+      else { diagramViewers.delete(frame); reject(new Error("the diagrams.net viewer did not load")); }
     };
     window.addEventListener("message", answered);
-    $("diagramView").srcdoc = DIAGRAM_PAGE;
-  });
-  return diagramViewer;
+    frame.srcdoc = DIAGRAM_PAGE;
+  }));
+  return diagramViewers.get(frame);
 }
-function colourDiagram() {
-  if (diagramViewer) $("diagramView").contentWindow.postMessage({ background: roleColour("surface"), dark: document.documentElement.dataset.colours !== "light" }, "*");
+function colourDiagrams() {
+  for (const frame of diagramViewers.keys()) frame.contentWindow.postMessage({ background: roleColour("surface"), dark: document.documentElement.dataset.colours !== "light" }, "*");
+}
+async function readDiagrams() {
+  if (!DIAGRAM_URL) throw new Error("No repository named at deploy, so there is no diagram to read");
+  const response = await fetch(DIAGRAM_URL, { cache: "no-store" });
+  if (!response.ok) throw new Error(`GitHub answered ${response.status}`);
+  return [...new DOMParser().parseFromString(await response.text(), "text/xml").getElementsByTagName("diagram")];
+}
+// One page of the file drawn alone, unless another was asked for while the viewer loaded.
+async function drawDiagram(frame, page, wanted = () => true) {
+  await openDiagramViewer(frame);
+  colourDiagrams();
+  if (wanted()) frame.contentWindow.postMessage({ drawing: `<mxfile>${new XMLSerializer().serializeToString(page)}</mxfile>` }, "*");
 }
 async function loadDiagram() {
   if (!DIAGRAM_URL) { $("diagramStatus").textContent = "No repository named at deploy, so there is no diagram to read"; return; }
   await readPage($("diagramStatus"), "the diagrams", async () => {
-    const response = await fetch(DIAGRAM_URL, { cache: "no-store" });
-    if (!response.ok) throw new Error(`GitHub answered ${response.status}`);
-    const xml = await response.text();
-    await openDiagramViewer();
-    colourDiagram();
     // One tab a diagram, each drawn alone and fitted to the box's width.
-    const pages = [...new DOMParser().parseFromString(xml, "text/xml").getElementsByTagName("diagram")];
+    const pages = await readDiagrams();
     const show = index => {
       showTab("diagramTabs", String(index), {});
-      $("diagramView").contentWindow.postMessage({ drawing: `<mxfile>${new XMLSerializer().serializeToString(pages[index])}</mxfile>` }, "*");
+      return drawDiagram($("diagramView"), pages[index]);
     };
     $("diagramTabs").innerHTML = pages.map((page, index) => `<button data-tab="${index}">${escapeText(page.getAttribute("name") || "Page " + (index + 1))}</button>`).join("");
     wireTabs("diagramTabs", tab => show(Number(tab)));
-    if (pages.length) show(0);
+    if (pages.length) await show(0);
     return "eveDiagram.drawio from main";
   });
 }
@@ -3489,7 +3518,7 @@ function drawPromptList() {
 const METALS = ["Bronze", "Silver", "Gold"];
 function groupTitle(group) {
   const metal = METALS.find(each => group.startsWith(each));
-  return (group === metal ? "" : `<span>${escapeText(group)}</span>`) + tierBadge(metal);
+  return (group === metal ? "" : `<span>${escapeText(group)}</span>`) + tierBadge(metal) + (RULE_PICTURES[group] ? informationButton(group) : "");
 }
 
 function drawPrompts(prompts) {
@@ -4037,6 +4066,164 @@ async function newQuestionSetVersion() {
   finally { $("questionSetsNew").disabled = false; }
 }
 
+</script>
+<script data-file="information">
+// What the i beside a thing opens: its heading, a few words, its drawings and where in Documentation there is more. The one table of them; a test holds every
+// i to a name here and every drawing in eveDiagram.drawio to an i. decision-anything-worth-explaining-carries-an-information-icon
+// A tier's rules, drawn by the page. The prompts in its box are read from what is in use; the rows are examples, about people and places that are made up.
+const RULE_PICTURES = {
+  "Bronze Chunk": {
+    says: "One message, cut into single things.", facts: [["Type", "event-driven"], ["Padding", "0 prior turns"]], columns: ["transcript id"],
+    said: "Juniper loves to chase squirrels. She ran a million miles an hour, so I'm fixing the fence Saturday. Popcorn is good. Is the vet open Friday? Okay, thanks.",
+    sides: ["What was said", "What the prompts say", "Bronze"], from: "", rows: [
+      ["Juniper loves to chase squirrels.", "a **fact**", "Alex says Juniper loves to chase squirrels.", true],
+      ["She ran a million miles an hour,", "**figurative**, with something true in it, so both are kept", "Alex says Juniper ran very fast.\nBeside it, marked figurative: the words as they were said.", true],
+      ["so I'm fixing the fence Saturday.", "a **plan**", "Alex plans to fix the fence on Saturday.", true],
+      ["Popcorn is good.", "an **opinion**", "Alex says popcorn is good.", true],
+      ["Is the vet open Friday?", "a **question**: kept, never recalled", "Alex asked if the vet is open on Friday.", true],
+      ["Okay, thanks.", "filler", "nothing kept", false]],
+    ends: ["Fast, and it may be wrong", "One who, one verb, one what. Nothing is looked up and nothing is checked: that is Silver's job."] },
+  "Silver Chunk": {
+    says: "What is worth a month, told so it stands alone.", facts: [["Type", "event-driven"], ["Padding", "2 prior turns"]], columns: ["bronze chunk id", "transcript id"],
+    sides: ["Bronze, or a first try", "What the prompts say", "Silver"], from: "Bronze", rows: [
+      ["Alex says she is afraid of thunder.", "**Find** it, then **Write** it: the turn before says \"she\" is Juniper", "Alex said on December 30, 2026 that Juniper is afraid of thunder.", true],
+      ["Alex plans to fix the fence on Saturday.", "**Write**: Saturday becomes its date", "Alex said on December 30, 2026 that he plans to fix the fence on January 2, 2027.", true],
+      ["A first try: Alex fixed the fence.", "**Is It Really So** refuses it, he only planned to; **Rewrite** puts it right", "the same memory as the one above", true],
+      ["A first try: Eve plans to fix the fence.", "**Who, What, When** refuses it, the name is wrong; **Rewrite** puts it right", "the same memory again", true],
+      ["Alex says popcorn is good.", "an opinion, and it says whose", "Alex said on December 30, 2026 that popcorn is good.", true],
+      ["Alex asked if the vet is open on Friday.", "a question waiting on an answer", "stays Bronze", false],
+      ["Alex says Juniper ran a million miles an hour.", "figurative", "stays Bronze", false]],
+    ends: ["Right, but it may be said twice", "Who said it, what it was and when, one speaker at a time. Nothing older is looked up: joining is Gold's job."] },
+  "Gold Chunk": {
+    says: "What gets in, and what joins.", facts: [["Type", "schedule, not on yet"], ["Lookback", "similar Silver and Gold, same speaker"]],
+    columns: ["subject", "topic", "gold chunk id", "silver chunk id", "bronze chunk id", "transcript id"],
+    sides: ["Silver", "What the rules say", "Gold"], from: "Silver", rows: [
+      ["Juniper is a collie.\nJuniper is black and white.", "two facts only you could know, about one thing: **Juniper, appearance**", "Juniper is a black and white collie.", true],
+      ["Juniper loves to chase squirrels.", "a fact, and yours: **Juniper, behavior**, said once", "stays Silver until it is said again", false],
+      ["Popcorn is good.", "an opinion", "stays Silver", false],
+      ["Collies shed.", "a fact, but anybody can look it up", "stays Silver", false],
+      ["Juniper ran a million miles an hour.", "hyperbole", "stays Silver", false]],
+    ends: ["The subject is the node, the topic is its attribute", "Juniper, appearance: a black and white collie. These are the rules as they are settled; nothing is kept as Gold yet."] },
+  "Bronze Node": {
+    says: "A program picks out the nouns and places.", facts: [["Type", "event-driven"], ["Padding", "0 prior turns"]], columns: ["chunk id", "transcript id"],
+    said: "By the way, Juniper chased squirrels around Maple Ridge until one squirrel let an acorn fall.",
+    sides: ["What was said", "What the program does", "Bronze"], from: "", rows: [
+      ["Juniper", "a name: a capital, and in no dictionary", "juniper", true],
+      ["squirrels, squirrel", "nouns, each time one is said", "squirrels\nsquirrel", true],
+      ["Maple Ridge", "a place, and the noun inside it", "maple ridge\nmaple", true],
+      ["acorn", "a noun", "acorn", true],
+      ["way, fall", "the dictionary says they can be nouns", "way\nfall", true],
+      ["chased, around, until, let", "not nouns", "no node", false]],
+    ends: ["Fast, and it may be wrong", "No model is asked. \"Way\" and \"fall\" are no things here, and that is Silver's to catch."] },
+  "Silver Node": {
+    says: "Each word read where it was said.", facts: [["Type", "event-driven"], ["Padding", "2 prior turns"]], columns: ["bronze node id", "chunk id", "transcript id"],
+    said: "By the way, Juniper chased squirrels around Maple Ridge until one squirrel let an acorn fall.",
+    sides: ["Bronze", "What the prompts say", "Silver"], from: "Bronze", rows: [
+      ["juniper", "a thing", "juniper, an animal", true],
+      ["squirrels, squirrel", "**Group Words**: forms of one word, one thing", "squirrel, an animal", true],
+      ["maple ridge", "a thing", "maple ridge, a place", true],
+      ["acorn", "a thing", "acorn, an object", true],
+      ["maple", "**Judge Words**: only a piece of a longer name", "no node, and the reason is kept", false],
+      ["way", "**Judge Words**: filler, \"by the way\"", "no node, and the reason is kept", false],
+      ["fall", "**Judge Words**: something done", "no node, and the reason is kept", false]],
+    ends: ["Right, but it may be there twice", "One thing said in one turn. Whether it is the same Juniper as last week is Gold's to say."] },
+  "Gold Node": {
+    says: "Every name for one thing, in one node.", facts: [["Type", "schedule, not on yet"], ["Lookback", "similar Silver and Gold"]],
+    columns: ["gold node id", "silver node id", "bronze node id", "chunk id", "transcript id"],
+    sides: ["Silver", "What the prompts say", "Gold"], from: "Silver", rows: [
+      ["juniper, last week\njuniper, today", "the same name for the same dog", "**Juniper**", true],
+      ["mit\nmassachusetts institute of technology", "one is the short form of the other", "**Massachusetts Institute of Technology**", true],
+      ["biscuit\nbig goof", "you said so: \"Biscuit, the big goof\"", "**Biscuit**", true],
+      ["juniper\ncollie", "a collie is a kind of dog, not her name", "stay apart", false],
+      ["alex\nalexander", "close, but two people", "stay apart", false],
+      ["vet\ndr. moss", "likely, and never said outright", "stay apart, and listed for you to say", false]],
+    ends: ["The thing itself", "A wrong join mixes two people's memories and nobody sees it, so it joins only what was plainly said. This is where Gold chunks land: the subject is the node, and each topic is one of its attributes."] }
+};
+// A drawing is one of the rules above by its tier's name, or a page of eveDiagram.drawio by its own.
+const INFORMATION = {
+  ...Object.fromEntries(Object.keys(RULE_PICTURES).map(name => [name, { heading: `${name} Rules`, pictures: [name], more: "Read Me" }])),
+  "Recall Rule Set": { heading: "Recall Rule Set", words: "One turn, start to end: how your prompt was answered across the middle, the memories made of it above, and the things it named below. Press a box on the page to see it in detail.", pictures: ["recall rule set"], more: "Read Me" },
+  "Recall": { heading: "Recall", words: "How the turn was answered: what was found in memory, how each piece scored, and what was packed for the model that answered.", pictures: ["one prompt", "enrich"], more: "eve-functions" },
+  "Chunks": { heading: "Chunks", words: "A chunk is one memory in a sentence or two. Bronze cuts what was said into pieces, Silver keeps what is worth a month and puts it right, and Gold joins what was said more than once.", pictures: ["Bronze Chunk", "Silver Chunk", "Gold Chunk"], more: "Read Me" },
+  "Nodes": { heading: "Nodes", words: "A node is one thing you talk about: a person, a place, a pet. Bronze picks out the words, Silver leaves out what names no thing, and Gold puts every name for one thing together.", pictures: ["Bronze Node", "Silver Node", "Gold Node"], more: "Read Me" },
+  "Raw": { heading: "Raw", words: "Each turn as it is kept, and every memory by its tier. The drawing is one message on its way from your chat to eve and back.", pictures: ["one call"], more: "eve-functions" },
+  "Prompts": { heading: "Prompts", words: "Every prompt eve sends to a model, and where each one runs as a turn is answered and remembered.", pictures: ["prompted"], more: "eve-functions" },
+  "Users": { heading: "Who May Use eve", words: "Which parts of eve are on the internet, which are private, and what checks each call.", pictures: ["mcp"], more: "Read Me" },
+  "Queue": { heading: "Queue", words: "What eve is working on and what waits, most important first. The drawings are how something you ask for goes live, and who does the work.", pictures: ["a request's road", "the team"], more: "Rules" },
+  "Evaluations": { heading: "Evaluations", words: "A test of eve's memory: questions with known answers, asked again under each setting, and each answer graded.", pictures: ["evaluation"], more: "Read Me" },
+  "Activity": { heading: "Activity", words: "What eve has been doing by herself, what starts each job, and how a change reaches Azure.", pictures: ["triggers", "deploy"], more: "eve-deploy" },
+  "Hearth": { heading: "Hearth", words: "The home computer eve lives on: what she may ask of it, and what stops anybody else.", pictures: ["hearth"], more: "eve-service" }
+};
+// A row of tabs has one i at its end, for the tab that is open; a tab with nothing to explain shows none.
+const TAB_INFORMATION = {
+  memoryTabs: { rules: "Recall Rule Set", recall: "Recall", chunks: "Chunks", nodes: "Nodes", raw: "Raw" },
+  configureTabs: { prompts: "Prompts", users: "Users" },
+  evaluationTabs: { list: "Evaluations" }
+};
+const informationButton = name => INFORMATION[name] ? buttonPrimitive({ drawn: "information", title: `About ${name}`, sends: false, data: { information: name } }) : "";
+function placeTabInformation(barId, tab) {
+  if (!TAB_INFORMATION[barId]) return;
+  $(barId).querySelectorAll("[data-information]").forEach(button => button.remove());
+  $(barId).insertAdjacentHTML("beforeend", informationButton(TAB_INFORMATION[barId][tab]));
+}
+
+// The rules of one tier: its box, with the prompts it runs, and a row for each example. Prompts not read yet, or that could not be, say so in their place.
+function ruleDrawing(name, prompts, waits) {
+  const picture = RULE_PICTURES[name], tier = name.split(" ")[0];
+  const own = (prompts || []).filter(prompt => (prompt.tier || prompt.group) === name && prompt.inUse !== false && !prompt.paused).map(prompt => prompt.name);
+  const lines = (heading, all) => `<div class="rule-lines"><b>${heading}</b>${all.map(line => `<div>${escapeText(line)}</div>`).join("")}</div>`;
+  const cell = (words, metal) => `<div class="rule-cell${metal ? " tier-line-" + metal : ""}">${boldMarkdown(words)}</div>`;
+  return `<div class="rule-picture"><div class="rule-box tier-line-${tier}"><div class="rule-title"><span>${name.split(" ")[1]}</span>${tierBadge(tier)}</div>`
+    + picture.facts.map(([fact, value]) => lines(fact, [value])).join("")
+    + lines("Prompts", !prompts ? [waits || "Reading"] : own.length ? own.map((prompt, at) => `${at + 1}. ${prompt}`) : ["None"]) + lines("Columns", picture.columns.map(column => "+ " + column)) + `</div>`
+    + `<div class="rule-rows"><div class="rule-says">${escapeText(picture.says)}</div>${picture.said ? `<div class="rule-said">“${escapeText(picture.said)}”</div>` : ""}`
+    + `<div class="rule-row rule-sides">${picture.sides.map(side => `<div>${escapeText(side)}</div>`).join("<span></span>")}</div>`
+    + picture.rows.map(([from, says, to, kept]) => `<div class="rule-row">${cell(from, picture.from)}<span class="rule-way">→</span><div>${boldMarkdown(says)}</div><span class="rule-way">→</span>`
+      + (kept ? cell(to, tier) : `<div class="rule-cell left-out">${boldMarkdown(to)}</div>`) + `</div>`).join("")
+    + `<div class="rule-ends"><b>${escapeText(picture.ends[0])}</b><div>${escapeText(picture.ends[1])}</div></div></div></div>`;
+}
+
+let informationShown = "", informationPressed = null;
+const properCase = words => words.replace(/(^|\s)[a-z]/g, letter => letter.toUpperCase());
+// The panel opens over the page at the first of its drawings, and a row of keys shows the others.
+function openInformation(name, pressed) {
+  const { heading, words, pictures, more } = INFORMATION[name];
+  informationPressed = pressed;
+  $("informationHeading").textContent = heading;
+  $("informationWords").textContent = words || "";
+  $("informationWords").hidden = !words;
+  $("informationKeys").innerHTML = pictures.length > 1 ? cassettePrimitive({ data: "picture", pressed: pictures[0], keys: pictures.map(picture => [picture, properCase(picture)]) }) : "";
+  $("informationKeys").querySelectorAll("[data-picture]").forEach(key => key.onclick = () => showInformationPicture(key.dataset.picture));
+  $("informationMore").textContent = `More in Documentation, ${more}`;
+  $("informationMore").onclick = () => { documentationTab = DOCUMENTATION.findIndex(([tab]) => tab === more); };
+  $("informationPopover").hidden = false;
+  $("informationClose").focus();
+  return showInformationPicture(pictures[0]);
+}
+async function showInformationPicture(picture) {
+  const rules = !!RULE_PICTURES[picture], status = $("informationStatus"), wanted = () => informationShown === picture;
+  informationShown = picture;
+  $("informationKeys").querySelectorAll("[data-picture]").forEach(key => key.classList.toggle("down", key.dataset.picture === picture));
+  $("informationPicture").hidden = !rules; $("informationDiagram").hidden = rules;
+  $("informationPopover").scrollTop = 0;
+  if (rules) $("informationPicture").innerHTML = ruleDrawing(picture);
+  status.textContent = rules ? "" : "Reading the drawing";
+  try {
+    if (rules) { const { prompts } = await callTool("get_prompts", {}); if (wanted()) $("informationPicture").innerHTML = ruleDrawing(picture, prompts || []); return; }
+    const drawn = (await readDiagrams()).find(page => page.getAttribute("name") === picture);
+    if (!drawn) throw new Error(`eveDiagram.drawio has no page ${picture}`);
+    if (wanted()) await drawDiagram($("informationDiagram"), drawn, wanted);
+    if (wanted()) status.textContent = "";
+  } catch (error) {
+    if (!wanted()) return;
+    if (rules) $("informationPicture").innerHTML = ruleDrawing(picture, null, "Could not be read");
+    else sayFailed(status, "The drawing could not be read, close this and press the i again", error);
+  }
+}
+function closeInformation() {
+  $("informationPopover").hidden = true;
+  if (informationPressed && informationPressed.isConnected) informationPressed.focus({ preventScroll: true });
+}
 </script>
 <script data-file="later-pages">
 // The script's second file, sharing every name with the first; the first runs before this one is read, so nothing it does while loading may call here.
@@ -4730,7 +4917,7 @@ function drawFlow(turn, view, drawing) {
       + (box === "bronzeChunk" && things.some(thing => thing.out) ? `<div class="flow-says">Dashed: not meant word for word, so it goes no further</div>` : "");
   };
   view.innerHTML = `<div class="flow${turn.redrawn ? "" : " opening"}${stepped ? " stepped" : ""}" data-flow="${drawing}"${stepped ? ` style="grid-template-columns:repeat(${placed.length}, fit-content(420px))"` : ""}><svg aria-hidden="true"></svg>` + placed.map(({ box, name, lane, column, tier, step }) =>
-    `<section class="flow-box${tier ? " tier-line-" + tier : ""}${!high && FLOW_WORDS.has(box) ? " of-words" : ""}" data-box="${box}" aria-label="${name}"${high ? ` tabindex="0" title="Press to see it in detail"` : ""} style="grid-row:${lane};grid-column:${column};--column:${column - 1}"><div class="flow-name">${name}</div><div class="flow-list">${high ? `<div class="flow-text">${escapeText(flowCount(turn, flow, box))}</div>` : (box === "score" && flow.boxes.score.length ? `<div class="flow-side">You said</div><div class="flow-text">“${escapeText(flowCut(turn.prompt.text, 140))}”</div>` : "") + (step ? flowStep(step) : texts[box] || listed(box))}</div>${stepped && turn.steps && !step && box !== "prompt" ? "" : flowFoot(turn, box, step)}</section>`).join("") + `<svg class="over" aria-hidden="true"></svg></div>`;
+    `<section class="flow-box${tier ? " tier-line-" + tier : ""}${!high && FLOW_WORDS.has(box) ? " of-words" : ""}" data-box="${box}" aria-label="${name}"${high ? ` tabindex="0" title="Press to see it in detail"` : ""} style="grid-row:${lane};grid-column:${column};--column:${column - 1}"><div class="flow-name">${name}${RULE_PICTURES[name] ? informationButton(name) : ""}</div><div class="flow-list">${high ? `<div class="flow-text">${escapeText(flowCount(turn, flow, box))}</div>` : (box === "score" && flow.boxes.score.length ? `<div class="flow-side">You said</div><div class="flow-text">“${escapeText(flowCut(turn.prompt.text, 140))}”</div>` : "") + (step ? flowStep(step) : texts[box] || listed(box))}</div>${stepped && turn.steps && !step && box !== "prompt" ? "" : flowFoot(turn, box, step)}</section>`).join("") + `<svg class="over" aria-hidden="true"></svg></div>`;
   const drawn = view.firstElementChild;
   flowShown = flow; flowPressed = null;
   let waiting = false;
@@ -5107,8 +5294,8 @@ function drawTierPills() {
   CHUNK_STAGES.forEach(stage => {
     const pill = document.createElement("span");
     pill.className = `pill tier-${stage}` + (chunksTier === stage ? " chosen" : "");
-    pill.innerHTML = `<span>${stage}</span><span class="pill">${Number(chunkCounts[stage] || 0).toLocaleString()}</span>`;
-    pill.onclick = () => { if (chunksTier === stage) return; chunksTier = stage; chunksPage = 0; chunksSearch = ""; chunksSort = ""; openOperationalTab("raw"); };
+    pill.innerHTML = `<span>${stage}</span><span class="pill">${Number(chunkCounts[stage] || 0).toLocaleString()}</span>${informationButton(`${stage} Chunk`)}`;
+    pill.onclick = event => { if (chunksTier === stage || event.target.closest("[data-information]")) return; chunksTier = stage; chunksPage = 0; chunksSearch = ""; chunksSort = ""; openOperationalTab("raw"); };
     holder.appendChild(pill);
   });
 }
@@ -5809,7 +5996,8 @@ function openInterfaceTab(tab) {
       + section("Icon", "no words, its name on hover", buttonPrimitive({ icon: "E710", title: "Example" }) + buttonPrimitive({ icon: "E710", title: "Example", main: true }))
       + section("Drawn", "an icon alone that shows on a phone too", Object.keys(BUTTON_ICONS).map(drawn => buttonPrimitive({ drawn: drawn, title: "Example" })).join(""))
       + section("Disabled", "nothing to press yet", buttonPrimitive({ words: "Example", icon: "E710", disabled: true }) + buttonPrimitive({ words: "Example", icon: "E710", main: true, disabled: true }))
-      + section("Pressed", "the one chosen in a row of keys", cassettePrimitive({ data: "key", pressed: "1", keys: [["1", "One"], ["2", "Two"], ["3", "Three"]] }));
+      + section("Pressed", "the one chosen in a row of keys", cassettePrimitive({ data: "key", pressed: "1", keys: [["1", "One"], ["2", "Two"], ["3", "Three"]] }))
+      + section("Information", "the i beside what it explains, pressed to open its drawing over the page", informationButton("Silver Chunk"));
     return;
   }
   if (tab === "gap") {
@@ -5835,7 +6023,7 @@ function applyColours(choice) {
   const kept = choice === "light" ? "light" : "dark";
   document.documentElement.dataset.colours = kept;
   document.querySelectorAll("#colourSteps button").forEach(button => button.classList.toggle("down", button.dataset.colours === kept));
-  colourDiagram();
+  colourDiagrams();
   return kept;
 }
 
@@ -6566,6 +6754,7 @@ const BUTTON_ICONS = {
   copy: "M0 6.75C0 5.784.784 5 1.75 5h1.5a.75.75 0 0 1 0 1.5h-1.5a.25.25 0 0 0-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 0 0 .25-.25v-1.5a.75.75 0 0 1 1.5 0v1.5A1.75 1.75 0 0 1 9.25 16h-7.5A1.75 1.75 0 0 1 0 14.25ZM5 1.75C5 .784 5.784 0 6.75 0h7.5C15.216 0 16 .784 16 1.75v7.5A1.75 1.75 0 0 1 14.25 11h-7.5A1.75 1.75 0 0 1 5 9.25Zm1.75-.25a.25.25 0 0 0-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 0 0 .25-.25v-7.5a.25.25 0 0 0-.25-.25Z",
   up: "M3.47 7.78a.75.75 0 0 1 0-1.06l4.25-4.25a.75.75 0 0 1 1.06 0l4.25 4.25a.751.751 0 0 1-.018 1.042.751.751 0 0 1-1.042.018L9 4.81v7.44a.75.75 0 0 1-1.5 0V4.81L4.53 7.78a.75.75 0 0 1-1.06 0Z",
   down: "M13.03 8.22a.75.75 0 0 1 0 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0L3.47 9.28a.751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018l2.97 2.97V3.75a.75.75 0 0 1 1.5 0v7.44l2.97-2.97a.75.75 0 0 1 1.06 0Z",
+  information: "M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm8-6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM6.5 7.75A.75.75 0 0 1 7.25 7h1a.75.75 0 0 1 .75.75v2.75h.25a.75.75 0 0 1 0 1.5h-2a.75.75 0 0 1 0-1.5h.25v-2h-.25a.75.75 0 0 1-.75-.75ZM8 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z",
   widget: "M2.25 1.25h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1Zm.5 1.5v3h3v-3ZM9.75 1.25h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1Zm.5 1.5v3h3v-3ZM2.25 8.75h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1Zm.5 1.5v3h3v-3ZM11 8.75h1.5V11h2.25v1.5H12.5v2.25H11V12.5H8.75V11H11Z",
   off: "M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0ZM3.965 13.096a6.5 6.5 0 0 0 9.131-9.131ZM1.5 8a6.474 6.474 0 0 0 1.404 4.035l9.131-9.131A6.499 6.499 0 0 0 1.5 8Z",
   on: "M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm1.5 0a6.5 6.5 0 1 0 13 0 6.5 6.5 0 0 0-13 0Zm10.28-1.72-4.5 4.5a.75.75 0 0 1-1.06 0l-2-2a.751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018l1.47 1.47 3.97-3.97a.751.751 0 0 1 1.042.018.751.751 0 0 1 .018 1.042Z"
@@ -6593,6 +6782,7 @@ const BUTTONS = {
   chunkSourcesClose: { words: "Close" },
   whyClose: { words: "Close" },
   whatsNewClose: { words: "Close" },
+  informationClose: { drawn: "cancel", title: "Close" },
   dashboardAdd: { drawn: "widget", title: "Add Widget" },
   lexiconDownload: { words: "Download", icon: "E896", data: { "lexicon-step": "download_lexicon" }, title: "Download the lexicon from its published source and convert it" },
   lexiconStage: { words: "Stage", icon: "E8F4", data: { "lexicon-step": "stage_lexicon" }, title: "Load the downloaded rows into Data Explorer beside its table" },
@@ -6643,6 +6833,8 @@ const CASSETTES = {
   colourSteps: { data: "colours", keys: [["dark", "Dark"], ["light", "Light"]] }
 };
 document.querySelectorAll("[data-button]").forEach(slot => { slot.outerHTML = buttonPrimitive({ id: slot.dataset.button, ...BUTTONS[slot.dataset.button] }); });
+document.querySelectorAll("[data-information-place]").forEach(slot => { slot.outerHTML = informationButton(slot.dataset.informationPlace); });
+Object.keys(TAB_INFORMATION).forEach(barId => placeTabInformation(barId, ($(barId).querySelector(".current") || { dataset: {} }).dataset.tab));
 document.querySelectorAll("[data-cassette]").forEach(slot => { slot.outerHTML = cassettePrimitive({ id: slot.dataset.cassette, ...CASSETTES[slot.dataset.cassette] }); });
 document.querySelectorAll("[data-pager]").forEach(slot => {
   const { pager, back = "Newer", on = "Older" } = slot.dataset;
@@ -6717,10 +6909,13 @@ $("dashboardRefresh").onclick = () => loadDashboard();
 $("dashboardAdd").onclick = () => { $("widgetPicker").hidden = !$("widgetPicker").hidden; if (!$("widgetPicker").hidden) drawWidgetPicker(); };
 // Every popover, each with the button that opens it, closes on Escape, on a press outside both and on a page change, so none stays open on its own;
 // the press is read on pointerdown, before the click that may open another, such as a row opening its Sources.
-const POPOVERS = [["personMenu", "person"], ["correctedMenu", null], ["chunkSourcesPopover", null], ["whyPopover", null], ["whatsNewPopover", "buildLink"], ["widgetPicker", "dashboardAdd"]];
+const POPOVERS = [["personMenu", "person"], ["correctedMenu", null], ["chunkSourcesPopover", null], ["whyPopover", null], ["whatsNewPopover", "buildLink"], ["informationPopover", null], ["widgetPicker", "dashboardAdd"]];
 const closePopovers = keep => POPOVERS.forEach(([id, opener]) => { if (!keep || !keep(id, opener)) $(id).hidden = true; });
 document.addEventListener("pointerdown", event => closePopovers((id, opener) => $(id).contains(event.target) || (opener && $(opener).contains(event.target))));
-document.addEventListener("keydown", event => { if (event.key === "Escape") closePopovers(); });
+document.addEventListener("keydown", event => { if (event.key !== "Escape") return; if (!$("informationPopover").hidden) closeInformation(); closePopovers(); });
+document.addEventListener("click", event => { const pressed = event.target.closest && event.target.closest("[data-information]"); if (pressed) openInformation(pressed.dataset.information, pressed); });
+// The drawing's frame is sealed, so Escape pressed inside it is told by message.
+window.addEventListener("message", event => { if (event.source === $("informationDiagram").contentWindow && event.data && event.data.diagramEscape) closeInformation(); });
 window.addEventListener("hashchange", () => closePopovers());
 $("logsCopy").onclick = () => copyLogs(false);
 $("diagramRefresh").onclick = () => loadDiagram();
@@ -6758,7 +6953,7 @@ function showFlow(drawing) {
 let flowOpened = null;
 function openFlowBox(event) {
   const box = event.target.closest(".flow[data-flow=all] .flow-box");
-  if (!box || (event.type === "keydown" && event.key !== "Enter")) return;
+  if (!box || event.target.closest("[data-information]") || (event.type === "keydown" && event.key !== "Enter")) return;
   flowOpened = box.dataset.box;
   location.hash = "#memory/" + (flowOpened.endsWith("Chunk") ? "chunks" : flowOpened.endsWith("Node") ? "nodes" : "recall");
 }
@@ -6830,6 +7025,7 @@ $("exclusionsEvery").onclick = async () => {
 };
 $("buildLink").onclick = () => { drawQueueWidget($("whatsNewList"), whatsNewWidget); $("whatsNewPopover").hidden = false; };
 $("chunkSourcesClose").onclick = () => { $("chunkSourcesPopover").hidden = true; };
+$("informationClose").onclick = closeInformation;
 $("whyClose").onclick = () => { $("whyPopover").hidden = true; };
 $("tryRun").onclick = () => runTry();
 $("whatsNewClose").onclick = () => { $("whatsNewPopover").hidden = true; };
