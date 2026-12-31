@@ -866,8 +866,8 @@ public sealed class InstructionsTabTests
     private const string TrySaid = "I took Rex to the lake because he was restless.";
 
     // try_prompts over a model that answers each prompt the same way every time, keeping what it was asked; a reply given here by the prompt's name is said instead, and "refused" fails the call.
-    private static maas.Functions.TryPrompts Trier(List<(string Prompt, string Words)> asked, Dictionary<string, string>? replies = null, string[]? words = null)
-        => new((query, _) => System.Threading.Tasks.Task.FromResult<IReadOnlyList<KustoRow>>(query == NodeMaking.WordsOfQuery(TrySaid) ? KustoTable.Read(WordRows(words ?? [])) : []), _ => System.Threading.Tasks.Task.FromResult<IReadOnlyList<PromptTable.Version>>([]),
+    private static maas.Functions.TryPrompts Trier(List<(string Prompt, string Words)> asked, Dictionary<string, string>? replies = null, string[]? words = null, string near = "")
+        => new((query, _) => System.Threading.Tasks.Task.FromResult<IReadOnlyList<KustoRow>>(near.Length > 0 && query.Contains("OwnVector", System.StringComparison.Ordinal) ? KustoTable.Read(near) : query == NodeMaking.WordsOfQuery(TrySaid) ? KustoTable.Read(WordRows(words ?? [])) : []), _ => System.Threading.Tasks.Task.FromResult<IReadOnlyList<PromptTable.Version>>([]),
             _ => System.Threading.Tasks.Task.FromResult<System.Func<ModelJob, (string, string?)>>(_ => ("Small", "claude-haiku-5-5")),
             _ => System.Threading.Tasks.Task.FromResult(new CostRateTable([new CostRate("claude-haiku-5-5", System.DateTimeOffset.UnixEpoch, 1m, 2m, 0.1m, 5m)])),
             async (_, _, words, given, _) =>
@@ -886,7 +886,7 @@ public sealed class InstructionsTabTests
                     _ => """{"memories":[]}""",
                 };
                 return reply == "refused" ? new maas.Functions.TryPrompts.Reply("", "overloaded") : new maas.Functions.TryPrompts.Reply(reply, "", 1000, 100, 500, 200);
-            }, () => Now);
+            }, (texts, _) => System.Threading.Tasks.Task.FromResult<IReadOnlyList<maas.Functions.TextEmbedding>>(texts.Select(_ => new maas.Functions.TextEmbedding([0.1, 0.2], string.Empty)).ToList()), () => Now);
 
     private static string WordRows(string[] words) => $$"""{"Tables":[{"TableName":"T","Columns":[{"ColumnName":"NodeId"}],"Rows":[{{string.Join(",", words.Select(word => $"[\"{word}\"]"))}}]}]}""";
 
@@ -915,7 +915,7 @@ public sealed class InstructionsTabTests
         Assert.Equal(5, asked.Count);
         Assert.InRange(asks, 4, 6); // both checks can end within one ask, or the slower be left to the next
         Assert.Equal("""[{"memory":"Rex went to the lake.","kind":"statement","bronze":["Alex says Rex went to the lake"],"words":["I took Rex to the lake"]}]""", answer["silver"]!.ToJsonString());
-        Assert.Equal(PromptTable.All.Where(kept => kept.Tier.Tried).Select(kept => kept.Prompt.Name), answer["prompts"]!.AsArray().Select(prompt => prompt!["name"]!.GetValue<string>()));
+        Assert.Equal(PromptTable.All.Where(kept => kept.InUse).Select(kept => kept.Prompt.Name), answer["prompts"]!.AsArray().Select(prompt => prompt!["name"]!.GetValue<string>()));
         // 400 tokens read fresh, 100 written to the cache, 500 read from it and 200 written.
         Assert.All(answer["calls"]!.AsArray(), call => Assert.Equal(0.00165m, call!["cost"]!.GetValue<decimal>()));
         Assert.Contains(TrySaid, answer["calls"]![0]!["given"]!.GetValue<string>(), System.StringComparison.Ordinal);
@@ -951,6 +951,21 @@ public sealed class InstructionsTabTests
         // What each prompt did is told beside the calls, in the words a kept turn's steps are told in.
         Assert.Equal((find is null ? "Find Added, Find Dropped, Write Written, Who, What, When Passed, Is It Really So Passed" : "Find Found Nothing") + ", Judge Words Dropped, Group Words Passed",
             string.Join(", ", answer["steps"]!.AsArray().Select(step => $"{step!["prompt"]} {step["outcome"]}")));
+    }
+
+    // Gold's prompts come last, over the memories the person has close to the one just tried, and show what would be joined with nothing kept.
+    [Fact]
+    public async System.Threading.Tasks.Task A_try_ends_in_the_Gold_it_would_make()
+    {
+        const string Near = """{"Tables":[{"TableName":"T","Columns":[{"ColumnName":"Tier"},{"ColumnName":"MemoryId"},{"ColumnName":"Chunk"},{"ColumnName":"Kind"},{"ColumnName":"Who"},{"ColumnName":"Score"}],"Rows":[["Silver","s1","Alex took Rex to the lake in May.","fact","a1b2",0.9]]}]}""";
+        var (answer, _) = await TryAsync(Trier([], new() { ["Marry Duplicates"] = """{"gold":{"sources":["M1","M2"],"memory":"Alex takes Rex to the lake.","kind":"fact"}}""", ["Improve Language"] = """{"gold":{}}""" }, near: Near), TrySaid);
+
+        Assert.EndsWith("Is It Really So, Marry Duplicates, Improve Language", Tried(answer), System.StringComparison.Ordinal);
+        var one = answer["gold"]!["memories"]!.AsArray().Single()!;
+        Assert.Equal(("Joined with 1", "Alex takes Rex to the lake.", "s1,try"), (one["message"]!.GetValue<string>(), one["gold"]!["memory"]!.GetValue<string>(), string.Join(",", one["gold"]!["silverIds"]!.AsArray().Select(id => id!.GetValue<string>()).Order(System.StringComparer.Ordinal))));
+
+        var (alone, _) = await TryAsync(Trier([]), TrySaid);
+        Assert.Equal("Nothing is close to it, so no model was asked.", alone["gold"]!["memories"]![0]!["message"]!.GetValue<string>());
     }
 
     // Words not saved run in place of the saved ones, on the very replies the saved ones were given up to there, so what differs is what the change did.

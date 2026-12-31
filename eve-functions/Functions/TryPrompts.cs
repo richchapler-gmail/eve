@@ -9,7 +9,7 @@ using maas.Data;
 
 namespace maas.Functions;
 
-// MCP tool: try_prompts, one message put through the prompts in use for Bronze and Silver, then Silver Node's, by the code that makes the real ones. It holds nothing that writes to memory.
+// MCP tool: try_prompts, one message put through the prompts in use for Bronze and Silver, then Silver Node's, then Gold's beside the memories the person has, by the code that makes the real ones. It holds nothing that writes to memory.
 // decision-a-try-runs-the-real-prompts-and-keeps-nothing
 public sealed class TryPrompts
 {
@@ -22,16 +22,18 @@ public sealed class TryPrompts
     private readonly Func<CancellationToken, Task<Func<ModelJob, (string Size, string? Model)>>> _runsOn;
     private readonly Func<CancellationToken, Task<CostRateTable>> _rates;
     private readonly Ask _ask;
+    private readonly EmbedTexts _embed;
     private readonly Func<DateTimeOffset> _now;
 
     public TryPrompts(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, Func<CancellationToken, Task<IReadOnlyList<PromptTable.Version>>> prompts,
-        Func<CancellationToken, Task<Func<ModelJob, (string Size, string? Model)>>> runsOn, Func<CancellationToken, Task<CostRateTable>> rates, Ask ask, Func<DateTimeOffset>? now = null)
+        Func<CancellationToken, Task<Func<ModelJob, (string Size, string? Model)>>> runsOn, Func<CancellationToken, Task<CostRateTable>> rates, Ask ask, EmbedTexts embed, Func<DateTimeOffset>? now = null)
     {
         _query = query;
         _prompts = prompts;
         _runsOn = runsOn;
         _rates = rates;
         _ask = ask;
+        _embed = embed;
         _now = now ?? (() => DateTimeOffset.UtcNow);
     }
 
@@ -109,7 +111,7 @@ public sealed class TryPrompts
             return new PromptTrial.Call(PromptTrial.KeyOf(prompt, given), prompt.Name, given, reply.Text, reply.Error, cost, clock.ElapsedMilliseconds, askedAt.ToString("O", CultureInfo.InvariantCulture));
         });
 
-        var silver = new JsonArray();
+        var (silver, gold) = (new JsonArray(), new JsonObject { ["memories"] = new JsonArray(), ["message"] = string.Empty });
         // Told without a time, since a reply handed back takes none here: each call carries its own.
         var effects = new List<PromptSteps.Step>();
         var nodes = new JsonObject { ["nodes"] = new JsonArray(), ["wrong"] = new JsonArray(), ["unread"] = new JsonArray(), ["message"] = string.Empty };
@@ -118,7 +120,7 @@ public sealed class TryPrompts
             ["done"] = done, ["message"] = message, [PromptTrial.SaidAtField] = saidAt.ToString("O", CultureInfo.InvariantCulture),
             ["prompts"] = new JsonArray(PromptTrial.Prompts(versions).Select(kept => (JsonNode?)new JsonObject { ["tier"] = kept.Tier.Group, ["tierName"] = kept.Tier.Name, ["name"] = kept.Prompt.Name, ["unsaved"] = unsaved.Any(version => version.PromptId == PromptTable.IdOf(kept.Prompt)) }).ToArray()),
             ["calls"] = new JsonArray(steps.Calls.Select(call => (JsonNode?)PromptTrial.Shown(call, PromptTable.Named(call.Prompt, versions)?.Tier)).ToArray()),
-            ["silver"] = silver, ["graph"] = nodes, ["steps"] = new JsonArray(effects.Select(step => (JsonNode?)PromptSteps.Json(step with { Asked = null }, PromptTrial.TranscriptId)).ToArray()),
+            ["silver"] = silver, ["gold"] = gold, ["graph"] = nodes, ["steps"] = new JsonArray(effects.Select(step => (JsonNode?)PromptSteps.Json(step with { Asked = null }, PromptTrial.TranscriptId)).ToArray()),
         };
 
         try
@@ -136,8 +138,10 @@ public sealed class TryPrompts
             }
             var bronze = PromptTrial.Bronze(replies);
             string named = person.Length > 0 ? person : "the person";
+            var written = new List<(string Memory, string Kind)>();
             string message = await SilverAsync().ConfigureAwait(false);
             await NodesAsync().ConfigureAwait(false);
+            await GoldAsync().ConfigureAwait(false);
             return Answer(true, message);
 
             async Task<string> SilverAsync()
@@ -151,7 +155,10 @@ public sealed class TryPrompts
                     return PromptTable.NoneInUse(PromptTable.SilverChunk);
                 var (kept, found, unread) = await SilverTools.KeptAsync((prompt, given, token) => steps.AskAsync(prompt, given, SilverMaking.MaxTokens, token), talk, prompts, effects, cancellationToken).ConfigureAwait(false);
                 foreach (var draft in kept)
+                {
                     silver.Add((JsonNode)PromptTrial.Json(talk, draft));
+                    written.Add((draft.Memory, draft.Kind));
+                }
                 return (found == 0 ? $"{prompts[0].Name} found nothing worth a memory, so no Silver is made." : kept.Count == 0 ? "No memory was written that passed its checks, so no Silver is made."
                     : $"{kept.Count} Silver {(kept.Count == 1 ? "memory" : "memories")}, shown and not kept.") + string.Concat(unread.Select(line => $" {line}."));
             }
@@ -170,6 +177,39 @@ public sealed class TryPrompts
                 nodes["wrong"] = PromptTrial.Wrong(reply, mentions);
                 nodes["unread"] = new JsonArray(reply.Problems.Select(problem => (JsonNode?)problem).ToArray());
                 nodes["message"] = reply.Groups.Count == 0 ? "None of its words names a thing." : string.Empty;
+            }
+
+            // Each memory just tried looked back from by itself, over what the person really has, so what a real one would join shows. All go a prompt at a time together, so a try is a few steps and not a few for each.
+            async Task GoldAsync()
+            {
+                var prompts = PromptTable.InUse(PromptTable.GoldChunk, versions).Select(prompt => prompt.For(named)).ToList();
+                gold["message"] = prompts.Count == 0 ? PromptTable.NoneInUse(PromptTable.GoldChunk) : written.Count == 0 ? "No Silver was made, so there is nothing to join." : string.Empty;
+                if (prompts.Count == 0 || written.Count == 0)
+                    return;
+                var looked = written.Take(GoldMaking.MostByHand).ToList();
+                var known = _query(GoldMaking.PairsQuery(userId), cancellationToken);
+                var vectors = await _embed(looked.Select(memory => MemoryVectors.TextOf(memory.Memory)).ToList(), cancellationToken).ConfigureAwait(false);
+                var near = await Task.WhenAll(vectors.Select(vector => vector.Vector is { Count: > 0 } found ? _query(GoldMaking.NearWordsQuery(userId, found.Select(value => (double)value).ToList()), cancellationToken)
+                    : throw new SilverTools.StepFailed("Embedding", $"gave a memory no vector: {vector.Refusal}"))).ConfigureAwait(false);
+                var pairs = GoldMaking.ReadPairs(await known.ConfigureAwait(false));
+                var made = await Task.WhenAll(looked.Select(async (memory, at) =>
+                {
+                    IReadOnlyList<GoldMaking.Source> sources = [new GoldMaking.Source("M1", GoldMaking.Silver, PromptTrial.TranscriptId, memory.Memory, memory.Kind, saidAt, saidAt, [], [PromptTrial.TranscriptId], 1) { Who = userId }, .. GoldMaking.Read(near[at], 2)];
+                    if (sources.Count < GoldMaking.FewestSources)
+                        return (JsonNode)One(sources, [], GoldMaking.Nothing);
+                    var (went, draft, met) = await GoldTools.MarryAsync((prompt, given, token) => steps.AskAsync(prompt, given, GoldMaking.MaxTokens, token), userId, sources, prompts, pairs,
+                        async pairId => GoldMaking.Read(await _query(GoldMaking.PairQuery(userId, pairId), cancellationToken).ConfigureAwait(false), 1).FirstOrDefault(), cancellationToken).ConfigureAwait(false);
+                    return One(met, went, draft);
+                })).ConfigureAwait(false);
+                gold["memories"] = new JsonArray(made);
+
+                JsonObject One(IReadOnlyList<GoldMaking.Source> sources, IReadOnlyList<GoldMaking.Step> went, GoldMaking.Draft draft)
+                {
+                    var stands = GoldMaking.Stands(draft) ? GoldMaking.Married(userId, sources, draft) : null;
+                    var one = GoldMaking.Json(sources, went, draft, stands);
+                    one["message"] = stands is null ? GoldMaking.WhyNone(sources, draft) : $"Joined with {draft.Sources.Count - 1}";
+                    return one;
+                }
             }
         }
         catch (NextStep)

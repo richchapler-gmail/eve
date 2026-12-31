@@ -577,6 +577,14 @@ public static class TestInstanceUse
     // The standing person tells of one parrot on every try and so has many memories that say the same; only those are married, so no Gold is made of what another check asks for.
     public static string ToMarryQuery { get; } = $"{GoldMaking.Held(UserId)}\nHeld | where Tier == '{GoldMaking.Silver}' and Chunk has 'Biscuit' | top 3 by Made desc | project MemoryId";
 
+    // Each Gold Chunk prompt as the page saves it, with the code's words and turned on, since a copy keeps the first it was given and nobody presses there.
+    public static IReadOnlyList<Call> UseGoldPrompts { get; } = GoldMaking.Prompts.Select(each => new Call(PromptTable.SetFunctionName,
+        new JsonObject { [PromptTable.NameField] = each.Prompt.Name, [PromptTable.WordsField] = each.Prompt.Words, [PromptTable.InUseField] = true, [PromptTable.ReadsField] = each.Prompt.Reads, [PromptTable.BecauseField] = "A try of the code's own words" }, SignedInFrom(OwnerPress.FromPage))).ToList();
+
+    // Null when it is in use with those words, whether or not that had to be saved.
+    public static string? NotInUse(int status, string body)
+        => (OutputOf(body) as JsonObject)?["saved"]?.ToString() == "true" || (OutputOf(body) as JsonObject)?["message"]?.ToString().Contains("already says this", StringComparison.Ordinal) == true ? null : $"{status}, {OneLine(body)}";
+
     public static Call MakeGold(IEnumerable<string> silverIds) => new(GoldMaking.ToolName, new JsonObject { ["userId"] = UserId, [GoldMaking.SilverField] = new JsonArray(silverIds.Select(id => (JsonNode?)id).ToArray()), [GoldMaking.KeepField] = true });
 
     // What was kept since: how many look backs, and each current Gold with how much of the Silver behind it is still offered beside it.
@@ -651,8 +659,15 @@ public static class TestInstanceUse
         if (verdict.Outcome != Outcome.Answered)
             return verdict;
         var output = OutputOf(body);
-        var each = (output?["memories"] as JsonArray ?? []).Select(memory => (Near: (memory?["near"] as JsonArray)?.Count ?? 0, Steps: (memory?["steps"] as JsonArray)?.Count ?? 0, Says: memory?["message"]?.ToString() ?? string.Empty, Gold: memory?["gold"]?["memory"]?.ToString())).ToList();
-        string told = $"{output?["message"]}: {string.Join(" / ", each.Select(memory => $"{memory.Near} close, {memory.Says}{(memory.Gold is null ? string.Empty : $": {OneLine(memory.Gold)}")}"))}";
+        var each = (output?["memories"] as JsonArray ?? []).Select(memory => (Near: (memory?["near"] as JsonArray)?.Count ?? 0, Steps: (memory?["steps"] as JsonArray)?.Count ?? 0, Says: memory?["message"]?.ToString() ?? string.Empty,
+            Gold: memory?["gold"] is JsonObject gold ? $"{OneLine(gold["memory"]?.ToString() ?? string.Empty)} [{gold["subject"]}, {gold["topic"]}{((memory["near"] as JsonArray)?.Any(near => near?["id"]?.ToString() == gold["id"]?.ToString()) == true ? ", its next version" : string.Empty)}]" : null)).ToList();
+        string told = $"{output?["message"]}: {string.Join(" / ", each.Select(memory => $"{memory.Near} close, {memory.Says}{(memory.Gold is null ? string.Empty : $": {memory.Gold}")}"))}";
+        // What each prompt replied, since one that is not followed shows nowhere else.
+        told += string.Concat((output?["memories"] as JsonArray ?? []).Select((memory, at) => $"\n    {at + 1}. {string.Join("\n       ", (memory?["steps"] as JsonArray ?? []).Select(step => $"{step?["prompt"]}: {OneLine(step?["reply"]?.ToString())}"))}"));
+        // Known by its subject and topic wherever its memories were judged and named, so one without both was joined on nobody's word.
+        if ((output?["memories"] as JsonArray ?? []).Any(memory => memory?["gold"] is JsonObject gold && !GoldMaking.IsPair(gold["subject"]?.ToString() ?? string.Empty, gold["topic"]?.ToString() ?? string.Empty)
+            && (memory["steps"] as JsonArray ?? []).Any(step => step?["reply"]?.ToString().Contains("\"memories\"", StringComparison.Ordinal) == true)))
+            return (Outcome.Failed, $"200, a Gold of no subject and topic: {told}");
         return each.Any(memory => memory.Steps > 0) && each.All(memory => !memory.Says.StartsWith(GoldMaking.FailedPrefix, StringComparison.Ordinal)) ? (Outcome.Answered, told) : (Outcome.Failed, $"200, without a memory looked back from: {told}");
     }
 

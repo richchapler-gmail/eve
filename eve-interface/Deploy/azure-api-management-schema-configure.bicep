@@ -99,7 +99,7 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
               reads: {
                 type: 'string'
-                description: 'Which of the memories so far it is given: Every Memory or Refused Memories.'
+                description: 'Which of the memories so far it is given: Every Memory or Refused Memories; for Gold Chunk, Each Memory, to judge every one by itself, Each Memory\'s Name, to name them, Every Memory with the Gold, or The Gold Alone.'
               }
               size: {
                 type: 'string'
