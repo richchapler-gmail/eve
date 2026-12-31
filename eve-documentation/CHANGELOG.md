@@ -7,6 +7,13 @@ Every round of work on eve, newest first. Each entry says what the round was and
 Queue item q-891a7d2024, what 1.2026.1230.1835 left of it. When Data Explorer refuses the schema script, the failure now leads with the command that failed, where Data Explorer's own words used to fill the line and cut the table's name off, and the whole message is in the deploy's log. Five tries were turned back on December 30 before anybody could read which table it was.
 Diagram: no box touched.
 Substrate: Azure unchanged; Data Explorer unchanged; code 5 lines more; tests 1 case more.
+
+### 2026-12-30 · Build 1.2026.1230.1830 · Interface: Pop-Up Header Right
+
+Queue item q-656e5704cb. In the panel by the clock, Build and Last Updated stand against the right edge, as far from it as eve's name is from the left, with nothing else moved. Drawn on a throwaway Windows machine with a short build number and a long one.
+Diagram: no box touched.
+Substrate: Azure unchanged; Data Explorer unchanged; code 1 line more; no tests changed, since only a picture shows it.
+
 ### 2026-12-30 · Build 1.2026.1230.1842 · Error: Recall In Two Reads
 
 Queue item q-9611de3b4e. Build 1.2026.1230.1723 made recall about a quarter quicker, still 1.9 to 2.7 seconds a prompt. Timed part by part over the owner's own memories, two parts were long. Every current Gold and Silver memory was scored before the nodes said which few mattered, about 0.6 seconds whatever was asked. And everything after the memories were found took 0.6 seconds for a prompt of one word, 1.6 for five and 1.9 for eleven, where a copy holding one memory took 0.4: Data Explorer plans a kept name again wherever it is used, with each word's whole vector in it.
