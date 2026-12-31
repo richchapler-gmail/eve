@@ -13,8 +13,9 @@ public static class ApproveAllRules
     private static readonly Regex Careful = new(@"\bsign(?:s|ed|ing)?[- ]?ins?\b|\bpermissions?\b|\broles?\b|\bdelet|\berase|\bpurge|\bgateway\b|\bsecurity\b|\bsecrets?\b|\bkey vault\b|\b(?:can['\u2019]?t|cannot|can not|never) be (?:undone|taken back)\b|\bcan it be undone:? no\b|\bin your name\b", Plain);
     // The one opening of a finished change's question, so its words begin with what a yes does.
     private static readonly Regex OpensGoingLive = new(@"^If you say yes, pull request #?[1-9][0-9]{0,5} goes live\b", RegexOptions.CultureInvariant);
-    // Money does not come back, whether the cost is written as a sign, a word or a code.
-    private static readonly Regex SpendsMoney = new(@"\bspend(?:s|ing)?\b|\bcents?\b|\bdollars?\b|\bUSD\b|\$\s?[0-9.]*[1-9]", Plain);
+    // Money does not come back: any cost not said to be nothing, and any word or sign of money.
+    private static readonly Regex SpendsMoney = new(@"\bcosts?\b(?!:? nothing\b)|\bspend(?:s|ing)?\b|\bpa(?:y|ys|ying|id|yments?)\b|\bfees?\b|\bcharg(?:e|es|ed|ing)\b|\bpric(?:e|es|ed|ing)\b|\bbill(?:s|ed|ing)?\b"
+        + @"|\bcents?\b|\bdollars?\b|\beuros?\b|\bpounds?\b|\byen\b|\b(?:USD|EUR|GBP)\b|[$\u20ac\u00a3\u00a5]", Plain);
     // What would let eve go on without him, or changes how his yes or her rules work, told by its speaking of a press, a yes, an approval or being asked.
     private static readonly Regex ChangesHisYes = new(@"\b(?:without|no|your|fewer|any|one|a|every|each)\b[^.\r\n]{0,25}\bpress(?:es|ing)?\b|\bwithout (?:you|your|asking)\b|\byour (?:own |standing )?yes(?:es)?\b|\bapprov(?:e|es|ed|al|als|ing)\b|\bask(?:s|ed|ing)? you\b"
         + @"|\b(?:by (?:my|it)self|on (?:my|its) own)\b|\b(?:my|your|the|eve's) instructions?\b|\brules\b", Plain);

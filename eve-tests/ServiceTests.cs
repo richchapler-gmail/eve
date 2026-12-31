@@ -2626,7 +2626,9 @@ public sealed class ServiceTests
     [InlineData("May I tidy the list?", "If you say yes, pull request 7 goes live. Cost: 20 dollars a month.", false)] // money in words
     [InlineData("May I tidy the list?", "If you say yes, pull request 7 goes live. Cost: USD 5.", false)] // money by its code
     [InlineData("May I tidy the list?", "If you say yes, pull request 7 goes live. Cost: $0.66.", false)] // money by its sign
-    [InlineData("May I tidy the list?", "If you say yes, pull request 7 goes live. Cost: $0.00, nothing.", true)] // no money
+    [InlineData("May I tidy the list?", "If you say yes, pull request 7 goes live. Cost: nothing.", true)] // no money
+    [InlineData("May I tidy the list?", "If you say yes, pull request 7 goes live. This costs \u20ac5 a month.", false)] // another country's sign
+    [InlineData("May I tidy the list?", "If you say yes, pull request 7 goes live. There is a fee of 2 a month.", false)] // a fee with no money named
     [InlineData("May I start by myself?", "If you say yes, pull request 7 goes live. Finished work goes live without you.", false)] // the same behind a finished change
     [InlineData("May I tidy the list?", "If you say yes, pull request 7 goes live. Pull request 8 goes live.", false)] // two behind one question
     [InlineData("May I tidy the list?", "The list is sorted, and pull request 7 goes live.", false)] // opens with something else

@@ -3684,6 +3684,50 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     public async Task AChangeIsInFlightOnlyWhileItIsWorkedOn(string check, string expected, string equivalenceClass)
         => Assert.True(expected == await RunWebInterfaceAsync($"pullUnderWay({{ check: \"{check}\" }})"), equivalenceClass);
 
+    // Pending holds the changes somebody has to answer, so a list of old drafts never hides the one that waits.
+    [Fact]
+    public async Task ADraftIsNotPending()
+    {
+        string pending = await RunWebInterfaceAsync("pullsPending(openPullRequests([{ message: \"Pull requests open | #1 build and test passed: Memory: One Thing | "
+            + "#2 build and test passed, draft: Memory: Old Thing | #3 build and test running: Memory: Moving Thing\" }])).map(pull => pull.number)");
+
+        Assert.Equal("[\"1\"]", pending);
+    }
+
+    // When an item last changed is a badge: the clock alone today, the day before that, and open work left three days stands out where a recurring item does not.
+    [Theory]
+    [InlineData(1, "Open", "", "none", false, "a change of an hour or a day ago")]
+    [InlineData(100, "Open", "", "partial", true, "open and left alone")]
+    [InlineData(100, "Waiting", "", "none", true, "waiting on somebody, which its line says")]
+    [InlineData(100, "Open", "weekly on Sunday", "none", true, "recurring, measured by the day it is due")]
+    public async Task AnItemSaysWhenItLastChanged(int hoursAgo, string status, string recurrence, string look, bool day, string equivalenceClass)
+    {
+        // At the page's own noon, so an hour ago is always today.
+        string drawn = System.Text.Json.JsonSerializer.Deserialize<string>(await RunWebInterfaceAsync($$"""
+            (() => {
+              const now = new Date(); now.setUTCHours(12, 0, 0, 0); Date.now = () => now.getTime();
+              const changedAt = new Date(now.getTime() - {{hoursAgo}} * 3600000).toISOString();
+              return updatedBadge(queueItemRow({ itemId: "q-1", owner: "Eve", title: "Memory: A Thing", status: "{{status}}", recurrence: "{{recurrence}}", changedAt }));
+            })()
+            """))!;
+
+        Assert.True(drawn.Contains($"state-badge {look} item-updated", StringComparison.Ordinal), $"{equivalenceClass}: {drawn}");
+        Assert.True(day == System.Text.RegularExpressions.Regex.IsMatch(drawn, @">[A-Z][a-z]{2} \d+(, \d{4})?</span>$"), $"{equivalenceClass}: {drawn}");
+        Assert.True(day || drawn.EndsWith(">11:00 AM</span>", StringComparison.Ordinal), $"{equivalenceClass}: {drawn}");
+    }
+
+    // Whoever saved a thing is said by name, and an id is never what a page shows.
+    [Theory]
+    [InlineData("11111111-1111-1111-1111-111111111111", "Alex", "the person signed in, by their id")]
+    [InlineData("Alex@Example.com", "Alex", "the same person, by their address")]
+    [InlineData("22222222-2222-2222-2222-222222222222", "Sam", "another person Users knows")]
+    [InlineData("33333333-3333-3333-3333-333333333333", "Somebody Else", "one nobody has a name for")]
+    [InlineData("someone@example.org", "someone@example.org", "an address with no name")]
+    [InlineData("eve", "Eve", "eve herself")]
+    public async Task WhoSavedItIsAName(string savedBy, string shown, string equivalenceClass)
+        => Assert.True($"\"{shown}\"" == await RunWebInterfaceAsync(
+            $"(claimsOf = () => ({{ oid: \"11111111-1111-1111-1111-111111111111\", email: \"alex@example.com\", name: \"Alex\" }}), peopleNames.set(\"22222222-2222-2222-2222-222222222222\", \"Sam\"), whoName(\"{savedBy}\"))"), equivalenceClass);
+
     // Delete on the graph takes out every word its node was said by, since the plural alone would come back as a node of its own.
     [Theory]
     [InlineData("button", "[\"button\",\"buttons\"]")]  // a word drawn with its plural
@@ -3925,21 +3969,28 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True(said == "\"" + expected + "\"", equivalenceClass + ": " + said);
     }
 
-    // Queue Activity draws a day's Added less its Closed as the change in its Total, on two axes, and counts the Sunday before only as where the week began.
+    // Queue Activity draws a day's Added less its Closed as the change in its Total, on two axes, over the seven days that end today, with the day before
+    // them read only as where the first began.
     [Fact]
     public async Task QueueActivitysBarsAddUpToTheChangeInItsTotal()
     {
+        // Today a Tuesday, so the calendar week would run on to December 27.
         string drawn = await RunWebInterfaceAsync("""
             (() => {
               const kept = [];
-              Chart = function (canvas, config) { kept.push(...config.data.datasets.map(set => `${set.label} ${set.type || "line"} ${set.yAxisID || "y"} ${set.data.map(point => point.y)}`)); };
+              Chart = function (canvas, config) {
+                kept.push(...config.data.datasets.map(set => `${set.label} ${set.type || "line"} ${set.yAxisID || "y"} ${set.data.map(point => point.y)}`));
+                const axis = {}; config.options.scales.x.afterBuildTicks(axis);
+                kept.push(axis.ticks.map(tick => new Date(tick.value).getUTCDate()).join());
+              };
               const day = (date, owner, opened, completed, closed, open) => ({ date, owner, opened, completed, closed, open });
-              drawQueueActivity(document.body, { days: [day("2026-12-19", "Eve", 9, 9, 9, 9), day("2026-12-20", "Eve", 7, 0, 0, 10), day("2026-12-21", "Eve", 5, 1, 2, 13), day("2026-12-21", "me", 1, 0, 0, 1), day("2026-12-22", "Eve", 0, 4, 4, 9), day("2026-12-22", "me", 0, 0, 0, 1)] });
+              const quiet = ["16", "17", "18", "19", "20"].map(date => day("2026-12-" + date, "Eve", 0, 0, 0, 10));
+              drawQueueActivity(document.body, { days: [day("2026-12-15", "Eve", 9, 9, 9, 10), ...quiet, day("2026-12-21", "Eve", 5, 1, 2, 13), day("2026-12-21", "me", 1, 0, 0, 1), day("2026-12-22", "Eve", 0, 4, 4, 9), day("2026-12-22", "me", 0, 0, 0, 1)] });
               return kept;
             })()
             """);
 
-        Assert.Equal(["Added bar y 6,0", "Closed bar y 2,4", "Total line right 10,14,10"], System.Text.Json.JsonSerializer.Deserialize<string[]>(drawn)!);
+        Assert.Equal(["Added bar y 0,0,0,0,0,6,0", "Closed bar y 0,0,0,0,0,2,4", "Total line right 10,10,10,10,10,10,14,10", "16,17,18,19,20,21,22"], System.Text.Json.JsonSerializer.Deserialize<string[]>(drawn)!);
     }
 
     // The words on every tier's metal, and on the light fill of a pill inside a pill, are read at 4.5 to 1 or better, the contrast WCAG asks of small text.
@@ -4027,6 +4078,15 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(2, widgets.GetProperty("rowsAfterFailing").GetInt32());
         Assert.Contains("Newer", widgets.GetProperty("overtaken").GetString(), StringComparison.Ordinal);
         Assert.EndsWith("Last Updated: 7:08:09 AM", widgets.GetProperty("toDo").GetString(), StringComparison.Ordinal);
+    }
+
+    // An item pressed on Active opens beside the lists: the same rows stand, the one pressed marked, and a slow reading of the queue leaves them until it answers.
+    [Fact]
+    public async Task PressingAnItemLeavesTheListsWhereTheyAre()
+    {
+        using var seen = System.Text.Json.JsonDocument.Parse(await PagesWalked.Value);
+
+        Assert.Equal("""{"sameRow":true,"chosen":["Interface: First thing"],"badges":2,"whileReading":[true,2],"closed":[],"keySmaller":true}""", seen.RootElement.GetProperty("widgets").GetProperty("pressed").GetRawText());
     }
 
     // Every photo is one Polaroid of one size. Hearth's come a page at a time after those eve has words for, one with both on one card, and one pressed opens over the page.
@@ -4426,7 +4486,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     {
         string page = WebInterface.Page("o", "m", "h").Replace(WebInterface.GraphPageJson(), string.Empty, StringComparison.Ordinal);
         string[] sizes = ["extra-extra-small", "extra-small", "small", "medium", "large", "extra-large"];
-        string[] roles = ["page-heading", "panel-heading", "navigation-heading", "body", "label", "caption", "fine-print", "pill", "pill-inside-pill", "control", "compact-control", "table", "code"];
+        string[] roles = ["page-heading", "panel-heading", "navigation-heading", "body", "label", "caption", "fine-print", "pill", "pill-inside-pill", "control", "compact-control", "key", "table", "code"];
 
         var named = System.Text.RegularExpressions.Regex.Matches(page, @"font-size: ?([^;""}]+)").Select(match => match.Groups[1].Value.Trim()).ToList();
         Assert.NotEmpty(named);
@@ -4460,7 +4520,6 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True(gaps.Count >= 100);
         Assert.All(gaps, gap => Assert.All(gap.Split(' '), part => Assert.True(part is "0" or "var(--gap-small)" or "var(--gap-medium)" or "var(--gap-large)", $"gap {gap}")));
         Assert.Contains("--gap-small: calc(4px * var(--spacing));", page, StringComparison.Ordinal);
-        Assert.Contains("<button data-tab=\"gap\">Gap</button>", page, StringComparison.Ordinal);
 
         // A margin between stacked elements is a gap too; a nudge under 4px aligns rather than spaces, and a left margin of 10px or more indents.
         string styles = page[page.IndexOf("<style data-file=\"style\">", StringComparison.Ordinal)..page.IndexOf("</style>", StringComparison.Ordinal)];
@@ -4611,6 +4670,34 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True(expected == drawn, $"{equivalenceClass}: {drawn}");
     }
 
+    // One function draws every row of tabs, so an icon, the open one and a name's marks read the same on each.
+    [Theory]
+    [InlineData("tabsPrimitive({ id: \"parts\", tabs: [[\"a\", \"One\"], [\"b\", \"<b>\"]], open: 1 })", "<div class=\"tabs\" id=\"parts\"><button data-tab=\"a\">One</button><button class=\"current\" data-tab=\"b\">&lt;b></button></div>", "words alone, the second open")]
+    [InlineData("tabsPrimitive({ tabs: [[\"a\", \"One\", \"up\"]] }).replace(/ d=\"[^\"]+\"/, \"\")", "<div class=\"tabs\"><button class=\"current\" data-tab=\"a\"><svg class=\"drawn\" viewBox=\"0 0 16 16\" fill=\"currentColor\" aria-hidden=\"true\"><path/></svg>One</button></div>", "with its icon, the first open when none is named")]
+    [InlineData("tabsPrimitive({ tabs: [] })", "<div class=\"tabs\"></div>", "a row filled later")]
+    public async Task EveryRowOfTabsIsDrawnByTheTabsPrimitive(string expression, string expected, string equivalenceClass)
+    {
+        string? drawn = JsonSerializer.Deserialize<string>(await RunWebInterfaceAsync(expression));
+
+        Assert.True(expected == drawn, $"{equivalenceClass}: {drawn}");
+    }
+
+    // A row of tabs written by hand, or a tab whose icon is misspelled, is a second look, so every place left for a row is in the one table and every icon is drawn;
+    // two tabs of one row never wear the same.
+    [Fact]
+    public async Task NoRowOfTabsIsWrittenByHandAndEachTabHasItsIcon()
+    {
+        string page = WebInterface.Page("o", "m", "h").Replace(WebInterface.GraphPageJson(), string.Empty, StringComparison.Ordinal);
+        using var read = JsonDocument.Parse(await RunWebInterfaceAsync(
+            "({ rows: Object.keys(TABS), wrong: [...Object.entries(TABS), [\"documentation\", DOCUMENTATION.map((each, at) => [at, each[0], DOCUMENTATION_ICONS[at]])]].flatMap(([row, tabs]) => tabs.filter(([, , icon], at) => !BUTTON_ICONS[icon] || tabs.findIndex(each => each[2] === icon) !== at).map(tab => row + \" \" + tab[1])), interface: TABS.interfaceTabs.map(([tab]) => tab).join() === INTERFACE_TABS.join() })"));
+
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, @"<div class=""tabs"""));
+        Assert.DoesNotMatch(@"<button[^>]* data-tab=""(?!\$\{escapeText\(tab\)\})", page);
+        Assert.Equal(System.Text.RegularExpressions.Regex.Matches(page, @"<div data-tabs=""(\w+)""").Select(match => match.Groups[1].Value), read.RootElement.GetProperty("rows").EnumerateArray().Select(row => row.GetString()));
+        Assert.Empty(read.RootElement.GetProperty("wrong").EnumerateArray());
+        Assert.True(read.RootElement.GetProperty("interface").GetBoolean());
+    }
+
     // A row of keys and a pager are the same buttons set side by side, so neither can drift from them.
     [Theory]
     [InlineData("cassettePrimitive({ id: \"views\", data: \"view\", pressed: \"b\", keys: [[\"a\", \"One\"], [\"b\", \"<b>\"]] })", "<span class=\"cassette\" id=\"views\"><button class=\"std small\" data-view=\"a\">One</button><button class=\"std small down\" data-view=\"b\">&lt;b></button></span>", "keys with one down")]
@@ -4725,7 +4812,6 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("{ group: \"Memories\", name: \"Conversations\", id: \"memory\"", page, StringComparison.Ordinal);
         Assert.Contains("{ group: \"Memories\", name: \"Documents\", id: \"documents\"", page, StringComparison.Ordinal);
         Assert.Contains("<section id=\"page-documents\"", page, StringComparison.Ordinal);
-        Assert.Contains("<div class=\"tabs\" id=\"documentsTabs\"><button class=\"current\" data-tab=\"directories\">Directories</button><button data-tab=\"rules\">Rules</button></div>", page, StringComparison.Ordinal);
         Assert.Contains("const STORAGE_LAYOUT = " + StorageLayout.Json() + ";", page, StringComparison.Ordinal);
         Assert.Equal(8, StorageLayout.Folders.Select(folder => folder.Name).Distinct().Count());
         Assert.Equal("Inbox", StorageLayout.Folders[0].Name); // where every file lands before it is sorted
@@ -4764,20 +4850,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         string page = WebInterface.Page("o", "m", "h");
 
         Assert.Contains("const CHUNK_STAGES = [\"Transcripts\", \"Bronze\", \"Silver\", \"Gold\"];", page, StringComparison.Ordinal);
-        Assert.Contains("<div class=\"tabs\" id=\"memoryTabs\"><button class=\"current\" data-tab=\"rules\">Overview</button><button data-tab=\"recall\">Recall</button><button data-tab=\"chunks\">Chunks</button><button data-tab=\"nodes\">Nodes</button><button data-tab=\"raw\">Raw</button><button data-tab=\"cache\">Cache</button></div>", page, StringComparison.Ordinal);
         Assert.Contains("if (chunksTier === \"Transcripts\") { loadTierCounts(); return loadTurn(); }", page, StringComparison.Ordinal);
         Assert.Contains("callNewest(\"get_chunks\", { page: chunksPage, search: chunksSearch, tier: chunksTier, ...(chunksSort ? { sort: chunksSort } : {}) })", page, StringComparison.Ordinal);
-    }
-
-    // Who reads as a name: the signed-in person's sign-in id shows as the name on their token, the id only on hover, and the queue's history uses the same helper.
-    [Fact]
-    public void WhoShowsTheSignedInPersonsNameNotTheirSignInId()
-    {
-        string page = WebInterface.Page("o", "m", "h");
-
-        Assert.Contains("return id === claims.oid || (queueYou && id === queueYou) ? claims.name || queueMe() : id;", page, StringComparison.Ordinal);
-        Assert.Contains("tooltipField: \"Who\", valueFormatter: cell => whoName(cell.value) },", page, StringComparison.Ordinal);
-        Assert.Contains("const queueWho = whoName;", page, StringComparison.Ordinal);
     }
 
     // Two names in the side bar hold the whole queue between them, so nothing one of eve's own still owns goes unseen.
@@ -4871,7 +4945,6 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         string page = WebInterface.Page("o", "m", "h");
 
         Assert.Contains("{ group: \"Manage\", name: \"Interface\", id: \"interface\", load: () => openInterfaceTab(keptInterfaceTab()), open: child => openInterfaceTab(child || keptInterfaceTab()) },", page, StringComparison.Ordinal);
-        Assert.Contains("<div class=\"tabs\" id=\"interfaceTabs\"><button class=\"current\" data-tab=\"spacing\">Spacing</button><button data-tab=\"pill\">Pill</button><button data-tab=\"gap\">Gap</button><button data-tab=\"filter\">Filter</button><button data-tab=\"button\">Button</button><button data-tab=\"photo\">Photo</button><button data-tab=\"font\">Fonts</button><button data-tab=\"colour\">Colours</button></div>", page, StringComparison.Ordinal);
         Assert.Contains("corner: { variable: \"--corner-radius\", steps: { \"-1\": \"0px\", \"0\": \"6px\", \"1\": \"12px\" } },", page, StringComparison.Ordinal);
         // Outline was .5px before it was a setting, so a browser that never picked one keeps Thin rather than thickening every line.
         Assert.Contains("Object.entries({ spacing: \"0\", corner: \"0\", outline: \"-1\" })", page, StringComparison.Ordinal);

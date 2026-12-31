@@ -395,6 +395,29 @@ public static class TestInstanceUse
             : (Outcome.Failed, $"the graph's tiers drawn wrong: {drawn}");
     }
 
+    // Made-up items in place of the queue, each named for what was done to it on December 3, so a real cluster says which of them is a change.
+    public static string PretendQueueQuery { get; } = $"""
+        let QueueItems = datatable(ItemId:string, SavedAt:datetime, SavedBy:string, Description:string, Status:string, Comment:string)[
+            'moved', datetime(2026-12-01), 'u1', 'a', 'Open', 'said', 'moved', datetime(2026-12-03), 'u1', 'a', 'Open', 'said',
+            'moved with nothing said', datetime(2026-12-01), 'u1', 'a', 'Open', 'said', 'moved with nothing said', datetime(2026-12-03), 'u1', 'a', 'Open', '',
+            'counted again', datetime(2026-12-01), 'u1', 'seen 1', 'Open', 'said', 'counted again', datetime(2026-12-03), 'eve', 'seen 2', 'Open', 'said\n\n{ErrorTriage.FunctionName}: 1 more',
+            'moved once counted', datetime(2026-12-01), 'u1', 'seen 1', 'Open', '', 'moved once counted', datetime(2026-12-02), 'eve', 'seen 2', 'Open', '{ErrorTriage.FunctionName}: 1 more', 'moved once counted', datetime(2026-12-03), 'u1', 'seen 2', 'Open', '{ErrorTriage.FunctionName}: 1 more',
+            'came back', datetime(2026-12-01), 'u1', 'seen 1', 'Done', '', 'came back', datetime(2026-12-03), 'eve', 'seen 2', 'Open', '{ErrorTriage.FunctionName}: 1 more',
+            'spoken of', datetime(2026-12-01), 'u1', 'a', 'Open', 'said', 'spoken of', datetime(2026-12-03), 'u1', 'a', 'Open', 'said more',
+            'set back', datetime(2026-12-01), 'u1', 'a', 'Open', '', 'set back', datetime(2026-12-02), 'u1', 'a', 'Waiting', '', 'set back', datetime(2026-12-03), 'u1', 'a', 'Open', '']
+            | extend Owner = 'Eve', Queue = '', Subject = 'web-interface', Title = 'A Title', WaitingOn = '', Recurrence = '', WaitsOn = dynamic([]), Due = '', Progress = '';
+
+        """ + QueueTable.ChangedQuery();
+
+    private static readonly IReadOnlyList<string> ReallyChanged = ["came back", "set back", "spoken of"];
+
+    public static (Outcome Outcome, string Detail) JudgePretendQueue(IReadOnlyList<KustoRow> rows)
+    {
+        var changed = QueueTable.Changed(rows);
+        var onTheThird = changed.Where(each => each.Value.UtcDateTime.Day == 3).Select(each => each.Key).Order(StringComparer.Ordinal).ToList();
+        return (changed.Count == 7 && onTheThird.SequenceEqual(ReallyChanged) ? Outcome.Answered : Outcome.Failed, $"of {changed.Count} items, last changed by what was done last: {string.Join(", ", onTheThird)}");
+    }
+
     // The Silver the copy made since a moment, in its own words, so a try shows what the prompts made of a turn a person can check.
     public static string SilverQuery(DateTimeOffset since)
         => $"{ChunkRechunking.CurrentRows} | where UserId == {KustoText.Quote(UserId)} and Rechunked >= {KustoText.Time(since)} and Subject == '' | project Chunk, BronzeKeys, TranscriptIds | order by Chunk asc";

@@ -72,9 +72,10 @@ public sealed class TrayPanel : Form
         ForeColor = PanelStyle.Foreground;
         Font = PanelStyle.Body;
 
-        // One row no taller than eve's name: the build and when it was installed share the name's height.
+        // One row no taller than eve's name: the build and when it was installed share the name's height, against the right edge.
         var name = new Panel { Dock = DockStyle.Top, Height = NameHeight + 8, Padding = new Padding(Side, 4, Side, 4) };
         var installed = new Panel { Dock = DockStyle.Fill, Padding = new Padding(12, 0, 0, 0) };
+        _build.TextAlign = _lastUpdated.TextAlign = ContentAlignment.MiddleRight;
         installed.Controls.Add(AtTop(_lastUpdated, NameHeight / 2));
         installed.Controls.Add(AtTop(_build, NameHeight / 2));
         name.Controls.Add(installed);
