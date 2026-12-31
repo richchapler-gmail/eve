@@ -1,0 +1,12 @@
+name: scratch panel pictures
+on: { push: { branches: [scratch-panel-pictures] } }
+permissions: { contents: read }
+jobs:
+  draw:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with: { dotnet-version: 8.0.x }
+      - run: dotnet run --project probe
