@@ -9,8 +9,6 @@ Pressing a word dimmed the prompt it stands in, since the rule that keeps it lit
 Diagram: on the Recall Rule Set, User Prompt holds split into child prompts, and the Split box is gone.
 Substrate: Azure unchanged; Data Explorer unchanged; page script; one browser test extended.
 
-### 2026-12-30 · Build 1.2026.1230.2034 · Interface: What Gold Stands For
-
 ### 2026-12-30 · Build 1.2026.1230.2120 · Interface: What Gold Stands For
 
 Queue item q-d38d7917a1. On Prompt Response a Gold says beneath its pill how many Silver and how many Bronze it took the place of, in Pull Associated, Scoring, Merge and Pack Prompt alike; a Silver says so where it joined several Bronze, and not where it is one Bronze checked. In Scoring, one that was packed also says how many of those matched this prompt too and were left out for it. The counts are read with the memories a prompt's nodes lead to, one column more in the query already asked, and kept with the turn's recall path, so a turn kept before today says nothing. What comes back, its scores and its order are as they were.
