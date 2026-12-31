@@ -11,6 +11,21 @@ Diagram: the Recall Rule Set's boxes and their names are the ones drawn; no chan
 Substrate: Azure one tool more; Data Explorer unchanged; code about 190 lines more; tests 3 more (8 cases), one browser test changed.
 
 ### 2026-12-30 · Build 1.2026.1230.1820 · Interface: Every Prompt Timed
+
+### 2026-12-30 · Build 1.2026.1230.1900 · Interface: One Tabs Primitive
+
+Queue item q-0f2230ab98. Every row of tabs is drawn by one function, tabsPrimitive, beside the Button Primitive, and a tab wears an icon from the same set the buttons use. The ten rows that were written by hand are places filled from one table, TABS; Documentation's thirteen tabs have icons too. The Diagrams page's have none, since they are whatever pages the file holds. Interface has a tab, Tabs, that shows it. A tab's words no longer break in two: a row too wide for a desk goes on to a second line, and on a phone it scrolls sideways as before. A test lets no row be written by hand, and finds a tab with no icon or two in a row that wear the same.
+Diagram: no box touched.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 65 lines more, 39 of them icons; tests 2 methods more (4 cases), and four checks of markup gone that the new ones cover.
+
+### 2026-12-30 · Build 1.2026.1230.1859 · Interface: Queue Tells The Truth
+
+Queue items q-0aa7e073c6, q-c3016455ef and q-00db5e1c7a, page requests of the owner's, as one change. Pressing an item on the Queue moves only the pressed look: Active's lists are no longer built again from nothing, and when they are read again each keeps its rows until the new ones come. Every item wears a badge with when it last really changed, the time alone today and the day before that; open work left more than three days stands out, and a recurring item does not, since its due day measures it. A move in the order or beneath another item is no change, nor is triage_errors counting an error again; get_queue_items gives the moment as changedAt, and the Queue's Last Changed sort and its Time filter go by it too. Drafts are out of Pending. A row of keys is one size smaller on every page, by a role of its own.
+Queue Activity draws the seven days that end today; no other chart drew days ahead. Whoever saved an instruction, a setting, a model, a prompt, a decision or a queue item is said by name, their address where no name is known, and Somebody Else in place of an id.
+A try now asks a real cluster when seven made-up items last changed, beside the made-up graph it draws, through one helper.
+Diagram: no box touched.
+Substrate: Azure unchanged but one field in get_queue_items' answer; Data Explorer unchanged, one query more beside each reading of the list; code about 100 lines more; tests 11 cases more.
+
 ### 2026-12-30 · Build 1.2026.1230.1830 · Interface: Pop-Up Header Right
 
 Queue item q-656e5704cb. In the panel by the clock, Build and Last Updated stand against the right edge, as far from it as eve's name is from the left, with nothing else moved. Drawn on a throwaway Windows machine with a short build number and a long one.
