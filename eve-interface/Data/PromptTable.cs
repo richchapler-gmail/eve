@@ -193,19 +193,12 @@ public static class PromptTable
         + Rows(All.Select(kept => Built(kept, 1, new DateTimeOffset(2026, 12, 29, 6, 0, 0, TimeSpan.Zero), "The words eve was built with")))
         + $"\n| where PromptId !in (({EveTables.Prompts} | distinct PromptId))";
 
-    // The words the five of Silver were first built with, each telling the model how to reply in a shape of its own, which the code now says for all of them.
-    private static readonly string[] SaidHowToReply =
-    [
-        "252acefabf7061cb667cd23ecc622d6ff2fabaf2f56cb5a1b1a7395e3806cf61", "9c01815c8fac623ace4b479ed3eed7a0448717d8fe19ef75806eab3a82437fb3", "03230ba9d05f9a46e622de75d0c34148e1b125f6b529b661059b2b5e7fead98c",
-        "3be29496d39fec3627e27fd3159966b376d703bf27cde49c629967234a30e1ca", "dfeab4a72a753e90d86b77503873c99d25d0cb117b760155115be3157b58c683",
-    ];
-
-    // The next version of each whose newest words are still those, without that part; words a person changed are left as they are, and so is an old version put back once this was done.
-    // An int and 1 add up to a long, which the table refuses.
-    public static string MoveCommand { get; } = $".set-or-append {EveTables.Prompts} <|\n"
-        + Rows(All.Where(kept => kept.Tier == SilverChunk).Select(kept => Built(kept, 0, new DateTimeOffset(2026, 12, 29, 20, 0, 0, TimeSpan.Zero), "How to reply is said by eve's code now, the same for every prompt")))
-        + $"\n| lookup kind=inner ({EveTables.Prompts} | summarize arg_max(Version, Sha256) by PromptId | where Sha256 in ({string.Join(", ", SaidHowToReply.Select(KustoText.Quote))}) | project PromptId, Was = Version) on PromptId"
-        + $"\n| where Sha256 !in (({EveTables.Prompts} | distinct Sha256))"
+    // The next version of each that waits to be turned on for the first time, where the code's words for it have changed: nobody has had it in use, so the person turns on the words it was last tried with.
+    // One a person ever saved, or turned off, is left as it is. An int and 1 add up to a long, which the table refuses.
+    public static string BringUpToDateCommand { get; } = $".set-or-append {EveTables.Prompts} <|\n"
+        + Rows(All.Where(kept => !kept.InUse).Select(kept => Built(kept, 0, new DateTimeOffset(2026, 12, 31, 10, 0, 0, TimeSpan.Zero), "The words eve was last tried with, before it was ever turned on")))
+        + $"\n| lookup kind=inner ({EveTables.Prompts} | summarize arg_max(Version, Sha256, Reads), UsedOrSaved = countif(SavedBy != {KustoText.Quote(Deploy)} or not(coalesce(Retired, false))) by PromptId | where UsedOrSaved == 0 | project PromptId, Was = Version, HadSha256 = Sha256, HadReads = Reads) on PromptId"
+        + "\n| where Sha256 != HadSha256 or Reads != HadReads"
         + "\n| project PromptId, Version = toint(Was + 1), SavedAt, SavedBy, Kind, Name, Purpose, Text, UsedBy, Source, Sha256, Retired, Position, Reads, Size";
 
     // What stops a prompt's new words being saved, in plain words, or null: what its reply is read by must still be asked for, or every reply would be thrown away or misread.

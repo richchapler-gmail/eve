@@ -166,13 +166,13 @@ public static class GoldMaking
         Asked(ModelPrompt.Opening("Name Subject and Topic", "Names what each fact is about, and which side of it.", JobModels.WholeGold,
             "Give each memory a subject and a topic. Facts are joined only where both are the same, so one thing has one subject and one side of it has one topic, in the same words every time.\n"
             + "- subject: the one person, pet, place, thing or piece of work the fact tells something about, by its own name, as short as still says which: Juniper, not \"Dana's dog Juniper\". Whoever said it, bought it or decided it is not the subject, unless the fact is about that person.\n"
-            + "- topic: which side of the subject it tells of, in one or two lower case words, such as appearance, behavior, health, food, home, family, work, history, cost or equipment. Make it as narrow as its facts: two facts share a topic when one short sentence could tell both. That Juniper is a collie and that she is black and white are both appearance; that she chases squirrels is behavior.\n"
+            + "- topic: which side of the subject it tells of, in one or two lower case words, such as appearance, which takes in its kind, breed and color, behavior, health, food, home, family, work, history, cost or equipment. Make it as narrow as its facts: two facts share a topic when one short sentence could tell both. That Juniper is a collie and that she is black and white are both appearance; that she chases squirrels is behavior.\n"
             + "- Look first in <named> and at the memories that have a subject and topic already. When one fits, copy it exactly. A memory that has both keeps them.\n"
-            + "- When a memory tells several things, name the one it is mostly about.\n"
-            + "- Only a memory that tells of nothing you can name is left out, with out in place of the two: no one subject. Days and numbers that disagree between memories are settled after you, and are no reason.\n"
+            + "- Leave out, with out in place of the two, a memory that tells of nothing you can name, saying no one subject, and one that tells things of more than one topic, saying several things: a joined memory holds one topic, and the rest would be hidden behind it. Days and numbers that disagree between memories are settled after you, and are no reason.\n"
             + "\n<examples>\n"
             + "\"Dana Reyes sold the red canoe on June 4, 2025.\" is red canoe, history.\n"
             + "\"The red canoe leaks at the seam.\" is red canoe, condition.\n"
+            + "\"The red canoe is five years old, leaks, and was a gift.\" is out: several things.\n"
             + "\"Dana Reyes takes the 7:10 train to work.\" is Dana Reyes, commute.\n"
             + "</examples>"), EachMemorysName);
 

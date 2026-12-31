@@ -675,7 +675,7 @@ public sealed class InstructionsTabTests
     {
         Assert.All(PromptTable.All, kept => Assert.Null(PromptTable.Refusal(kept.Prompt, kept.Prompt.Words)));
         Assert.All(PromptTable.All, kept => Assert.Contains(KustoText.Quote(kept.Prompt.Words), PromptTable.SeedCommand, System.StringComparison.Ordinal));
-        Assert.All(SilverMaking.Prompts, prompt => Assert.Contains(KustoText.Quote(prompt.Words), PromptTable.MoveCommand, System.StringComparison.Ordinal));
+        Assert.All(PromptTable.All, kept => Assert.Equal(!kept.InUse, PromptTable.BringUpToDateCommand.Contains(KustoText.Quote(kept.Prompt.Words), System.StringComparison.Ordinal)));
         string header = PromptTable.SeedCommand.Split('\n')[1];
         Assert.Equal(maas.Deploy.GraphSchemaScript.DeclaredTableColumns(EveTables.Prompts), header["datatable(".Length..^1].Split(", ").Select(column => column.Replace(": ", ":", System.StringComparison.Ordinal)));
     }
