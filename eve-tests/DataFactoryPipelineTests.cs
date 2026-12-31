@@ -1635,7 +1635,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     [InlineData("""{"gold":{}}""", 1, "Nothing close to it is the same matter.", "nothing married")]
     [InlineData("""{"gold":{"sources":["M2","M3"],"memory":"Alex Lee has a boat."}}""", 1, "Nothing close to it is the same matter.", "older memories alone, without the new one")]
     [InlineData("""{"gold":{"sources":["M1"],"memory":"Alex Lee sold the boat."}}""", 1, "Nothing close to it is the same matter.", "the new one alone")]
-    [InlineData("""{"gold":{"sources":["M1","M2"],"memory":"A boat.","dropped":"a guess"}}""", 1, "Taken out: a guess", "taken out")]
+    [InlineData("""{"gold":{"dropped":"a guess"}}""", 1, "Taken out: a guess", "taken out")]
     [InlineData("refused", 2, "Gold failed: Marry Duplicates did not answer: overloaded", "a model that did not answer, asked twice")]
     public async Task AMemoryThatStandsAloneMakesNoGold(string reply, int calls, string message, string equivalenceClass)
     {
@@ -1768,14 +1768,40 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Contains("\"s4\"", Assert.Single(sent, row => row[SendEvent.RecordKindField]!.GetValue<string>() == SendEvent.GoldComparisonKind)["NearIds"]!.ToJsonString(), StringComparison.Ordinal);
     }
 
+    // A reply that goes past its job is read for its job alone: names given by one that only judges name nothing, and a memory written with a reason beside it is written.
+    [Fact]
+    public async Task WhatAPromptWasNotAskedForIsLeft()
+    {
+        const string Early = """{"memories":[{"id":"M1","subject":"the boat","topic":"looks"},{"id":"M2"}]}""", Named = """{"memories":[{"id":"M1","subject":"the boat","topic":"sale"},{"id":"M2","subject":"the boat","topic":"sale"}]}""";
+        var (answer, _) = await MakeGold(name => name switch { "Is It a Fact" or "Is It Only Yours" => Early, "Name Subject and Topic" => Named,
+            "Marry Duplicates" => """{"gold":{"sources":["M1","M2"],"memory":"Alex Lee sold the boat.","dropped":"the day, which two of them give otherwise"}}""", _ => """{"gold":{}}""" }, versions: AllSix);
+
+        var gold = answer["memories"]![0]!["gold"]!;
+        Assert.Equal(("Alex Lee sold the boat.", "the boat", "sale"), (gold["memory"]!.GetValue<string>(), gold["subject"]!.GetValue<string>(), gold["topic"]!.GetValue<string>()));
+    }
+
+    // An old Gold, kept before Gold had a topic, is named as Silver is, joined, and ended by the one that takes it in.
+    [Fact]
+    public async Task AnOldGoldOfTheSamePairIsJoined()
+    {
+        const string Named = """{"memories":[{"id":"M1","subject":"the boat","topic":"sale"},{"id":"M2","subject":"the boat","topic":"sale"},{"id":"M3","subject":"the boat","topic":"sale"}]}""";
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+
+        await MakeGold(name => name switch { "Is It a Fact" or "Is It Only Yours" => AllStay, "Name Subject and Topic" => Named, "Marry Duplicates" => Marries, _ => """{"gold":{}}""" }, GoldRows(married: false), """{"keep":true}""", AllSix, sent);
+
+        Assert.Equal([$"{GoldMaking.PairId("u1", "", "the boat", "sale")[..2]} current [\"s1\",\"s2\",\"s9\"]", "g1 ended [\"s9\"]"], sent.Where(row => row[SendEvent.RecordKindField]!.GetValue<string>() == SendEvent.GoldChunkKind)
+            .Select(row => $"{row["GoldId"]!.GetValue<string>()[..2]} {(row["IsCurrent"]!.GetValue<bool>() ? "current" : "ended")} {row["SilverIds"]!.ToJsonString()}"));
+    }
+
     // Each prompt can end it, and no prompt after is paid for; what it said of each memory is shown.
     [Theory]
     [InlineData("Is It a Fact", """{"memories":[{"id":"M1","out":"opinion"}]}""", 1, "Left out: opinion", "M1 opinion", "the new memory is no fact")]
     [InlineData("Is It a Fact", """{"memories":[{"id":"M2","out":"advice"},{"id":"M3","out":"advice"},{"id":"M4","out":"figurative"}]}""", 1, "Nothing close to it is the same matter.", "M2 advice, M3 advice, M4 figurative", "nothing is left beside it")]
-    [InlineData("Is It Only Yours", """{"memories":[{"id":"M1","out":"can be looked up"}]}""", 2, "Left out: can be looked up", "M1 can be looked up", "anybody could look it up")]
+    [InlineData("Is It Only Yours", """{"memories":[{"id":"M1","subject":"the boat","topic":"looks","out":"can be looked up"},{"id":"M2","subject":"the boat","topic":"looks"}]}""", 2, "Left out: can be looked up", "M1 can be looked up", "anybody could look it up")]
     [InlineData("Name Subject and Topic", """{"memories":[{"id":"M1","subject":"the boat","topic":"sale"},{"id":"M2","subject":"the boat"},{"id":"M3","subject":"the boat","topic":"leak","out":"another day"}]}""", 3, "Said once: nothing else close to it is of the boat, sale",
         "M1 the boat/sale, M2 it was given no subject and topic, M3 it is of the boat, leak the boat/leak, M4 it was given no subject and topic", "a fact said once")]
     [InlineData("Name Subject and Topic", """{"memories":[{"id":"M2","subject":"the boat","topic":"sale"}]}""", 3, "Left out: it was given no subject and topic", "M1 it was given no subject and topic, M2 the boat/sale", "the new memory was not named")]
+    [InlineData("Name Subject and Topic", """{"memories":[{"id":"M1"},{"id":"M2"}]}""", 3, "Left out: it was given no subject and topic", "M1 it was given no subject and topic", "nobody was named")]
     [InlineData("Marry Duplicates", """{"gold":{}}""", 4, "Nothing close to it is the same matter.", "", "nothing was written")]
     [InlineData("Check the Sources", """{"gold":{"dropped":"two boats"}}""", 6, "Taken out: two boats", "", "the check takes it out")]
     public async Task EachGoldPromptCanEndIt(string prompt, string reply, int calls, string message, string judged, string equivalenceClass)
@@ -1812,8 +1838,8 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Equal(["Marry Duplicates", "Improve Language"], PromptTable.InUse(PromptTable.GoldChunk, []).Select(prompt => prompt.Name));
         Assert.Equal(["Is It a Fact", "Is It Only Yours", "Name Subject and Topic", "Marry Duplicates", "Improve Language", "Check the Sources"], PromptTable.Standing([]).Where(kept => kept.Tier == PromptTable.GoldChunk).Select(kept => kept.Prompt.Name));
 
-        var (_, asked) = await MakeGold(name => name == "Is It a Fact" ? AllStay : """{"gold":{}}""", body: """{"unsaved":"{\"Is It a Fact\":\"\",\"Marry Duplicates\":\"Join them.\"}"}""");
-        Assert.Equal([GoldMaking.IsItAFact.Words.Split('\n')[0], "Join them."], asked.Select(each => each.Prompt.Words.Split('\n')[0]));
+        var (_, asked) = await MakeGold(name => name == "Name Subject and Topic" ? """{"memories":[{"id":"M1","subject":"the boat","topic":"sale"},{"id":"M2","subject":"the boat","topic":"sale"}]}""" : """{"gold":{}}""", body: """{"unsaved":"{\"Name Subject and Topic\":\"\",\"Marry Duplicates\":\"Join them.\"}"}""");
+        Assert.Equal([GoldMaking.NameSubjectAndTopic.Words.Split('\n')[0], "Join them."], asked.Select(each => each.Prompt.Words.Split('\n')[0]));
 
         var sent = new List<System.Text.Json.Nodes.JsonObject>();
         var (kept, none) = await MakeGold(_ => Marries, body: """{"keep":true,"unsaved":"{\"Marry Duplicates\":\"Join them.\"}"}""", sent: sent);

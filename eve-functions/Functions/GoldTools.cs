@@ -152,14 +152,21 @@ public sealed class GoldTools
         var zone = DisplayTimeZoneSettings.ResolveZone(DisplayTimeZoneSettings.DefaultZone) ?? TimeZoneInfo.Utc;
         var gold = GoldMaking.Nothing;
         var steps = new List<GoldMaking.Step>();
+        // With a prompt in use that names each memory, one still unnamed when a Gold is to be written ends there: joined all the same, it would be a Gold of nothing in particular.
+        bool named = prompts.Any(prompt => prompt.Reads == GoldMaking.EachMemorysName);
         foreach (var prompt in prompts)
         {
+            if (named && !GoldMaking.TakesEach(prompt.Reads) && !sources[0].Named)
+            {
+                sources = GoldMaking.Unnamed(sources);
+                break;
+            }
             var reply = await SilverTools.AskAsync(ask, prompt, GoldMaking.Handed(prompt.Reads, sources, gold, GoldMaking.PairsAt(pairs, sources), zone), text => GoldMaking.ReadChange(prompt.Reads, text), cancellationToken).ConfigureAwait(false);
             var before = sources;
             // A part of its reply that is not its own is left: one that judges writes no Gold, and one that writes judges nothing.
-            bool judges = prompt.Reads == GoldMaking.EachMemory;
+            bool judges = GoldMaking.TakesEach(prompt.Reads);
             if (judges)
-                sources = GoldMaking.Judged(userId, sources, reply);
+                sources = GoldMaking.Judged(userId, prompt.Reads, sources, reply);
             gold = GoldMaking.Changed(gold, judges ? null : reply["gold"] as JsonObject, sources);
             string pairId = GoldMaking.PairOf(userId, sources, gold);
             gold = GoldMaking.OfOnePair(pairId, sources, gold);

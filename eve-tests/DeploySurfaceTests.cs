@@ -569,6 +569,7 @@ public class DeploySurfaceTests
     [Theory]
     [InlineData("""{"near":[{}],"steps":[{}],"message":"Nothing close to it is the same matter."}""", TestInstanceUse.Outcome.Answered)] // asked, and nothing married
     [InlineData("""{"near":[{}],"steps":[{}],"message":"Married with 1","gold":{"memory":"Biscuit is a parrot."}}""", TestInstanceUse.Outcome.Answered)] // married
+    [InlineData("""{"near":[{}],"steps":[{"reply":"{\"memories\":[]}"}],"message":"Married with 1","gold":{"memory":"Biscuit is a parrot.","subject":"Biscuit","topic":""}}""", TestInstanceUse.Outcome.Failed)] // judged, and joined with no topic
     [InlineData("""{"near":[],"steps":[],"message":"Nothing is close to it, so no model was asked."}""", TestInstanceUse.Outcome.Failed)] // nothing close, though every try says the same
     [InlineData("""{"message":"Gold failed: Marry Duplicates did not answer: busy"}""", TestInstanceUse.Outcome.Failed)] // a model that did not answer
     public void ATryOfGoldFailsWhereNoModelCouldBeAsked(string memory, TestInstanceUse.Outcome expected)
