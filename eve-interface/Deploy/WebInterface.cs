@@ -296,7 +296,7 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   main { height: calc(100% - var(--header) - var(--footer)); box-sizing: border-box; padding: var(--gap-large) var(--gap-large); }
   .corner { display: flex; align-items: flex-end; gap: var(--gap-large); font-size: var(--font-label); color: var(--ink-quiet); }
   .corner .who { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.2; }
-  .corner button.person { font-size: var(--font-control); color: var(--ink-strong); }
+  #person { font-size: var(--font-control); color: var(--ink-strong); }
   /* The page's foot holds Dark or Light and Zoom at its centre, out of the way of who is signed in. */
   footer.page-foot { height: var(--footer); box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: var(--gap-large); border-top: 1px solid var(--line); }
   footer.page-foot label.slider > span:first-child { color: var(--ink-quiet); font-size: var(--font-caption); }
@@ -305,8 +305,8 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   #colourSteps button { justify-content: center; min-width: 40px; height: 100%; padding: 0 var(--gap-small); border: 0; border-radius: 0; font-size: var(--font-caption); line-height: 1; font-weight: 400; }
   #colourSteps button[data-colours=dark] { background: #0f1b2d; color: #e8eef6; } #colourSteps button[data-colours=light] { background: #fff; color: #0f1720; } #colourSteps button.down { font-weight: 700; }
   .popover.menu { width: auto; padding: var(--gap-medium) var(--gap-large); }
-  .popover.menu .dim { color: var(--panel-quiet); font-size: var(--font-control); } .corrected-word { font: inherit; font-weight: 700; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
-  .popover.menu button.link { color: var(--panel-ink); font-size: var(--font-control); }
+  .popover.menu .dim { color: var(--panel-quiet); font-size: var(--font-control); } button.quiet[data-typed] { font: inherit; font-weight: 700; color: inherit; }
+  .popover.menu button.quiet { color: var(--panel-ink); font-size: var(--font-control); }
   /* The side bar: a navigation group holds navigation items, each a page; what is beneath an item is a tab on its page. */
   .shell { display: grid; grid-template-columns: max-content 1fr; gap: var(--gap-large); height: 100%; }
   /* As narrow as its words, so a page has the rest of the width. */
@@ -317,7 +317,7 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   header .brand { display: flex; flex-direction: column; line-height: 1.15; }
   header .brand .name { display: flex; align-items: baseline; gap: var(--gap-medium); }
   header .brand div.build { font-size: var(--font-caption); line-height: 1.2; color: var(--ink-quiet); } #headerUpdated { white-space: pre-wrap; }
-  header .brand button.build { align-self: flex-start; padding: 0; font-size: var(--font-caption); line-height: 1.2; color: var(--ink-quiet); }
+  #buildLink { font-size: var(--font-caption); line-height: 1.2; color: var(--ink-quiet); }
   /* A navigation group is the size of the items it holds and in capitals, so a child never reads bigger than its parent. */
   #nav .group { font-size: var(--font-navigation-heading); font-weight: 400; color: var(--ink); text-transform: uppercase; letter-spacing: .04em; margin: var(--gap-medium) 0 var(--gap-small); }
   /* A page with no group, the Dashboard, sits at a group's level and in its type, so the side bar reads as one list of levels. */
@@ -363,8 +363,8 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   /* The standard button, as the desktop's: small type and the one outline on a field, whatever bar it sits on, its icon centred on its words. */
   .toolbar button:hover { border-color: #8f98a3; }
   button { background: var(--button); color: #fff; border: 0; border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); font-size: var(--font-control); cursor: pointer; }
-  button.link { background: transparent; border: 0; padding: 0; font-size: var(--font-control); color: #c8d6e8; }
-  button.link:hover { text-decoration: underline; }
+  button.quiet { background: transparent; border: 0; padding: 0; font-size: var(--font-control); color: #c8d6e8; }
+  button.quiet:hover { text-decoration: underline; }
   select, .toolbar input { background: var(--field); color: var(--control-ink); border: var(--outline); border-radius: var(--corner-radius); padding: 3px var(--gap-small); font-size: var(--font-compact-control); }
   /* A card: a figure with its label above and its detail below, small enough that a row of them is read at a glance. */
   .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: var(--gap-medium); }
@@ -647,7 +647,7 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .graph-overlay[hidden] { display: none; }
   .graph-overlay .title { font-size: var(--font-panel-heading); font-weight: 400; color: #fff; margin-bottom: var(--gap-medium); }
   .graph-side { background: #132a40; border: 1px solid #3a5878; border-radius: var(--corner-radius); padding: var(--gap-large); color: #d6e2ee; font-size: var(--font-body); overflow-y: auto; display: flex; flex-direction: column; gap: var(--gap-small); min-height: 0; }
-  .graph-collapse { align-self: flex-end; background: transparent; border: 0; color: #d6e2ee; font-size: var(--font-panel-heading); padding: 0 var(--gap-small); }
+  #graphCollapse { align-self: flex-end; }
   .graph-side-name { display: none; writing-mode: vertical-rl; cursor: pointer; }
   .graph-page.collapsed .graph-side { padding: var(--gap-medium) var(--gap-small); }
   .graph-page.collapsed .graph-side-name { display: block; }
@@ -742,7 +742,7 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .exclusion-area.proposed { background: #f3f7fb; border: var(--outline); }
   .exclusion-area.over { outline: 2px solid var(--accent); outline-offset: 2px; }
   .exclusion-pill { cursor: grab; user-select: none; }
-  .dictionary-pill { cursor: pointer; background: var(--field); color: var(--control-ink); border: var(--outline); }
+  button.pill { cursor: pointer; background: var(--field); color: var(--control-ink); border: var(--outline); }
   .excluded .exclusion-pill { background: #b42318; border: 1px solid #912018; color: #fff; }
   .proposed .exclusion-pill { background: #fff; border: var(--outline); color: #0f4c93; }
   .exclusion-area .empty { font-size: var(--font-body); color: var(--panel-quiet); }
@@ -786,8 +786,8 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .answer-card .bubble.sent { align-self: flex-end; background: var(--chosen); color: var(--panel-ink); }
   .answer-card .bubble.reply { align-self: flex-start; background: var(--field); color: var(--panel-ink); border: var(--outline); }
   .answer-card .who { font-size: var(--font-body); color: var(--panel-quiet); margin-bottom: 2px; } .answer-card .who .memory { margin-left: var(--gap-small); }
-  .answer-card .thumbs { float: right; } .answer-card .thumb { background: none; border: 1px solid transparent; border-radius: var(--corner-radius); font-size: var(--font-panel-heading); padding: 0 var(--gap-small); opacity: .35; cursor: pointer; }
-  .answer-card .thumb:hover { opacity: .8; } .answer-card .thumb.on { opacity: 1; border-color: #8fc3ff; }
+  .answer-card .thumbs { float: right; } .answer-card .thumbs .std { margin-left: var(--gap-small); opacity: .35; }
+  .answer-card .thumbs .std:hover { opacity: .8; } .answer-card .thumbs .std.down { opacity: 1; border-color: #8fc3ff; }
   .answer-card .said { white-space: pre-wrap; user-select: text; }
   .answer-card .said.collapsed { max-height: 4.5em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 60%, transparent); }
   .answer-card .more { border-top: 1px solid var(--panel-line); margin-top: var(--gap-medium); padding-top: var(--gap-small); }
@@ -833,8 +833,7 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .widget-picker { position: absolute; top: 44px; right: 18px; z-index: 30; box-shadow: 0 6px 18px rgba(0, 0, 0, .25); background: var(--field); border-radius: var(--corner-radius); padding: var(--gap-medium) var(--gap-medium); display: flex; flex-direction: column; gap: var(--gap-small); max-width: 520px; font-size: var(--font-body); }
   .widget-picker[hidden] { display: none; }
   .widget-offer { display: flex; gap: var(--gap-medium); align-items: center; justify-content: space-between; }
-  .widget-remove { margin-left: var(--gap-small); background: transparent; border: 0; color: var(--panel-quiet); font-size: var(--font-control); cursor: pointer; padding: 0 2px; }
-  .widget-remove:hover { color: #b42318; }
+  .std[data-remove] { margin-left: var(--gap-small); } .std[data-remove]:hover { color: #b42318; }
   .widget-line { font-size: var(--font-body); margin: 2px 0; } .widget-line .dim, .widget-line.dim, .widget-offer .dim { color: var(--panel-quiet); }
   /* The Queue: a box per subject that expands and collapses, and the details pane beside the list, the bar between them dragged to size it. */
   .subject-head { display: flex; gap: var(--gap-medium); cursor: pointer; }
@@ -929,13 +928,14 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   #promptGroups { display: flex; flex-direction: column; gap: var(--gap-medium); container: prompts / inline-size; } #promptGroups .panel-title { justify-content: flex-start; align-items: center; gap: var(--gap-medium); } #promptGroups .prompt-row + .prompt-row { margin-top: var(--gap-small); }
   .prompt-pill { display: grid; grid-template-columns: minmax(0, 1fr) 210px 80px 190px 24px; align-items: center; } .prompt-pill .pill-sentence { white-space: normal; } .prompt-pill .length { white-space: nowrap; }
   .prompt-pill .length, .prompt-cost { text-align: right; font-size: var(--font-label); font-weight: 400; } .prompt-pill label.dropdown > span { display: none; } .prompt-pill select { width: 100%; min-width: 0; }
-  @container prompts (max-width: 800px) { .prompt-pill { grid-template-columns: minmax(0, 1fr) 70px 145px; } .prompt-pill .pill-text { grid-column: 1 / 3; } .prompt-pill .chevron { grid-area: 1 / 3; } .prompt-pill .prompt-cost { grid-column: 3; } }
+  .prompt-pill [data-caret] { justify-self: end; }
+  @container prompts (max-width: 800px) { .prompt-pill { grid-template-columns: minmax(0, 1fr) 70px 145px; } .prompt-pill .pill-text { grid-column: 1 / 3; } .prompt-pill [data-caret] { grid-area: 1 / 3; } .prompt-pill .prompt-cost { grid-column: 3; } }
   .prompt-cost > span { display: block; }
   /* What a prompt says, drawn from its Markdown, or as the model is sent it once that is pressed. */
   .as-sent, .show-sent .as-read { display: none; } .show-sent .as-sent { display: block; white-space: pre-wrap; } .as-read, .as-sent { user-select: text; overflow-wrap: anywhere; }
   .as-read.rules { padding: 0; font-size: var(--font-label); line-height: inherit; } .as-read.rules > :first-child { margin-top: 0; } .as-read.rules .rule-heading { margin-top: var(--gap-medium); font-weight: 700; } .as-read.rules .rule-heading.level-1 { font-size: var(--font-panel-heading); } .as-read.rules .rule-heading.level-2 { font-size: var(--font-body); } .as-read.rules .rule-heading.level-3 { font-size: var(--font-label); }
   .words-frame { box-sizing: border-box; margin-top: var(--gap-small); padding: var(--gap-small) var(--gap-medium); max-height: min(420px, 50vh); overflow: auto; overscroll-behavior: contain; border: var(--outline); border-radius: var(--corner-radius); background: var(--field); font-size: var(--font-label); line-height: 1.4; } .words-frame > .step-keys { margin-bottom: var(--gap-small); }
-  .prompt-step .version { position: relative; padding-right: 34px; } .prompt-step .version > .words-frame { width: 100%; } .prompt-step .version > .chevron { position: absolute; top: var(--gap-small); right: var(--gap-small); } #configurePrompts .chevron { border: 0; background: transparent; cursor: pointer; font-family: "Segoe MDL2 Assets", "Segoe Fluent Icons"; font-size: var(--font-caption); color: inherit; padding: var(--gap-small); }
+  .prompt-step .version { position: relative; padding-right: 34px; } .prompt-step .version > .words-frame { width: 100%; } .prompt-step .version > [data-caret] { position: absolute; top: var(--gap-small); right: var(--gap-small); }
   #configurePrompts textarea, .prompt-step input { box-sizing: border-box; width: 100%; font: inherit; font-size: var(--font-control); color: var(--control-ink); background: var(--field); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small); }
   .prompt-foot { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: var(--gap-small); align-items: center; } .prompt-foot > span:first-child { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
   #tryStatus { font-size: var(--font-label); color: #000; } #promptTry { margin-bottom: var(--gap-medium); } #promptTry .callout { flex-wrap: wrap; } #promptSteps, #tryResult { display: flex; flex-direction: column; gap: var(--gap-medium); margin-bottom: var(--gap-medium); } #promptSteps:empty, #tryResult:empty { display: none; }
@@ -1068,8 +1068,8 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
 __BORROWED__
 </head>
 <body>
-<header><div class="left"><button class="link" id="menuButton" aria-expanded="false" aria-controls="nav">Menu</button><div class="brand"><div class="name"><h1>eve</h1></div><div class="build"><button class="link build" id="buildLink">__BUILD__</button><span id="headerUpdated"></span></div></div></div><div class="corner"><div class="who"><button class="link person" id="person">Sign In</button></div></div></header>
-<div id="personMenu" class="popover menu" hidden><button class="link" id="signOut">Sign Out</button></div>
+<header><div class="left"><span data-button="menuButton"></span><div class="brand"><div class="name"><h1>eve</h1></div><div class="build"><span data-button="buildLink"></span><span id="headerUpdated"></span></div></div></div><div class="corner"><div class="who"><span data-button="person"></span></div></div></header>
+<div id="personMenu" class="popover menu" hidden><span data-button="signOut"></span></div>
 <div id="chunkSourcesPopover" class="popover sources" hidden><div class="panel-title"><span>Sources</span><span data-button="chunkSourcesClose"></span></div><div id="chunkSourcesList"></div></div>
 <div id="whyPopover" class="popover sources" hidden><div class="panel-title"><span>Why</span><span data-button="whyClose"></span></div><div id="whyList"></div></div>
 <div id="whatsNewPopover" class="popover" hidden><div class="panel-title"><span>What's New</span><span data-button="whatsNewClose"></span></div><div id="whatsNewList"></div></div>
@@ -1255,7 +1255,7 @@ __BORROWED__
       <div class="page-part fill graph-page" id="opGraph">
         <div class="graph-stage"><iframe id="graphFrame" title="Graph" sandbox="allow-scripts"></iframe><div class="graph-status" id="graphStatus">Not read yet.</div>
           <div class="graph-overlay" id="graphOverlay"><div><div class="title" id="graphOverlayTitle">Not read yet</div><div id="graphOverlayDetail">Select Go to read the graph.</div></div></div></div>
-        <div class="graph-side" id="graphSide"><button class="graph-collapse" id="graphCollapse" title="Collapse the search">›</button><div class="graph-side-name" id="graphSideName">Search</div>
+        <div class="graph-side" id="graphSide"><span data-button="graphCollapse"></span><div class="graph-side-name" id="graphSideName">Search</div>
           <div class="graph-side-content" id="graphSideContent">
             <div class="graph-search"><span data-filter="graphSearch"></span><label class="graph-hops">Hops<input id="graphHops" type="number" min="1" step="1" value="1" title="Hops: how far from the matched nodes to draw. 1 is direct connections, 2 is the neighbourhood. The walk reaches the &quot;user&quot; node but does not cross it, because it touches most of the graph."></label>
               <div class="graph-search-line" id="graphSearchLine" hidden></div><span data-button="graphGo"></span></div>
@@ -3095,8 +3095,8 @@ function addWidgets(element, key, widgets) {
     if (widget.arrived) arrived = true;
     const content = item.querySelector(".grid-stack-item-content");
     content.classList.add("panel", "widget");
-    content.innerHTML = `<div class="panel-title"><span>${escapeText(widget.title)}</span><span class="heading-status" id="${widget.id}Status"></span>${widget.remove ? `<button class="widget-remove" title="Take ${escapeText(widget.title)} off the dashboard">✕</button>` : ""}</div><div class="${widget.body}" id="${widget.id}"></div>`;
-    if (widget.remove) content.querySelector(".widget-remove").onclick = () => widget.remove(widget.id);
+    content.innerHTML = `<div class="panel-title"><span>${escapeText(widget.title)}</span><span class="heading-status" id="${widget.id}Status"></span>${widget.remove ? buttonPrimitive({ drawn: "cancel", title: `Take ${widget.title} off the dashboard`, data: { remove: "" } }) : ""}</div><div class="${widget.body}" id="${widget.id}"></div>`;
+    if (widget.remove) content.querySelector("[data-remove]").onclick = () => widget.remove(widget.id);
   });
   const keep = () => {
     if (grid.getColumn() !== 12) return;
@@ -3349,9 +3349,9 @@ function drawExclusions(answer) {
 
 // The person's own dictionary, the words the spelling pass leaves alone, each a pill that a press takes out.
 function drawDictionary(answer) {
-  $("dictionaryWords").innerHTML = (answer.words || []).map(word => `<button class="pill pill-fit dictionary-pill" data-word="${escapeText(word.word)}" title="Added ${escapeText(stamp(word.at))}. Press to take it out">${escapeText(word.word)}</button>`).join("")
+  $("dictionaryWords").innerHTML = (answer.words || []).map(word => buttonPrimitive({ words: word.word, pill: true, data: { word: word.word }, title: `Added ${stamp(word.at)}. Press to take it out` })).join("")
     || `<span class="empty">No words yet</span>`;
-  $("dictionaryWords").querySelectorAll(".dictionary-pill").forEach(pill => pill.onclick = () => setDictionary(pill.dataset.word, false));
+  $("dictionaryWords").querySelectorAll("[data-word]").forEach(pill => pill.onclick = () => setDictionary(pill.dataset.word, false));
 }
 
 async function loadDictionary() {
@@ -3530,7 +3530,7 @@ async function loadModels() {
 }
 
 // The caret of a prompt's pill, of one of its versions or of one call of it, which shows and hides the frame of words in the same row.
-const caretButton = name => `<button class="chevron" aria-expanded="false" title="Press to expand or collapse" aria-label="The words of ${escapeText(name)}">&#xE70D;</button>`;
+const caretButton = name => buttonPrimitive({ drawn: "expand", title: "Press to expand or collapse", label: `The words of ${name}`, expanded: false, data: { caret: "" } });
 const wordsFrame = inner => `<div class="words-frame" tabindex="0" hidden>${inner}</div>`;
 // A prompt's words both ways, as its Markdown reads and as they are sent; show-sent on what is around them says which is seen.
 const promptWords = words => `<div class="as-read rules">${markdownHtml(words)}</div><div class="as-sent">${escapeText(words)}</div>`;
@@ -3544,12 +3544,12 @@ $("configurePrompts").addEventListener("click", pressed => {
     if (step && around.dataset.side) stepState(step.dataset.prompt).sent = sent;
     return;
   }
-  const caret = pressed.target.closest(".chevron");
+  const caret = pressed.target.closest("[data-caret]");
   if (!caret) return;
   const words = caret.closest(".prompt-row, .version").querySelector(":scope > .words-frame");
   words.hidden = !words.hidden;
   caret.setAttribute("aria-expanded", String(!words.hidden));
-  caret.innerHTML = words.hidden ? "&#xE70D;" : "&#xE70E;";
+  caret.innerHTML = drawnIcon(words.hidden ? "expand" : "collapse");
 });
 
 // A prompt as it is sent: its own words, then what the code adds beneath every prompt of its tier.
@@ -4423,7 +4423,7 @@ async function openRun(runId) {
         + (answer.packedPrompt ? `<div class="bubble sent" data-expand><div class="who">Packed Prompt</div><div class="said collapsed">${escapeText(answer.packedPrompt)}</div></div>` : "")
         + `<div class="bubble reply" data-expand><div class="who">Response <span class="memory">${escapeText(answer.memory)}</span>`
         + `<span class="thumbs" data-trial="${escapeText(answer.trialId || "")}" data-question="${escapeText(question.questionId || "")}">`
-        + ["up", "down"].map(thumb => `<button class="thumb${answer.thumb === thumb ? " on" : ""}" data-thumb="${thumb}" title="Thumb ${thumb}">${thumb === "up" ? "👍" : "👎"}</button>`).join("") + `</span></div>`
+        + ["up", "down"].map(thumb => buttonPrimitive({ drawn: thumb === "up" ? "thumbUp" : "thumbDown", title: `Thumb ${thumb}`, pressed: answer.thumb === thumb, data: { thumb: thumb } })).join("") + `</span></div>`
         + `<div class="said">${escapeText(answer.response || answer.error || answer.status)}</div>`
         + `<div class="more" hidden><div class="named"><b>Expected</b> ${escapeText(question.expected)}</div>`
         + `<div class="named"><b>Judges</b> ${escapeText(answer.judges)}</div>`
@@ -4433,11 +4433,11 @@ async function openRun(runId) {
   // A thumb pressed sets it, pressed again clears it, and the answer neither expands nor collapses for it.
   $("runContent").querySelectorAll("[data-thumb]").forEach(button => button.onclick = async event => {
     event.stopPropagation();
-    const holder = button.parentElement, wanted = button.classList.contains("on") ? "none" : button.dataset.thumb;
+    const holder = button.parentElement, wanted = button.classList.contains("down") ? "none" : button.dataset.thumb;
     try {
       const answer = await callTool("set_thumb", { trialId: holder.dataset.trial, questionId: holder.dataset.question, thumb: wanted });
       if (!answer || answer.saved === false) { $("runStatus").textContent = (answer && answer.message) || "The thumb was not saved"; return; }
-      holder.querySelectorAll("[data-thumb]").forEach(other => other.classList.toggle("on", other.dataset.thumb === wanted));
+      holder.querySelectorAll("[data-thumb]").forEach(other => other.classList.toggle("down", other.dataset.thumb === wanted));
     } catch (error) { sayFailed($("runStatus"), "The thumb was not saved, press it again", error); }
   });
   $("runContent").querySelectorAll("[data-expand]").forEach(bubble => bubble.onclick = () => {
@@ -4582,7 +4582,7 @@ function turnSection(label, sub, inner, beside = "") {
 // dictionary; otherwise why there is none.
 function turnCorrected(corrected) {
   if (corrected.state) return `<div class="text missing">${escapeText(corrected.state)}</div>`;
-  return `<div class="text" title="${escapeText(corrected.fixes.join("\n"))}">${corrected.parts.map(part => part.changed ? `<button class="corrected-word" data-typed="${escapeText(typedAs(corrected.fixes, part.text))}">${escapeText(part.text)}</button>` : escapeText(part.text)).join("")}</div>`;
+  return `<div class="text" title="${escapeText(corrected.fixes.join("\n"))}">${corrected.parts.map(part => part.changed ? buttonPrimitive({ words: part.text, quiet: true, data: { typed: typedAs(corrected.fixes, part.text) } }) : escapeText(part.text)).join("")}</div>`;
 }
 
 // What a corrected word was typed as, from the changes as they are kept, "taht → that".
@@ -4590,11 +4590,11 @@ const typedAs = (fixes, word) => (fixes.map(fix => fix.split(" \u2192 ")).find((
 
 // A corrected word pressed offers what was typed for the dictionary, beside the word; said there, since the row keeps what this turn's parse read.
 document.addEventListener("click", event => {
-  const word = event.target.closest && event.target.closest(".corrected-word");
+  const word = event.target.closest && event.target.closest("button[data-typed]");
   if (!word || !word.dataset.typed) return;
   event.stopPropagation();
   const typed = word.dataset.typed, menu = $("correctedMenu"), at = word.getBoundingClientRect();
-  menu.innerHTML = `<div class="dim">Typed as ${escapeText(typed)}</div>` + (/\s/.test(typed) ? "" : `<button class="link" id="addToDictionary">Add to Dictionary</button>`);
+  menu.innerHTML = `<div class="dim">Typed as ${escapeText(typed)}</div>` + (/\s/.test(typed) ? "" : buttonPrimitive({ words: "Add to Dictionary", quiet: true, id: "addToDictionary" }));
   menu.hidden = false;
   menu.style.right = "auto";
   menu.style.top = Math.min(at.bottom + 4, window.innerHeight - menu.offsetHeight - 8) + "px";
@@ -6205,6 +6205,8 @@ function openInterfaceTab(tab) {
       + section("Tall", "a size up, where it stands alone rather than in a row", buttonPrimitive({ words: "Example", icon: "E710", tall: true }) + buttonPrimitive({ words: "Example", icon: "E710", tall: true, main: true }))
       + section("Icon", "no words, its name on hover", buttonPrimitive({ icon: "E710", title: "Example" }) + buttonPrimitive({ icon: "E710", title: "Example", main: true }))
       + section("Drawn", "an icon alone that shows on a phone too", Object.keys(BUTTON_ICONS).map(drawn => buttonPrimitive({ drawn: drawn, title: "Example" })).join(""))
+      + section("Quiet", "words alone, with no box", buttonPrimitive({ words: "Example", quiet: true }))
+      + section("Pill", "a pill that a press acts on", buttonPrimitive({ words: "Example", pill: true }))
       + section("Disabled", "nothing to press yet", buttonPrimitive({ words: "Example", icon: "E710", disabled: true }) + buttonPrimitive({ words: "Example", icon: "E710", main: true, disabled: true }))
       + section("Pressed", "the one chosen in a row of keys", cassettePrimitive({ data: "key", pressed: "1", keys: [["1", "One"], ["2", "Two"], ["3", "Three"]] }))
       + section("Information", "the i beside what it explains, pressed to open its drawing over the page", informationButton("Silver Chunk"));
@@ -6805,7 +6807,7 @@ function drawNav(current) {
       (section.name ? `<div class="nav-box${sectionOpen(section) ? " open" : ""}" data-box="${index}"><div class="group" data-section="${index}" data-open="group:${escapeText(section.name)}"><span class="grip" draggable="true" title="Drag to move">⋮⋮</span><span class="group-name" title="Double-press to rename">${escapeText(section.name)}</span><span class="chevron">${sectionOpen(section) ? "&#xE70E;" : "&#xE70D;"}</span></div>` : "")
       + `<div class="nav-section" data-section="${index}"${section.name && !sectionOpen(section) ? " hidden" : ""}>${section.items.map(id => item(id, section.name === "")).join("")}</div>`
       + (section.name ? `</div>` : "")).join("")
-    + `<div class="nav-tools"><button class="link" id="navAddGroup">+ Group</button><button class="link" id="navReset">Reset</button></div>`
+    + `<div class="nav-tools">${buttonPrimitive({ words: "+ Group", quiet: true, id: "navAddGroup" })}${buttonPrimitive({ words: "Reset", quiet: true, id: "navReset" })}</div>`
     + `<img class="nav-mark" src="${EVE_MARK}" alt="Eve"><div class="motto">best response at minimum cost</div>`;
   showUpdated();
   const collect = () => {
@@ -7026,16 +7028,24 @@ const BUTTON_ICONS = {
   information: "M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm8-6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM6.5 7.75A.75.75 0 0 1 7.25 7h1a.75.75 0 0 1 .75.75v2.75h.25a.75.75 0 0 1 0 1.5h-2a.75.75 0 0 1 0-1.5h.25v-2h-.25a.75.75 0 0 1-.75-.75ZM8 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z",
   widget: "M2.25 1.25h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1Zm.5 1.5v3h3v-3ZM9.75 1.25h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1Zm.5 1.5v3h3v-3ZM2.25 8.75h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1Zm.5 1.5v3h3v-3ZM11 8.75h1.5V11h2.25v1.5H12.5v2.25H11V12.5H8.75V11H11Z",
   off: "M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0ZM3.965 13.096a6.5 6.5 0 0 0 9.131-9.131ZM1.5 8a6.474 6.474 0 0 0 1.404 4.035l9.131-9.131A6.499 6.499 0 0 0 1.5 8Z",
-  on: "M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm1.5 0a6.5 6.5 0 1 0 13 0 6.5 6.5 0 0 0-13 0Zm10.28-1.72-4.5 4.5a.75.75 0 0 1-1.06 0l-2-2a.751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018l1.47 1.47 3.97-3.97a.751.751 0 0 1 1.042.018.751.751 0 0 1 .018 1.042Z"
+  on: "M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm1.5 0a6.5 6.5 0 1 0 13 0 6.5 6.5 0 0 0-13 0Zm10.28-1.72-4.5 4.5a.75.75 0 0 1-1.06 0l-2-2a.751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018l1.47 1.47 3.97-3.97a.751.751 0 0 1 1.042.018.751.751 0 0 1 .018 1.042Z",
+  expand: "M12.78 5.22a.749.749 0 0 1 0 1.06l-4.25 4.25a.749.749 0 0 1-1.06 0L3.22 6.28a.749.749 0 1 1 1.06-1.06L8 8.939l3.72-3.719a.749.749 0 0 1 1.06 0Z",
+  collapse: "M3.22 10.53a.749.749 0 0 1 0-1.06l4.25-4.25a.749.749 0 0 1 1.06 0l4.25 4.25a.749.749 0 1 1-1.06 1.06L8 6.811 4.28 10.53a.749.749 0 0 1-1.06 0Z",
+  aside: "M6.22 3.22a.75.75 0 0 1 1.06 0l4.25 4.25a.75.75 0 0 1 0 1.06l-4.25 4.25a.751.751 0 0 1-1.042-.018.751.751 0 0 1-.018-1.042L9.94 8 6.22 4.28a.75.75 0 0 1 0-1.06Z",
+  thumbUp: "M8.347.631A.75.75 0 0 1 9.123.26l.238.04a3.25 3.25 0 0 1 2.591 4.098L11.494 6h.665a3.25 3.25 0 0 1 3.118 4.167l-1.135 3.859A2.751 2.751 0 0 1 11.503 16H6.586a3.75 3.75 0 0 1-2.184-.702A1.75 1.75 0 0 1 3 16H1.75A1.75 1.75 0 0 1 0 14.25v-6.5C0 6.784.784 6 1.75 6h3.417a.25.25 0 0 0 .217-.127ZM4.75 13.649l.396.33c.404.337.914.521 1.44.521h4.917a1.25 1.25 0 0 0 1.2-.897l1.135-3.859A1.75 1.75 0 0 0 12.159 7.5H10.5a.75.75 0 0 1-.721-.956l.731-2.558a1.75 1.75 0 0 0-1.127-2.14L6.69 6.611a1.75 1.75 0 0 1-1.523.889H4.75ZM3.25 7.5h-1.5a.25.25 0 0 0-.25.25v6.5c0 .138.112.25.25.25H3a.25.25 0 0 0 .25-.25Z",
+  thumbDown: "M7.653 15.369a.75.75 0 0 1-.776.371l-.238-.04a3.25 3.25 0 0 1-2.591-4.099L4.506 10h-.665A3.25 3.25 0 0 1 .723 5.833l1.135-3.859A2.75 2.75 0 0 1 4.482 0H9.43c.78.003 1.538.25 2.168.702A1.752 1.752 0 0 1 12.989 0h1.272A1.75 1.75 0 0 1 16 1.75v6.5A1.75 1.75 0 0 1 14.25 10h-3.417a.25.25 0 0 0-.217.127ZM11.25 2.351l-.396-.33a2.248 2.248 0 0 0-1.44-.521H4.496a1.25 1.25 0 0 0-1.199.897L2.162 6.256A1.75 1.75 0 0 0 3.841 8.5H5.5a.75.75 0 0 1 .721.956l-.731 2.558a1.75 1.75 0 0 0 1.127 2.14L9.31 9.389a1.75 1.75 0 0 1 1.523-.889h.417Zm1.5 6.149h1.5a.25.25 0 0 0 .25-.25v-6.5a.25.25 0 0 0-.25-.25H13a.25.25 0 0 0-.25.25Z"
 };
 // What stands in a button, which one that changes its words is given again.
 const drawnIcon = name => name ? `<svg class="drawn" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="${BUTTON_ICONS[name]}"/></svg>` : "";
 const buttonInside = spec => `${drawnIcon(spec.drawn)}${spec.icon ? `<span class="mdl">&#x${escapeText(spec.icon)};</span>` : ""}${escapeText(spec.words || "")}`;
-// In a form a button sends it, so one that does something else there says sends: false.
+// In a form a button sends it, so one that does something else there says sends: false. Quiet is words with no box, and pill is a pill that a press acts on.
 function buttonPrimitive(spec) {
-  const title = spec.title ? ` title="${escapeText(spec.title)}"${spec.words ? "" : ` aria-label="${escapeText(spec.title)}"`}` : "";
+  const label = spec.label || (spec.words ? "" : spec.title);
+  const title = (spec.title ? ` title="${escapeText(spec.title)}"` : "") + (label ? ` aria-label="${escapeText(label)}"` : "")
+    + (spec.expanded === undefined ? "" : ` aria-expanded="${spec.expanded}"`) + (spec.controls ? ` aria-controls="${escapeText(spec.controls)}"` : "");
+  const look = spec.quiet ? ["quiet"] : spec.pill ? ["pill", "pill-fit"] : ["std", spec.tall ? "" : "small"];
   const own = Object.entries(spec.data || {}).map(([name, value]) => ` data-${name}="${escapeText(value)}"`).join("");
-  return `<button${spec.sends === false ? ` type="button"` : ""} class="${["std", spec.tall ? "" : "small", spec.main ? "accent" : "", spec.pressed ? "down" : "", spec.atRight ? "at-right" : ""].filter(Boolean).join(" ")}"${spec.id ? ` id="${escapeText(spec.id)}"` : ""}${own}${title}${spec.disabled ? " disabled" : ""}${spec.hidden ? " hidden" : ""}>`
+  return `<button${spec.sends === false ? ` type="button"` : ""} class="${[...look, spec.main ? "accent" : "", spec.pressed ? "down" : "", spec.atRight ? "at-right" : ""].filter(Boolean).join(" ")}"${spec.id ? ` id="${escapeText(spec.id)}"` : ""}${own}${title}${spec.disabled ? " disabled" : ""}${spec.hidden ? " hidden" : ""}>`
     + buttonInside(spec) + `</button>`;
 }
 // The same button as an element with its press, for a table's cell.
@@ -7049,6 +7059,10 @@ function buttonElement(spec, press) {
 const cassettePrimitive = spec => `<span class="cassette"${spec.id ? ` id="${escapeText(spec.id)}"` : ""}>${spec.keys.map(([value, words]) => buttonPrimitive({ words: words, pressed: value === spec.pressed, data: { [spec.data]: value } })).join("")}</span>`;
 const pagerButtons = (back, on) => buttonPrimitive({ words: "‹ Newer", ...back }) + buttonPrimitive({ words: "Older ›", ...on });
 const BUTTONS = {
+  menuButton: { words: "Menu", quiet: true, expanded: false, controls: "nav" },
+  buildLink: { words: "__BUILD__", quiet: true },
+  person: { words: "Sign In", quiet: true },
+  signOut: { words: "Sign Out", quiet: true },
   chunkSourcesClose: { words: "Close" },
   whyClose: { words: "Close" },
   whatsNewClose: { words: "Close" },
@@ -7074,6 +7088,7 @@ const BUTTONS = {
   questionSetsNew: { words: "New version", icon: "E8B1", title: "Deal the questions into ten new sets with a fresh shuffle, saved as the next version; earlier versions and the evaluations drawn from them stay as they are" },
   evaluationsNew: { words: "＋ New", title: "Write a new evaluation, starting from the one chosen or from a Smoke Test" },
   graphGo: { words: "Go", tall: true },
+  graphCollapse: { drawn: "aside", title: "Collapse the search" },
   photosMore: { words: "More", hidden: true, title: "Show the next pictures from Hearth" },
   photoChoose: { words: "Choose File", title: "Choose the photo to add" },
   photoAdd: { words: "＋ Add", main: true },

@@ -4739,6 +4739,10 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("{ icon: \"E711\", title: \"Close\" }", "<button class=\"std small\" title=\"Close\" aria-label=\"Close\"><span class=\"mdl\">&#xE711;</span></button>", "an icon alone")]
     [InlineData("{ drawn: \"up\", title: \"Move Up\" }", "<button class=\"std small\" title=\"Move Up\" aria-label=\"Move Up\"><svg class=\"drawn\" viewBox=\"0 0 16 16\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M3.47 7.78a.75.75 0 0 1 0-1.06l4.25-4.25a.75.75 0 0 1 1.06 0l4.25 4.25a.751.751 0 0 1-.018 1.042.751.751 0 0 1-1.042.018L9 4.81v7.44a.75.75 0 0 1-1.5 0V4.81L4.53 7.78a.75.75 0 0 1-1.06 0Z\"/></svg></button>", "an icon alone that is drawn")]
     [InlineData("{ words: \"<b>\", title: \"a\\\"b\", data: { of: \"\\\"><i>\" } }", "<button class=\"std small\" data-of=\"&quot;>&lt;i>\" title=\"a&quot;b\">&lt;b></button>", "markup in everything it is given")]
+    [InlineData("{ words: \"Reset\", quiet: true, id: \"reset\" }", "<button class=\"quiet\" id=\"reset\">Reset</button>", "words alone, with no box")]
+    [InlineData("{ words: \"shed\", pill: true, data: { word: \"shed\" } }", "<button class=\"pill pill-fit\" data-word=\"shed\">shed</button>", "a pill that a press acts on")]
+    [InlineData("{ words: \"Menu\", quiet: true, expanded: false, controls: \"nav\" }", "<button class=\"quiet\" aria-expanded=\"false\" aria-controls=\"nav\">Menu</button>", "one that expands something else")]
+    [InlineData("{ icon: \"E70D\", title: \"Press\", label: \"The words of Find\" }", "<button class=\"std small\" title=\"Press\" aria-label=\"The words of Find\"><span class=\"mdl\">&#xE70D;</span></button>", "an icon named by more than its title")]
     public async Task EveryButtonIsDrawnByTheButtonPrimitive(string spec, string expected, string equivalenceClass)
     {
         string? drawn = JsonSerializer.Deserialize<string>(await RunWebInterfaceAsync($"buttonPrimitive({spec})"));
@@ -4787,13 +4791,16 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True(expected == drawn, $"{equivalenceClass}: {drawn}");
     }
 
-    // A page that writes a standard button by hand brings back the second look, so none does: a place in the markup, or the primitive in a script.
+    // A page that writes a button by hand brings back the second look, so none does: a place in the markup, or the primitive in a script.
     [Fact]
     public void NoButtonIsWrittenByHand()
     {
         string page = WebInterface.Page("o", "m", "h").Replace(WebInterface.GraphPageJson(), string.Empty, StringComparison.Ordinal);
 
-        Assert.DoesNotMatch(@"<button[^>]*class=""std\b|className = ""std\b", page);
+        // The three primitives with a press in them: a search's cross, the button itself and a row of tabs.
+        Assert.Equal(["<button type=\"button\" class=\"search-clear\"", "<button${spec.sends", "<button${index === open"],
+            System.Text.RegularExpressions.Regex.Matches(page, @"<button(\$\{\S+( === open)?|[^>]*?class=""[^""]*"")").Select(match => match.Value));
+        Assert.Equal(3, System.Text.RegularExpressions.Regex.Matches(page, "<button|createElement\\(.button").Count);
     }
 
     // In a real browser every place left for a button holds one, wired as before: keys, a pager at its first page, Copy, which says Copied and then Copy again, and a form sent by one.
@@ -5199,7 +5206,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         Assert.Contains("webInterface page=" + WebInterface.PagePolicy(context), publishes, StringComparison.Ordinal);
         Assert.All(WebInterface.ServedFiles(context), file => Assert.Contains(file.Policy, publishes, StringComparison.Ordinal));
-        Assert.Contains(">1.2026.1211.800<", WebInterface.Page("o", "m", "h", "1.2026.1211.800"), StringComparison.Ordinal);
+        Assert.Contains("words: \"1.2026.1211.800\"", WebInterface.Page("o", "m", "h", "1.2026.1211.800"), StringComparison.Ordinal);
         // The Diagram page reads main's eveDiagram.drawio from the repository the deploy names, and has no address when none is named.
         Assert.Contains("const DIAGRAM_URL = \"https://raw.githubusercontent.com/someone/eve/main/eve-documentation/eveDiagram.drawio\";",
             WebInterface.Page("o", "m", "h", "1", null, "someone/eve"), StringComparison.Ordinal);
