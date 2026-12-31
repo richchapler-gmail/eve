@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-31 · Build 1.2026.1231.515 · Testing: Queue Walk Waits Right
+### 2026-12-31 · Build 1.2026.1231.513 · Testing: Queue Walk Waits Right
 
 Queue item q-aa54a00427. The walk through the pages in a real browser, which the page tests read, no longer fails when GitHub's computer is slow for a moment. It failed once so on #1019, a change that touches no page, and cost it a second build.
 The cause, proven before it was mended: the walk read the queue again, waited 150 milliseconds and kept the first row of What's Next. With every answer held back 130 milliseconds or more, the list was drawn after that, and the walk gave GitHub's failure and nothing else, "sameRow" false.
