@@ -290,13 +290,16 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
         })()`);
     }
 
-    // Photos: Hearth's pictures arrive a page at a time, one eve has words for on its own card, and one pressed is drawn larger and then small again.
+    // Photos: Hearth's pictures arrive a page at a time, one eve has words for on its own card, and one pressed opens over the page, which stays as it is.
     await evaluate(`(() => {
         const tall = Object.assign(document.createElement('canvas'), { width: 270, height: 360 }), dot = tall.toDataURL('image/jpeg').split(',')[1], at = '2026-12-01T00:00:00Z';
         window.asked = [];
         callTool = async (name, args) => {
             window.asked.push(name + ' ' + (args.page || args.name || ''));
-            if (name === 'find_photos') return { photos: [{ photoId: 'p', name: 'Lake Day', people: [], pets: ['Rex'], place: '', taken: '', description: 'Rex swims', savedAt: at, storedIn: 'Hearth', keptAt: 'Photos/lake.jpg' }] };
+            if (name === 'find_photos') return { photos: [{ photoId: 'p', name: 'Lake Day', people: [], pets: ['Rex'], place: '', taken: '', description: 'Rex swims', savedAt: at, storedIn: 'Hearth', keptAt: 'Photos/lake.jpg' },
+                { photoId: 'q', name: 'Old Barn', people: ['Alex'], pets: [], place: 'Oslo', taken: '2025-07-04T00:00:00Z', takenSureness: 'About', description: 'A long day at the barn. '.repeat(20), savedAt: at, storedIn: 'Hearth', keptAt: 'barn.jpg' },
+                { photoId: 'r', name: 'Lost', people: [], pets: [], place: '', taken: '2025-07', description: 'Gone', savedAt: at, storedIn: 'Hearth', keptAt: 'gone.jpg' }] };
+            if (args.name === 'gone.jpg') return { answered: true, answer: { refused: 'Hearth has no picture of that name' } };
             if (name === 'get_hearth_photo') return { answered: true, answer: { name: args.name, picture: dot + 'AAAA' } };
             return { answered: true, answer: args.page === 1 ? { photos: [{ name: 'lake.jpg', changed: at, taken: '', picture: dot }, { name: '<b>.heic', changed: at, why: 'Not drawn' }], pages: 2, through: 2, held: 3 }
                 : { photos: [{ name: 'dock.jpg', changed: at, taken: '2026-11-02T08:30:00', picture: dot }], pages: 2, through: 3, held: 3 } };
@@ -304,19 +307,42 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
         location.hash = 'photos';
     })()`);
     const status = "$('photosStatus').textContent";
-    await until(`${status}.endsWith('2 of 3')`);
-    const photos = { first: await evaluate("[...document.querySelectorAll('#photoCards .panel')].map(card => [card.querySelector('img').hidden, card.textContent.includes('Rex swims'), card.textContent.includes('Not drawn')])") };
+    await until(`${status}.endsWith('2 of 3') && $('photoCards').textContent.includes('no picture of that name')`);
+    const photos = { first: await evaluate("[...document.querySelectorAll('#photoCards .photo')].map(card => [card.querySelector('img').hidden, card.querySelector('.photo-why').textContent])") };
+    photos.words = await evaluate("[...document.querySelectorAll('#photoCards figcaption')].map(words => [...words.children].map(line => line.textContent.slice(0, 40)).join(' / '))");
+    photos.sizes = await evaluate("new Set([...document.querySelectorAll('#photoCards .photo')].map(card => [card.offsetWidth, card.offsetHeight].join())).size");
     await press('#photosMore');
     await until(`${status}.endsWith('3 of 3')`);
     photos.status = await evaluate(status);
     photos.more = await shows('#photosMore');
-    photos.last = await evaluate("document.querySelector('#photoCards .panel:last-child').textContent");
-    await press('#photoCards .panel:last-child img');
-    await until("document.querySelector('#photoCards .panel:last-child img').src.endsWith('AAAA')");
-    photos.expanded = await evaluate("document.querySelectorAll('#photoCards .panel.expanded').length");
-    await press('#photoCards .panel:last-child img');
-    photos.collapsed = await evaluate("!document.querySelector('#photoCards .panel.expanded') && !document.querySelector('#photoCards .panel:last-child img').src.endsWith('AAAA')");
-    photos.spilling = await evaluate("[...document.querySelectorAll('#photoCards .panel')].filter(card => card.scrollHeight > card.clientHeight + 1).length");
+    photos.last = await evaluate("document.querySelector('#photoCards .photo:last-child figcaption').textContent");
+    // What each word is drawn at beside the page's own two small sizes, and how far the words' middle is from the middle of the white they stand in.
+    photos.looks = await evaluate(`(() => {
+        const card = document.querySelector('#photoCards .photo'), sized = words => getComputedStyle(words).fontSize, probe = document.body.appendChild(document.createElement('i'));
+        const role = name => { probe.style.fontSize = 'var(--font-' + name + ')'; return sized(probe); }, small = role('small'), extraSmall = role('extra-small'); probe.remove();
+        const others = [...document.querySelectorAll('#photoCards figcaption > div:not(.photo-name), #photoCards .photo-why')];
+        const middles = [...document.querySelectorAll('#photoCards .photo')].map(each => { const lines = [...each.querySelectorAll('figcaption > div')].map(line => line.getBoundingClientRect()), foot = each.querySelector('.photo-frame').getBoundingClientRect().bottom; return Math.abs((lines[0].top + lines.at(-1).bottom) / 2 - (foot + each.getBoundingClientRect().bottom) / 2); });
+        return { white: getComputedStyle(card).backgroundColor, name: sized(card.querySelector('.photo-name')) === small, others: others.every(each => sized(each) === extraSmall), centered: getComputedStyle(card.querySelector('figcaption')).textAlign === 'center' && middles.every(off => off <= 1) };
+    })()`);
+    const cards = "JSON.stringify([...document.querySelectorAll('#photoCards .photo')].map(card => { const at = card.getBoundingClientRect(); return [at.left, at.top, at.width, at.height]; }))", lay = await evaluate(cards);
+    const last = '#photoCards .photo:last-child img', open = async () => { await press(last); await until("$('popup').open && $('popup').querySelector('img').src.endsWith('AAAA')"); };
+    await open();
+    photos.opened = await evaluate(`(() => { const at = $('popup').getBoundingClientRect(), photo = $('popup').querySelector('.photo'), wide = photo.querySelector('.photo-frame').getBoundingClientRect();
+        return { words: photo.querySelector('figcaption').textContent, still: ${cards} === ${JSON.stringify(lay)}, small: !document.querySelector(${JSON.stringify(last)}).src.endsWith('AAAA'), whole: Math.abs(wide.width / wide.height - 270 / 360) < .02,
+            fits: at.left >= 0 && at.top >= 0 && at.right <= innerWidth && at.bottom <= innerHeight && $('popup').scrollHeight <= $('popup').clientHeight + 1, larger: wide.height > document.querySelector('#photoCards .photo-frame').offsetHeight }; })()`);
+    await press('#popupClose');
+    await until("!$('popup').open && !$('popupInside').innerHTML");
+    const closed = [true];
+    await open();
+    for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await until("!$('popup').open"); closed.push(true);
+    await open();
+    closed.push(await evaluate("(() => { const down = at => at.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); down($('popup').querySelector('figcaption')); const held = $('popup').open; down($('popup')); return held && !$('popup').open; })()"));
+    photos.closed = closed;
+    photos.chosen = await evaluate(`(() => { let asked = 0; const file = $('photoFile'), said = [$('photoChosen').textContent], choose = event => { asked++; event.preventDefault(); };
+        file.addEventListener('click', choose); $('photoChoose').click(); file.removeEventListener('click', choose);
+        const held = new DataTransfer(); held.items.add(new File(['x'], 'lake.jpg')); file.files = held.files; file.dispatchEvent(new Event('change')); said.push($('photoChosen').textContent, String(asked)); file.value = ''; sayPhotoChosen(); return said; })()`);
+    photos.spilling = await evaluate("[...document.querySelectorAll('#photoCards .photo')].filter(card => card.scrollHeight > card.clientHeight + 1).length");
     photos.asked = await evaluate("asked.filter(each => each.includes('hearth'))");
     // What matched a memory: right of its Sum at a desk, beneath its scores on a phone, and never past the edge of Packed.
     const matched = {};
@@ -381,8 +407,8 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
         const told = (box, at) => [...inside(box, at).children].slice(1).map(each => [...(each.children.length ? each.children : [each])].map(part => part.textContent).join(': '));
         flowPromptWords = { 'Silver Chunk|Find': { words: 'Find <b>what</b> matters.', version: 2 }, 'Silver Chunk|Check': { words: 'Check it.', version: 1 } };
         drawFlow({ ...turn, made: { ...turn.made, steps } }, host, 'chunk'); await settled(); trial.kept = { boxes: names(), feet: feet(), wrong: wrong(), find: told('silverChunk', 0), check: told('silverChunk', 1), inside: prompts('silverChunk') };
-        const read = host.querySelector('.flow-prompt-words'); read.click(); trial.kept.whole = [read.classList.contains('whole'), !host.querySelector('.following')]; read.click();
-        const quiet = host.querySelector('.flow-word'); quiet.click(); trial.kept.word = pills(); quiet.click(); const nowhere = host.querySelectorAll('.flow-word')[1]; nowhere.click(); trial.kept.nowhere = !host.querySelector('.following'); nowhere.click();
+        const read = host.querySelector('.flow-prompt-words'), enter = () => read.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); read.click(); trial.kept.whole = [read.classList.contains('whole'), !host.querySelector('.following')]; enter(); trial.kept.whole.push(!read.classList.contains('whole'));
+        const stated = turn.prompt.chunks.find(chunk => chunk.tier === 'Bronze'); trial.kept.twice = flowOf({ ...turn, prompt: { ...turn.prompt, chunks: [stated, { ...stated, chunk: 'It was late', key: 'late' }, stated] } }).links.filter(each => each.to.endsWith('It was late')).map(each => !each.quiet); const quiet = host.querySelector('.flow-word'); quiet.click(); trial.kept.word = pills(); quiet.click(); const nowhere = host.querySelectorAll('.flow-word')[1]; nowhere.click(); trial.kept.nowhere = !host.querySelector('.following'); nowhere.click();
         drawFlow({ ...turn, made: { ...turn.made, steps } }, host, 'node'); await settled(); trial.kept.nodes = names(); trial.kept.judge = told('silverNode', 0); trial.kept.group = told('silverNode', 1);
         drawFlow(triedTurn(turn, { done: true, message: '', prompts: [{ tierName: 'Silver Chunk', name: 'Find' }], calls: [asked('Find', [], '{"matters":[]}')], silver: [], graph: { nodes: [], wrong: [], unread: [], message: '' }, steps }), host, 'chunk'); await settled(); trial.kept.tried = told('silverChunk', 0); flowPromptWords = null;
         drawFlow(turn, host, 'recall'); await settled();
