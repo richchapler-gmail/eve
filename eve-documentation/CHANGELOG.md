@@ -5,8 +5,10 @@ Every round of work on eve, newest first. Each entry says what the round was and
 ### 2026-12-30 · Build 1.2026.1230.2022 · Interface: What Gold Stands For
 
 Queue item q-d38d7917a1. On Prompt Response a Gold says beneath its pill how many Silver and how many Bronze it took the place of, in Pull Associated, Scoring, Merge and Pack Prompt alike; a Silver says so where it joined several Bronze, and not where it is one Bronze checked. In Scoring, one that was packed also says how many of those matched this prompt too and were left out for it. The counts are read with the memories a prompt's nodes lead to, one column more in the query already asked, and kept with the turn's recall path, so a turn kept before today says nothing. What comes back, its scores and its order are as they were.
+Also q-5374e63e8e: the browser test that walks the Prompts page now waits for Copy to answer before its next press. A clipboard slower than 20 milliseconds had failed two changes on GitHub on December 30; made slow on purpose here, it failed the same way before and passes since.
 Diagram: no box touched; what Pull Associated and Scoring do is unchanged, and these lines are drawn on a turn and not on the Recall Rule Set.
 Substrate: Azure unchanged; Data Explorer unchanged, one column more in recall's query; code about 70 lines more; tests 2 methods more (7 cases more), three extended.
+
 ### 2026-12-30 · Build 1.2026.1230.2001 · Interface: Information Icon Opens Drawings
 
 Queue item q-4c664ef0a6, its first part. A small i now stands beside what eve can explain, and a press opens the explanation over the page: a few words, its drawing and a link to more in Documentation. It opens in the one popup the photos brought, wide on a desk and the whole window on a phone. The i is the Button Primitive with a drawn icon, shown on Interface, Button.

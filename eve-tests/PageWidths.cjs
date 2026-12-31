@@ -256,6 +256,8 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
                     chunks: name === 'Write' ? [{ kind: 'plan', words: unsaved || 'A <b>shed</b>' }] : [], rest: name === 'Write' ? '' : 'missing key fact' })) };
             };
             const step = name => stepElement(name), press = async (name, key) => { step(name).querySelector('[data-press=' + key + ']').click(); await new Promise(resolve => setTimeout(resolve, 20)); };
+            // Copy waits for the clipboard, which can be slow, and only then takes the warning away.
+            const copied = async name => { for (let left = 250; left && !/opied$/.test(stepState(name).says || ''); left--) await new Promise(resolve => setTimeout(resolve, 20)); };
             const gave = name => step(name).querySelector('[data-side=gave]'), box = element => element.getBoundingClientRect();
             Object.keys(stepStates).forEach(name => delete stepStates[name]); tryLanes = [];
             drawPrompts(rows.map(each => ({ ...each })));
@@ -266,7 +268,7 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
             await press('Check', 'up'); await press('Check', 'up');
             answer.order = [...document.querySelectorAll('#promptSteps [data-prompt]')].map(each => each.dataset.prompt).join();
             answer.typed = step('Write').querySelector('textarea').value;
-            await press('Listen', 'off'); await press('Listen', 'copy'); await press('Listen', 'off'); answer.sure = one('Listen').inUse;
+            await press('Listen', 'off'); await press('Listen', 'copy'); await copied('Listen'); await press('Listen', 'off'); answer.sure = one('Listen').inUse;
             document.getElementById('tryWords').value = 'A shed'; await press('Write', 'try');
             answer.tried = sent.filter(([tool]) => tool === 'try_prompts').map(([, given]) => given.unsaved);
             answer.pills = [...gave('Write').querySelectorAll('.tpill > .words')].map(each => each.textContent);
