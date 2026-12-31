@@ -1726,6 +1726,33 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.DoesNotContain("planned to sell", asked[2].Given, StringComparison.Ordinal);
     }
 
+    // The clock takes nothing and asks no model while its switch is off; on, it takes what is new since, keeps what has a subject and a topic, marks what was looked back from so it is taken once, and says what it did.
+    [Theory]
+    [InlineData(0, true, "Name Subject and Topic", 0, "", "", "off")]
+    [InlineData(1, true, "Name Subject and Topic", 6, "1 Silver looked back from, 1 Gold kept", "goldcomparison,goldchunk,entityvector", "on, and two memories of one thing")]
+    [InlineData(1, false, "Name Subject and Topic", 0, "1 Silver looked back from, 0 Gold kept", "goldcomparison", "nothing close to it")]
+    [InlineData(1, true, "nothing", 6, "1 Silver looked back from, 0 Gold kept", "goldcomparison", "nothing named it, so there is nothing to know it by")]
+    public async Task TheClockMakesGoldOnlyWhereItIsOn(int on, bool near, string names, int calls, string did, string kinds, string equivalenceClass)
+    {
+        var asked = new List<string>();
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+        var rows = GoldRows(near: near, married: false);
+        var tools = new maas.Functions.GoldTools((csl, token) => csl == RecallRankSetting.GoldOnSchedule.LiveQuery ? Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(Rows($$"""{"Threshold":"{{on}}","Timestamp":"2026-12-05T00:00:00Z"}""")))
+                : csl.EndsWith("distinct UserId", StringComparison.Ordinal) ? Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(Rows("""{"UserId":"u1"}"""))) : rows(csl, token),
+            (prompt, _, _) => { asked.Add(prompt.Name); return Task.FromResult((prompt.Name == names ? """{"memories":[{"id":"M1","subject":"the boat","topic":"sale"},{"id":"M2","subject":"the boat","topic":"sale"}]}"""
+                : prompt.Name == "Marry Duplicates" ? Marries : prompt.Place is < 10 ? AllStay : """{"gold":{}}""", string.Empty)); }, _ => Task.FromResult(AllSix), _ => "a-model",
+            (texts, _) => Task.FromResult<IReadOnlyList<maas.Functions.TextEmbedding>>(texts.Select(_ => new maas.Functions.TextEmbedding([0.1, 0.2], string.Empty)).ToList()),
+            (records, _) => { sent.AddRange(records.Select(record => System.Text.Json.Nodes.JsonNode.Parse(record)!.AsObject())); return Task.FromResult(true); }, () => new DateTimeOffset(2026, 12, 6, 0, 0, 0, TimeSpan.Zero));
+
+        string said = await tools.MakeDueAsync(() => true, CancellationToken.None) ?? string.Empty;
+
+        Assert.True((calls, kinds) == (asked.Count, string.Join(",", sent.Select(row => row[SendEvent.RecordKindField]!.GetValue<string>()))) && said.StartsWith(did, StringComparison.Ordinal), $"{equivalenceClass}: {asked.Count}, {said}, {string.Join(",", sent.Select(row => row[SendEvent.RecordKindField]))}");
+        // A tick with no time left begins none.
+        sent.Clear();
+        await tools.MakeDueAsync(() => false, CancellationToken.None);
+        Assert.Empty(sent);
+    }
+
     // Every Gold Chunk prompt turned on, as the person's presses leave them.
     private static IReadOnlyList<PromptTable.Version> AllSix { get; } = PromptTable.All.Where(kept => kept.Tier == PromptTable.GoldChunk)
         .Select(kept => new PromptTable.Version(PromptTable.IdOf(kept.Prompt), 2, default, "u1", "Turned on", kept.Prompt.Words)).ToList();
@@ -1811,9 +1838,9 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     // Every query names the person at each table it reads, and none binds a word the language keeps for itself.
     [Fact]
     public void GoldLooksBackOverOnePersonsMemoriesAlone()
-        => Assert.All(new[] { GoldMaking.NewQuery("u1", []), GoldMaking.NewQuery("u1", ["s1"]), GoldMaking.PairQuery("u1", "g1"), GoldMaking.PairsQuery("u1"), GoldMaking.NearWordsQuery("u1", [0.1, 0.2]), GoldMaking.NearQuery("u1", "s1", again: true), GoldMaking.NearQuery("u1", "s1", again: false), maas.Deploy.TestInstanceUse.PretendGoldQuery }, query =>
+        => Assert.All(new[] { GoldMaking.NewQuery("u1", []), GoldMaking.NewQuery("u1", ["s1"]), GoldMaking.PairQuery("u1", "g1"), GoldMaking.PairsQuery("u1"), GoldMaking.NearWordsQuery("u1", [0.1, 0.2]), GoldMaking.NearQuery("u1", "s1", again: true), GoldMaking.NearQuery("u1", "s1", again: false), GoldMaking.DueQuery("u1", DateTimeOffset.UnixEpoch), maas.Deploy.TestInstanceUse.PretendGoldQuery, maas.Deploy.TestInstanceUse.PretendDueQuery }, query =>
         {
-            Assert.Equal(query.Contains("let Compared", StringComparison.Ordinal) ? 3 : query.Contains("SilverChunks", StringComparison.Ordinal) ? 2 : 1, query.Split("UserId == \"u1\"").Length - 1);
+            Assert.Equal(query.Contains("let Compared", StringComparison.Ordinal) || query.Contains("let Looked", StringComparison.Ordinal) ? 3 : query.Contains("SilverChunks", StringComparison.Ordinal) ? 2 : 1, query.Split("UserId == \"u1\"").Length - 1);
             Assert.Empty(KustoReservedWords.ReservedNamesBound(query));
         });
 

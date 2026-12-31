@@ -29,6 +29,11 @@ public sealed class RecallRankSetting
         "silverFollowsBronze", "Silver following Bronze", 0.0, 0.0, 1.0,
         "One makes a turn's Silver as soon as its Bronze lands, its memories by the Silver Chunk prompts in use and its nodes by Silver Node's two; zero makes none.", HeuristicStages.Chunk, whole: true);
 
+    // Whether the clock makes Gold: off until the owner says so. When it was turned on is where it begins, so nothing older is gone back over.
+    public static RecallRankSetting GoldOnSchedule { get; } = new(
+        "goldOnSchedule", "Gold on a schedule", 0.0, 0.0, 1.0,
+        "One has the five-minute clock look back from each new Silver memory and keep the Gold the Gold Chunk prompts in use make of it, from when it was turned on; zero makes none.", HeuristicStages.Chunk, whole: true);
+
     // Whether recall goes through the nodes, as the Recall Rule Set draws it, or scores every memory. decision-recall-uses-only-what-the-recall-rule-set-shows
     public static RecallRankSetting ThroughNodes { get; } = new(
         "recallThroughNodes", "recall through nodes", 0.0, 0.0, 1.0,

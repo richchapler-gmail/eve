@@ -200,6 +200,20 @@ public static class GoldMaking
             $"Held | where Tier == '{Silver}'{(silverIds.Count == 0 ? string.Empty : $" and MemoryId in ({string.Join(", ", silverIds.Distinct(StringComparer.Ordinal).Select(KustoText.Quote))})")}",
             $"| top {MostByHand.ToString(CultureInfo.InvariantCulture)} by Made desc | project {Columns}, Score = 1.0");
 
+    // How far back the clock looks for Silver it has not taken yet, so one that fails every time is let go and not paid for without end.
+    public static readonly TimeSpan MostWaited = TimeSpan.FromDays(2);
+
+    // Whoever has Silver made since the clock was given this to do.
+    public static string PeopleQuery(DateTimeOffset since)
+        => $"{EveTables.SilverChunks} | where Rechunked > {KustoText.Time(since)} and isnotempty(UserId) | distinct UserId";
+
+    // The Silver the clock takes next: made since, in no Gold, and not looked back from since it was written, the one that has waited longest first.
+    public static string DueQuery(string userId, DateTimeOffset since)
+        => string.Join("\n", Held(userId),
+            $"let Looked = {EveTables.GoldComparisons} | where UserId == {KustoText.Quote(userId)} | summarize LookedAt = max(Compared) by MemoryId;",
+            $"Held | where Tier == '{Silver}' and Made > {KustoText.Time(since)} | join kind=leftouter Looked on MemoryId | where isnull(LookedAt) or Made > LookedAt",
+            $"| top {MostByHand.ToString(CultureInfo.InvariantCulture)} by Made asc | project {Columns}, Score = 1.0");
+
     // The current Gold of one subject and topic, by the id PairId gives them; it is handed over whatever its closeness, which is given as none.
     public static string PairQuery(string userId, string goldId)
         => string.Join("\n", Held(userId), $"Held | where Tier == '{Gold}' and MemoryId == {KustoText.Quote(goldId)} | project {Columns}, Score = 0.0");

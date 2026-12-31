@@ -73,6 +73,7 @@ public sealed class RunWaitingJobs
     private readonly Func<CancellationToken, Task<IReadOnlyList<string>>>? _releaseQuietWork;
     private readonly Func<QueueItem, IReadOnlyList<SaidByTheOwner>, string, string, CancellationToken, Task<string>>? _putLive;
     private readonly Func<CancellationToken, Task<IReadOnlyList<NewModels.NewModel>>>? _findNewModels;
+    private readonly Func<Func<bool>, CancellationToken, Task<string?>>? _makeGold;
     private readonly Action<string> _info;
     private readonly Action<string> _error;
 
@@ -87,8 +88,10 @@ public sealed class RunWaitingJobs
         Func<string, string?>? stepUp = null, Func<CancellationToken, Task<int>>? shortenNotes = null,
         Func<QueueItem, IReadOnlyList<SaidByTheOwner>, string, string, CancellationToken, Task<string>>? putLive = null,
         Func<CancellationToken, Task<IReadOnlyList<string>>>? releaseQuietWork = null,
-        Func<CancellationToken, Task<IReadOnlyList<NewModels.NewModel>>>? findNewModels = null)
+        Func<CancellationToken, Task<IReadOnlyList<NewModels.NewModel>>>? findNewModels = null,
+        Func<Func<bool>, CancellationToken, Task<string?>>? makeGold = null)
     {
+        _makeGold = makeGold;
         _findNewModels = findNewModels;
         _releaseQuietWork = releaseQuietWork;
         _putLive = putLive;
@@ -259,6 +262,8 @@ public sealed class RunWaitingJobs
         {
             _error($"{FunctionName}: what the owner already asked for could not be read: {ExceptionText.Of(exception)}");
         }
+        // Beside the managers' work, since neither waits on the other. decision-one-clock-for-each-interval-and-every-job-looks-first
+        var gold = MakeGoldAsync(clock, cancellationToken);
         // The asks first in line, since somebody waits on those.
         var did = await SideBySideAsync([.. asked, .. said, .. looks], body, clock, cancellationToken).ConfigureAwait(false);
         JsonArray Told(IEnumerable<string?> some) => new(some.OfType<string>().Select(one => (JsonNode)JsonValue.Create(one)).ToArray());
@@ -268,7 +273,25 @@ public sealed class RunWaitingJobs
             answer["alreadyAskedFor"] = saidDid;
         if (Told(did.Skip(asked.Count + said.Count)) is { Count: > 0 } looked)
             answer["looked"] = looked;
+        if (await gold.ConfigureAwait(false) is { } joined)
+            answer["gold"] = joined;
         return answer;
+    }
+
+    private async Task<string?> MakeGoldAsync(Stopwatch clock, CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (_makeGold is null || await _makeGold(() => clock.Elapsed < LastCallBegins, cancellationToken).ConfigureAwait(false) is not { } did)
+                return null;
+            _info($"{GoldMaking.ToolName}: {did}");
+            return did;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            _error($"{GoldMaking.ToolName}: the new Silver could not be looked back from: {ExceptionText.Of(exception)}");
+            return null;
+        }
     }
 
     // Each piece of work on its own, a few at once and the rest as those end; what each came to, in the order given, null for one this tick had no time for.

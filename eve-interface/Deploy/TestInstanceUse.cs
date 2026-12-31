@@ -459,7 +459,20 @@ public static class TestInstanceUse
         => $"{ChunkRechunking.CurrentRows} | where UserId == {KustoText.Quote(UserId)} and Rechunked >= {KustoText.Time(since)} and Subject == '' | project Chunk, BronzeKeys, TranscriptIds | order by Chunk asc";
 
     // Silver Follows Bronze on the copy, turned on for the one turn that tries it and off again, since a turn followed is not left for the learning run.
-    public static Call FollowBronze(bool on) => new(ConfigureAnswer.SetEnrichSettingsFunctionName, new JsonObject { ["silverFollowsBronze"] = on ? 1 : 0 }, SignedInFrom(OwnerPress.FromPage));
+    public static Call FollowBronze(bool on) => new(ConfigureAnswer.SetEnrichSettingsFunctionName, new JsonObject { ["silverFollowsBronze"] = on ? 1 : 0, ["goldOnSchedule"] = on ? 1 : 0 }, SignedInFrom(OwnerPress.FromPage));
+
+    // A tick of the copy's clock, as Data Factory calls it, for the Gold it makes of what was just followed.
+    public static Call Tick() => new("run_waiting_jobs", new JsonObject(), SignedInFrom(OwnerPress.FromPage));
+
+    // Null while nothing was looked back from. The copy's own clock may have got there first, so what is kept is read and not only what the tick answered.
+    public static (Outcome Outcome, string Detail)? JudgeClockedGold(int status, string body, IReadOnlyList<KustoRow> kept)
+    {
+        if (status != 200)
+            return (Outcome.Failed, $"the clock answered {status}: {OneLine(body)}");
+        string told = (OutputOf(body) as JsonObject)?["gold"]?.ToString() ?? string.Empty;
+        return told.Contains("failed", StringComparison.Ordinal) ? (Outcome.Failed, $"the clock's Gold: {told}")
+            : kept.Any(row => row.Number("Looks") > 0) ? (Outcome.Answered, $"the clock's Gold: {(told.Length > 0 ? told : "made by the copy's own clock")}") : null;
+    }
 
     // What follow_bronze said of the turns it followed, and the nodes it kept of them.
     public static string FollowedLinesQuery(DateTimeOffset since)
@@ -563,6 +576,15 @@ public static class TestInstanceUse
     // What follow_bronze runs, by file.
     private static readonly string[] FollowingFiles = ["SilverFunctions.cs", "SilverTools.cs", "SilverMaking.cs", "NodeTools.cs", "NodeMaking.cs", "NodeJudging.cs", "TurnClaims.cs", "PromptSteps.cs", "BoxTimes.cs", "TurnAverages.cs"];
 
+    // Made-up memories again: of those written since the clock was given Gold to make, only the ones in no Gold and not looked back from since.
+    public static string PretendDueQuery { get; } = PretendMemories + GoldMaking.DueQuery("u1", new DateTimeOffset(2026, 12, 3, 0, 0, 0, TimeSpan.Zero));
+
+    public static (Outcome Outcome, string Detail) JudgePretendDue(IReadOnlyList<KustoRow> rows)
+    {
+        string due = string.Join(", ", rows.Select(row => row.Text("Chunk")));
+        return (due == "written again since married, written again since compared" ? Outcome.Answered : Outcome.Failed, $"due by the clock: {due}");
+    }
+
     // Whether this try follows a turn: for a change to what follows one, or one whose files are not known, since it adds minutes.
     public static bool Follows(string? changedFiles) => string.IsNullOrWhiteSpace(changedFiles) || Touches(changedFiles, FollowingFiles);
 
@@ -614,7 +636,7 @@ public static class TestInstanceUse
     private static readonly string TakenDistilled = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes("perch|distilled and taken"))).ToLowerInvariant();
 
     // Made-up memories in place of the tables, each named for what it is and all with one vector, so a real cluster says which are looked back over.
-    public static string PretendGoldQuery { get; } = $"""
+    private static string PretendMemories { get; } = $"""
         let SilverChunks = datatable(UserId:string, SilverId:string, Subject:string, Chunk:string, Kind:string, BronzeKeys:dynamic, TranscriptIds:dynamic, ValidFrom:datetime, IsCurrent:bool, Rechunked:datetime)[
             'u1', 's1', '', 'the one looked back from', 'fact', dynamic(['b1']), dynamic(['t1']), datetime(2026-12-10), true, datetime(2026-12-10),
             'u1', 's2', '', 'in a Gold', 'fact', dynamic(['b2']), dynamic(['t2']), datetime(2026-12-01), true, datetime(2026-12-01),
@@ -642,7 +664,9 @@ public static class TestInstanceUse
             'u1', 's1', dynamic(['s3', 's4']), '', datetime(2026-12-11), 'u1', 's6', dynamic(['s1']), 'gone', datetime(2026-12-11)];
         let EntityVectors = union (SilverChunks | project Chunk), (GoldChunks | project Chunk) | distinct Chunk | project Entity = Chunk, Embedding = dynamic([1.0, 0.0]), Created = datetime(2026-12-12);
 
-        """ + GoldMaking.NearQuery("u1", "s1", again: false);
+        """;
+
+    public static string PretendGoldQuery { get; } = PretendMemories + GoldMaking.NearQuery("u1", "s1", again: false);
 
     private static readonly IReadOnlyList<string> LookedBackOver = ["called Rex now", "distilled", "ended and made again", "its Gold erased", "second version", "written again since compared", "written again since married"];
 

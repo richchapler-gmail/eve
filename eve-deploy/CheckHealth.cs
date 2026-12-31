@@ -199,9 +199,10 @@ public static class CheckHealth
         if (token is not null && TestInstanceUse.Marries(Environment.GetEnvironmentVariable("EVE_DEPLOY_FILES")))
             failed += await MarryAsync(credential, context, token, test);
         // Last, since a turn followed is not left for the learning run above.
-        if (token is not null && TestInstanceUse.Follows(Environment.GetEnvironmentVariable("EVE_DEPLOY_FILES")))
+        bool clocked = test && TestInstanceUse.Marries(Environment.GetEnvironmentVariable("EVE_DEPLOY_FILES"));
+        if (token is not null && (clocked || TestInstanceUse.Follows(Environment.GetEnvironmentVariable("EVE_DEPLOY_FILES"))))
         {
-            failed += await FollowATurnAsync(credential, context, token);
+            failed += await FollowATurnAsync(credential, context, token, clocked);
             // After it, since its line in Logs is what Silver's times are read from.
             failed += await AskBackAsync(context, TestInstanceUse.DrawTimes(), TestInstanceUse.JudgeTimes, token);
             failed += await AverageTodayAsync(credential, context);
@@ -551,6 +552,8 @@ public static class CheckHealth
                 var client = new DataExplorerClient(database.QueryUri, database.DatabaseName, credential, new SilentLog());
                 async Task<IReadOnlyList<maas.Data.KustoRow>> ReadAsync(string query) => maas.Data.KustoTable.Read(await client.QueryAsync(query, CancellationToken.None));
                 (outcome, detail) = TestInstanceUse.JudgePretendGold(await ReadAsync(TestInstanceUse.PretendGoldQuery));
+                var (due, dueDetail) = TestInstanceUse.JudgePretendDue(await ReadAsync(TestInstanceUse.PretendDueQuery));
+                (outcome, detail) = (due == TestInstanceUse.Outcome.Answered ? outcome : due, $"{detail}; {dueDetail}");
                 var ids = (await ReadAsync(TestInstanceUse.ToMarryQuery)).Select(row => row.Text("MemoryId") ?? string.Empty).ToList();
                 if (ids.Count == 0)
                     detail += "; every memory of the parrot is in a Gold already";
@@ -701,7 +704,7 @@ public static class CheckHealth
     private static readonly TimeSpan SwitchWait = TimeSpan.FromSeconds(70);
 
     // A turn told to the copy with Silver Follows Bronze on, and the nodes made of it by themselves read back. decision-silver-follows-bronze
-    private static async Task<int> FollowATurnAsync(TokenCredential credential, DeployContext context, string token)
+    private static async Task<int> FollowATurnAsync(TokenCredential credential, DeployContext context, string token, bool clocked)
     {
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var (outcome, detail) = (TestInstanceUse.Outcome.Failed, string.Empty);
@@ -728,6 +731,20 @@ public static class CheckHealth
                     continue;
                 (outcome, detail) = verdict;
                 break;
+            }
+            if (clocked && outcome == TestInstanceUse.Outcome.Answered)
+            {
+                (outcome, string silver) = (TestInstanceUse.Outcome.Failed, detail);
+                detail = $"{silver}; the clock looked back from none of its Silver";
+                for (var since = watch.Elapsed; watch.Elapsed - since < BronzeWait;)
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(10));
+                    (status, body) = await CallAsync(context, TestInstanceUse.Tick(), token);
+                    if (TestInstanceUse.JudgeClockedGold(status, body, maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.GoldKeptQuery(said), CancellationToken.None))) is not { } gold)
+                        continue;
+                    (outcome, detail) = (gold.Outcome, $"{silver}; {gold.Detail}");
+                    break;
+                }
             }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)

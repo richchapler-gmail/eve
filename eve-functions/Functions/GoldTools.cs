@@ -70,7 +70,45 @@ public sealed class GoldTools
         if (fresh.Count == 0)
             return Said(named.Count == 0 ? "They have no Silver yet, so there is nothing to marry." : "No Silver of theirs now has any of these ids, each is in a Gold already, or each holds both their words and eve's.");
         var sent = prompts.Select(prompt => prompt.For(person) with { Job = size is null ? prompt.Job : JobModels.AtSize(size) }).ToList();
+        var (answers, made) = await MakeAsync(userId, fresh, sent, pairs, keep, byClock: false, () => true, cancellationToken).ConfigureAwait(false);
+        return new JsonObject { ["message"] = $"{fresh.Count} Silver looked back from, {made} Gold made, {(keep ? "kept" : "shown and not kept")}, {PromptTable.Used(prompts)}", ["memories"] = answers };
+    }
 
+    // Private, run by Data Factory's clock through run_waiting_jobs: the Silver made since Gold On A Schedule was turned on, a few a tick, the longest waiting first, each looked back from once.
+    // What it did in a line, null when it is off or nothing is new, when no model is asked. `more` says whether the tick has time to begin another.
+    public async Task<string?> MakeDueAsync(Func<bool> more, CancellationToken cancellationToken)
+    {
+        var on = RecallRankSetting.GoldOnSchedule.Read(await _query(RecallRankSetting.GoldOnSchedule.LiveQuery, cancellationToken).ConfigureAwait(false));
+        if (on is not { Value: >= 1, Timestamp: { } turnedOn })
+            return null;
+        var since = turnedOn > _now() - GoldMaking.MostWaited ? turnedOn : _now() - GoldMaking.MostWaited;
+        var people = (await _query(GoldMaking.PeopleQuery(since), cancellationToken).ConfigureAwait(false)).Select(row => row.Text("UserId") ?? string.Empty).Where(id => id.Length > 0).ToList();
+        if (people.Count == 0)
+            return null;
+        var prompts = PromptTable.InUse(PromptTable.GoldChunk, await _prompts(cancellationToken).ConfigureAwait(false));
+        if (prompts.Count == 0)
+            return PromptTable.NoneInUse(PromptTable.GoldChunk);
+        var (looked, made, failed) = (0, 0, new List<string>());
+        foreach (string userId in people)
+        {
+            if (!more())
+                break;
+            var due = GoldMaking.Read(await _query(GoldMaking.DueQuery(userId, since), cancellationToken).ConfigureAwait(false), 1);
+            if (due.Count == 0)
+                continue;
+            var pairs = GoldMaking.ReadPairs(await _query(GoldMaking.PairsQuery(userId), cancellationToken).ConfigureAwait(false));
+            string person = (await _query(TurnSummary.PersonNameQuery(userId), cancellationToken).ConfigureAwait(false)).Select(row => row.Text("Name")?.Trim()).FirstOrDefault(name => name is { Length: > 0 }) ?? "the person";
+            var (answers, golds) = await MakeAsync(userId, due, prompts.Select(prompt => prompt.For(person)).ToList(), pairs, keep: true, byClock: true, more, cancellationToken).ConfigureAwait(false);
+            looked += answers.Count;
+            made += golds;
+            failed.AddRange(answers.Select(answer => answer?["message"]?.ToString() ?? string.Empty).Where(message => message.StartsWith(GoldMaking.FailedPrefix, StringComparison.Ordinal)));
+        }
+        return looked == 0 ? null : $"{looked} Silver looked back from, {made} Gold kept, {PromptTable.Used(prompts)}{(failed.Count == 0 ? string.Empty : $"; {failed.Count} failed and will be taken again: {failed[0]}")}";
+    }
+
+    // Each memory looked back from in turn, and how many Golds came of it.
+    private async Task<(JsonArray Answers, int Made)> MakeAsync(string userId, IReadOnlyList<GoldMaking.Source> fresh, IReadOnlyList<ModelPrompt> sent, IReadOnlyList<GoldMaking.Pair> pairs, bool keep, bool byClock, Func<bool> more, CancellationToken cancellationToken)
+    {
         var answers = new JsonArray();
         // Every memory married in this call, by its id, with the Gold it is in now.
         var married = new Dictionary<string, GoldMaking.Source>(StringComparer.Ordinal);
@@ -80,6 +118,8 @@ public sealed class GoldTools
             => married.Values.FirstOrDefault(gold => gold.Id == pairId) ?? GoldMaking.Read(await _query(GoldMaking.PairQuery(userId, pairId), cancellationToken).ConfigureAwait(false), 1).FirstOrDefault();
         foreach (var memory in fresh)
         {
+            if (!more())
+                break;
             // The one a new memory was just married with has its Gold; asking again from its side would make the same one twice.
             if (married.ContainsKey(memory.Id))
             {
@@ -97,7 +137,10 @@ public sealed class GoldTools
                 if (near.Count > 0)
                     (steps, draft, sources) = await MarryAsync(_ask, userId, sources, sent, [.. pairs, .. married.Values.Select(each => new GoldMaking.Pair(each.Who, each.Subject, each.Topic)).Where(pair => GoldMaking.IsPair(pair.Subject, pair.Topic))], OfPairAsync, cancellationToken).ConfigureAwait(false);
                 var gold = GoldMaking.Stands(draft) ? GoldMaking.Married(userId, sources, draft) : null;
-                if (keep && near.Count > 0)
+                if (byClock && gold is { Named: false })
+                    (draft, gold) = (draft with { Dropped = "it was given no subject and topic" }, null);
+                // One with nothing close is written too, or the clock would take it up again every tick.
+                if (keep)
                     await KeepAsync(userId, sources, draft, gold, _model(sent[^1]), cancellationToken).ConfigureAwait(false);
                 one = GoldMaking.Json(sources, steps, draft, gold);
                 one["message"] = gold is not null ? $"Married with {draft.Sources.Count - 1}" : GoldMaking.WhyNone(sources, draft);
@@ -117,7 +160,7 @@ public sealed class GoldTools
             one["seconds"] = Math.Round(clock.Elapsed.TotalSeconds, 1);
             answers.Add((JsonNode)one);
         }
-        return new JsonObject { ["message"] = $"{fresh.Count} Silver looked back from, {made} Gold made, {(keep ? "kept" : "shown and not kept")}, {PromptTable.Used(prompts)}", ["memories"] = answers };
+        return (answers, made);
     }
 
     // The Gold, the end of each Gold it took in, its vector and the look back that was paid for, in one send or not at all. A look back that married nothing is written too, so it isn't paid for twice.
