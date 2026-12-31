@@ -508,7 +508,7 @@ public sealed class InstructionsTabTests
 
         Assert.True(refusal == refused, equivalenceClass + ": " + refused);
         Assert.True(refusal is not null || commands.Single().Contains($"\"{HeuristicStages.Chunk}\"", System.StringComparison.Ordinal), equivalenceClass);
-        Assert.Equal((0, 2, 0), (RecallRankSetting.BronzePadding.Count([]), RecallRankSetting.SilverPaddingBefore.Count([]), RecallRankSetting.SilverPaddingAfter.Count([])));
+        Assert.Equal((1, 2, 0), (RecallRankSetting.BronzePadding.Count([]), RecallRankSetting.SilverPaddingBefore.Count([]), RecallRankSetting.SilverPaddingAfter.Count([])));
     }
 
     // A retired version and an empty one are not in force, so the tab and the packing never see them.

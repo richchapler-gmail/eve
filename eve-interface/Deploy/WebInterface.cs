@@ -4153,20 +4153,21 @@ async function newQuestionSetVersion() {
 // A tier's rules, drawn by the page. The prompts in its box are read from what is in use; the rows are examples, about people and places that are made up.
 const RULE_PICTURES = {
   "Bronze Chunk": {
-    says: "One message, cut into single things.", facts: [["Type", "event-driven"], ["Padding", "0 prior turns"]], columns: ["transcript id"],
-    said: "Juniper loves to chase squirrels. She ran a million miles an hour, so I'm fixing the fence Saturday. Popcorn is good. Is the vet open Friday? Okay, thanks.",
+    says: "One message, cut into single things.", facts: [["Type", "event-driven"], ["Padding", "1 prior turn"]], columns: ["transcript id"],
+    said: "Yes, that one too. Juniper loves to chase squirrels. She ran a million miles an hour, so I'm fixing the fence Saturday. Popcorn is good. Is the vet open Friday? Okay, thanks.",
     sides: ["What was said", "What the prompts say", "Bronze"], from: "", rows: [
+      ["Yes, that one too.", "a **preference**: the turn before asked about the red collar, so that is what \"that one\" is", "Alex wants the red collar too.", true],
       ["Juniper loves to chase squirrels.", "a **fact**", "Alex says Juniper loves to chase squirrels.", true],
       ["She ran a million miles an hour,", "**figurative**, with something true in it, so both are kept", "Alex says Juniper ran very fast.\nBeside it, marked figurative: the words as they were said.", true],
       ["so I'm fixing the fence Saturday.", "a **plan**", "Alex plans to fix the fence on Saturday.", true],
       ["Popcorn is good.", "an **opinion**", "Alex says popcorn is good.", true],
       ["Is the vet open Friday?", "a **question**: kept, never recalled", "Alex asked if the vet is open on Friday.", true],
       ["Okay, thanks.", "filler", "nothing kept", false]],
-    ends: ["Fast, and it may be wrong", "One who, one verb, one what. Nothing is looked up and nothing is checked: that is Silver's job."] },
+    ends: ["Fast, and it may be wrong", "One who, one verb, one what. The one turn before is read only to tell what words like \"that\" point to, and nothing is kept from it. Nothing is checked: that is Silver's job."] },
   "Silver Chunk": {
     says: "What is worth a month, told so it stands alone.", facts: [["Type", "event-driven"], ["Padding", "2 prior turns"]], columns: ["bronze chunk id", "transcript id"],
     sides: ["Bronze, or a first try", "What the prompts say", "Silver"], from: "Bronze", rows: [
-      ["Alex says she is afraid of thunder.", "**Find** it, then **Write** it: the turn before says \"she\" is Juniper", "Alex said on December 30, 2026 that Juniper is afraid of thunder.", true],
+      ["Alex says she is afraid of thunder.", "**Find** it, then **Write** it: two turns back says \"she\" is Juniper", "Alex said on December 30, 2026 that Juniper is afraid of thunder.", true],
       ["Alex plans to fix the fence on Saturday.", "**Write**: Saturday becomes its date", "Alex said on December 30, 2026 that he plans to fix the fence on January 2, 2027.", true],
       ["A first try: Alex fixed the fence.", "**Is It Really So** refuses it, he only planned to; **Rewrite** puts it right", "the same memory as the one above", true],
       ["A first try: Eve plans to fix the fence.", "**Who, What, When** refuses it, the name is wrong; **Rewrite** puts it right", "the same memory again", true],
