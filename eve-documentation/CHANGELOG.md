@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-30 · Build 1.2026.1230.1846 · Deploy: Copies Forget Tried Columns
+### 2026-12-30 · Build 1.2026.1230.1848 · Deploy: Copies Forget Tried Columns
 
 Queue item q-891a7d2024. A change that adds a column to a table the Event Hub feeds leaves that column on the test copy it was tried on, and until it is live every other change tried there failed at Data Explorer Schema, with 71 of 112 rows not attempted: five tries turned back between 5 and 7 PM Central on December 30. The schema script sets the table's update policy, which Data Explorer refuses while the table holds a column the policy's function does not write, and the row that would drop the column comes after. On a test copy alone, whose rows are made up, a column the branch does not declare is now dropped before the script, and the table's routing function declared again at once (LeftoverCommands). The live eve is not touched: there a column nobody declares still waits for the owner.
 A failed schema script now leads with the command that failed, where Data Explorer's own words used to fill the line, and its whole message is in the deploy's log.
