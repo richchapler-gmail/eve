@@ -2,11 +2,17 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-30 · Build 1.2026.1230.1908 · Interface: Three Flows, Three Tabs
+### 2026-12-30 · Build 1.2026.1230.1916 · Interface: Three Flows, Three Tabs
 
 Queue item q-fd7e49e6f1. A conversation is three flows and each has its tab: Prompt Response, which was Recall, then Chunk Creation and Node Creation. Bronze is made once the answer is given, of both sides at once, so the last two begin with one Prompt Response box, what was said and what was answered and nothing of how; spelling correction stays on the prompt's own flow. A tier's prompts are drawn as they run: one under another with an arrow between, since each waits for the one before; how many memories a prompt read side by side; what goes back through the checks once it is rewritten; and what they made beside them. What somebody said stands in a pill as a chunk does, its marked words dark enough to read in Light; what was typed and its spelling correction have half of their box each; and every box of Prompt Response is one width. Thresholding is no box of its own: Scoring says at its top what a memory must reach, and one that did not is struck through with why beneath it. Bronze Node says that only his words go on to Silver and the response's stay in Bronze, where a search finds them. Overview has the two lines from Response to Bronze that the Recall Rule Set has and it left out.
 Diagram: on the Recall Rule Set, Scoring holds what Thresholding said and Thresholding is gone; Shuffle, Pack Prompt and Response stand one place to the left. On the owner's words.
 Substrate: Azure unchanged; Data Explorer unchanged; page script; one browser test extended.
+### 2026-12-30 · Build 1.2026.1230.1842 · Error: Recall In Two Reads
+
+Queue item q-9611de3b4e. Build 1.2026.1230.1723 made recall about a quarter quicker, still 1.9 to 2.7 seconds a prompt. Timed part by part over the owner's own memories, two parts were long. Every current Gold and Silver memory was scored before the nodes said which few mattered, about 0.6 seconds whatever was asked. And everything after the memories were found took 0.6 seconds for a prompt of one word, 1.6 for five and 1.9 for eleven, where a copy holding one memory took 0.4: Data Explorer plans a kept name again wherever it is used, with each word's whole vector in it.
+So the search is two reads. The first matches the prompt's words to nodes; the second is given those nodes by name, holds no word's vector, finds what they lead to, and only then scores the Gold and Silver among it. Words close to no node ask for no memories. The rows are meant to be the same, which is read live with the three prompts on the item. With Recall Through Nodes off the query is unchanged. try_recall's timed list gives both reads, and Whole is the two together.
+Diagram: the Recall Rule Set draws Match Nodes, Pull Associated, then Scoring, and the two reads run in that order; no change.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 60 lines more; tests 1 case more and five changed.
 
 ### 2026-12-30 · Build 1.2026.1230.1835 · Interface: Every Prompt Timed
 
