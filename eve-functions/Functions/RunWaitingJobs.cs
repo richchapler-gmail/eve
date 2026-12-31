@@ -72,6 +72,7 @@ public sealed class RunWaitingJobs
     private readonly Func<CancellationToken, Task<int>>? _shortenNotes;
     private readonly Func<CancellationToken, Task<IReadOnlyList<string>>>? _releaseQuietWork;
     private readonly Func<QueueItem, IReadOnlyList<SaidByTheOwner>, string, string, CancellationToken, Task<string>>? _putLive;
+    private readonly Func<CancellationToken, Task<IReadOnlyList<NewModels.NewModel>>>? _findNewModels;
     private readonly Action<string> _info;
     private readonly Action<string> _error;
 
@@ -85,8 +86,10 @@ public sealed class RunWaitingJobs
         IReadOnlyList<ManagerJob>? looks = null, Func<JsonObject, CancellationToken, Task<JsonNode?>>? readCosts = null, Func<JsonObject, CancellationToken, Task<JsonNode?>>? readLogs = null,
         Func<string, string?>? stepUp = null, Func<CancellationToken, Task<int>>? shortenNotes = null,
         Func<QueueItem, IReadOnlyList<SaidByTheOwner>, string, string, CancellationToken, Task<string>>? putLive = null,
-        Func<CancellationToken, Task<IReadOnlyList<string>>>? releaseQuietWork = null)
+        Func<CancellationToken, Task<IReadOnlyList<string>>>? releaseQuietWork = null,
+        Func<CancellationToken, Task<IReadOnlyList<NewModels.NewModel>>>? findNewModels = null)
     {
+        _findNewModels = findNewModels;
         _releaseQuietWork = releaseQuietWork;
         _putLive = putLive;
         _shortenNotes = shortenNotes;
@@ -222,6 +225,14 @@ public sealed class RunWaitingJobs
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             _error($"{FunctionName}: the month's Claude spending could not be watched, and is looked at again tomorrow: {ExceptionText.Of(exception)}");
+        }
+        try
+        {
+            await WatchNewModelsAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            _error($"{NewModels.FunctionName}: whether a newer model is out could not be read, and is looked at again tomorrow: {ExceptionText.Of(exception)}");
         }
         // One manager's trouble is said and leaves the next its turn.
         var looks = new List<(string Named, Work Work)>();
@@ -365,6 +376,32 @@ public sealed class RunWaitingJobs
         if (Refused(await _setItem(warning, cancellationToken).ConfigureAwait(false)) is { Length: > 0 } refused)
             throw new InvalidOperationException($"the queue did not save the warning: {refused}");
         await _store.WriteAsync(told, "{}", null, cancellationToken).ConfigureAwait(false);
+    }
+
+    // Looked at once a day, and each new model is put on the queue once, however long it takes to be tried.
+    private async Task WatchNewModelsAsync(CancellationToken cancellationToken)
+    {
+        if (_findNewModels is null)
+            return;
+        var today = ManagerJobs.Local(_now());
+        string looked = $"new-models-{today.ToString("yyyyMMdd", CultureInfo.InvariantCulture)}";
+        if (await _store.ReadAsync(looked, cancellationToken).ConfigureAwait(false) is not null
+            || await _store.WriteAsync(looked, "{}", null, cancellationToken).ConfigureAwait(false) is null)
+            return;
+        var found = await _findNewModels(cancellationToken).ConfigureAwait(false);
+        // One line a day, so a look that stopped happening can be told from one that found nothing.
+        if (found.Count == 0)
+            _info($"{NewModels.FunctionName}: no newer model is out than those in use");
+        foreach (var model in found)
+        {
+            string told = $"new-model-told-{model.Id}";
+            if (await _store.ReadAsync(told, cancellationToken).ConfigureAwait(false) is not null)
+                continue;
+            if (Refused(await _setItem(NewModels.Item(model, today), cancellationToken).ConfigureAwait(false)) is { Length: > 0 } refused)
+                throw new InvalidOperationException($"the queue did not save that {model.Id} is out: {refused}");
+            await _store.WriteAsync(told, "{}", null, cancellationToken).ConfigureAwait(false);
+            _info($"{NewModels.FunctionName}: {model.Id} is out and newer than {model.InPlaceOf}, so it is on the queue to be tried");
+        }
     }
 
     private Work AskedWork(ManagerAsk ask) => new(ManagerJobs.Security, ask.Id, ask.Pull, $"reading of #{ask.Pull}", "verdict",

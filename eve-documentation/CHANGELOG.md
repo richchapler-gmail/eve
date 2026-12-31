@@ -17,6 +17,18 @@ Queue item q-fd7e49e6f1. A conversation is three flows and each has its tab: Pro
 Diagram: on the Recall Rule Set, Scoring holds what Thresholding said and Thresholding is gone; Merge, which was Shuffle, Pack Prompt and Response stand one place to the left; Pull Associated says it shows each node's score. On the owner's words.
 Substrate: Azure unchanged; Data Explorer unchanged; page script; one browser test extended.
 
+### 2026-12-30 · Build 1.2026.1230.1908 · Memory: Newer Models Found
+
+Queue item q-4671298bbc. Each of eve's jobs asks for a size, Small, Medium or Large, and runs the newest Haiku, Sonnet or Opus; but the newest was only the newest in deploy-manifest.json, so a new one waited until somebody noticed it. Once a day run_waiting_jobs now reads Anthropic's own list of models, which costs nothing and asks no model (NewModels, find_new_models). A newer one of a kind in use is put on eve's queue once, due that day, with what to do: read its price, add it, try it on a test copy, say so in What's New. It isn't switched to by itself, since a new model goes on a test copy first and a price is never guessed. A list that can't be read, or that holds none of a kind, is an error in Logs and never read as nothing new. On December 30 the three in use, Haiku 5.5, Sonnet 5.6 and Opus 5.6, are the newest on Anthropic's own page. The judge stays held where it is.
+Diagram: no box touched; run_waiting_jobs is drawn, and what it looks at once a day is not.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 110 lines more; tests 2 more (8 cases), one extended.
+
+### 2026-12-30 · Build 1.2026.1230.1913 · Deploy: Failed Script Names Itself
+
+Queue item q-891a7d2024, what 1.2026.1230.1835 left of it. When Data Explorer refuses the schema script, the failure now leads with the command that failed, where Data Explorer's own words used to fill the line and cut the table's name off, and the whole message is in the deploy's log. Five tries were turned back on December 30 before anybody could read which table it was.
+Diagram: no box touched.
+Substrate: Azure unchanged; Data Explorer unchanged; code 5 lines more; tests 1 case more.
+
 ### 2026-12-30 · Build 1.2026.1230.1900 · Interface: One Tabs Primitive
 
 Queue item q-0f2230ab98. Every row of tabs is drawn by one function, tabsPrimitive, beside the Button Primitive, and a tab wears an icon from the same set the buttons use. The ten rows that were written by hand are places filled from one table, TABS; Documentation's thirteen tabs have icons too. The Diagrams page's have none, since they are whatever pages the file holds. Interface has a tab, Tabs, that shows it. A tab's words no longer break in two: a row too wide for a desk goes on to a second line, and on a phone it scrolls sideways as before. A test lets no row be written by hand, and finds a tab with no icon or two in a row that wear the same.
