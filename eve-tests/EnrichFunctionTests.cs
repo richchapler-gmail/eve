@@ -1096,6 +1096,8 @@ public sealed class EnrichFunctionTests
         // A Bronze node with a better one made from it that matched too is left to it, where the nodes are matched and where they lead; so is a Bronze memory.
         Assert.Contains("| sort by Key asc, NodeTier asc | where not(NodeTier == 2 and Theirs and Key == prev(Key))", nodes, StringComparison.Ordinal);
         Assert.Contains("| summarize Takes = countif(Taken) by Words, NodeTier, TranscriptId, Theirs, Key | where Takes == 0", query, StringComparison.Ordinal);
+        // A saying silver called no thing leads to no memory.
+        Assert.Contains($"| where NodeTier == 2 {maas.Data.NodeJudging.LeaveOutSaid("Words")})", query, StringComparison.Ordinal);
         Assert.Contains("| extend Best = row_rank_dense(Tier, Key != prev(Key)) | where Tier < 2 or Best == 1", query, StringComparison.Ordinal);
         Assert.Equal([("dogs", "Silver", 0, "dogss"), ("dogs", "Bronze", 3, ""), ("lake", "Silver", 0, "lakes"), ("lake", "Bronze", 3, "")], Matched(asked).Nodes.Select(node => (node.Node, node.Tier, node.Said, string.Join(",", node.Behind))));
         // The memories' read is given the nodes by name and no word's vector, and scores no Gold or Silver but those led to.

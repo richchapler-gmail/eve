@@ -226,7 +226,7 @@ public sealed class GraphNodesReader
     // One person's nodes are read from Nodes itself, since the view's first and last seen are everyone's.
     public string BuildNodesQuery() => _userIds is null ? BuildEveryonesNodesQuery() : $@"{GraphUserScope.TurnsLet(_userIds, _transcriptsTable)}{GraphTiers.TakenLet(_userIds)}{_nodesTable}
 {GraphUserScope.SpokenByUser}
-{GraphUserScope.Where(_userIds)}{ExcludedWordsTable.LeaveOut("NodeId")}{NodeJudging.LeaveOut("NodeId")}
+{GraphUserScope.Where(_userIds)}{NodeJudging.Standing}
 | extend Word = NodeId{GraphTiers.DrawAs("NodeId", "Rank")}{GraphUserScope.Join(_joined, "NodeId")}
 | summarize Rank = max(Rank), Words = make_set(Word), Turns = tolong(dcount(TranscriptId)), Occurrences = tolong(count()), HasUser = max(toint(isempty(Author) or tolower(Author) == ""user"")), HasEve = max(toint(tolower(Author) == ""eve"")), First = min(Created), Last = max(Created) by Id = NodeId
 | extend Author = case(HasUser == 1 and HasEve == 1, ""Both"", HasEve == 1, ""Eve"", HasUser == 1, ""User"", ""Unknown"")
@@ -234,7 +234,7 @@ public sealed class GraphNodesReader
 | order by name asc";
 
     private string BuildEveryonesNodesQuery() => $@"let authors = {_nodesTable}
-{GraphUserScope.SpokenByUser}{ExcludedWordsTable.LeaveOut("NodeId")}
+{GraphUserScope.SpokenByUser}{NodeJudging.Standing}
 | summarize Turns = dcount(TranscriptId), Occurrences = count(), HasUser = max(toint(isempty(Author) or tolower(Author) == ""user"")), HasEve = max(toint(tolower(Author) == ""eve"")) by Id = NodeId;
 {_nodesView}
 | join kind=inner authors on Id
@@ -247,7 +247,7 @@ public sealed class GraphNodesReader
     public string BuildNodeTurnsQuery(string name, IReadOnlyList<string>? words = null) => $@"{GraphUserScope.TurnsLet(_userIds, _transcriptsTable)}{GraphTiers.TakenLet(_userIds)}let turnIds = {_nodesTable}
 | where NodeId in ({GraphUserScope.Words(words ?? [name])})
 {GraphUserScope.SpokenByUser}
-{GraphUserScope.Where(_userIds)}{(_userIds is null ? string.Empty : NodeJudging.LeaveOut("NodeId") + GraphTiers.DrawAs("NodeId"))}{GraphUserScope.Join(_joined, "NodeId")}
+{GraphUserScope.Where(_userIds)}{NodeJudging.Standing}{(_userIds is null ? string.Empty : GraphTiers.DrawAs("NodeId"))}{GraphUserScope.Join(_joined, "NodeId")}
 | where NodeId == {KustoText.Quote(name)}
 | distinct TurnId = TranscriptId;
 turnIds

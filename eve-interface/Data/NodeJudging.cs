@@ -62,9 +62,18 @@ public static class NodeJudging
             $"    | where Parts > 1 | project NodeId, Unsure = Other * {OtherOnceIn.ToString(CultureInfo.InvariantCulture)} >= Noun + Other);",
             "let Waiting = Mentions | join kind=leftanti Judged on NodeId, TranscriptId | lookup kind=leftouter Both on NodeId;");
 
-    // Leaves out each word the person said in a turn where it was judged no thing, wherever the graph is drawn; column holds the word.
-    public static string LeaveOut(string column)
-        => $"\n| join kind=leftanti ({EveTables.NodeVerdicts} | summarize arg_max(Judged, IsThing) by NodeId, TranscriptId | where IsThing == false | project {column} = NodeId, TranscriptId) on {column}, TranscriptId";
+    // Leaves out each word the person said in a turn where it was judged no thing; column holds the word, and Theirs whether they said it. Only their own words are judged, so eve's
+    // saying of one in that turn stays.
+    public static string LeaveOutSaid(string column)
+        => $"| join kind=leftanti ({EveTables.NodeVerdicts} | summarize arg_max(Judged, IsThing) by NodeId, TranscriptId | where IsThing == false | project {column} = NodeId, TranscriptId, Theirs = true) on {column}, TranscriptId, Theirs";
+
+    private static string LeaveOut(string column) => $"\n| extend Theirs = isempty(Author) or Author =~ '{TranscriptLanes.UserAuthor}'\n{LeaveOutSaid(column)}";
+
+    // The one place that says which words of Nodes and which lines of Edges stand, for the graph and for recall alike: none the person excluded, and none silver called no thing.
+    // decision-silver-controls-the-quality-of-bronze
+    public static string Standing { get; } = ExcludedWordsTable.LeaveOut("NodeId") + LeaveOut("NodeId");
+
+    public static string StandingEdges { get; } = ExcludedWordsTable.LeaveOutEdges + LeaveOut("SourceId") + LeaveOut("TargetId");
 
     // How much there is to judge, counted with no model, so what a pass costs is known before it runs.
     public static string CountQuery(string userId)

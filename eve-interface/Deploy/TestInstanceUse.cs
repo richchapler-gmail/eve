@@ -388,7 +388,7 @@ public static class TestInstanceUse
     // words, one taken apart since, one of another person's, and a word judged no thing.
     private const string PretendGraph = """
         let Transcripts = datatable(UserId:string, Payload:dynamic, TranscriptId:string)['u1', dynamic({}), 't1', 'u1', dynamic({}), 't2', 'u2', dynamic({}), 't3'];
-        let Nodes = datatable(NodeId:string, TranscriptId:string, Author:string, Created:datetime)['knob', 't1', 'User', datetime(2026-12-01), 'coat', 't1', 'User', datetime(2026-12-01), 'fall', 't1', 'User', datetime(2026-12-01),
+        let Nodes = datatable(NodeId:string, TranscriptId:string, Author:string, Created:datetime)['knob', 't1', 'User', datetime(2026-12-01), 'coat', 't1', 'User', datetime(2026-12-01), 'fall', 't1', 'User', datetime(2026-12-01), 'fall', 't1', 'Eve', datetime(2026-12-01),
             'button', 't2', 'User', datetime(2026-12-02), 'coat', 't2', 'User', datetime(2026-12-02), 'lamp', 't2', 'User', datetime(2026-12-02), 'coat', 't3', 'User', datetime(2026-12-03)];
         let Edges = datatable(SourceId:string, TargetId:string, Type:string, TranscriptId:string, Author:string, Created:datetime)['knob', 'coat', 'on', 't1', 'User', datetime(2026-12-01), 'fall', 'coat', 'on', 't1', 'User', datetime(2026-12-01),
             'button', 'coat', 'on', 't2', 'User', datetime(2026-12-02)];
@@ -439,21 +439,21 @@ public static class TestInstanceUse
         return (found == "drawn button Gold of button+coat+knob, lamp Bronze of lamp, 0 lines; due new; close close" ? Outcome.Answered : Outcome.Failed, found);
     }
 
-    // Recall's read of the nodes over the same made-up graph, with a vector for each word: a knob is close to a button and a fall to nothing asked.
+    // Recall's read of the nodes over the same made-up graph, with a vector for each word: a knob and a fall are close to a button.
     private static readonly NodeRecall.Asked PretendAsked = NodeRecall.Asked.Of([new PromptWord("button", "noun", new JsonArray(1.0, 0.0), string.Empty), new PromptWord("coat", "noun", new JsonArray(0.0, 1.0), string.Empty)], 0.7);
 
     public static string MatchedNodesQuery { get; } = PretendGraph + """
-        let EntityVectors = datatable(Entity:string, Embedding:dynamic)['button', dynamic([1, 0]), 'knob', dynamic([1, 0]), 'light', dynamic([1, 0]), 'coat', dynamic([0, 1]), 'jacket', dynamic([0, 1]), 'lamp', dynamic([0.6, 0.8]), 'fall', dynamic([-1, 0])];
+        let EntityVectors = datatable(Entity:string, Embedding:dynamic)['button', dynamic([1, 0]), 'knob', dynamic([1, 0]), 'light', dynamic([1, 0]), 'coat', dynamic([0, 1]), 'jacket', dynamic([0, 1]), 'lamp', dynamic([0.6, 0.8]), 'fall', dynamic([1, 0])];
 
         """ + NodeRecall.MatchedQuery(PretendAsked, "u1");
 
-    // A saying is left to the matched node it was made from, though the two are different words; one whose better node was taken apart stands for itself.
+    // A saying is left to the matched node it was made from, though the two are different words; one whose better node was taken apart stands for itself. A word judged no thing is eve's saying of it alone.
     public static (Outcome Outcome, string Detail) JudgeMatchedNodes(IReadOnlyList<KustoRow> rows)
     {
         var nodes = new NodeRecall.Matches(PretendAsked, rows.Select(row => new JsonObject { [NodeRecall.PathColumn] = row.Text(NodeRecall.PathColumn) }).ToList()).Nodes;
         string matched = string.Join(", ", nodes.OrderBy(node => node.Node, StringComparer.Ordinal).Select(node => $"{node.Node} {node.Tier} {string.Join("+", node.Behind.Order(StringComparer.Ordinal))} {node.Said} at {string.Join("/", node.Scores)}"));
-        return matched == "button Silver button+knob 0 at 1/0, coat Bronze  2 at 0/1, lamp Bronze  1 at 0.6/0.8"
-            ? (Outcome.Answered, "a Silver node matched in place of the two words it was made from, and each other word as often as it was said")
+        return matched == "button Silver button+knob 0 at 1/0, coat Bronze  2 at 0/1, fall Bronze  1 at 1/0, lamp Bronze  1 at 0.6/0.8"
+            ? (Outcome.Answered, "a Silver node matched in place of the two words it was made from, and each other word as often as it was said, but for the saying judged no thing")
             : (Outcome.Failed, $"the nodes matched wrong: {matched}");
     }
 
@@ -525,7 +525,7 @@ public static class TestInstanceUse
         var steps = stepRows.Select(PromptSteps.Read).ToList();
         if (lines.Count == 0 || nodes.Count == 0 || new[] { PromptTable.SilverChunk, PromptTable.SilverNode }.Any(tier => steps.All(step => step.Tier != tier.Name)))
             return null;
-        string did = string.Join(", ", steps.Select(step => $"{step.Prompt} {step.Outcome}{(step.Words.Count > 0 ? $" [{string.Join(", ", step.Words.Select(word => $"{word.Text} {word.Outcome}"))}]" : string.Empty)}"));
+        string did = string.Join(", ", steps.Select(step => $"{step.Prompt} {step.Outcome}{(step.Outcome == PromptSteps.Dropped && step.Tier == PromptTable.SilverChunk.Name ? $" with {step.BronzeKeys.Count} Bronze" : string.Empty)}{(step.Words.Count > 0 ? $" [{string.Join(", ", step.Words.Select(word => $"{word.Text} {word.Outcome}"))}]" : string.Empty)}"));
         bool whole = steps.All(step => step.Outcome.Length > 0 && step.Asked is { Milliseconds: > 0 } && step.Place > 0 && step.TranscriptIds.Count > 0 && (step.Tier != PromptTable.SilverNode.Name || step.Words.All(word => word.Text.Length > 0 && word.Outcome.Length > 0) && step.Words.Count > 0));
         string kept = string.Join(", ", nodes.Select(row => $"{row.Text("Words")} {row.Text("Type")} [{row.Strings("BronzeNodeIds").Count} Bronze, {row.Strings("ChunkIds").Count} chunks]"));
         return (whole && nodes.All(row => row.Strings("BronzeNodeIds").Count > 0 && row.Strings("TranscriptIds").Count > 0) ? Outcome.Answered : Outcome.Failed, $"{nodes.Count} Silver nodes made by themselves: {kept}; {steps.Count} steps, {steps.Count(step => step.Asked is not null)} of them timed: {did}; {said}");

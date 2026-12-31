@@ -2,6 +2,16 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-31 · Build 1.2026.1231.715 · Memory: Refused Words Stay Out
+
+Queue item q-a344e6f88c, Silver, Quality Cop, its first piece: the owner's ruling of December 31 that what Silver turns down, Bronze no longer remembers, for words. Memories come next.
+Recall no longer matches a word in the turn where Silver called it no thing, such as "way" in "by the way". The graph's page already left such a word out, and recall went on matching it and pulling what stood on it. It goes by the word and its turn, never by the word everywhere, and only for the owner's own saying of it, which is all Silver reads.
+One rule in NodeJudging now says which words and lines stand, for the page, get_graph, a pressed node or line, the kinds and recall, and one test holds every reader to it. get_graph had never left out a refused word, nor had a pressed node an excluded one.
+For the next piece, a memory a Silver prompt takes out now keeps the Bronze lines it was about. Of the matters Select Memories left out in the twelve turns read, not one named a line, so nothing could be turned down by it. The prompts are told that such lines are forgotten with the memory, to give only those that tell of nothing else, and none where another memory tells of the same. Nothing acts on them yet: they are read first, on real turns.
+Found on the way: written where the nodes led to are read, the rule put the search 9 and 42 operators over the length a test holds it to, since that name is planned again at each of its twelve uses. It stands where the memories are led to instead.
+Diagram check: Match Nodes on the Recall Rule Set now says no bronze silver replaced or called no thing, which is what NodeRecall reads. Bronze Node, Silver Node, Bronze Chunk and Silver Chunk stand as they were; Bronze Chunk changes with the next piece.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 25 lines more; tests 5 cases more.
+
 ### 2026-12-31 · Build 1.2026.1231.609 · Memory: Gold's Two Small Mends
 
 Queue items q-1a96f2fd9d and q-7e4fcc2818, found by eve reading #1020 and by the Security Manager. Gold's two switches have been on since 5:43 AM Central, so all three faults stood in what was running.

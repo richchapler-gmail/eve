@@ -179,7 +179,8 @@ public static class SilverMaking
         + "Whatever is said above about how to reply, reply with JSON alone, in this shape:\n"
         + "{\"memories\":[{\"id\":\"M1\",\"about\":\"...\",\"turns\":[\"T1\",\"T2\"],\"memory\":\"...\",\"kind\":\"fact|opinion|plan\",\"chunks\":[\"C1\"],\"proof\":[{\"says\":\"one statement in the memory\",\"words\":\"the exact words that say it\"}],\"refused\":\"why\",\"dropped\":\"why\"}]}\n"
         + "Give only the memories you add or change, and of each only the parts you change; what you leave out stays as it is. One you add has no id. "
-        + "Give refused only to turn a memory down, with the reason, and dropped only to take one out, with the reason. When nothing should change, reply {\"memories\":[]}.";
+        + "Give refused only to turn a memory down, with the reason, and dropped only to take one out, with the reason. Lines behind a memory taken out are forgotten with it, so give chunks beside dropped: only the lines that tell of nothing else, "
+        + "and [] when another memory already tells of it. When nothing should change, reply {\"memories\":[]}.";
 
     private static ModelPrompt Asked(ModelPrompt prompt) => prompt with { Caller = Caller, Adds = Adds };
 
@@ -376,6 +377,9 @@ public static class SilverMaking
 
     public static string DroppedIn(JsonObject given) => ChunkDistilling.Text(given["dropped"]);
 
+    // The Bronze lines a reply says a memory stands on, by label, or those it stood on where the reply says nothing of them.
+    public static IReadOnlyList<string> ChunksIn(JsonObject given, IReadOnlyList<string> held) => given["chunks"] is null ? held : Labels(given["chunks"]);
+
     // The turns of the talk a reply names, by label.
     public static IReadOnlyList<string> CitedIn(JsonObject given, Talk talk) => Labels(given["turns"]).Where(label => talk.TurnOf(label) is not null).ToList();
 
@@ -402,7 +406,7 @@ public static class SilverMaking
         return held with
         {
             Memory = words, About = ChunkDistilling.Text(given["about"]) is { Length: > 0 } about ? about : held.About, Kind = given["kind"] is null ? held.Kind : KindOf(given["kind"]),
-            Cites = cites.Count > 0 ? cites : held.Cites, Chunks = given["chunks"] is null ? held.Chunks : Labels(given["chunks"]),
+            Cites = cites.Count > 0 ? cites : held.Cites, Chunks = ChunksIn(given, held.Chunks),
             Proofs = given["proof"] is JsonArray proof ? proof.OfType<JsonObject>().Select(line => new Proof(ChunkDistilling.Text(line["says"]), ChunkDistilling.Text(line["words"]))).ToList() : held.Proofs,
             Refused = [.. changed ? [] : held.Refused, .. refused ? new[] { refusal } : []],
         };
