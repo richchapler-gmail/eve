@@ -8,7 +8,7 @@ const { withBrowser } = require('./HeadlessBrowser.cjs');
 
 const folder = process.argv[2];
 const items = ['First thing', 'Second thing'].map((title, index) => ({
-    itemId: 'q-' + index, savedAt: '2026-12-24T12:00:00Z', owner: 'me', subject: 'web-interface', title, description: 'What it means', priority: index, status: 'Open', waitsOn: [], recurrence: index ? 'nightly after 2 AM Central' : '' }));
+    itemId: 'q-' + index, savedAt: '2026-12-24T12:00:00Z', changedAt: '2026-12-24T12:00:00Z', owner: 'me', subject: 'web-interface', title, description: 'What it means', priority: index, status: 'Open', waitsOn: [], recurrence: index ? 'nightly after 2 AM Central' : '' }));
 
 function answer(message) {
     if (message.method !== 'tools/call') return {};
@@ -128,6 +128,20 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
         waiting[1](one('Newer')); await newer; waiting[0](one('Older')); await older;
         callTool = answers;
         return $('activeNext').textContent.trim();
+    })()`);
+    // An item pressed on Active, and the queue read again with every answer held back.
+    widgets.pressed = await evaluate(`(async () => {
+        await loadQueue(); await new Promise(resolve => setTimeout(resolve, 150));
+        const rows = () => [...document.querySelectorAll('#activeNext .queue-pill')], chosen = () => [...document.querySelectorAll('#activeNext .chosen .pill-title')].map(title => title.textContent);
+        const row = rows()[0], answers = callTool;
+        await openQueueDetail('q-0');
+        const answer = { sameRow: rows()[0] === row, chosen: chosen(), badges: document.querySelectorAll('#activeNext .item-updated').length };
+        callTool = () => new Promise(() => {}); drawQueue();
+        answer.whileReading = [$('activeNext').offsetParent !== null, rows().length];
+        callTool = answers; $('queueDetailClose').click(); answer.closed = chosen();
+        const size = selector => parseFloat(getComputedStyle(document.querySelector(selector)).fontSize);
+        answer.keySmaller = size('#queueStates button') < size('#page-queue .toolbar button.std:not(.cassette *)');
+        return answer;
     })()`);
     // A key other than Active shows the queue as it was last read, and says when that was.
     await evaluate("queueReadAt = new Date(2026, 0, 5, 7, 8, 9); setQueueState('todo')");
