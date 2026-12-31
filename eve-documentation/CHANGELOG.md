@@ -2,6 +2,13 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-30 · Build 1.2026.1230.1801 · Interface: Every Prompt Timed
+
+Queue item q-6047053a04. Each prompt inside a tier's box on Chunks and Nodes says how long it took, beside its name, on a kept turn and on a try. A call's start and its length, the wait for a free place left out, are kept with its steps in PromptSteps. Memories asked side by side count as one stretch, so the time is what went by and not a sum, and a prompt that ran twice has both stretches without what ran between. A turn made before this has no time and says nothing of one. On a try the tier's blue foot counts the same way, where it used to add side-by-side calls up.
+Queue item q-891a7d2024. A change that adds a column left it on the test copy it was tried on, and every other change then failed there at Data Explorer Schema. A copy now drops, before the schema script, each column of a routed table that nothing declares. The live eve never does: there it still waits for the owner's yes.
+Diagram: unchanged; a tier's prompts are drawn there and their times are not.
+Substrate: Azure unchanged; Data Explorer two columns on one table; code about 70 lines more; tests 1 more (3 cases), one case more on another, four extended.
+
 ### 2026-12-30 · Build 1.2026.1230.1750 · Memory: One Gold Per Topic
 
 Queue item q-6e0f82340e, the first piece of Gold as it is drawn on the Recall Rule Set. A Gold memory is known by its subject and its topic, such as a dog and its looks, and there is one current Gold of the two for each speaker: a new one is the next version of the one before, however either was spelled or spaced. Once a prompt names the two, the code hands the prompts after it the Gold that stands already, close or not, and makes nothing where that one is left out, so nothing it says is lost; a Gold of another topic can't be a source. Looking back is held to one speaker in code: what the person said is compared only with what they said, and what eve said only with hers. A memory that stands on both, 32 of the 150 Silver read on December 30, stays Silver. The two prompts in use name no subject or topic, so until the six take their place only the speaker rule is felt. Gold is still made by hand alone, and none of the owner's is kept.
