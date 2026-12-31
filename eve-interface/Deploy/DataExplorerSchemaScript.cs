@@ -92,6 +92,17 @@ public static class DataExplorerSchemaScript
         return drops;
     }
 
+    // The commands that take a column only a tried change declared off a test copy's routed table, for the same reason as an ordered drop: none for the live eve,
+    // whose undeclared columns wait for the owner's yes in the table's own row. decision-a-test-copy-forgets-a-tried-column
+    public static IReadOnlyList<string> LeftoverCommands(bool testCopy, string table, IReadOnlyList<string> declaredColumns, IReadOnlyCollection<string>? liveColumns, string? routingFunction)
+    {
+        if (!testCopy || liveColumns is null || routingFunction is null)
+            return [];
+        var declared = ColumnNames(string.Join(",", declaredColumns)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var drops = liveColumns.Where(column => !declared.Contains(column)).Select(column => $".drop column {table}.{column} ifexists").ToList();
+        return drops.Count == 0 ? [] : [.. drops, routingFunction];
+    }
+
     // The one command a rename needs against the table's live columns: none when the table is absent or already renamed, and a refusal
     // when both names hold a column, since joining them is a person's decision, not a deploy's.
     public static string? RenameCommand((string Table, string From, string To) rename, IReadOnlyCollection<string>? liveColumns)
