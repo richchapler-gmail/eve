@@ -259,7 +259,7 @@ window.addEventListener("message", event => {
           --magnification: 1; __FONTSIZES__
           /* Each thing on a page takes its role's size and never names one of the five itself, so a role is resized in one place. */
           --font-page-heading: var(--font-extra-large); --font-panel-heading: var(--font-large); --font-body: var(--font-medium); --font-label: var(--font-small);
-          --font-navigation-heading: var(--font-medium); --font-caption: var(--font-extra-small); --font-fine-print: var(--font-extra-extra-small); --font-pill: var(--font-small); --font-pill-inside-pill: var(--font-extra-small);
+          --font-navigation-heading: var(--font-medium); --font-caption: var(--font-extra-small); --font-fine-print: var(--font-extra-extra-small); --font-pill: var(--font-small); --font-pill-inside-pill: var(--font-extra-small); --font-key: var(--font-extra-small);
           --font-control: var(--font-small); --font-compact-control: var(--font-small); --font-table: var(--font-medium); --font-code: var(--font-medium);
           /* The three tiers of memory are the metals they are named for, in Dark and Light alike, and Transcripts a pale blue that is none of them. */
           __TIERMETALS__ --transcripts: #dbe8f7;
@@ -446,6 +446,7 @@ window.addEventListener("message", event => {
      person in one small line, and one quiet line, each line whole on hover. */
   .queue-pill { gap: var(--gap-medium); text-align: left; align-items: flex-start; } .queue-pill[data-open], .queue-pill[data-toggle] { cursor: pointer; }
   .subject-icon { flex: none; width: 1.3em; height: 1.3em; } .subject-icon svg { display: block; width: 100%; height: 100%; }
+  .queue-pill .item-updated { flex: none; margin-left: auto; font-weight: 400; } .queue-pill .item-updated.partial { color: var(--mark-late); }
   .refresh-wheel { width: 1em; height: 1em; margin-top: .15em; color: var(--panel-quiet); }
   .queue-pill .pill-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
   .queue-pill .pill-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
@@ -728,7 +729,7 @@ window.addEventListener("message", event => {
   .log-detail-facts { font-size: var(--font-body); color: var(--panel-quiet); user-select: text; }
   .log-detail-text { font-size: var(--font-code); font-family: Consolas, monospace; color: var(--panel-ink); white-space: pre-wrap; user-select: text; }
   /* Logs' views press like a cassette recorder's keys: one down at a time, pressing another lets it up. */
-  .cassette { display: inline-flex; } .cassette button { border-radius: 0; margin: 0; } .cassette button + button { border-left: 0; }
+  .cassette { display: inline-flex; } .cassette .std { font-size: var(--font-key); } .cassette button { border-radius: 0; margin: 0; } .cassette button + button { border-left: 0; }
   .cassette button:first-child { border-radius: var(--corner-radius) 0 0 var(--corner-radius); } .cassette button:last-child { border-radius: 0 var(--corner-radius) var(--corner-radius) 0; }
   /* A key held down is Selected, as the open page in the side bar is, so what is chosen reads alike on every page. */
   .cassette button.down { background: var(--selected); color: #fff; border-color: var(--selected); }
@@ -1796,13 +1797,13 @@ function drawJobChart(element, answer) {
     jobs.map(job => ({ name: job.job, values: job.amounts.slice(-5) })), dollars, { ranked: true });
 }
 
-// Queue Activity this week, Monday to Sunday, eve's items and the person's together: what each day added beside what it closed, and on the right axis the
-// total left at each day's end.
+// Queue Activity, the seven days that end today, eve's items and the person's together: what each day added beside what it closed, and on the right axis the
+// total left at each day's end. The day before them is read only as where the first began, and lies off the left edge.
 const QUEUE_ACTIVITY_DAYS = 8;
 function drawQueueActivity(element, answer) {
   const rows = answer.days || [], total = (picked, field) => picked.reduce((sum, row) => sum + (row[field] || 0), 0);
   const at = date => Date.parse(date + "T00:00:00Z"), today = at(rows[rows.length - 1].date);
-  const start = today - ((new Date(today).getUTCDay() + 6) % 7 + 1) * DAY_MILLISECONDS, end = start + 7 * DAY_MILLISECONDS;
+  const start = today - (QUEUE_ACTIVITY_DAYS - 1) * DAY_MILLISECONDS;
   const week = rows.filter(row => at(row.date) >= start), worked = week.filter(row => at(row.date) > start);
   const byDay = (picked, field) => [...new Set(picked.map(row => row.date))].map(date => ({ x: at(date), y: total(picked.filter(row => row.date === date), field) }));
   const left = byDay(week, "open");
@@ -1810,7 +1811,7 @@ function drawQueueActivity(element, answer) {
     { name: "Added", points: byDay(worked, "opened"), bars: true },
     { name: "Closed", points: byDay(worked, "closed"), bars: true },
     { name: "Total", points: left, straight: true, right: true }
-  ], count => Math.round(count).toLocaleString(), { from: start, to: end, whole: true });
+  ], count => Math.round(count).toLocaleString(), { from: start + DAY_MILLISECONDS, to: today, whole: true });
   const status = $("dashboardBurndownStatus");
   if (status) status.textContent = [["Remaining", left[left.length - 1].y], ["Started", left[0].y], ["Added", total(worked, "opened")], ["Closed", total(worked, "closed")]]
     .map(([name, count]) => `${name}: ${count.toLocaleString()}`).join(" | ");
@@ -2797,6 +2798,7 @@ async function showDecision(row) {
   draw(`<div class="dim">Reading its history</div>`);
   try {
     const history = ((await callTool("get_decisions", { decisionId: row.decisionId })).history || []).slice().reverse();
+    await knowPeople(history.map(each => each.savedBy));
     if (decisionOpen !== row.decisionId) return;
     draw(history.map(each => `<div class="history-row"><span class="when">${escapeText(stamp(each.savedAt))}</span> ${escapeText([whoName(each.savedBy), each.status, each.replacedBy && "replaced by " + each.replacedBy].filter(Boolean).join(", "))}</div>`).join(""));
   } catch (error) { if (decisionOpen === row.decisionId) draw(`<div class="dim">${failedWords("Its history could not be read, press Refresh", error)}</div>`); }
@@ -3350,7 +3352,7 @@ function drawInstructions() {
       + (editing ? `<textarea rows="2">${escapeText(instruction.text)}</textarea>` : `<div class="text">${escapeText(instruction.text)}</div>`)
       + `<div class="actions">${editing ? buttonPrimitive({ words: "Save", icon: "E74E", main: true, data: { save: "" } }) + buttonPrimitive({ words: "Cancel", icon: "E711", data: { cancel: "" } })
         : `<label class="dropdown"><span>For</span><select class="filter-control" data-for>${forOptions(instruction.for, instruction.savedBy)}</select></label>${buttonPrimitive({ words: "Delete", icon: "E74D", data: { delete: "" } })}${buttonPrimitive({ words: "Edit", icon: "E70F", data: { edit: "" } })}`}</div></div>`
-      + `<div class="footer">Saved ${escapeText(savedStamp(instruction.savedAt))} by ${escapeText(instruction.savedBy || "unknown")}</div></div>`;
+      + `<div class="footer">Saved ${escapeText(savedStamp(instruction.savedAt))} by ${escapeText(whoName(instruction.savedBy))}</div></div>`;
   }).join("");
   $("instructionList").querySelectorAll(".instruction-card").forEach(card => {
     const id = card.dataset.id;
@@ -3368,7 +3370,7 @@ function instructionsLine(text, error) { $("instructionsStatus").hidden = !text;
 
 async function loadInstructions() {
   instructionsLine("Reading the instructions");
-  try { const answer = await callTool("get_instructions", {}); instructionsShown = answer.instructions || []; instructionAgents = answer.agents || [];
+  try { const answer = await callTool("get_instructions", {}); await knowPeople((answer.instructions || []).map(instruction => instruction.savedBy)); instructionsShown = answer.instructions || []; instructionAgents = answer.agents || [];
     const adding = $("newInstructionFor"); adding.innerHTML = forOptions(adding.value || "all"); drawInstructions(); instructionsLine(""); markUpdated($("instructionList")); }
   catch (error) { instructionsLine(notRead($("instructionList"), "the instructions"), error); }
 }
@@ -3401,7 +3403,7 @@ function drawEnrichSettings(answer) {
     showSliderValue(slider, settingShown(setting, Number(slider.value)));
   });
   $("packingHistory").textContent = "Last saved: " + enrichSettings.map(setting => setting.savedAt
-    ? `${setting.historyName} ${savedStamp(setting.savedAt)} by ${setting.source || "nobody named"}` : `${setting.historyName} not saved, its default in force`).join(" · ");
+    ? `${setting.historyName} ${savedStamp(setting.savedAt)} by ${setting.source ? whoName(setting.source) : "nobody named"}` : `${setting.historyName} not saved, its default in force`).join(" · ");
 }
 
 // Every rule recall goes by, from the entries recall reads, with the recorded decision beneath the ones that have one.
@@ -3423,12 +3425,12 @@ function drawModels(answer) {
   $("heldModels").innerHTML = (answer.held || []).map(held => `<div class="callout"><span class="name">${escapeText(held.name)}</span>`
     + `<span class="model">${shortName(held.displayName)}</span><span class="meaning">${escapeText(held.meaning)}</span></div>`).join("");
   $("modelsHistory").textContent = "Last saved: " + jobs.map(job => job.savedAt
-    ? `${job.name} ${savedStamp(job.savedAt)} by ${job.source || "nobody named"}` : `${job.name} not saved, its default in force`).join(" · ");
+    ? `${job.name} ${savedStamp(job.savedAt)} by ${job.source ? whoName(job.source) : "nobody named"}` : `${job.name} not saved, its default in force`).join(" · ");
   $("jobModels").querySelectorAll("select").forEach(select => select.onchange = () => saveModel(select.dataset.job, select.value));
 }
 
 async function loadModels() {
-  await readPage($("modelsStatus"), "the models", async () => drawModels(await callTool("get_models", {})));
+  await readPage($("modelsStatus"), "the models", async () => { const answer = await callTool("get_models", {}); await knowPeople((answer.jobs || []).map(job => job.source)); drawModels(answer); });
 }
 
 // The caret of a prompt's pill, of one of its versions or of one call of it, which shows and hides the frame of words in the same row.
@@ -3517,7 +3519,7 @@ async function saveJobSize(prompt, size) {
   drawPromptList();
 }
 
-const promptSaver = by => by === "deploy" ? "the deploy" : by === tokenClaims().oid ? "you" : by === "eve" ? "eve, with your press" : "somebody else";
+const promptSaver = by => by === "deploy" ? "the deploy" : by === "eve" ? "eve, with your press" : whoName(by);
 const promptVersion = version => `v${version.version}, ${savedStamp(version.savedAt)}, ${promptSaver(version.savedBy)}`;
 
 // The prompts a try runs, in the order they are asked, those turned off among them. What is being done to each is kept here by its name and never read off
@@ -3838,7 +3840,7 @@ async function saveModel(job, size) {
 }
 
 async function loadEnrichSettings() {
-  await readPage($("packingStatus"), "the packing settings", async () => drawEnrichSettings(await callTool("get_enrich_settings", {})));
+  await readPage($("packingStatus"), "the packing settings", async () => { const answer = await callTool("get_enrich_settings", {}); await knowPeople((answer.settings || []).map(setting => setting.source)); drawEnrichSettings(answer); });
 }
 
 async function saveEnrichSettings() {
@@ -5416,7 +5418,7 @@ const DASHBOARD_WIDGETS = [
     draw: async () => drawQueueWidget($("dashboardNext"), whatsNextWidget()) },
   { id: "dashboardInFlight", title: "In Flight", about: "What eve is at work on now, how long it has run and how long it has left, from the Queue", body: "fill scroll", position: { w: 6, h: 3 },
     draw: async () => drawQueueWidget($("dashboardInFlight"), inFlightWidget()) },
-  { id: "dashboardBurndown", title: "Queue Activity", about: "What each day this week added and closed, eve's items and yours, and the total left, from the Queue", body: "chart", position: { w: 8, h: 6 },
+  { id: "dashboardBurndown", title: "Queue Activity", about: "What each of the last seven days added and closed, eve's items and yours, and the total left, from the Queue", body: "chart", position: { w: 8, h: 6 },
     draw: async () => drawQueueActivity($("dashboardBurndown"), await callTool("get_queue_items", { burndown: QUEUE_ACTIVITY_DAYS, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone })) },
   { id: "dashboardQueue", title: "Queue", about: "Your open items, drawn as the Queue page draws them", body: "fill scroll", position: { w: 6, h: 4 },
     draw: async () => drawQueueWidget($("dashboardQueue"), {
@@ -5509,12 +5511,23 @@ let queueAll = [], queueDone = [], queueItems = [], queueOpen = null, queueYou =
 // items show. decision-the-queue-has-two-names-the-owners-and-eves
 const queueMe = () => (tokenClaims().email || tokenClaims().name || "Me").split("@")[0];
 const queueOwnerName = owner => owner === "Eve" ? "Eve" : owner === queueYou || owner === "Owner" ? queueMe() : owner;
-// Who said or saved a thing, by name: the signed-in person's sign-in id reads as their name from the token; another id stays as it is.
+// Who said or saved a thing, by name: the signed-in person's sign-in id or address reads as their name from the token, another's as Users has it, and
+// an id nobody's name is known for as Somebody Else, never the id.
+const peopleNames = new Map(), PERSON_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const isSignedIn = id => { const claims = tokenClaims(); return id === claims.oid || (!!queueYou && id === queueYou) || (!!claims.email && id.toLowerCase() === claims.email.toLowerCase()); };
 function whoName(id) {
   if (!id || id.toLowerCase() === "eve") return "Eve";
   if (id === "both") return "Both";
-  const claims = tokenClaims();
-  return id === claims.oid || (queueYou && id === queueYou) ? claims.name || queueMe() : id;
+  if (isSignedIn(id)) return tokenClaims().name || queueMe();
+  return peopleNames.get(id) || (PERSON_ID.test(id) ? "Somebody Else" : id);
+}
+// The names of the people a page is about to say, read from Users once and only when one is not known; without them a page still says Somebody Else.
+let peopleRead = null;
+async function knowPeople(ids) {
+  if (!ids.some(id => PERSON_ID.test(id || "") && !isSignedIn(id) && !peopleNames.has(id))) return;
+  peopleRead = peopleRead || callTool("list_users", {}).then(answer => (answer.users || []).forEach(user => { if (user.name) peopleNames.set(user.userId, user.name); }))
+    .catch(() => { peopleRead = null; });
+  await peopleRead;
 }
 const queueWho = whoName;
 const QUEUE_ME = "me", QUEUE_EVE = "eve", QUEUE_STATES = ["active", "todo", "pending", "blockers", "done"];
@@ -5565,7 +5578,7 @@ const queueOrder = () => {
   const sort = $("queueSort").value;
   if (sort === "priority") return (a, b) => a.priority - b.priority;
   if (sort === "due") return (a, b) => (a.due || "9999").localeCompare(b.due || "9999") || a.priority - b.priority;
-  if (sort === "changed") return (a, b) => b.savedAt.localeCompare(a.savedAt);
+  if (sort === "changed") return (a, b) => changedWhen(b).localeCompare(changedWhen(a));
   return byQueuePlace;
 };
 
@@ -5594,6 +5607,11 @@ function drawQueue() {
   const searched = !!queueSearchText();
   if (queueState === "active" && !searched) { drawActive($("queueRows")); return; }
   drawQueueTree($("queueRows"), queueItems, { open: id => openQueueDetail(id), drag: true, expanded: searched });
+}
+
+// Which row wears the pressed look, moved as an item opens or closes; the lists are not drawn again for it, so nothing on them moves or goes.
+function showQueueChosen() {
+  $("queueRows").querySelectorAll(".queue-pill").forEach(pill => pill.classList.toggle("chosen", !!queueOpen && pill.dataset.open === queueOpen));
 }
 
 // A group's open state, kept in this browser: toggled when its pill is pressed, opened when an item is dropped or added into it.
@@ -5628,7 +5646,15 @@ function queuePillInside(row) {
   return subjectIcon(row.icon) + `<span class="pill-text"><span class="pill-title">${row.icon ? `<b>${escapeText(row.icon)}</b>: ` : ""}${escapeText(row.title)}</span>`
     + (row.sentence ? `<span class="pill-sentence" title="${escapeText(row.sentence)}">${escapeText(row.sentence)}</span>` : "")
     + (drawn || mark ? `<span class="status-line" title="${escapeText(whole)}">${mark ? `<span class="mark ${row.state}" role="img" aria-label="${mark[1]}" title="${mark[1]}">${mark[0]}</span> ` : ""}${drawn}</span>` : "") + `</span>`
-    + (row.recurrence ? refreshWheel(row.recurrence) : "");
+    + updatedBadge(row) + (row.recurrence ? refreshWheel(row.recurrence) : "");
+}
+// When an item last really changed, in the badge every page has: the time alone today, the day before that. Open work nobody has touched in three days
+// stands out; a recurring item is measured by the day it is due instead.
+const changedWhen = item => item.changedAt || item.savedAt, STALE_DAYS = 3;
+function updatedBadge(row) {
+  if (!row.changedAt) return "";
+  const today = formatDate(row.changedAt) === formatDate(new Date()), stale = row.goesStale && Date.now() - Date.parse(row.changedAt) > STALE_DAYS * DAY_MILLISECONDS;
+  return `<span class="state-badge ${stale ? "partial" : "none"} item-updated" title="${escapeText(`Last Updated: ${whenShort(row.changedAt)}${stale ? `, more than ${STALE_DAYS} days ago` : ""}`)}">${escapeText(today ? formatClock(row.changedAt).replace(/:\d\d (?=[AP]M)/, " ") : formatDate(row.changedAt))}</span>`;
 }
 const queuePill = (row, chosen, attributes) =>
   `<span class="pill pill-full queue-pill${chosen || ""}"${attributes || ""}${row.id ? ` data-open="${escapeText(row.id)}"` : ""} title="${escapeText(row.hover || "")}">${queuePillInside(row)}</span>`;
@@ -5658,6 +5684,7 @@ function queueItemRow(item, options) {
   const pending = (item.waitsOn || []).some(id => queueAll.some(each => each.itemId === id));
   const title = titleParts(item.title, subjectWord(item.subject)), forThem = ownersPart(item.description).owner;
   return { id: item.itemId, icon: title.header, title: title.words, sentence: title.short ? forThem.split("\n")[0].replace(/\*\*/g, "").trim() : "", hover: forThem, state: item.approved ? "approved" : "", recurrence: item.recurrence || "",
+    changedAt: item.changedAt || "", goesStale: item.status === "Open" && !item.recurrence,
     whole: options.inFlight ? item.progress : "",
     parts: [options.owner ? queueOwnerName(item.owner) : "", item.because || "", ...(options.inFlight ? [stands.split(/[\s:]/)[0], { since: item.since, usualMinutes: item.usualMinutes }] : [
       item.status !== "Open" ? item.status : "", stands || (item.status !== "Open" ? item.waitingOn : ""), pending ? "Pending Dependency" : "",
@@ -5733,7 +5760,7 @@ function drawQueueTree(container, items, options) {
 const FONT_ROLES = [["page-heading", "Extra Large", "a page's heading and a figure"], ["panel-heading", "Large", "a panel's or widget's heading"],
   ["body", "Medium", "running text"], ["label", "Small", "a field's name and a quiet line"], ["caption", "Extra Small", "a badge, a tick and a chart's labels"], ["fine-print", "Extra Extra Small", "a Queue Pill's quiet line"],
   ["pill", "Small", "a pill"], ["pill-inside-pill", "Extra Small", "a pill inside a pill, on every page"], ["control", "Small", "a button or a field"],
-  ["compact-control", "Small", "a toolbar's or a row's button"], ["table", "Medium", "a table"], ["code", "Medium", "code and raw text"]];
+  ["compact-control", "Small", "a toolbar's or a row's button"], ["key", "Extra Small", "a key in a row of keys"], ["table", "Medium", "a table"], ["code", "Medium", "code and raw text"]];
 // Interface's parts are tabs on its page, never a level of the side bar; the last tab opened is kept in this browser and opens next time.
 const INTERFACE_TABS = ["spacing", "pill", "gap", "filter", "button", "font", "colour"];
 function keptInterfaceTab() {
@@ -5914,7 +5941,7 @@ async function openQueueDetail(itemId) {
   const item = queueAll.concat(queueDone).find(each => each.itemId === itemId);
   if (!item) return;
   queueOpen = itemId;
-  drawQueue();
+  showQueueChosen();
   showQueueDetail();
   const field = (label, inner) => `<label class="detail-field"><span>${label}</span>${inner}</label>`;
   $("queueDetail").innerHTML = `<div class="detail-head"><input id="queueTitle" class="detail-title" title="Title" value="${escapeText(item.title)}">${buttonPrimitive({ drawn: "cancel", id: "queueDetailClose", title: "Close the details" })}</div>`
@@ -5934,7 +5961,7 @@ async function openQueueDetail(itemId) {
     + `<div class="detail-section">History</div>`
     + `<div class="history-timeline" id="queueTimelineBox" hidden>${sliderPrimitive({ id: "queueTimeline", label: "Timeline", least: 0, most: 0, step: 1, value: 0, wide: true, title: "Move to see the item as it stood at each change" })}<div id="queueTimelineAt" class="timeline-at"></div></div>`
     + `<div id="queueHistory" class="dim">Reading its history</div>`;
-  $("queueDetailClose").onclick = () => { queueOpen = null; showQueueEmpty(); drawQueue(); };
+  $("queueDetailClose").onclick = () => { queueOpen = null; showQueueEmpty(); showQueueChosen(); };
   followTitleWithSubject(item.title);
   // Waiting On is asked only while the item waits or is blocked; dropping it asks why, and the reason is kept as its comment.
   const showWaiting = () => { $("queueWaitingField").hidden = !["Waiting", "Blocked"].includes($("queueStatusPick").value);
@@ -5967,6 +5994,7 @@ async function openQueueDetail(itemId) {
   $("queueSave").onclick = () => { const change = fields(), comment = $("queueComment").value.trim(); if (comment) change.comment = change.status === "Done" ? "Completed: " + comment : change.status === "Dropped" ? "Dropped: " + comment : comment; saved = JSON.stringify(fields()); saveQueueItem(change, true, true, queueClosing(item, change.status)); };
   try {
     const history = ((await callTool("get_queue_items", { itemId: itemId })).history || []).slice().reverse();
+    await knowPeople(history.map(row => row.savedBy));
     if (queueOpen !== itemId) return;
     const comments = queueCommentsAdded(history.slice().reverse()).reverse();
     // A closing comment, Completed or the Approved older rows carry, is badged and shows only its words.
@@ -6059,10 +6087,10 @@ function showQueueFiltered() {
   const everyOpen = queueState === "active";
   const pool = queueState === "done" ? queueDone : everyOpen ? queueAll : queueAll.filter(item => item.status === ({ pending: "Waiting", blockers: "Blocked" }[queueState] || "Open"));
   const approved = checkboxState($("queueApprovedFilter"));
-  // Time narrows to what changed in the last day, week or month, by when each item was last saved.
+  // Time narrows to what changed in the last day, week or month, by when each item last really changed.
   const days = Number($("queueTimeFilter").value || 0);
   const since = days ? Date.now() - days * 86400000 : 0;
-  const found = pool.filter(item => (!search || queueHolds(item, search)) && (!since || new Date(item.savedAt).getTime() >= since)
+  const found = pool.filter(item => (!search || queueHolds(item, search)) && (!since || Date.parse(changedWhen(item)) >= since)
     && (approved === "partial" || (approved === "yes") === !!item.approved) && queueIsWhose(item));
   queueItems = search ? withQueueParents(found) : found;
   drawQueue();
@@ -6096,6 +6124,7 @@ async function drawQueueWidget(element, widget, refreshing) {
     else element.innerHTML = `<div class="queue-list">${rows.map(row => `<div class="queue-node">${queuePill(row)}</div>`).join("") || `<div class="note">${escapeText(widget.empty || "Nothing open")}</div>`}</div>`;
     if (!widget.draw) element.querySelectorAll("[data-open]").forEach(pill => pill.onclick = () => (widget.press || openQueueRow)(pill.dataset.open, pill));
     element.querySelectorAll(".in-flight-time").forEach(showInFlightTime);
+    if ($("queueRows").contains(element)) showQueueChosen();
   }
   if (widget.drawn) widget.drawn(rows.length);
 }
@@ -6121,14 +6150,17 @@ setInterval(refreshQueueWidgets, AUTO_REFRESH_MILLISECONDS);
 document.addEventListener("visibilitychange", refreshQueueWidgets);
 
 // Active, the first key: what is In Flight, what is next and the Recurring Jobs of the name shown, each a Queue Widget under a large heading in one list
-// box; a part with nothing in it is left out, but for eve's, whose empty In Flight and What's Next say something.
+// box; a part with nothing in it is left out, but for eve's, whose empty In Flight and What's Next say something. Drawn again for the same name, each part
+// keeps the rows it has until the new ones come.
 function drawActive(container) {
   const heading = (words, id) => `<div class="active-part" hidden><div class="active-heading"><span>${words}</span></div><div id="${id}"></div></div>`;
-  container.innerHTML = heading("In Flight", "activeInFlight") + heading("What's Next", "activeNext") + heading("Pending", "activePending") + heading("Recurring Jobs", "activeJobs");
+  const kept = !!$("activeJobs") && container.dataset.activeFor === queueWhose;
+  container.dataset.activeFor = queueWhose;
+  if (!kept) container.innerHTML = heading("In Flight", "activeInFlight") + heading("What's Next", "activeNext") + heading("Pending", "activePending") + heading("Recurring Jobs", "activeJobs");
   const builds = queueWhose === QUEUE_EVE, whose = queueWhose;
   // One switched off is Blocked and never runs, so it is under Blockers and not here.
   const jobs = queueAll.filter(item => queueIsWhose(item) && item.recurrence && item.status !== "Blocked").sort((a, b) => a.title.localeCompare(b.title));
-  const part = (id, widget, always) => drawQueueWidget($(id), Object.assign(widget, { drawn: count => { if ($(id)) $(id).parentNode.hidden = !count && !always; } }));
+  const part = (id, widget, always) => drawQueueWidget($(id), Object.assign(widget, { drawn: count => { if ($(id)) $(id).parentNode.hidden = !count && !always; } }), kept);
   part("activeInFlight", inFlightWidget(whose), builds);
   part("activeNext", whatsNextWidget(whose), builds || !jobs.length);
   part("activePending", pendingChangesWidget(whose));
@@ -6149,13 +6181,14 @@ const loggedThisWeek = (types, search) => callTool("get_logs", { range: "Last 7 
 
 // In Flight, on the Dashboard and on Active: the work under way, each item as get_queue_items gives it and each open pull request, with how long it has run
 // and has left. Who does it, a scheduled job or an agent, is on Activity and never here. A pull request an item under way already names is the same work
-// and is left out; one no item names is eve's. A draft, or a change that has passed and is not in line, has nobody at work
-// on it, so it is Pending on Active instead.
-const pullUnderWay = pull => !/draft/.test(pull.check) && /in line|running|failed|not begun/.test(pull.check);
+// and is left out; one no item names is eve's. A change that has passed and is not in line has nobody at work on it and waits
+// for somebody, so it is Pending on Active instead; a draft waits for nobody until it is put forward, so it is in neither.
+const pullIsDraft = pull => /draft/.test(pull.check);
+const pullUnderWay = pull => !pullIsDraft(pull) && /in line|running|failed|not begun/.test(pull.check);
+const pullsPending = pulls => pulls.filter(pull => !pullIsDraft(pull) && !pullUnderWay(pull));
 const pullRow = pull => ({ icon: pull.about, title: pull.title, parts: [pull.maker, pull.check, "#" + pull.number], state: /failed/.test(pull.check) ? "failed" : "" });
 function pendingChangesWidget(whose) {
-  return { read: async () => openPullRequests((await loggedThisWeek("test", PULL_REQUESTS_OPEN)).rows || [])
-    .filter(pull => !pullUnderWay(pull) && whose === QUEUE_EVE).map(pullRow) };
+  return { read: async () => whose === QUEUE_EVE ? pullsPending(openPullRequests((await loggedThisWeek("test", PULL_REQUESTS_OPEN)).rows || [])).map(pullRow) : [] };
 }
 function inFlightWidget(whose) {
   const shown = owner => !whose || queueOwnerKey(owner) === whose;
@@ -6243,7 +6276,7 @@ function followTitleWithSubject(originalTitle) {
 function addQueueItem(prefill) {
   const group = queueOpen && queueAll.some(item => item.parentId === queueOpen) ? queueAll.find(item => item.itemId === queueOpen) : null;
   queueOpen = null;
-  drawQueue();
+  showQueueChosen();
   showQueueDetail();
   const field = (label, inner) => `<label class="detail-field"><span>${label}</span>${inner}</label>`;
   $("queueDetail").innerHTML = `<div class="detail-head" id="queueNew"><input id="queueTitle" class="detail-title" title="Title" value="${escapeText(prefill ? prefill.title : "")}">${buttonPrimitive({ drawn: "cancel", id: "queueDetailClose", title: "Close without adding" })}</div>`

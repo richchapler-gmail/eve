@@ -3667,6 +3667,50 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     public async Task AChangeIsInFlightOnlyWhileItIsWorkedOn(string check, string expected, string equivalenceClass)
         => Assert.True(expected == await RunWebInterfaceAsync($"pullUnderWay({{ check: \"{check}\" }})"), equivalenceClass);
 
+    // Pending holds the changes somebody has to answer, so a list of old drafts never hides the one that waits.
+    [Fact]
+    public async Task ADraftIsNotPending()
+    {
+        string pending = await RunWebInterfaceAsync("pullsPending(openPullRequests([{ message: \"Pull requests open | #1 build and test passed: Memory: One Thing | "
+            + "#2 build and test passed, draft: Memory: Old Thing | #3 build and test running: Memory: Moving Thing\" }])).map(pull => pull.number)");
+
+        Assert.Equal("[\"1\"]", pending);
+    }
+
+    // When an item last changed is a badge: the clock alone today, the day before that, and open work left three days stands out where a recurring item does not.
+    [Theory]
+    [InlineData(1, "Open", "", "none", false, "a change of an hour or a day ago")]
+    [InlineData(100, "Open", "", "partial", true, "open and left alone")]
+    [InlineData(100, "Waiting", "", "none", true, "waiting on somebody, which its line says")]
+    [InlineData(100, "Open", "weekly on Sunday", "none", true, "recurring, measured by the day it is due")]
+    public async Task AnItemSaysWhenItLastChanged(int hoursAgo, string status, string recurrence, string look, bool day, string equivalenceClass)
+    {
+        // At the page's own noon, so an hour ago is always today.
+        string drawn = System.Text.Json.JsonSerializer.Deserialize<string>(await RunWebInterfaceAsync($$"""
+            (() => {
+              const now = new Date(); now.setUTCHours(12, 0, 0, 0); Date.now = () => now.getTime();
+              const changedAt = new Date(now.getTime() - {{hoursAgo}} * 3600000).toISOString();
+              return updatedBadge(queueItemRow({ itemId: "q-1", owner: "Eve", title: "Memory: A Thing", status: "{{status}}", recurrence: "{{recurrence}}", changedAt }));
+            })()
+            """))!;
+
+        Assert.True(drawn.Contains($"state-badge {look} item-updated", StringComparison.Ordinal), $"{equivalenceClass}: {drawn}");
+        Assert.True(day == System.Text.RegularExpressions.Regex.IsMatch(drawn, @">[A-Z][a-z]{2} \d+(, \d{4})?</span>$"), $"{equivalenceClass}: {drawn}");
+        Assert.True(day || drawn.EndsWith(">11:00 AM</span>", StringComparison.Ordinal), $"{equivalenceClass}: {drawn}");
+    }
+
+    // Whoever saved a thing is said by name, and an id is never what a page shows.
+    [Theory]
+    [InlineData("11111111-1111-1111-1111-111111111111", "Alex", "the person signed in, by their id")]
+    [InlineData("Alex@Example.com", "Alex", "the same person, by their address")]
+    [InlineData("22222222-2222-2222-2222-222222222222", "Sam", "another person Users knows")]
+    [InlineData("33333333-3333-3333-3333-333333333333", "Somebody Else", "one nobody has a name for")]
+    [InlineData("someone@example.org", "someone@example.org", "an address with no name")]
+    [InlineData("eve", "Eve", "eve herself")]
+    public async Task WhoSavedItIsAName(string savedBy, string shown, string equivalenceClass)
+        => Assert.True($"\"{shown}\"" == await RunWebInterfaceAsync(
+            $"(claimsOf = () => ({{ oid: \"11111111-1111-1111-1111-111111111111\", email: \"alex@example.com\", name: \"Alex\" }}), peopleNames.set(\"22222222-2222-2222-2222-222222222222\", \"Sam\"), whoName(\"{savedBy}\"))"), equivalenceClass);
+
     // Delete on the graph takes out every word its node was said by, since the plural alone would come back as a node of its own.
     [Theory]
     [InlineData("button", "[\"button\",\"buttons\"]")]  // a word drawn with its plural
@@ -3908,21 +3952,28 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True(said == "\"" + expected + "\"", equivalenceClass + ": " + said);
     }
 
-    // Queue Activity draws a day's Added less its Closed as the change in its Total, on two axes, and counts the Sunday before only as where the week began.
+    // Queue Activity draws a day's Added less its Closed as the change in its Total, on two axes, over the seven days that end today, with the day before
+    // them read only as where the first began.
     [Fact]
     public async Task QueueActivitysBarsAddUpToTheChangeInItsTotal()
     {
+        // Today a Tuesday, so the calendar week would run on to December 27.
         string drawn = await RunWebInterfaceAsync("""
             (() => {
               const kept = [];
-              Chart = function (canvas, config) { kept.push(...config.data.datasets.map(set => `${set.label} ${set.type || "line"} ${set.yAxisID || "y"} ${set.data.map(point => point.y)}`)); };
+              Chart = function (canvas, config) {
+                kept.push(...config.data.datasets.map(set => `${set.label} ${set.type || "line"} ${set.yAxisID || "y"} ${set.data.map(point => point.y)}`));
+                const axis = {}; config.options.scales.x.afterBuildTicks(axis);
+                kept.push(axis.ticks.map(tick => new Date(tick.value).getUTCDate()).join());
+              };
               const day = (date, owner, opened, completed, closed, open) => ({ date, owner, opened, completed, closed, open });
-              drawQueueActivity(document.body, { days: [day("2026-12-19", "Eve", 9, 9, 9, 9), day("2026-12-20", "Eve", 7, 0, 0, 10), day("2026-12-21", "Eve", 5, 1, 2, 13), day("2026-12-21", "me", 1, 0, 0, 1), day("2026-12-22", "Eve", 0, 4, 4, 9), day("2026-12-22", "me", 0, 0, 0, 1)] });
+              const quiet = ["16", "17", "18", "19", "20"].map(date => day("2026-12-" + date, "Eve", 0, 0, 0, 10));
+              drawQueueActivity(document.body, { days: [day("2026-12-15", "Eve", 9, 9, 9, 10), ...quiet, day("2026-12-21", "Eve", 5, 1, 2, 13), day("2026-12-21", "me", 1, 0, 0, 1), day("2026-12-22", "Eve", 0, 4, 4, 9), day("2026-12-22", "me", 0, 0, 0, 1)] });
               return kept;
             })()
             """);
 
-        Assert.Equal(["Added bar y 6,0", "Closed bar y 2,4", "Total line right 10,14,10"], System.Text.Json.JsonSerializer.Deserialize<string[]>(drawn)!);
+        Assert.Equal(["Added bar y 0,0,0,0,0,6,0", "Closed bar y 0,0,0,0,0,2,4", "Total line right 10,10,10,10,10,10,14,10", "16,17,18,19,20,21,22"], System.Text.Json.JsonSerializer.Deserialize<string[]>(drawn)!);
     }
 
     // The words on every tier's metal, and on the light fill of a pill inside a pill, are read at 4.5 to 1 or better, the contrast WCAG asks of small text.
@@ -4010,6 +4061,15 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(2, widgets.GetProperty("rowsAfterFailing").GetInt32());
         Assert.Contains("Newer", widgets.GetProperty("overtaken").GetString(), StringComparison.Ordinal);
         Assert.EndsWith("Last Updated: 7:08:09 AM", widgets.GetProperty("toDo").GetString(), StringComparison.Ordinal);
+    }
+
+    // An item pressed on Active opens beside the lists: the same rows stand, the one pressed marked, and a slow reading of the queue leaves them until it answers.
+    [Fact]
+    public async Task PressingAnItemLeavesTheListsWhereTheyAre()
+    {
+        using var seen = System.Text.Json.JsonDocument.Parse(await PagesWalked.Value);
+
+        Assert.Equal("""{"sameRow":true,"chosen":["Interface: First thing"],"badges":2,"whileReading":[true,2],"closed":[],"keySmaller":true}""", seen.RootElement.GetProperty("widgets").GetProperty("pressed").GetRawText());
     }
 
     // Hearth's pictures come a page at a time after the photos eve has words for, one with both on one card, and one pressed is drawn larger until pressed again.
@@ -4397,7 +4457,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     {
         string page = WebInterface.Page("o", "m", "h").Replace(WebInterface.GraphPageJson(), string.Empty, StringComparison.Ordinal);
         string[] sizes = ["extra-extra-small", "extra-small", "small", "medium", "large", "extra-large"];
-        string[] roles = ["page-heading", "panel-heading", "navigation-heading", "body", "label", "caption", "fine-print", "pill", "pill-inside-pill", "control", "compact-control", "table", "code"];
+        string[] roles = ["page-heading", "panel-heading", "navigation-heading", "body", "label", "caption", "fine-print", "pill", "pill-inside-pill", "control", "compact-control", "key", "table", "code"];
 
         var named = System.Text.RegularExpressions.Regex.Matches(page, @"font-size: ?([^;""}]+)").Select(match => match.Groups[1].Value.Trim()).ToList();
         Assert.NotEmpty(named);
@@ -4738,17 +4798,6 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("<div class=\"tabs\" id=\"memoryTabs\"><button class=\"current\" data-tab=\"rules\">Recall Rule Set</button><button data-tab=\"recall\">Recall</button><button data-tab=\"chunks\">Chunks</button><button data-tab=\"nodes\">Nodes</button><button data-tab=\"raw\">Raw</button><button data-tab=\"cache\">Cache</button></div>", page, StringComparison.Ordinal);
         Assert.Contains("if (chunksTier === \"Transcripts\") { loadTierCounts(); return loadTurn(); }", page, StringComparison.Ordinal);
         Assert.Contains("callNewest(\"get_chunks\", { page: chunksPage, search: chunksSearch, tier: chunksTier, ...(chunksSort ? { sort: chunksSort } : {}) })", page, StringComparison.Ordinal);
-    }
-
-    // Who reads as a name: the signed-in person's sign-in id shows as the name on their token, the id only on hover, and the queue's history uses the same helper.
-    [Fact]
-    public void WhoShowsTheSignedInPersonsNameNotTheirSignInId()
-    {
-        string page = WebInterface.Page("o", "m", "h");
-
-        Assert.Contains("return id === claims.oid || (queueYou && id === queueYou) ? claims.name || queueMe() : id;", page, StringComparison.Ordinal);
-        Assert.Contains("tooltipField: \"Who\", valueFormatter: cell => whoName(cell.value) },", page, StringComparison.Ordinal);
-        Assert.Contains("const queueWho = whoName;", page, StringComparison.Ordinal);
     }
 
     // Two names in the side bar hold the whole queue between them, so nothing one of eve's own still owns goes unseen.

@@ -175,6 +175,24 @@ public static class QueueTable
         return $"{EveTables.QueueItems}{before} | summarize arg_max(SavedAt, *), Approved = countif(Comment startswith {KustoText.Quote(ApprovalPrefix)} or Comment startswith {KustoText.Quote(PressedYesPrefix)} or Comment startswith {KustoText.Quote(FromWordsPrefix)}) > 0 by ItemId | project {Columns}, Approved{where} | order by Priority asc, SavedAt asc";
     }
 
+    // When each item last really changed, for its Last Updated badge: a move in the order or beneath another item is no change, nor is triage_errors counting
+    // an error again. Only what is compared is sorted, each long text as its hash, since a row carries its whole comment.
+    public static string ChangedQuery(DateTimeOffset? asOf = null)
+    {
+        string before = asOf is { } moment ? $" | where SavedAt <= {KustoText.Time(moment)}" : string.Empty;
+        string counted = KustoText.Quote($@"(^|\n){ErrorTriage.FunctionName}: [^\n]*$");
+        return $"{EveTables.QueueItems}{before} | project ItemId, SavedAt, Said = hash(Comment), Silent = isempty(Comment), Words = hash(Description), "
+            + $"Counted = SavedBy == {KustoText.Quote(ErrorTriage.SavedBy)} and Comment matches regex {counted}, "
+            + "Stands = hash(strcat_delim('\\n', Owner, Queue, Subject, Title, Status, WaitingOn, Recurrence, tostring(WaitsOn), Due, Progress)) "
+            + "| order by ItemId asc, SavedAt asc "
+            + "| extend Changed = ItemId != prev(ItemId) or Stands != prev(Stands) or (not(Counted) and (Words != prev(Words) or (not(Silent) and Said != prev(Said)))) "
+            + "| summarize ChangedAt = maxif(SavedAt, Changed) by ItemId";
+    }
+
+    public static IReadOnlyDictionary<string, DateTimeOffset> Changed(IReadOnlyList<KustoRow> rows)
+        => rows.Where(row => !string.IsNullOrEmpty(row.Text("ItemId")) && row.Time("ChangedAt") is not null)
+            .GroupBy(row => row.Text("ItemId")!, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.First().Time("ChangedAt")!.Value, StringComparer.Ordinal);
+
     // The subject of an epic, one of the owner's priorities: never work itself, its Priority his order and its tasks beneath it to any depth.
     // decision-his-priorities-are-epics-and-eve-works-their-tasks
     public const string EpicSubject = "epic";
@@ -669,6 +687,15 @@ public static class QueueTable
             "    " + string.Join(",\n    ", rows),
             "]",
             "| project ItemId, SavedAt, SavedBy, Queue = \"\", Tab = \"\", Title, Description, Priority, Status, WaitingOn, Recurrence, ParentId, WaitsOn = parse_json(WaitsOnJson), Owner, Subject, Comment, Due, Progress, Position");
+    }
+
+    // The item as a list gives it, with when it last really changed where that was read.
+    public static JsonObject Json(QueueItem item, IReadOnlyDictionary<string, DateTimeOffset> changed)
+    {
+        var json = Json(item);
+        if (changed.TryGetValue(item.ItemId, out var at))
+            json["changedAt"] = Moment(at);
+        return json;
     }
 
     public static JsonObject Json(QueueItem item)

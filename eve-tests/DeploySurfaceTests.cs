@@ -940,7 +940,7 @@ public class DeploySurfaceTests
         var edges = maas.Data.KustoTable.Read(RoutedKustoScript.Frames(["SourceId", "TargetId", "RelationshipCount"], [new System.Text.Json.Nodes.JsonNode?[] { "button", "coat", "2" }]));
 
         Assert.Equal(expected, TestInstanceUse.JudgeTiers(nodes, edges).Outcome);
-        Assert.All([TestInstanceUse.TieredNodesQuery, TestInstanceUse.TieredEdgesQuery], query => Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(query)));
+        Assert.All([TestInstanceUse.TieredNodesQuery, TestInstanceUse.TieredEdgesQuery, TestInstanceUse.PretendQueueQuery], query => Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(query)));
     }
 
     // The try reads back the Silver its own run made: one that leads back to no turn, or to another turn's Bronze, fails it.
