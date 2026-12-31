@@ -2,6 +2,17 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-31 · Build 1.2026.1231.1505 · Interface: Benchmark Badges Hang Whole
+
+Queue item q-d2b488d5a4. On Benchmarks the badge that says STAGED or NOT IMPORTED lost its lower half beneath the next set's box.
+The badge already hung by the one rule for what hangs, which draws it above what comes after; what was left is the room. Sets stand far enough apart for the whole badge, and it is one badge now and not a badge in a second frame. A long revision wraps on a phone, where it ran out of its box.
+A set that isn't imported says so on its badge alone, so its box is a line shorter. What a set is now stands in its own box, and the strip beneath the list that told it again, a few pixels tall, is gone with the choosing of a set that filled it. A press anywhere on a set's box ticks it.
+Found: the words on a badge that says done, partial, failed or running were one dark color for Light and Dark, and hard to read in Dark, STAGED worst. They take the marks' own colors now, here and on runs, answers and the Queue.
+The walk through the pages looks at everything that hangs, a badge, a transcript's time or an i, at each width it opens a page in, and fails when one is covered or cut. It fails on the look of before.
+Not seen: the page signed in, with the real sets.
+Diagram check: no box draws Benchmarks, so none was touched.
+Substrate: Azure unchanged; Data Explorer unchanged; code 10 lines less; tests 1 case more.
+
 ### 2026-12-31 · Build 1.2026.1231.1405 · Error: Newest Ask Stands Alone
 
 Queue item q-708668fd4c. On December 31 the owner went through Gold's six prompts and the sixth was refused, since ten asks already waited for his press; four of the ten were older asks about prompts a newer one had covered whole.
