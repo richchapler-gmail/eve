@@ -502,16 +502,16 @@ public static class TestInstanceUse
         return query.Insert(query.IndexOf('\n', StringComparison.Ordinal) + 1, rows);
     }
 
-    // What the two come to, by hand.
+    // What the two come to, by hand; Silver's times are left out, since a line in Logs names no person and so is everybody's.
     public const string PretendAverages = "closest 0.8, corrected 50, instructions 1, kept 1, match 2, matchBronze 1, matchGold 0, matchSilver 1, memories 1.5, missed 0.5, parse 1.5, passed 0.7, pull 10, queryMs 350, scored 0.6, split 1.5";
 
     public static (Outcome Outcome, string Detail) JudgePretendAverages(IReadOnlyList<KustoRow> rows)
     {
-        string read = TurnAverages.Of(rows)["averages"] is JsonObject averages ? Said(averages) : string.Empty;
+        string read = Said((TurnAverages.Of(rows)["averages"] as JsonObject ?? []).Where(each => each.Key != TurnAverages.TimeOf(BoxTimes.SilverChunk) && each.Key != TurnAverages.TimeOf(BoxTimes.SilverNode)));
         return read == PretendAverages ? (Outcome.Answered, "two made-up turns come to what they hold") : (Outcome.Failed, $"two made-up turns came to {read} and not {PretendAverages}");
     }
 
-    private static string Said(JsonObject averages) => string.Join(", ", averages.Select(each => $"{each.Key} {each.Value?["average"]}"));
+    private static string Said(IEnumerable<KeyValuePair<string, JsonNode?>> averages) => string.Join(", ", averages.Select(each => $"{each.Key} {each.Value?["average"]}"));
 
     private static (Outcome Outcome, string Detail) JudgeAverages(JsonNode? output, IEnumerable<string> names)
     {

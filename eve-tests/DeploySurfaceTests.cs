@@ -722,6 +722,15 @@ public class DeploySurfaceTests
         => Assert.Equal(expected, TestInstanceUse.JudgeAverages(200, maas.Functions.InvokeEnvelope.Succeeded(new System.Text.Json.Nodes.JsonObject
             { ["days"] = System.Text.Json.Nodes.JsonNode.Parse(days), ["averages"] = System.Text.Json.Nodes.JsonNode.Parse(averages) }).ToJsonString()).Outcome);
 
+    // Two made-up turns are held to what they come to by hand, whatever everybody's Silver took that day.
+    [Theory]
+    [InlineData("silverChunkMs 20798,silverNodeMs 31845", TestInstanceUse.Outcome.Answered)] // everybody's times beside them
+    [InlineData("pull 30", TestInstanceUse.Outcome.Failed)]                                    // a number counted twice
+    public void ATryHoldsTheAveragesToTwoMadeUpTurns(string beside, TestInstanceUse.Outcome expected)
+        => Assert.Equal(expected, TestInstanceUse.JudgePretendAverages(maas.Data.KustoTable.Read(RoutedKustoScript.Frames(["Name", "Day", "Total", "Count"],
+            $"{TestInstanceUse.PretendAverages.Replace(", ", ",", StringComparison.Ordinal)},{beside}".Split(',').Select(each => each.Split(' '))
+                .Select(each => new System.Text.Json.Nodes.JsonNode?[] { each[0], "2026-12-30T00:00:00Z", double.Parse(each[1], System.Globalization.CultureInfo.InvariantCulture), 1 }).ToArray()))).Outcome);
+
     // In Flight says whether the test copy is up and what it last tried from this line alone, so a try that failed anywhere never reads as passed.
     [Theory]
     [InlineData("success", true, 0, "#684 My web page | five boxes", "Try of evetest: up, passed, #684 My web page | five boxes")] // every row and every question

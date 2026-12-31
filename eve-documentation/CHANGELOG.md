@@ -8,7 +8,7 @@ Queue item q-1a0d4184ae. Overview says what every step of the Recall Rule Set co
 The numbers come from a new tool, get_turn_averages, read from what turns already keep, over twelve months of whole days through last midnight. The question's words stay the same all day, so Data Explorer works it out once and answers from its cache until the next day. Every number asked for was kept already. Some began lately: nodes matched and memories pulled with the recall path, and the share of Silver kept with PromptSteps on December 30, so its line begins on December 31. Gold is off and says None Yet.
 The tiny line is one primitive, trendLine, which an evaluation's scores are drawn with too.
 Diagram: the Recall Rule Set's boxes and their names are the ones drawn; no change.
-Substrate: Azure one tool more; Data Explorer unchanged; code about 190 lines more; tests 3 more (8 cases), one browser test changed.
+Substrate: Azure one tool more; Data Explorer unchanged; code about 190 lines more; tests 4 more (10 cases), one browser test changed.
 
 ### 2026-12-30 · Build 1.2026.1230.1820 · Interface: Every Prompt Timed
 
