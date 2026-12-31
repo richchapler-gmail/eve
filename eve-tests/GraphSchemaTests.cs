@@ -4062,7 +4062,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         var spike = seen.RootElement.GetProperty("spike");
         string[] Texts(JsonElement from) => from.EnumerateArray().Select(each => each.GetString()!).ToArray();
         var (all, chunk, node) = (spike.GetProperty("all"), spike.GetProperty("chunk"), spike.GetProperty("node"));
-        string[] recall = ["User Prompt", "Split", "Parse Words", "Match Nodes", "Pull Associated", "Scoring", "Shuffle", "Pack Prompt", "Response"];
+        string[] recall = ["User Prompt", "Split", "Parse Words", "Match Nodes", "Pull Associated", "Scoring", "Merge", "Pack Prompt", "Response"];
 
         Assert.Equal(["Bronze Chunk", "Silver Chunk", "Gold Chunk", .. recall, "Bronze Node", "Silver Node", "Gold Node"], Texts(all.GetProperty("boxes")));
         Assert.Equal("Spelling Correctionteh → the", all.GetProperty("spelled").GetString()); // the bottom half of User Prompt, in every drawing
@@ -4072,7 +4072,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(["Prompt Response", "Bronze Node", "Silver Node", "Gold Node"], Texts(node.GetProperty("boxes")));
 
         const string shed = "Silver|the shed has a green door";
-        Assert.All([(spike, new[] { "prompt:shed > split:shed", "split:shed > parse:shed", "parse:shed > match:Silver|shed", $"match:Silver|shed > pull:{shed}", $"pull:{shed} > score:{shed}", $"score:{shed} > shuffle:{shed}", $"shuffle:{shed} > pack:{shed}", $"pack:{shed} > response:whole", "pull:Bronze|the boat is by the dock > score:Bronze|the boat is by the dock" }),
+        Assert.All([(spike, new[] { "prompt:shed > split:shed", "split:shed > parse:shed", "parse:shed > match:Silver|shed", $"match:Silver|shed > pull:{shed}", $"pull:{shed} > score:{shed}", $"score:{shed} > merge:{shed}", $"merge:{shed} > pack:{shed}", $"pack:{shed} > response:whole", "pull:Bronze|the boat is by the dock > score:Bronze|the boat is by the dock" }),
             (all, ["pack:whole > response:whole", "response:whole > bronzeChunk:whole", "response:whole > bronzeNode:whole"]), // as the Recall Rule Set draws them
             (chunk, ["turn:Prompt > bronzeChunk:prompt|Alex asked about the shed", "bronzeChunk:prompt|Alex asked about the shed > silverChunk:The shed is green", "silverChunk:The shed is green > goldChunk:The shed stays green"]),
             (node, ["turn:Response > bronzeNode:response|door", "turn:shed > bronzeNode:prompt|shed", "bronzeNode:prompt|shed > silverNode:s1", "bronzeNode:prompt|oslo > silverNode:s2", "silverNode:s1 > goldNode:g1"])],
@@ -4081,7 +4081,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.False(all.GetProperty("sideways").GetBoolean());
         // Each box's time in its foot, the averages until something is tried; the boxes one time is for share a foot, its words in the middle one.
         Assert.Equal(["bronzeChunk: avg 36.2 s", "silverChunk: not timed", "goldChunk: not timed", "prompt: avg 340 ms", "split:  >", "parse: avg 310 ms <", "match:  >", "pull: avg 3.4 s < >", "score:  <",
-            "shuffle:  >", "pack: avg 12 ms <", "response: not timed", "bronzeNode: not timed", "silverNode: not timed", "goldNode: not timed"], Texts(all.GetProperty("feet")));
+            "merge:  >", "pack: avg 12 ms <", "response: not timed", "bronzeNode: not timed", "silverNode: not timed", "goldNode: not timed"], Texts(all.GetProperty("feet")));
         Assert.Equal(["Only your words go on to Silver; the response's stay here, where a search finds them"], Texts(node.GetProperty("stays")));
         Assert.Equal(2, node.GetProperty("tails").GetInt32()); // the way from one node to another, drawn to the word itself at both ends
         Assert.Equal("Is teh shed or the boat (old) in Oslo green? Spelling Correction teh → the Read as Is the shed or the boat (old) in Oslo green?", spike.GetProperty("spell").GetString());
@@ -4089,7 +4089,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(1, spike.GetProperty("widths").GetInt32()); // every box of the flow is one width
         Assert.Equal(["Is the shed or the boat (old) in Oslo green?child 1"], Texts(spike.GetProperty("split")));
         Assert.Equal("You said “Is teh shed or the boat (old) in Oslo green?” Included At least 0.50, two standard deviations over the average, and the closest 5 The shed has a green door 0.70 Silver The boat is by the dock 0.40 Bronze under 0.5, too far off", spike.GetProperty("score").GetString());
-        Assert.Equal("Gold Chunk none Silver Chunk The shed has a green door Bronze Chunk The boat is by the dock the closest of 10", spike.GetProperty("pull").GetString());
+        Assert.Equal("Gold Chunk none Silver Chunk The shed has a green door matched by shed 1.00 Bronze Chunk The boat is by the dock matched by boat 1.00 the closest of 10", spike.GetProperty("pull").GetString());
         Assert.Equal(["shed", "boat", "Oslo"], Texts(spike.GetProperty("marked")));
         Assert.Equal(["shed", "shed", "The shed has a green door", "The shed has a green door", "The shed has a green door", "The shed has a green door"], Texts(spike.GetProperty("lit")));
         Assert.Equal(["shed", "shed", "the shed"], Texts(node.GetProperty("lit")));
@@ -4101,7 +4101,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("Not Used Yet", spike.GetProperty("withoutNodes").GetProperty("says").GetString(), StringComparison.Ordinal);
         Assert.Equal(2, spike.GetProperty("withoutNodes").GetProperty("lines").GetInt32());
         Assert.Equal("No transcripts recorded.", spike.GetProperty("none").GetString());
-        Assert.Equal("Real-Time: 1.0 s: User Prompt 10 msMatch Nodes to Scoring 10 msShuffle to Pack Prompt 10 msBronze Chunk 10 msEverything Else 0.0 s: 6", spike.GetProperty("times").GetString()); // the turn's own times, one after another, beneath every drawing
+        Assert.Equal("Real-Time: 1.0 s: User Prompt 10 msMatch Nodes to Scoring 10 msMerge to Pack Prompt 10 msBronze Chunk 10 msEverything Else 0.0 s: 6", spike.GetProperty("times").GetString()); // the turn's own times, one after another, beneath every drawing
         Assert.Matches("^Transcript 3 .* / Transcript 2 .* / 0,1,2,1$", spike.GetProperty("opens").GetString());
 
         var trial = spike.GetProperty("trial");
