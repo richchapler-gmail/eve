@@ -38,12 +38,16 @@ public static class BoxTimes
         return told;
     }
 
+    // A kept text's own words for one step's time, and follow_bronze's line's for its two, each as the milliseconds; null where there are none.
+    public static string StepMilliseconds(string step) => $"tolong(extract(@\"{step}: (\\d+) ms \\(\", 1, PackedPrompt))";
+    public const string SilverNodeMilliseconds = "tolong(extract(@\"; nodes: .* (\\d+) ms\", 1, Message))";
+    public const string SilverChunkMilliseconds = $"coalesce(tolong(extract(@\"{ChunksMadeIn} (\\d+) ms\", 1, Message)), iff(Message matches regex @\"; nodes: .* (\\d+) ms\", long(null), tolong(extract(@\", (\\d+) ms: \", 1, Message))))";
+
     // One row a source. A saying of a spoken call is sent minutes after it was said, and a turn chunked again long after, so neither is in Bronze's average; an older line, which gives one time for chunks and nodes, is in Silver's only where there were no nodes.
     public static string AverageQuery(string userId)
     {
         string user = KustoText.Quote(userId);
-        string kept = string.Join(", ", Steps.Select(step => $"{step.Name} = avg(tolong(extract(@\"{step.Step}: (\\d+) ms \\(\", 1, PackedPrompt)))"));
-        string silver = $"avg(coalesce(tolong(extract(@\"{ChunksMadeIn} (\\d+) ms\", 1, Message)), iff(Message matches regex @\"; nodes: .* (\\d+) ms\", long(null), tolong(extract(@\", (\\d+) ms: \", 1, Message)))))";
+        string kept = string.Join(", ", Steps.Select(step => $"{step.Name} = avg({StepMilliseconds(step.Step)})"));
         return string.Join("\n",
         [
             "union",
@@ -52,7 +56,7 @@ public static class BoxTimes
             $"    | join kind=inner ({EveTables.Chunks} | where Created > ago(7d) and UserId == {user} | extend Written = ingestion_time() | summarize Landed = min(Written) by TranscriptId) on TranscriptId",
             $"    | where Landed between (Said .. 10m) | summarize {BronzeChunk} = avg((Landed - Said) / 1ms)),",
             $"  ({EveTables.Logs} | where Timestamp > ago(7d) and Message startswith \"{SilverMaking.FollowFunctionName}: turn\" and Message has \"Silver written\" | top {MostTurns} by Timestamp desc",
-            $"    | summarize {SilverChunk} = {silver}, {SilverNode} = avg(tolong(extract(@\"; nodes: .* (\\d+) ms\", 1, Message))))",
+            $"    | summarize {SilverChunk} = avg({SilverChunkMilliseconds}), {SilverNode} = avg({SilverNodeMilliseconds}))",
         ]);
     }
 
