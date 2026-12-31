@@ -54,7 +54,7 @@ public static class RecallRules
     public static readonly RecallRule EnoughToMeasure = new("Enough To Measure", "2026-12-23", RecallRuleWord.NotAsked, string.Empty,
         (_, _) => $"With fewer than {RecallList.FewestToMeasure} memories to compare, Stands Out isn't used, since the average of so few says little.");
 
-    public static readonly RecallRule OnceOnly = new("Shuffle", "2026-12-22", RecallRuleWord.OnThePage, RuleSet,
+    public static readonly RecallRule OnceOnly = new("Merge", "2026-12-22", RecallRuleWord.OnThePage, RuleSet,
         (_, _) => "A memory two child prompts both want comes back once, for the one it is closer to.");
 
     public static readonly RecallRule MostSaidFirst = new("Most Said First", "2026-12-22", RecallRuleWord.NotAsked, string.Empty,
