@@ -446,9 +446,9 @@ public static class TestInstanceUse
         if (lines.Count == 0 || nodes.Count == 0 || new[] { PromptTable.SilverChunk, PromptTable.SilverNode }.Any(tier => steps.All(step => step.Tier != tier.Name)))
             return null;
         string did = string.Join(", ", steps.Select(step => $"{step.Prompt} {step.Outcome}{(step.Words.Count > 0 ? $" [{string.Join(", ", step.Words.Select(word => $"{word.Text} {word.Outcome}"))}]" : string.Empty)}"));
-        bool whole = steps.All(step => step.Outcome.Length > 0 && step.Place > 0 && step.TranscriptIds.Count > 0 && (step.Tier != PromptTable.SilverNode.Name || step.Words.All(word => word.Text.Length > 0 && word.Outcome.Length > 0) && step.Words.Count > 0));
+        bool whole = steps.All(step => step.Outcome.Length > 0 && step.Asked is { Milliseconds: > 0 } && step.Place > 0 && step.TranscriptIds.Count > 0 && (step.Tier != PromptTable.SilverNode.Name || step.Words.All(word => word.Text.Length > 0 && word.Outcome.Length > 0) && step.Words.Count > 0));
         string kept = string.Join(", ", nodes.Select(row => $"{row.Text("Words")} {row.Text("Type")} [{row.Strings("BronzeNodeIds").Count} Bronze, {row.Strings("ChunkIds").Count} chunks]"));
-        return (whole && nodes.All(row => row.Strings("BronzeNodeIds").Count > 0 && row.Strings("TranscriptIds").Count > 0) ? Outcome.Answered : Outcome.Failed, $"{nodes.Count} Silver nodes made by themselves: {kept}; {steps.Count} steps: {did}; {said}");
+        return (whole && nodes.All(row => row.Strings("BronzeNodeIds").Count > 0 && row.Strings("TranscriptIds").Count > 0) ? Outcome.Answered : Outcome.Failed, $"{nodes.Count} Silver nodes made by themselves: {kept}; {steps.Count} steps, {steps.Count(step => step.Asked is not null)} of them timed: {did}; {said}");
     }
 
     // The newest turn as the page draws it, whose averages are the only thing that runs BoxTimes.AverageQuery.

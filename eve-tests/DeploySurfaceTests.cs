@@ -832,13 +832,14 @@ public class DeploySurfaceTests
     [InlineData(null, "[\"t1|User|biscuit\"]", "Silver Chunk,Silver Node", null)] // no line yet
     [InlineData("INFO", "[\"t1|User|biscuit\"]", "Silver Chunk", null)] // the node prompts' steps not there yet
     [InlineData("INFO", "[\"t1|User|biscuit\"]", "Silver Chunk,Silver Node,", TestInstanceUse.Outcome.Failed)] // a step that landed with an empty tier
+    [InlineData("INFO", "[\"t1|User|biscuit\"]", "Silver Chunk,Silver Node?", TestInstanceUse.Outcome.Failed)] // a step that landed without its time
     [InlineData("ERROR", null, "", TestInstanceUse.Outcome.Failed)] // given up on
     public void ATryFailsWhenATurnIsNotFollowed(string? level, string? bronze, string tiers, TestInstanceUse.Outcome? expected)
     {
         var lines = maas.Data.KustoTable.Read(RoutedKustoScript.Frames(["Level", "Message"], level is null ? Array.Empty<System.Text.Json.Nodes.JsonNode?[]>() : new[] { new System.Text.Json.Nodes.JsonNode?[] { level, "follow_bronze: turn t1, 9 ms: 1 Silver written; nodes: 1 words judged" } }));
         var nodes = maas.Data.KustoTable.Read(RoutedKustoScript.Frames(["Words", "Type", "BronzeNodeIds", "ChunkIds", "TranscriptIds"], bronze is null ? Array.Empty<System.Text.Json.Nodes.JsonNode?[]>() : new[] { new System.Text.Json.Nodes.JsonNode?[] { "biscuit", "animal", bronze, "[]", "[\"t1\"]" } }));
-        var steps = maas.Data.KustoTable.Read(RoutedKustoScript.Frames(["Tier", "Prompt", "Place", "Outcome", "TranscriptIds", "Words"], tiers.Split(',').Select(tier => new System.Text.Json.Nodes.JsonNode?[]
-            { tier, "Judge Words", 10, tier.Length > 0 ? "Passed" : "", "[\"t1\"]", """[{"Text":"biscuit","Outcome":"Thing","Why":"","Type":"","From":[]}]""" }).ToArray()));
+        var steps = maas.Data.KustoTable.Read(RoutedKustoScript.Frames(["Tier", "Prompt", "Place", "Outcome", "TranscriptIds", "Words", "AskedAt", "Milliseconds"], tiers.Split(',').Select(tier => new System.Text.Json.Nodes.JsonNode?[]
+            { tier.TrimEnd('?'), "Judge Words", 10, tier.Length > 0 ? "Passed" : "", "[\"t1\"]", """[{"Text":"biscuit","Outcome":"Thing","Why":"","Type":"","From":[]}]""", tier.EndsWith('?') ? null : "2026-12-24T12:00:00Z", 900 }).ToArray()));
 
         Assert.Equal(expected, TestInstanceUse.JudgeFollowed(lines, nodes, steps)?.Outcome);
         Assert.All([TestInstanceUse.FollowedLinesQuery(DateTimeOffset.UnixEpoch), TestInstanceUse.FollowedStepsQuery(DateTimeOffset.UnixEpoch), TestInstanceUse.FollowedNodesQuery(DateTimeOffset.UnixEpoch)], query => Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(query)));
