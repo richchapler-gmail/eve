@@ -79,6 +79,7 @@ public static class RecallList
             {
                 Reason = $"prompt {Text(score)}", PromptScore = score, Equation = entry.Equation, MatchReason = CosineSimilarity,
                 Tier = ChunkRecall.TierName(chunk.Position), PromptChunk = each > 1 ? index + 1 : 0,
+                LeftOut = Has(RecallRules.Hides) ? LeftOut(chunk, covered) : MemoriesByTier.None,
             }, entry));
         }
         var missed = (chunks ?? []).Where(chunk => !stands.Contains(chunk)).OrderByDescending(chunk => chunk.Closest).ThenBy(chunk => ChunkRecall.Tier(chunk.Position))
@@ -98,6 +99,14 @@ public static class RecallList
             above.AddRange(tier.Select(chunk => chunk.Evidence.ToHashSet(StringComparer.Ordinal)).ToArray());
         }
         return covered;
+    }
+
+    // The memories that matched and stayed out because this one, made from them, was packed.
+    private static MemoriesByTier LeftOut(ChunkCandidate kept, IEnumerable<ChunkCandidate> covered)
+    {
+        var from = covered.Where(chunk => ChunkRecall.Tier(chunk.Position) > ChunkRecall.Tier(kept.Position) && chunk.Evidence.All(kept.Evidence.Contains))
+            .ToLookup(chunk => ChunkRecall.TierName(chunk.Position));
+        return new(from[ChunkTiers.Silver].Count(), from[ChunkTiers.Bronze].Count());
     }
 
     private static double Score(ChunkCandidate chunk, int index) => index < chunk.PromptSimilarities.Count ? chunk.PromptSimilarities[index] : 0;

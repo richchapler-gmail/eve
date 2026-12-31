@@ -135,6 +135,15 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
             }
           }
+          GetTurnAveragesRequest: {
+            type: 'object'
+            properties: {
+              timeZone: {
+                type: 'string'
+                description: 'The person\'s IANA time zone, such as America/Chicago, so a day ends at their midnight; America/Chicago when left out.'
+              }
+            }
+          }
           GetGraphDrawingRequest: {
             type: 'object'
             properties: {
@@ -305,6 +314,10 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               turn: {
                 type: 'boolean'
                 description: 'True for the words packed exactly as enrich_prompt packs them, given back as get_transcript_turn gives a turn, in place of the two ways side by side; nodeScore is not read.'
+              }
+              timed: {
+                type: 'boolean'
+                description: 'True to time the search through nodes part by part as well, each up to and including that part and then whole; it takes up to a minute. Not read with turn.'
               }
               timeZone: {
                 type: 'string'

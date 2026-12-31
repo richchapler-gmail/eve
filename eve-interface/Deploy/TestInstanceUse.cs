@@ -112,7 +112,7 @@ public static class TestInstanceUse
     }
 
     // The same question down the road through nodes: a query only read and never run says nothing of what it leads to.
-    public static Call TryRecall(string ship, string person) => new(NodeRecall.FunctionName, new JsonObject { ["userId"] = person, [NodeRecall.PromptField] = Question(ship) });
+    public static Call TryRecall(string ship, string person) => new(NodeRecall.FunctionName, new JsonObject { ["userId"] = person, [NodeRecall.PromptField] = Question(ship), [NodeRecall.TimedField] = true });
 
     // The ship's own words are nodes of the turn that told of it, so one is found exactly and leads to the memory that holds it. Whether that is packed is not
     // judged: over a handful, none can stand two deviations from the rest.
@@ -126,7 +126,8 @@ public static class TestInstanceUse
 
         var nearest = words.Select(word => (Word: word?["word"]?.ToString(), Best: (word?["nearest"] as JsonArray)?.FirstOrDefault())).ToList();
         var led = (through["packed"] as JsonArray ?? []).Select(memory => memory?["chunk"]?.ToString()).Concat((through["notPacked"] as JsonArray ?? []).Select(memory => memory?["text"]?.ToString())).ToList();
-        string told = $"{string.Join(", ", nearest.Select(each => $"{each.Word} nearest {each.Best?["node"]} {each.Best?["score"]}"))}; {through["memories"]} memories through nodes of {output["today"]?["memories"]}; {OneLine(through["why"]?.ToString())}".TrimEnd(' ', ';');
+        string told = $"{string.Join(", ", nearest.Select(each => $"{each.Word} nearest {each.Best?["node"]} {each.Best?["score"]}"))}; {through["memories"]} memories through nodes of {output["today"]?["memories"]}; {OneLine(through["why"]?.ToString())}".TrimEnd(' ', ';')
+            + string.Concat((output[NodeRecall.TimedField] as JsonArray ?? []).Select((part, at) => $"{(at == 0 ? "; up to each part: " : ", ")}{part?["step"]} {part?["milliseconds"]} ms"));
         return nearest.Any(each => each.Word is not null && each.Word == each.Best?["node"]?.ToString()) && led.Any(memory => memory?.Contains(ship, StringComparison.OrdinalIgnoreCase) == true)
             ? (Outcome.Answered, told)
             : (Outcome.Failed, $"200, without the {ship} reached through its nodes: {told}; led to {OneLine(string.Join(" | ", led))}");
@@ -412,6 +413,29 @@ public static class TestInstanceUse
             : (Outcome.Failed, $"the graph's tiers drawn wrong: {drawn}");
     }
 
+    // Made-up items in place of the queue, each named for what was done to it on December 3, so a real cluster says which of them is a change.
+    public static string PretendQueueQuery { get; } = $"""
+        let QueueItems = datatable(ItemId:string, SavedAt:datetime, SavedBy:string, Description:string, Status:string, Comment:string)[
+            'moved', datetime(2026-12-01), 'u1', 'a', 'Open', 'said', 'moved', datetime(2026-12-03), 'u1', 'a', 'Open', 'said',
+            'moved with nothing said', datetime(2026-12-01), 'u1', 'a', 'Open', 'said', 'moved with nothing said', datetime(2026-12-03), 'u1', 'a', 'Open', '',
+            'counted again', datetime(2026-12-01), 'u1', 'seen 1', 'Open', 'said', 'counted again', datetime(2026-12-03), 'eve', 'seen 2', 'Open', 'said\n\n{ErrorTriage.FunctionName}: 1 more',
+            'moved once counted', datetime(2026-12-01), 'u1', 'seen 1', 'Open', '', 'moved once counted', datetime(2026-12-02), 'eve', 'seen 2', 'Open', '{ErrorTriage.FunctionName}: 1 more', 'moved once counted', datetime(2026-12-03), 'u1', 'seen 2', 'Open', '{ErrorTriage.FunctionName}: 1 more',
+            'came back', datetime(2026-12-01), 'u1', 'seen 1', 'Done', '', 'came back', datetime(2026-12-03), 'eve', 'seen 2', 'Open', '{ErrorTriage.FunctionName}: 1 more',
+            'spoken of', datetime(2026-12-01), 'u1', 'a', 'Open', 'said', 'spoken of', datetime(2026-12-03), 'u1', 'a', 'Open', 'said more',
+            'set back', datetime(2026-12-01), 'u1', 'a', 'Open', '', 'set back', datetime(2026-12-02), 'u1', 'a', 'Waiting', '', 'set back', datetime(2026-12-03), 'u1', 'a', 'Open', '']
+            | extend Owner = 'Eve', Queue = '', Subject = 'web-interface', Title = 'A Title', WaitingOn = '', Recurrence = '', WaitsOn = dynamic([]), Due = '', Progress = '';
+
+        """ + QueueTable.ChangedQuery();
+
+    private static readonly IReadOnlyList<string> ReallyChanged = ["came back", "set back", "spoken of"];
+
+    public static (Outcome Outcome, string Detail) JudgePretendQueue(IReadOnlyList<KustoRow> rows)
+    {
+        var changed = QueueTable.Changed(rows);
+        var onTheThird = changed.Where(each => each.Value.UtcDateTime.Day == 3).Select(each => each.Key).Order(StringComparer.Ordinal).ToList();
+        return (changed.Count == 7 && onTheThird.SequenceEqual(ReallyChanged) ? Outcome.Answered : Outcome.Failed, $"of {changed.Count} items, last changed by what was done last: {string.Join(", ", onTheThird)}");
+    }
+
     // The Silver the copy made since a moment, in its own words, so a try shows what the prompts made of a turn a person can check.
     public static string SilverQuery(DateTimeOffset since)
         => $"{ChunkRechunking.CurrentRows} | where UserId == {KustoText.Quote(UserId)} and Rechunked >= {KustoText.Time(since)} and Subject == '' | project Chunk, BronzeKeys, TranscriptIds | order by Chunk asc";
@@ -440,9 +464,9 @@ public static class TestInstanceUse
         if (lines.Count == 0 || nodes.Count == 0 || new[] { PromptTable.SilverChunk, PromptTable.SilverNode }.Any(tier => steps.All(step => step.Tier != tier.Name)))
             return null;
         string did = string.Join(", ", steps.Select(step => $"{step.Prompt} {step.Outcome}{(step.Words.Count > 0 ? $" [{string.Join(", ", step.Words.Select(word => $"{word.Text} {word.Outcome}"))}]" : string.Empty)}"));
-        bool whole = steps.All(step => step.Outcome.Length > 0 && step.Place > 0 && step.TranscriptIds.Count > 0 && (step.Tier != PromptTable.SilverNode.Name || step.Words.All(word => word.Text.Length > 0 && word.Outcome.Length > 0) && step.Words.Count > 0));
+        bool whole = steps.All(step => step.Outcome.Length > 0 && step.Asked is { Milliseconds: > 0 } && step.Place > 0 && step.TranscriptIds.Count > 0 && (step.Tier != PromptTable.SilverNode.Name || step.Words.All(word => word.Text.Length > 0 && word.Outcome.Length > 0) && step.Words.Count > 0));
         string kept = string.Join(", ", nodes.Select(row => $"{row.Text("Words")} {row.Text("Type")} [{row.Strings("BronzeNodeIds").Count} Bronze, {row.Strings("ChunkIds").Count} chunks]"));
-        return (whole && nodes.All(row => row.Strings("BronzeNodeIds").Count > 0 && row.Strings("TranscriptIds").Count > 0) ? Outcome.Answered : Outcome.Failed, $"{nodes.Count} Silver nodes made by themselves: {kept}; {steps.Count} steps: {did}; {said}");
+        return (whole && nodes.All(row => row.Strings("BronzeNodeIds").Count > 0 && row.Strings("TranscriptIds").Count > 0) ? Outcome.Answered : Outcome.Failed, $"{nodes.Count} Silver nodes made by themselves: {kept}; {steps.Count} steps, {steps.Count(step => step.Asked is not null)} of them timed: {did}; {said}");
     }
 
     // The newest turn as the page draws it, whose averages are the only thing that runs BoxTimes.AverageQuery.
@@ -462,8 +486,64 @@ public static class TestInstanceUse
             : (Outcome.Answered, told);
     }
 
+    // What the Overview draws, which nothing else on a try runs. A copy's own earlier days are what it reads, and one just made has none.
+    public static Call AverageTurns() => new(TurnAverages.FunctionName, new JsonObject { ["userId"] = UserId });
+
+    public static (Outcome Outcome, string Detail) JudgeAverages(int status, string body)
+    {
+        var verdict = Judge(status, body);
+        if (verdict.Outcome != Outcome.Answered)
+            return verdict;
+        return JudgeAverages(OutputOf(body), [TurnAverages.Prompts, "parse", "closest", "kept", "instructions", TurnAverages.TimeOf("query"), "bronzeChunks", "bronzeNodes"]);
+    }
+
+    // The same through tomorrow's midnight, so what this try itself said is in it: a turn has kept some of them only lately.
+    public static string AveragesOfTodayQuery(DateTimeOffset now) => TurnAverages.Query(UserId, now.AddDays(1), null);
+
+    public static (Outcome Outcome, string Detail) JudgeAveragesOfToday(IReadOnlyList<KustoRow> rows) => JudgeAverages(TurnAverages.Of(rows), TurnAverages.Names.Where(name => !name.StartsWith("gold", StringComparison.Ordinal) && !NotOnACopy.Contains(name, StringComparer.Ordinal)));
+
+    // Kept only where recall goes through nodes and the lexicons are there to spell by, and a copy has neither, so these are read from two made-up turns: one of two questions with everything in it, one of nothing.
+    private static readonly string[] NotOnACopy = ["corrected", "match", "matchGold", "matchSilver", "matchBronze", "pull"];
+    private const string PretendUser = "somebody-made-up";
+
+    public static string PretendAveragesQuery(DateTimeOffset now)
+    {
+        var path = new RecallPath([new PathWord("shed", [new PathNode("shed", ChunkTiers.Silver, 1), new PathNode("barn", ChunkTiers.Bronze, 0.8)])],
+            [new PathPull("shed", ChunkTiers.Silver, [new PathChunk("k1", ChunkTiers.Silver, "The \"shed\" is green", 0.8)], 9), new PathPull("barn", ChunkTiers.Bronze, [], 1)]);
+        string whole = string.Join("\n", $"{PackedInstructions.Label}Be brief.{PackedInstructions.Separator}Say why.", "Prompt Chunk 1: Is the shed green?", "Prompt Chunk 2: Is the barn?",
+            "Memory 1, a saved statement: score 0.8000, from its meaning", "Memory 2, a saved statement: score 0.6000, from its words", "Memory 3, a past conversation: score 0.5000, from its words",
+            "Not packed, the next 1:", "  0.4000, a saved statement from December 1: \"The barn is red\"; meaning 0.4000; under the 0.5 bar", "Took 900 ms", "• query chunks: 600 ms (1–601)",
+            $"• {PromptCorrection.CorrectedLabel}: Is the shed green? Is the barn?", $"• {PromptCorrection.WordsLabel}: teh{PromptCorrection.Arrow}the", $"• {RecallPath.Label}: {path.Line()}", "• nouns: shed | barn", "• locations: oslo (city)");
+        string nothing = string.Join("\n", "Hello", "Took 200 ms", "• query chunks: 100 ms (1–101)", $"• {PromptCorrection.CorrectedLabel}: {PromptCorrection.NoChanges}");
+        string rows = $"let {EveTables.PackedPrompts} = datatable(UserId:string, Prompt:string, PackedPrompt:string, Created:datetime) [{string.Join(", ", new[] { whole, nothing }.Select(text => $"{KustoText.Quote(PretendUser)}, '', {KustoText.Quote(text)}, {KustoText.Time(now)}"))}];\n";
+        string query = TurnAverages.Query(PretendUser, now.AddDays(1), null);
+        return query.Insert(query.IndexOf('\n', StringComparison.Ordinal) + 1, rows);
+    }
+
+    // What the two come to, by hand; Silver's times are left out, since a line in Logs names no person and so is everybody's.
+    public const string PretendAverages = "closest 0.8, corrected 50, instructions 1, kept 1, match 2, matchBronze 1, matchGold 0, matchSilver 1, memories 1.5, missed 0.5, parse 1.5, passed 0.7, pull 10, queryMs 350, scored 0.6, split 1.5";
+
+    public static (Outcome Outcome, string Detail) JudgePretendAverages(IReadOnlyList<KustoRow> rows)
+    {
+        string read = Said((TurnAverages.Of(rows)["averages"] as JsonObject ?? []).Where(each => each.Key != TurnAverages.TimeOf(BoxTimes.SilverChunk) && each.Key != TurnAverages.TimeOf(BoxTimes.SilverNode)));
+        return read == PretendAverages ? (Outcome.Answered, "two made-up turns come to what they hold") : (Outcome.Failed, $"two made-up turns came to {read} and not {PretendAverages}");
+    }
+
+    private static string Said(IEnumerable<KeyValuePair<string, JsonNode?>> averages) => string.Join(", ", averages.Select(each => $"{each.Key} {each.Value?["average"]}"));
+
+    private static (Outcome Outcome, string Detail) JudgeAverages(JsonNode? output, IEnumerable<string> names)
+    {
+        if (output is not JsonObject told || told["days"] is not JsonArray days || told["averages"] is not JsonObject averages)
+            return (Outcome.Failed, "the averages came back in no shape the page reads");
+        if (days.Count == 0)
+            return (Outcome.Answered, "no whole day of turns to average yet");
+        var missing = names.Where(name => averages[name] is null).ToList();
+        string said = $"{days.Count} days averaged: {Said(averages)}";
+        return missing.Count > 0 ? (Outcome.Failed, $"{said}; without {string.Join(", ", missing)}") : (Outcome.Answered, said);
+    }
+
     // What follow_bronze runs, by file.
-    private static readonly string[] FollowingFiles = ["SilverFunctions.cs", "SilverTools.cs", "SilverMaking.cs", "NodeTools.cs", "NodeMaking.cs", "NodeJudging.cs", "TurnClaims.cs", "PromptSteps.cs", "BoxTimes.cs"];
+    private static readonly string[] FollowingFiles = ["SilverFunctions.cs", "SilverTools.cs", "SilverMaking.cs", "NodeTools.cs", "NodeMaking.cs", "NodeJudging.cs", "TurnClaims.cs", "PromptSteps.cs", "BoxTimes.cs", "TurnAverages.cs"];
 
     // Whether this try follows a turn: for a change to what follows one, or one whose files are not known, since it adds minutes.
     public static bool Follows(string? changedFiles) => string.IsNullOrWhiteSpace(changedFiles) || Touches(changedFiles, FollowingFiles);
@@ -486,7 +566,7 @@ public static class TestInstanceUse
         => string.Join("\n", GoldMaking.Held(UserId),
             $"let Offered = toscalar(Held | where Tier == '{GoldMaking.Silver}' | summarize make_set(MemoryId));",
             $"union ({EveTables.GoldComparisons} | where UserId == {KustoText.Quote(UserId)} and Compared >= {KustoText.Time(since)} | summarize Looks = count()),",
-            $"  (Golds | where isempty(Subject) and Distilled >= {KustoText.Time(since)} | project GoldId, Chunk, SilverIds, ChunkKeys, TranscriptIds, StillOffered = array_length(set_intersect(SilverIds, Offered)))");
+            $"  (Golds | where Married and Distilled >= {KustoText.Time(since)} | project GoldId, Chunk, SilverIds, ChunkKeys, TranscriptIds, StillOffered = array_length(set_intersect(SilverIds, Offered)))");
 
     // Null while a look back or a Gold the call says it kept is still to land.
     public static (Outcome Outcome, string Detail)? JudgeGoldKept(string body, IReadOnlyList<KustoRow> rows)
@@ -516,24 +596,29 @@ public static class TestInstanceUse
             'u1', 's4', '', 'written again since compared', 'fact', dynamic(['b4']), dynamic(['t4']), datetime(2026-12-02), true, datetime(2026-12-12),
             'u1', 's5', '', 'written again since married', 'fact', dynamic(['b5']), dynamic(['t5']), datetime(2026-12-02), true, datetime(2026-12-06),
             'u1', 's6', '', 'its Gold erased', 'fact', dynamic(['b6']), dynamic(['t6']), datetime(2026-12-02), true, datetime(2026-12-02),
+            'u1', 's8', '', 'what eve said', 'fact', dynamic(['t10|EveSummary|0']), dynamic(['t10']), datetime(2026-12-02), true, datetime(2026-12-02),
+            'u1', 's9', '', 'what both said', 'fact', dynamic(['t10|UserSummary|0', 't10|EveSummary|0']), dynamic(['t10']), datetime(2026-12-02), true, datetime(2026-12-02),
             'u2', 's7', '', 'somebody else', 'fact', dynamic(['b7']), dynamic(['t7']), datetime(2026-12-02), true, datetime(2026-12-02)];
-        let GoldChunks = datatable(UserId:string, Subject:string, Chunk:string, Kind:string, FirstSaid:datetime, LastSaid:datetime, TranscriptIds:dynamic, ChunkKeys:dynamic, Distilled:datetime, SilverIds:dynamic, GoldId:string, GoldIds:dynamic, IsCurrent:bool)[
-            'u1', '', 'first version', 'fact', datetime(2026-12-01), datetime(2026-12-02), dynamic(['t2']), dynamic(['b2']), datetime(2026-12-04), dynamic(['s2']), 'g1', dynamic([]), true,
-            'u1', '', 'second version', 'fact', datetime(2026-12-01), datetime(2026-12-02), dynamic(['t2', 't5']), dynamic(['b2', 'b5']), datetime(2026-12-05), dynamic(['s2', 's5']), 'g1', dynamic([]), true,
-            'u1', '', 'taken into another', 'fact', datetime(2026-12-01), datetime(2026-12-01), dynamic(['t2']), dynamic(['b2']), datetime(2026-12-03), dynamic([]), 'g2', dynamic([]), true,
-            'u1', '', 'taken into another', 'fact', datetime(2026-12-01), datetime(2026-12-01), dynamic(['t2']), dynamic(['b2']), datetime(2026-12-05), dynamic([]), 'g2', dynamic([]), false,
-            'u1', '', 'ended and made again', 'fact', datetime(2026-12-01), datetime(2026-12-01), dynamic(['t8']), dynamic(['b8']), datetime(2026-12-03), dynamic([]), 'g3', dynamic([]), false,
-            'u1', '', 'ended and made again', 'fact', datetime(2026-12-01), datetime(2026-12-01), dynamic(['t8']), dynamic(['b8']), datetime(2026-12-06), dynamic([]), 'g3', dynamic([]), true,
-            'u1', 'boat', 'distilled', 'fact', datetime(2026-12-01), datetime(2026-12-01), dynamic(['t9']), dynamic(['b9']), datetime(2026-12-01), dynamic(null), '', dynamic(null), bool(null),
-            'u1', 'perch', 'distilled and taken', 'fact', datetime(2026-12-01), datetime(2026-12-01), dynamic(['t9']), dynamic(['b9']), datetime(2026-12-01), dynamic(null), '', dynamic(null), bool(null),
-            'u1', '', 'distilled and taken', 'fact', datetime(2026-12-01), datetime(2026-12-01), dynamic(['t9']), dynamic(['b9']), datetime(2026-12-05), dynamic([]), '{TakenDistilled}', dynamic([]), false];
+        let GoldChunks = datatable(UserId:string, Subject:string, Chunk:string, Kind:string, FirstSaid:datetime, LastSaid:datetime, TranscriptIds:dynamic, ChunkKeys:dynamic, Distilled:datetime, SilverIds:dynamic, GoldId:string, GoldIds:dynamic, IsCurrent:bool, Topic:string)[
+            'u1', '', 'first version', 'fact', datetime(2026-12-01), datetime(2026-12-02), dynamic(['t2']), dynamic(['b2']), datetime(2026-12-04), dynamic(['s2']), 'g1', dynamic([]), true, '',
+            'u1', '', 'second version', 'fact', datetime(2026-12-01), datetime(2026-12-02), dynamic(['t2', 't5']), dynamic(['b2', 'b5']), datetime(2026-12-05), dynamic(['s2', 's5']), 'g1', dynamic([]), true, '',
+            'u1', '', 'taken into another', 'fact', datetime(2026-12-01), datetime(2026-12-01), dynamic(['t2']), dynamic(['b2']), datetime(2026-12-03), dynamic([]), 'g2', dynamic([]), true, '',
+            'u1', '', 'taken into another', 'fact', datetime(2026-12-01), datetime(2026-12-01), dynamic(['t2']), dynamic(['b2']), datetime(2026-12-05), dynamic([]), 'g2', dynamic([]), false, '',
+            'u1', '', 'ended and made again', 'fact', datetime(2026-12-01), datetime(2026-12-01), dynamic(['t8']), dynamic(['b8']), datetime(2026-12-03), dynamic([]), 'g3', dynamic([]), false, '',
+            'u1', '', 'ended and made again', 'fact', datetime(2026-12-01), datetime(2026-12-01), dynamic(['t8']), dynamic(['b8']), datetime(2026-12-06), dynamic([]), 'g3', dynamic([]), true, '',
+            'u1', 'boat', 'distilled', 'fact', datetime(2026-12-01), datetime(2026-12-01), dynamic(['t9']), dynamic(['b9']), datetime(2026-12-01), dynamic(null), '', dynamic(null), bool(null), '',
+            'u1', 'perch', 'distilled and taken', 'fact', datetime(2026-12-01), datetime(2026-12-01), dynamic(['t9']), dynamic(['b9']), datetime(2026-12-01), dynamic(null), '', dynamic(null), bool(null), '',
+            'u1', '', 'distilled and taken', 'fact', datetime(2026-12-01), datetime(2026-12-01), dynamic(['t9']), dynamic(['b9']), datetime(2026-12-05), dynamic([]), '{TakenDistilled}', dynamic([]), false, '',
+            'u1', 'rex', 'called rex before', 'fact', datetime(2026-12-01), datetime(2026-12-01), dynamic(['t9']), dynamic(['b9']), datetime(2026-12-01), dynamic([]), 'g4', dynamic([]), true, 'looks',
+            'u1', 'Rex', 'called Rex now', 'fact', datetime(2026-12-01), datetime(2026-12-01), dynamic(['t9']), dynamic(['b9']), datetime(2026-12-02), dynamic([]), 'g4', dynamic([]), true, 'looks',
+            'u1', 'Rex', 'a Gold of what eve said', 'fact', datetime(2026-12-01), datetime(2026-12-01), dynamic(['t9']), dynamic(['t9|EveSummary|0']), datetime(2026-12-02), dynamic([]), 'g5', dynamic([]), true, 'looks'];
         let GoldComparisons = datatable(UserId:string, MemoryId:string, NearIds:dynamic, GoldId:string, Compared:datetime)[
             'u1', 's1', dynamic(['s3', 's4']), '', datetime(2026-12-11), 'u1', 's6', dynamic(['s1']), 'gone', datetime(2026-12-11)];
         let EntityVectors = union (SilverChunks | project Chunk), (GoldChunks | project Chunk) | distinct Chunk | project Entity = Chunk, Embedding = dynamic([1.0, 0.0]), Created = datetime(2026-12-12);
 
         """ + GoldMaking.NearQuery("u1", "s1", again: false);
 
-    private static readonly IReadOnlyList<string> LookedBackOver = ["distilled", "ended and made again", "its Gold erased", "second version", "written again since compared", "written again since married"];
+    private static readonly IReadOnlyList<string> LookedBackOver = ["called Rex now", "distilled", "ended and made again", "its Gold erased", "second version", "written again since compared", "written again since married"];
 
     public static (Outcome Outcome, string Detail) JudgePretendGold(IReadOnlyList<KustoRow> rows)
     {

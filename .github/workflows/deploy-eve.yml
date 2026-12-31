@@ -64,6 +64,12 @@ jobs:
         env:
           EVE_DEPLOY_INSTANCE: test
         run: dotnet run --project eve-deploy/eve-deploy.csproj -c Release -- all none
+      # The first use of a changed page or tool anywhere, since a branch's try may not write them; a failure here leaves the live eve what she had.
+      - name: use the first copy's front door
+        if: env.WRITES == 'true'
+        env:
+          EVE_DEPLOY_INSTANCE: test
+        run: dotnet run --project eve-deploy/eve-deploy.csproj -c Release --no-build -- front-door
 
   deploy-eve:
     needs: write-front-door-on-the-copy
@@ -241,3 +247,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh api -X POST "repos/${{ github.repository }}/actions/workflows/level-branches.yml/dispatches" -f ref=main
+      # The try may not write to Logs itself, so main sends what it kept; lines that cannot be sent say so and hold no change up.
+      # decision-main-writes-a-trys-lines-to-logs
+      - name: send the try's lines to Logs
+        if: always() && needs.try-on-a-copy.result != 'skipped'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${{ github.repository }}/actions/workflows/tries-to-logs.yml/dispatches" -f ref=main -f "inputs[run]=${{ github.run_id }}" || echo "::warning::The try's lines did not reach Logs"

@@ -107,14 +107,15 @@ public static class TranscriptTurnView
             ["matched"] = new JsonArray((path?.Words ?? []).Select(word => (JsonNode?)new JsonObject
             {
                 ["word"] = word.Word,
-                ["nodes"] = new JsonArray(word.Nodes.OrderByDescending(node => node.Score).Select(node => (JsonNode?)new JsonObject { ["node"] = node.Node, ["tier"] = node.Tier, ["score"] = Two(node.Score) }).ToArray())
+                ["nodes"] = new JsonArray(word.Nodes.OrderByDescending(node => node.Score).Select(node => (JsonNode?)new JsonObject { ["node"] = node.Node, ["tier"] = node.Tier, ["score"] = Two(node.Score), ["said"] = node.Said, ["behind"] = new JsonArray((node.Behind ?? []).Select(from => (JsonNode?)JsonValue.Create(from)).ToArray()) }).ToArray())
             }).ToArray()),
             ["pulled"] = new JsonArray((path?.Pulled ?? []).Select(pull => (JsonNode?)new JsonObject
             {
                 ["node"] = pull.Node, ["tier"] = pull.Tier, ["count"] = pull.Count,
                 ["words"] = new JsonArray(path!.Words.Select((word, index) => (word, index)).Where(pair => pair.word.Nodes.Any(node => node.Node == pull.Node && node.Tier == pull.Tier))
                     .Select(pair => (JsonNode?)JsonValue.Create(pair.index)).ToArray()),
-                ["chunks"] = new JsonArray(pull.Chunks.OrderByDescending(chunk => chunk.Score).Select(chunk => (JsonNode?)new JsonObject { ["words"] = chunk.Words, ["tier"] = chunk.Tier, ["score"] = Two(chunk.Score) }).ToArray())
+                ["chunks"] = new JsonArray(pull.Chunks.OrderByDescending(chunk => chunk.Score).Select(chunk => (JsonNode?)new JsonObject { ["words"] = chunk.Words, ["tier"] = chunk.Tier, ["score"] = Two(chunk.Score),
+                    ["inPlaceOf"] = RecallPath.Json(chunk.InPlaceOf), ["leftOut"] = RecallPath.Json(chunk.LeftOut) }).ToArray())
             }).ToArray())
         };
     }

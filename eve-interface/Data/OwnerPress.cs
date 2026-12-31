@@ -119,13 +119,17 @@ public sealed class OwnerPress
             ["inApproveAll"] = ApproveAllRules.IsInApproveAll(question.Says, question.Words),
             ["askedAt"] = question.SavedAt, ["input"] = new JsonObject { ["words"] = question.Words },
         });
-        return new JsonObject
-        {
-            ["asks"] = new JsonArray(waiting.Select(ask => (JsonNode?)new JsonObject
+        var asks = new JsonArray(waiting.Select(ask => (JsonNode?)new JsonObject
             {
                 [IdField] = ask.Id, ["action"] = ask.Action, ["says"] = Says(ask.Action, ask.Input), ["undone"] = CanBeUndone(ask.Action),
+                ["inApproveAll"] = ApproveAllRules.IsInApproveAll(ask.Action, CanBeUndone(ask.Action)),
                 ["askedAt"] = ask.AskedAt.ToString("O"), ["input"] = WithoutUser(ask.Input),
-            }).Concat(questions).ToArray()),
+            }).Concat(questions).ToArray());
+        var button = ApprovalList.ApproveAll(asks.Count(ask => ask!["inApproveAll"]!.GetValue<bool>()), asks.Count);
+        return new JsonObject
+        {
+            ["asks"] = asks,
+            ["approveAll"] = button is null ? null : new JsonObject { ["words"] = button.Words, ["why"] = button.Why, ["enabled"] = button.Enabled },
         };
     }
 

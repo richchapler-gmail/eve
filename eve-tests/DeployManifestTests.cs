@@ -318,6 +318,39 @@ public sealed class DataExplorerGrantTests
         }
     }
 
+    // A page or tool a branch changed is first on a copy once merged, so main uses the copy's front door before it writes the live eve's, and each way
+    // it can be broken stops the deploy there; what the gateway is only slow to serve is asked for again.
+    [Theory]
+    [InlineData("", 1, "", "everything as this build writes it")]
+    [InlineData("tool", 9, "evetest-mcp has no find_photos tool", "a tool this build offers and the copy lacks")]
+    [InlineData("sign-in", 9, "answered 200 to a chat with no sign-in, not 401", "a door that lets anybody in")]
+    [InlineData("discovery", 9, "the sign-in discovery does not name where to sign in", "a chat not told where to sign in")]
+    [InlineData("page", 9, "the web page is not this build's", "another build's page, whole in itself")]
+    [InlineData("script", 9, "is not the content the page was published with", "a script that is not the page's own")]
+    [InlineData("silent", 9, "the web page did not answer", "a gateway that does not answer")]
+    [InlineData("page", 1, "", "a page the gateway was a moment late to serve")]
+    public async Task ACopysFrontDoorIsUsedBeforeTheLiveOneIsWritten(string broken, int looks, string says, string equivalenceClass)
+    {
+        var context = DeployContexts.TestCopy();
+        string home = WebInterface.Url(context);
+        var files = WebInterface.ServedFiles(context, "1.2026.1225.1");
+        int look = 0;
+        bool Broken(string part) => broken == part && look <= looks;
+        Task<string> Read(string url)
+            => Broken("silent") && url == home ? Task.FromException<string>(new System.Net.Http.HttpRequestException("no answer"))
+                : Task.FromResult(url == home ? (Broken("page") ? WebInterface.ServedFiles(context, "1.2026.1224.1") : files)[^1].Body
+                    : url == DeployApiManagementMcpServer.ProtectedResourceUrl(context) ? (Broken("discovery") ? "{}" : EveOAuth.Issuer(context))
+                    : Broken("script") ? "another build's" : files.Single(file => file.Address.Length > 0 && url.StartsWith(home + file.Address, StringComparison.Ordinal)).Body);
+
+        var problems = await maas.DeployFromGitHub.CheckFrontDoor.ProblemsAsync(context, files[^1].Body,
+            [() => { look++; return Task.FromResult(Broken("tool") ? DeployStepPresence.Differs("evetest-mcp has no find_photos tool") : DeployStepPresence.Exists("there")); }],
+            _ => Task.FromResult(Broken("sign-in") ? System.Net.HttpStatusCode.OK : System.Net.HttpStatusCode.Unauthorized),
+            Read, TimeSpan.Zero, tries: 3);
+
+        string verdict = maas.DeployFromGitHub.CheckFrontDoor.Verdict(context, problems);
+        Assert.True(says.Length == 0 ? problems.Count == 0 : verdict.Contains(says, StringComparison.Ordinal) && verdict.Contains("the live eve keeps hers", StringComparison.Ordinal), $"{equivalenceClass}: {verdict}");
+    }
+
     // A further test copy is one more name in testCopies: its app, vault and database are its own, and it uses the first copy's storage account and
     // network by containers that carry its name, so no two copies ever read each other's code. decision-test-copies-share-one-storage-account
     [Fact]

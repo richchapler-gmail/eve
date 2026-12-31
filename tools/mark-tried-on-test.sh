@@ -42,6 +42,8 @@ elif [ "$given_up" != true ] && [ -s "$said" ]; then
   # A deploy that says neither found no test copy or was not let ask it, which passes the job and tries nothing.
   elif [ -n "$rows" ] && [ -n "$answered" ]; then
     state=success; words="$rows, $answered"
+    # A try may not write its copy's front door, so a tool the branch adds is first there once main writes it.
+    if grep -qE '^Skipped: .* is left as main last wrote it.*; probe (Differs|Missing): ' "$said"; then words="$words, front door not tried"; fi
   fi
   if [ -n "$state" ]; then
     alongside=$(deployed_alongside)

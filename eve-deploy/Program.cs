@@ -41,6 +41,9 @@ static async Task<int> RunAsync(string[] args)
     // pull-requests writes the open pull requests and each one's build and test to Logs as Type test, for In Flight.
     if (args is ["pull-requests", string listPath])
         return await PullRequestReport.RunAsync(listPath);
+    // try-lines sends what a try on a test copy kept for Logs, run by main once the try has ended.
+    if (args is ["try-lines", string tryLinesPath])
+        return await TryLines.RunAsync(tryLinesPath);
     // approved-changes writes what the owner approved by his own press, a line each, for the workflow put approved live; line-info writes what became of them.
     if (args is ["approved-changes", string approvedPath])
         return await ApprovedChangesList.WriteAsync(approvedPath);
@@ -75,6 +78,9 @@ static async Task<int> RunAsync(string[] args)
         return await DeployAll.CheckNamesAsync();
     if (args is ["health"])
         return await DeployAll.CheckHealthAsync();
+    // front-door uses a test copy's page and tools once main has written them, before the live eve's are written.
+    if (args is ["front-door"])
+        return await CheckFrontDoor.RunAsync();
     if (args is ["copy-data", string fromPrefix])
         return await CopyData.RunAsync(fromPrefix, null);
     if (args is ["copy-data", string deltaPrefix, string since])
@@ -99,6 +105,7 @@ static int Usage()
     Console.Error.WriteLine("eve-deploy line-failure \"<reason>\"");
     Console.Error.WriteLine("eve-deploy service-info \"eve-service started: <detail>\"");
     Console.Error.WriteLine("eve-deploy pull-requests <list as json>");
+    Console.Error.WriteLine("eve-deploy try-lines <the lines a try kept>");
     Console.Error.WriteLine("eve-deploy approved-changes <file>");
     Console.Error.WriteLine("eve-deploy line-info \"<what happened>\"");
     Console.Error.WriteLine("eve-deploy update-desktop");
@@ -106,6 +113,7 @@ static int Usage()
     Console.Error.WriteLine("eve-deploy answer-approval <answer as json>");
     Console.Error.WriteLine("eve-deploy names");
     Console.Error.WriteLine("eve-deploy health");
+    Console.Error.WriteLine("eve-deploy front-door");
     Console.Error.WriteLine("eve-deploy load-backup-copy <folder restore-backup.ps1 kept> [--keep]");
     Console.Error.WriteLine("eve-deploy drop-backup-copy");
     Console.Error.WriteLine("eve-deploy copy-data <prefix to copy from> [rows taken in after, UTC]");

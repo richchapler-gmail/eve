@@ -86,7 +86,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     // desktop drew them, the scheduled runs, Silver and Gold made on asking, the graph's words judged, a chunk filed again as what it was,
     // the chunking models compared, a few memories married into Gold, Silver and Gold nodes made from a named handful and traced back.
     public static IReadOnlyList<string> OperationalToolNames { get; } = [maas.Data.OperationalAnswer.GetTranscriptsFunctionName, maas.Data.OperationalAnswer.GetChunksFunctionName,
-        maas.Data.OperationalAnswer.GetCacheFunctionName, maas.Data.OperationalAnswer.GetGraphFunctionName, maas.Data.TranscriptTurnView.FunctionName,
+        maas.Data.OperationalAnswer.GetCacheFunctionName, maas.Data.OperationalAnswer.GetGraphFunctionName, maas.Data.TranscriptTurnView.FunctionName, maas.Data.TurnAverages.FunctionName,
         maas.Data.GraphDrawing.GetDrawingFunctionName, maas.Data.GraphDrawing.GetSelectionFunctionName,
         maas.Data.LogsPage.FunctionName, maas.Data.NightlyRuns.FunctionName, maas.Data.ChunkDistilling.FunctionName,
         maas.Data.ChunkRechunking.FunctionName, maas.Data.ChunkingComparison.FunctionName, maas.Data.NodeJudging.FunctionName,

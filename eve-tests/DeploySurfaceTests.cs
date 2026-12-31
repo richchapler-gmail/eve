@@ -712,6 +712,25 @@ public class DeploySurfaceTests
         => Assert.Equal(expected, TestInstanceUse.JudgeTimes(200, maas.Functions.InvokeEnvelope.Succeeded(new System.Text.Json.Nodes.JsonObject
             { [maas.Data.BoxTimes.AverageField] = System.Text.Json.Nodes.JsonNode.Parse(averages) }).ToJsonString()).Outcome);
 
+    // The averages stand on words a kept Packed Prompt is written in, so a try fails where one of them no longer reads, and a copy with no day behind it is no failure.
+    [Theory]
+    [InlineData("""["2026-12-29"]""", """{"prompts":{},"parse":{},"closest":{},"kept":{},"instructions":{},"queryMs":{},"bronzeChunks":{},"bronzeNodes":{}}""", TestInstanceUse.Outcome.Answered)] // each source read
+    [InlineData("""["2026-12-29"]""", """{"prompts":{},"parse":{},"kept":{},"instructions":{},"queryMs":{},"bronzeChunks":{},"bronzeNodes":{}}""", TestInstanceUse.Outcome.Failed)]                // the scores not read
+    [InlineData("[]", "{}", TestInstanceUse.Outcome.Answered)]                                                                                                                                      // a copy just made
+    [InlineData("null", "{}", TestInstanceUse.Outcome.Failed)]                                                                                                                                      // no answer of ours
+    public void ATryFailsWhenTheAveragesAreNotRead(string days, string averages, TestInstanceUse.Outcome expected)
+        => Assert.Equal(expected, TestInstanceUse.JudgeAverages(200, maas.Functions.InvokeEnvelope.Succeeded(new System.Text.Json.Nodes.JsonObject
+            { ["days"] = System.Text.Json.Nodes.JsonNode.Parse(days), ["averages"] = System.Text.Json.Nodes.JsonNode.Parse(averages) }).ToJsonString()).Outcome);
+
+    // Two made-up turns are held to what they come to by hand, whatever everybody's Silver took that day.
+    [Theory]
+    [InlineData("silverChunkMs 20798,silverNodeMs 31845", TestInstanceUse.Outcome.Answered)] // everybody's times beside them
+    [InlineData("pull 30", TestInstanceUse.Outcome.Failed)]                                    // a number counted twice
+    public void ATryHoldsTheAveragesToTwoMadeUpTurns(string beside, TestInstanceUse.Outcome expected)
+        => Assert.Equal(expected, TestInstanceUse.JudgePretendAverages(maas.Data.KustoTable.Read(RoutedKustoScript.Frames(["Name", "Day", "Total", "Count"],
+            $"{TestInstanceUse.PretendAverages.Replace(", ", ",", StringComparison.Ordinal)},{beside}".Split(',').Select(each => each.Split(' '))
+                .Select(each => new System.Text.Json.Nodes.JsonNode?[] { each[0], "2026-12-30T00:00:00Z", double.Parse(each[1], System.Globalization.CultureInfo.InvariantCulture), 1 }).ToArray()))).Outcome);
+
     // In Flight says whether the test copy is up and what it last tried from this line alone, so a try that failed anywhere never reads as passed.
     [Theory]
     [InlineData("success", true, 0, "#684 My web page | five boxes", "Try of evetest: up, passed, #684 My web page | five boxes")] // every row and every question
@@ -832,13 +851,14 @@ public class DeploySurfaceTests
     [InlineData(null, "[\"t1|User|biscuit\"]", "Silver Chunk,Silver Node", null)] // no line yet
     [InlineData("INFO", "[\"t1|User|biscuit\"]", "Silver Chunk", null)] // the node prompts' steps not there yet
     [InlineData("INFO", "[\"t1|User|biscuit\"]", "Silver Chunk,Silver Node,", TestInstanceUse.Outcome.Failed)] // a step that landed with an empty tier
+    [InlineData("INFO", "[\"t1|User|biscuit\"]", "Silver Chunk,Silver Node?", TestInstanceUse.Outcome.Failed)] // a step that landed without its time
     [InlineData("ERROR", null, "", TestInstanceUse.Outcome.Failed)] // given up on
     public void ATryFailsWhenATurnIsNotFollowed(string? level, string? bronze, string tiers, TestInstanceUse.Outcome? expected)
     {
         var lines = maas.Data.KustoTable.Read(RoutedKustoScript.Frames(["Level", "Message"], level is null ? Array.Empty<System.Text.Json.Nodes.JsonNode?[]>() : new[] { new System.Text.Json.Nodes.JsonNode?[] { level, "follow_bronze: turn t1, 9 ms: 1 Silver written; nodes: 1 words judged" } }));
         var nodes = maas.Data.KustoTable.Read(RoutedKustoScript.Frames(["Words", "Type", "BronzeNodeIds", "ChunkIds", "TranscriptIds"], bronze is null ? Array.Empty<System.Text.Json.Nodes.JsonNode?[]>() : new[] { new System.Text.Json.Nodes.JsonNode?[] { "biscuit", "animal", bronze, "[]", "[\"t1\"]" } }));
-        var steps = maas.Data.KustoTable.Read(RoutedKustoScript.Frames(["Tier", "Prompt", "Place", "Outcome", "TranscriptIds", "Words"], tiers.Split(',').Select(tier => new System.Text.Json.Nodes.JsonNode?[]
-            { tier, "Judge Words", 10, tier.Length > 0 ? "Passed" : "", "[\"t1\"]", """[{"Text":"biscuit","Outcome":"Thing","Why":"","Type":"","From":[]}]""" }).ToArray()));
+        var steps = maas.Data.KustoTable.Read(RoutedKustoScript.Frames(["Tier", "Prompt", "Place", "Outcome", "TranscriptIds", "Words", "AskedAt", "Milliseconds"], tiers.Split(',').Select(tier => new System.Text.Json.Nodes.JsonNode?[]
+            { tier.TrimEnd('?'), "Judge Words", 10, tier.Length > 0 ? "Passed" : "", "[\"t1\"]", """[{"Text":"biscuit","Outcome":"Thing","Why":"","Type":"","From":[]}]""", tier.EndsWith('?') ? null : "2026-12-24T12:00:00Z", 900 }).ToArray()));
 
         Assert.Equal(expected, TestInstanceUse.JudgeFollowed(lines, nodes, steps)?.Outcome);
         Assert.All([TestInstanceUse.FollowedLinesQuery(DateTimeOffset.UnixEpoch), TestInstanceUse.FollowedStepsQuery(DateTimeOffset.UnixEpoch), TestInstanceUse.FollowedNodesQuery(DateTimeOffset.UnixEpoch)], query => Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(query)));
@@ -940,7 +960,7 @@ public class DeploySurfaceTests
         var edges = maas.Data.KustoTable.Read(RoutedKustoScript.Frames(["SourceId", "TargetId", "RelationshipCount"], [new System.Text.Json.Nodes.JsonNode?[] { "button", "coat", "2" }]));
 
         Assert.Equal(expected, TestInstanceUse.JudgeTiers(nodes, edges).Outcome);
-        Assert.All([TestInstanceUse.TieredNodesQuery, TestInstanceUse.TieredEdgesQuery], query => Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(query)));
+        Assert.All([TestInstanceUse.TieredNodesQuery, TestInstanceUse.TieredEdgesQuery, TestInstanceUse.PretendQueueQuery], query => Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(query)));
     }
 
     // The try reads back the Silver its own run made: one that leads back to no turn, or to another turn's Bronze, fails it.
