@@ -985,10 +985,10 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .popover { position: fixed; top: 52px; right: 24px; width: 380px; max-height: 70vh; overflow: auto; z-index: 10; background: var(--field); color: var(--control-ink); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-medium) var(--gap-medium); box-shadow: 0 6px 24px rgba(0,0,0,.35); }
   .popover > .panel-title { display: flex; justify-content: space-between; align-items: center; gap: var(--gap-small); }
   .popover.sources { width: 560px; }
-  /* What an i opens: wide over the page on a desk, the whole window on a phone. */
-  .popover.information { top: 24px; left: 24px; right: 24px; width: auto; max-width: 1280px; max-height: calc(100vh - 48px); margin: 0 auto; box-sizing: border-box; z-index: 80; display: flex; flex-direction: column; gap: var(--gap-medium); padding: var(--gap-large); }
-  .popover.information > .panel-title { flex: none; margin: 0; } #informationHeading { font-size: var(--font-panel-heading); color: var(--panel-ink); } #informationKeys { margin-right: auto; } .popover.information a { color: var(--link); font-size: var(--font-label); }
-  #informationDiagram { flex: 0 0 auto; width: 100%; height: calc(100vh - 220px); min-height: 260px; border: 0; background: var(--surface); }
+  /* What an i opens, in the popup: wide over the page on a desk, the whole window on a phone. */
+  .information { box-sizing: border-box; width: min(1280px, 92vw); background: var(--field); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-large); display: flex; flex-direction: column; gap: var(--gap-medium); }
+  .information-heading { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-medium); font-size: var(--font-panel-heading); } .information a { color: var(--link); font-size: var(--font-label); }
+  #informationDiagram { width: 100%; height: calc(100vh - 260px); min-height: 260px; border: 0; background: var(--surface); }
   /* The i: a button as quiet as the words it stands beside, in their colour. */
   .std[data-information] { height: 22px; padding: 0 3px; border: 0; background: none; color: inherit; opacity: .7; vertical-align: middle; } .std[data-information]:is(:hover, :focus-visible) { opacity: 1; }
   .pill > .std[data-information] { height: 16px; } .tabs > .std[data-information] { position: sticky; right: 0; align-self: center; background: var(--surface); color: var(--panel-quiet); opacity: 1; } .tabs > .std[data-information]:is(:hover, :focus-visible) { color: var(--panel-ink); }
@@ -1046,7 +1046,7 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
     .graph-page.collapsed { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; } .graph-side-name { writing-mode: horizontal-tb; }
     /* The Queue's list, and in its place the item pressed, until it is closed. */
     .queue-split:has(> .queue-detail:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
-    .popover.information { inset: 0; max-height: none; border: 0; border-radius: 0; padding: var(--gap-medium); } .popover.information > .panel-title { flex-wrap: wrap; } #informationKeys { order: 1; flex-basis: 100%; overflow-x: auto; }
+    .popup:has(.information) { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; background: var(--field); } .information { width: 100%; border: 0; padding: 0 0 var(--gap-medium); }
     .std[data-information] { min-width: 32px; min-height: 32px; justify-content: center; } .pill > .std[data-information] { min-height: 24px; }
     /* An example reads down a phone: what was said, what is made of it, and what comes of it. */
     .rule-picture { grid-template-columns: minmax(0, 1fr); } .rule-row { grid-template-columns: minmax(0, 1fr); padding-bottom: var(--gap-medium); border-bottom: 1px solid var(--panel-line); } .rule-sides, .rule-way { display: none; }
@@ -1061,8 +1061,6 @@ __BORROWED__
 <div id="chunkSourcesPopover" class="popover sources" hidden><div class="panel-title"><span>Sources</span><span data-button="chunkSourcesClose"></span></div><div id="chunkSourcesList"></div></div>
 <div id="whyPopover" class="popover sources" hidden><div class="panel-title"><span>Why</span><span data-button="whyClose"></span></div><div id="whyList"></div></div>
 <div id="whatsNewPopover" class="popover" hidden><div class="panel-title"><span>What's New</span><span data-button="whatsNewClose"></span></div><div id="whatsNewList"></div></div>
-<div id="informationPopover" class="popover information" role="dialog" aria-labelledby="informationHeading" hidden><div class="panel-title"><span id="informationHeading"></span><span id="informationKeys"></span><span data-button="informationClose"></span></div>
-  <div class="lead" id="informationWords"></div><div id="informationPicture"></div><iframe id="informationDiagram" title="Diagram" hidden sandbox="allow-scripts"></iframe><div class="lead" id="informationStatus" role="status"></div><a id="informationMore" href="#documentation"></a></div>
 <main>
   <div id="signedOut" hidden>
     <p>Sign in with your Microsoft Entra account, from the upper right.</p>
@@ -2924,7 +2922,8 @@ function openDiagramViewer(frame) {
   return diagramViewers.get(frame);
 }
 function colourDiagrams() {
-  for (const frame of diagramViewers.keys()) frame.contentWindow.postMessage({ background: roleColour("surface"), dark: document.documentElement.dataset.colours !== "light" }, "*");
+  // A frame that closed with the popup is forgotten.
+  for (const frame of [...diagramViewers.keys()]) if (!frame.isConnected) diagramViewers.delete(frame); else frame.contentWindow.postMessage({ background: roleColour("surface"), dark: document.documentElement.dataset.colours !== "light" }, "*");
 }
 async function readDiagrams() {
   if (!DIAGRAM_URL) throw new Error("No repository named at deploy, so there is no diagram to read");
@@ -4239,46 +4238,40 @@ function ruleDrawing(name, prompts, waits) {
     + `<div class="rule-ends"><b>${escapeText(picture.ends[0])}</b><div>${escapeText(picture.ends[1])}</div></div></div></div>`;
 }
 
-let informationShown = "", informationPressed = null;
+let informationShown = "";
 const properCase = words => words.replace(/(^|\s)[a-z]/g, letter => letter.toUpperCase());
-// The panel opens over the page at the first of its drawings, and a row of keys shows the others.
-function openInformation(name, pressed) {
+// Opens in the popup at the first of its drawings, and a row of keys shows the others.
+function openInformation(name) {
   const { heading, words, pictures, more } = INFORMATION[name];
-  informationPressed = pressed;
-  $("informationHeading").textContent = heading;
-  $("informationWords").textContent = words || "";
-  $("informationWords").hidden = !words;
-  $("informationKeys").innerHTML = pictures.length > 1 ? cassettePrimitive({ data: "picture", pressed: pictures[0], keys: pictures.map(picture => [picture, properCase(picture)]) }) : "";
-  $("informationKeys").querySelectorAll("[data-picture]").forEach(key => key.onclick = () => showInformationPicture(key.dataset.picture));
-  $("informationMore").textContent = `More in Documentation, ${more}`;
+  const inside = openPopup(heading, `<section class="information"><div class="information-heading"><span id="informationHeading">${escapeText(heading)}</span>`
+    + (pictures.length > 1 ? cassettePrimitive({ data: "picture", pressed: pictures[0], keys: pictures.map(picture => [picture, properCase(picture)]) }) : "") + `</div>`
+    + (words ? `<div class="lead">${escapeText(words)}</div>` : "") + `<div id="informationPicture"></div><iframe id="informationDiagram" title="Diagram" hidden sandbox="allow-scripts"></iframe>`
+    + `<div class="lead" id="informationStatus" role="status"></div><a id="informationMore" href="#documentation">More in Documentation, ${escapeText(more)}</a></section>`);
+  inside.querySelectorAll("[data-picture]").forEach(key => key.onclick = () => showInformationPicture(key.dataset.picture));
   $("informationMore").onclick = () => { documentationTab = DOCUMENTATION.findIndex(([tab]) => tab === more); };
-  $("informationPopover").hidden = false;
-  $("informationClose").focus();
   return showInformationPicture(pictures[0]);
 }
 async function showInformationPicture(picture) {
-  const rules = !!RULE_PICTURES[picture], status = $("informationStatus"), wanted = () => informationShown === picture;
+  const rules = !!RULE_PICTURES[picture], status = $("informationStatus"), drawing = $("informationPicture"), frame = $("informationDiagram");
+  // What answers once another drawing is asked for, or the popup has closed, is let go.
+  const wanted = () => informationShown === picture && status.isConnected;
   informationShown = picture;
-  $("informationKeys").querySelectorAll("[data-picture]").forEach(key => key.classList.toggle("down", key.dataset.picture === picture));
-  $("informationPicture").hidden = !rules; $("informationDiagram").hidden = rules;
-  $("informationPopover").scrollTop = 0;
-  if (rules) $("informationPicture").innerHTML = ruleDrawing(picture);
+  $("popup").querySelectorAll("[data-picture]").forEach(key => key.classList.toggle("down", key.dataset.picture === picture));
+  drawing.hidden = !rules; frame.hidden = rules;
+  $("popup").scrollTop = 0;
+  if (rules) drawing.innerHTML = ruleDrawing(picture);
   status.textContent = rules ? "" : "Reading the drawing";
   try {
-    if (rules) { const { prompts } = await callTool("get_prompts", {}); if (wanted()) $("informationPicture").innerHTML = ruleDrawing(picture, prompts || []); return; }
+    if (rules) { const { prompts } = await callTool("get_prompts", {}); if (wanted()) drawing.innerHTML = ruleDrawing(picture, prompts || []); return; }
     const drawn = (await readDiagrams()).find(page => page.getAttribute("name") === picture);
     if (!drawn) throw new Error(`eveDiagram.drawio has no page ${picture}`);
-    if (wanted()) await drawDiagram($("informationDiagram"), drawn, wanted);
+    if (wanted()) await drawDiagram(frame, drawn, wanted);
     if (wanted()) status.textContent = "";
   } catch (error) {
     if (!wanted()) return;
-    if (rules) $("informationPicture").innerHTML = ruleDrawing(picture, null, "Could not be read");
+    if (rules) drawing.innerHTML = ruleDrawing(picture, null, "Could not be read");
     else sayFailed(status, "The drawing could not be read, close this and press the i again", error);
   }
-}
-function closeInformation() {
-  $("informationPopover").hidden = true;
-  if (informationPressed && informationPressed.isConnected) informationPressed.focus({ preventScroll: true });
 }
 </script>
 <script data-file="later-pages">
@@ -6860,7 +6853,6 @@ const BUTTONS = {
   chunkSourcesClose: { words: "Close" },
   whyClose: { words: "Close" },
   whatsNewClose: { words: "Close" },
-  informationClose: { drawn: "cancel", title: "Close" },
   dashboardAdd: { drawn: "widget", title: "Add Widget" },
   lexiconDownload: { words: "Download", icon: "E896", data: { "lexicon-step": "download_lexicon" }, title: "Download the lexicon from its published source and convert it" },
   lexiconStage: { words: "Stage", icon: "E8F4", data: { "lexicon-step": "stage_lexicon" }, title: "Load the downloaded rows into Data Explorer beside its table" },
@@ -6989,7 +6981,7 @@ $("dashboardRefresh").onclick = () => loadDashboard();
 $("dashboardAdd").onclick = () => { $("widgetPicker").hidden = !$("widgetPicker").hidden; if (!$("widgetPicker").hidden) drawWidgetPicker(); };
 // Every popover, each with the button that opens it, closes on Escape, on a press outside both and on a page change, so none stays open on its own;
 // the press is read on pointerdown, before the click that may open another, such as a row opening its Sources.
-const POPOVERS = [["personMenu", "person"], ["correctedMenu", null], ["chunkSourcesPopover", null], ["whyPopover", null], ["whatsNewPopover", "buildLink"], ["informationPopover", null], ["widgetPicker", "dashboardAdd"]];
+const POPOVERS = [["personMenu", "person"], ["correctedMenu", null], ["chunkSourcesPopover", null], ["whyPopover", null], ["whatsNewPopover", "buildLink"], ["widgetPicker", "dashboardAdd"]];
 const closePopovers = keep => POPOVERS.forEach(([id, opener]) => { if (!keep || !keep(id, opener)) $(id).hidden = true; });
 document.addEventListener("pointerdown", event => closePopovers((id, opener) => $(id).contains(event.target) || (opener && $(opener).contains(event.target))));
 document.addEventListener("keydown", event => { if (event.key === "Escape") closePopovers(); });
@@ -7110,11 +7102,9 @@ $("exclusionsEvery").onclick = async () => {
 };
 $("buildLink").onclick = () => { drawQueueWidget($("whatsNewList"), whatsNewWidget); $("whatsNewPopover").hidden = false; };
 $("chunkSourcesClose").onclick = () => { $("chunkSourcesPopover").hidden = true; };
-$("informationClose").onclick = closeInformation;
-document.addEventListener("click", event => { const pressed = event.target.closest && event.target.closest("[data-information]"); if (pressed) openInformation(pressed.dataset.information, pressed); });
-// Heard before the popovers' own Escape, so the i has the keyboard back; the drawing's frame is sealed, so one pressed inside it is told by message.
-document.addEventListener("keydown", event => { if (event.key === "Escape" && !$("informationPopover").hidden) closeInformation(); }, true);
-window.addEventListener("message", event => { if (event.source === $("informationDiagram").contentWindow && event.data && event.data.diagramEscape) closeInformation(); });
+document.addEventListener("click", event => { const pressed = event.target.closest && event.target.closest("[data-information]"); if (pressed) openInformation(pressed.dataset.information); });
+// The drawing's frame is sealed, so Escape pressed inside it is told by message.
+window.addEventListener("message", event => { const frame = $("informationDiagram"); if (frame && event.source === frame.contentWindow && event.data && event.data.diagramEscape) $("popup").close(); });
 $("whyClose").onclick = () => { $("whyPopover").hidden = true; };
 $("tryRun").onclick = () => runTry();
 $("whatsNewClose").onclick = () => { $("whatsNewPopover").hidden = true; };

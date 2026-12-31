@@ -4663,13 +4663,13 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True(expected == drawn, $"{equivalenceClass}: {drawn}");
     }
 
-    // In a real browser the i opens its panel over the page and gives the keyboard back when it closes, and on a phone the panel is the whole window.
+    // In a real browser the i opens the popup, Escape closes it and gives the i the keyboard back, and on a phone it is the whole window.
     [Fact]
-    public async Task AnInformationIconOpensItsPanelAndClosesThreeWays()
+    public async Task AnInformationIconOpensInThePopupAndGivesTheKeyboardBack()
     {
         using var seen = JsonDocument.Parse(await PagesWalked.Value);
 
-        Assert.Equal("""{"nothingToExplain":0,"opened":["Nodes","informationClose"],"prompts":"Prompts1. Judge Words","escape":[true,"Nodes"],"outside":true,"cross":true,"phone":[true,true,true]}""",
+        Assert.Equal("""{"nothingToExplain":0,"opened":["Nodes",true],"prompts":"Prompts1. Judge Words","back":["Nodes","#memory/nodes"],"phone":[true,true,true]}""",
             seen.RootElement.GetProperty("widgets").GetProperty("information").GetRawText());
     }
 
