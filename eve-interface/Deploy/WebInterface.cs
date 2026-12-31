@@ -5075,15 +5075,16 @@ function flowLines(drawn, flow) {
   const high = drawn.dataset.flow === "all";
   const frame = drawn.getBoundingClientRect(), scale = frame.width / drawn.offsetWidth || 1, boxes = {}, things = {};
   drawn.querySelectorAll(".flow-box").forEach(box => {
-    const at = box.getBoundingClientRect(), list = box.querySelector(".flow-list").getBoundingClientRect();
-    boxes[box.dataset.box] = { left: (at.left - frame.left) / scale, right: (at.right - frame.left) / scale, top: (at.top - frame.top) / scale, bottom: (at.bottom - frame.top) / scale, from: (list.top - frame.top) / scale, to: (list.bottom - frame.top) / scale };
+    const at = box.getBoundingClientRect(), made = box.querySelector(".flow-made"), list = (made || box.querySelector(".flow-list")).getBoundingClientRect(), beside = made && list.left > made.previousElementSibling.getBoundingClientRect().right;
+    boxes[box.dataset.box] = { left: (at.left - frame.left) / scale, right: (at.right - frame.left) / scale, top: (at.top - frame.top) / scale, bottom: (at.bottom - frame.top) / scale, from: (list.top - frame.top) / scale, to: (list.bottom - frame.top) / scale, start: ((beside ? list.left : at.left) - frame.left) / scale };
   });
   drawn.querySelectorAll("[data-thing]").forEach(each => { if (!things[each.dataset.thing]) { const at = each.getBoundingClientRect(); things[each.dataset.thing] = { middle: ((at.top + at.bottom) / 2 - frame.top) / scale, top: (at.top - frame.top) / scale, bottom: (at.bottom - frame.top) / scale, left: (at.left - frame.left) / scale }; } });
   // Where a line meets a box: at the height of its thing, or, among nodes, in the space over a word it goes to and under one it leaves, with the rest of the way to the word itself.
+  // Past prompts that stand before what they made, it goes on from where they end, since a line through a heading reads as crossed out.
   const end = (id, leaving) => {
     const name = id.slice(0, id.indexOf(":")), box = boxes[name], thing = things[id], node = thing && FLOW_WORDS.has(name);
     const at = !thing ? (box.top + box.bottom) / 2 : !node ? thing.middle : leaving ? thing.bottom + 3 : thing.top - 3, y = Math.min(box.to - 4, Math.max(box.from + 1, at)), far = y !== at;
-    return { box, y, far, tail: !node || far ? "" : leaving ? `M${thing.left + 10} ${thing.bottom}V${y}H${box.right}` : `M${box.left} ${y}H${thing.left + 10}V${thing.top}` };
+    return { box, y, far, tail: !node || far ? "" : leaving ? `M${thing.left + 10} ${thing.bottom}V${y}H${box.right}` : `M${box.start} ${y}H${thing.left + 10}V${thing.top}` };
   };
   const lit = new Set([...drawn.querySelectorAll(".flow-line.lit")].map(line => line.dataset.line));
   const tails = [];

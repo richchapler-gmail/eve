@@ -8,6 +8,11 @@ Queue item q-fd7e49e6f1. What the owner asked for over the live page. The tab Pr
 Pressing a word dimmed the prompt it stands in, since the rule that keeps it lit was no stronger than the one that dims; it stays lit now, the word marked.
 Diagram: on the Recall Rule Set, User Prompt holds split into child prompts, and the Split box is gone.
 Substrate: Azure unchanged; Data Explorer unchanged; page script; one browser test extended.
+### 2026-12-30 · Build 1.2026.1230.2020 · Interface: Lines Miss The Headings
+
+Queue item q-3ccf388f18. On Node Creation the line to a word that Silver made is no longer drawn through the prompts that stand before it, where it ran across "1. Judge" and read as crossed out. It stops at the box's edge and goes on where the prompts end. In Bronze Chunk a memory scrolled out of sight holds its line to the edge of its own half, and not to the prompts above it. Found while Three Flows, Three Tabs was read.
+Diagram: no box touched.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 1 line more; one browser test extended, and an answer it worked out twice is worked out once.
 
 ### 2026-12-30 · Build 1.2026.1230.2001 · Interface: Information Icon Opens Drawings
 
