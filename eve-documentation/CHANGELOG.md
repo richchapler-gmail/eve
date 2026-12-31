@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-31 · Build 1.2026.1231.546 · Interface: Prompts Page Reworked
+### 2026-12-31 · Build 1.2026.1231.553 · Interface: Prompts Page Reworked
 
 Queue item q-e31ca9a8d1, thirteen points the owner asked for, with what was left of q-75be536cfb and most of q-bf53d43a25.
 A prompt is one line, in the order it runs with an arrow to the next: its name, what it does, on or off, its size and what a call costs. Pressed, it opens to its words across the whole width. In a window of 1322 by 793 none was seen whole before and 16 are now, and the page is 926 pixels tall where it was 8,160. A tier has its own metal on its heading alone, and every second line is shaded.
@@ -12,7 +12,8 @@ Settings is Recall's alone: Instructions, Prompts, Packing. The Models tab is go
 Two Primitives, on Interface with the rest: Menu, which all eleven menus of the pages are now drawn by, and Expand, which the five boxes that open under a line of words are.
 Not done here: no prompt is renamed, since the owner has not said yes to a name; and the judge is still held, which is left on q-bf53d43a25, since each run would have to say which judge scored it.
 Diagram check: the Recall Rule Set calls seven prompts by other names than the code does, as it was drawn with the owner, such as Check Details for Who, What, When. A new test holds the two lists together and names those seven, each to go once its prompt is called as it is drawn. Prompted and the other pages say nothing this changed.
-Substrate: Azure unchanged but for one field of set_prompt; Data Explorer unchanged; code about 30 lines more, no file new; tests 8 cases more.
+Substrate: Azure unchanged but for one field of set_prompt; Data Explorer unchanged; code about 30 lines more, no file new; tests 7 cases more.
+
 ### 2026-12-31 · Build 1.2026.1231.520 · Memory: Bronze Padding, One
 
 Queue item q-d7bc679315, on the owner's yes of December 31. A new memory is cut with the one turn before it in view, so "that one too" is kept as what it was a yes to. The live setting has been 1 since 5:15 AM Central; this brings the rest to say the same.
