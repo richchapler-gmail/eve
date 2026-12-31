@@ -97,14 +97,19 @@ public static class ConfigureAnswer
                 "On, the nouns and places you say are matched to nodes and only the memories tied to those are read, as the Recall Rule Set draws it. Off, every memory is."),
             Padding("nodeScore", "Node Score", RecallRankSetting.NodeScore, RecallRankSetting.NodeScore.Read(live[7]),
                 "How close a node must be to a word you say. High keeps strangers out. Low lets in misspellings. Used while Recall Through Nodes is on.") with { Step = 0.01, Percent = true },
-            Padding("goldOnSchedule", "Gold On A Schedule", RecallRankSetting.GoldOnSchedule, RecallRankSetting.GoldOnSchedule.Read(live[8]),
+            Padding(GoldKey, "Gold On A Schedule", RecallRankSetting.GoldOnSchedule, RecallRankSetting.GoldOnSchedule.Read(live[8]),
                 "On, each new Silver memory is looked back from within minutes, and what the Gold Chunk prompts in use make of it is kept, a few small calls each. It begins with what is new from then on. Off, Gold is made only by hand."),
-            Padding("goldNodesOnSchedule", "Gold Nodes On A Schedule", RecallRankSetting.GoldNodesOnSchedule, RecallRankSetting.GoldNodesOnSchedule.Read(live[9]),
+            Padding(GoldNodesKey, "Gold Nodes On A Schedule", RecallRankSetting.GoldNodesOnSchedule, RecallRankSetting.GoldNodesOnSchedule.Read(live[9]),
                 "On, each new Silver node is put with every other name for its thing within minutes, and the graph draws that one node in place of them. It begins with what is new from then on. Off, Gold nodes are made only by hand."),
         ];
     }
 
     public const string ThroughNodesKey = "recallThroughNodes";
+    public const string GoldKey = "goldOnSchedule";
+    public const string GoldNodesKey = "goldNodesOnSchedule";
+
+    // Turned on by a press on the page alone, as each spends by itself from then on.
+    public static IReadOnlyList<string> OnlyFromThePage { get; } = [GoldKey, GoldNodesKey];
 
     private static Setting Padding(string key, string name, RecallRankSetting setting, RecallRankSetting.Version? live, string meaning)
         => new(key, name, live?.Value ?? setting.Default, setting.Least, setting.Most, 1, meaning, false, setting.Noun, live?.Timestamp, live?.Source ?? "");
@@ -145,8 +150,8 @@ public static class ConfigureAnswer
                 "silverFollowsBronze" => Rank(RecallRankSetting.SilverFollowsBronze, typed),
                 ThroughNodesKey => Rank(RecallRankSetting.ThroughNodes, typed),
                 "nodeScore" => Rank(RecallRankSetting.NodeScore, typed),
-                "goldOnSchedule" => Rank(RecallRankSetting.GoldOnSchedule, typed),
-                "goldNodesOnSchedule" => Rank(RecallRankSetting.GoldNodesOnSchedule, typed),
+                GoldKey => Rank(RecallRankSetting.GoldOnSchedule, typed),
+                GoldNodesKey => Rank(RecallRankSetting.GoldNodesOnSchedule, typed),
                 _ => null,
             };
             if (problem is not null)

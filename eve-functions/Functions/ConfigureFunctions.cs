@@ -47,7 +47,7 @@ public sealed class ConfigureFunctions
     public Task<IActionResult> SetEnrichSettingsAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + ConfigureAnswer.SetEnrichSettingsFunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
-        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, ConfigureAnswer.SetEnrichSettingsFunctionName, _configure.SetEnrichSettingsAsync, context.CancellationToken, adminOnly: true);
+        => AnswerHttpInvoke.RunPageAsync(request, _settings, _log, ConfigureAnswer.SetEnrichSettingsFunctionName, _configure.SetEnrichSettingsAsync, _configure.SetEnrichSettingsFromAChatAsync, context.CancellationToken);
 
     [Function(AssistantNames.GetFunctionName)]
     public Task<IActionResult> GetAssistantNameAsync(

@@ -20,12 +20,14 @@ public sealed class NodeTools
     private readonly Func<IReadOnlyList<byte[]>, CancellationToken, Task<bool>> _sendWhole;
     private readonly Func<DateTimeOffset> _now;
     private readonly Func<CancellationToken, Task<IReadOnlyList<PromptTable.Version>>> _prompts;
+    private readonly ClockTries? _tries;
 
     public NodeTools(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query,
         Func<string, ModelPrompt, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>> ask, Func<ModelJob, CancellationToken, Task<string>> modelFor, EmbedTexts embed,
         Func<IReadOnlyList<byte[]>, CancellationToken, Task> sendRecords, Func<IReadOnlyList<byte[]>, CancellationToken, Task<bool>> sendWhole, Func<DateTimeOffset>? now = null,
-        Func<CancellationToken, Task<IReadOnlyList<PromptTable.Version>>>? prompts = null)
+        Func<CancellationToken, Task<IReadOnlyList<PromptTable.Version>>>? prompts = null, ClockTries? tries = null)
     {
+        _tries = tries;
         _query = query;
         _ask = ask;
         _modelFor = modelFor;
@@ -217,28 +219,31 @@ public sealed class NodeTools
     {
         if (await GoldTools.SinceAsync(_query, RecallRankSetting.GoldNodesOnSchedule, _now(), cancellationToken).ConfigureAwait(false) is not { } since)
             return null;
-        var (taken, made, unsure, told) = (0, 0, 0, new List<string>());
+        IReadOnlyDictionary<string, int> tries = _tries is null ? new Dictionary<string, int>() : await _tries.ReadAsync(cancellationToken).ConfigureAwait(false);
+        var (taken, made, unsure, told) = (0, 0, 0, string.Empty);
         foreach (string userId in (await _query(NodeMaking.PeopleQuery(since), cancellationToken).ConfigureAwait(false)).Select(row => row.Text("UserId") ?? string.Empty).Where(id => id.Length > 0).Distinct(StringComparer.Ordinal))
         {
             if (!more())
                 break;
-            var due = (await _query(NodeMaking.DueQuery(userId, since), cancellationToken).ConfigureAwait(false)).Select(NodeMaking.Silver).ToList();
+            var due = (await _query(NodeMaking.DueQuery(userId, since, tries, ClockTries.Most), cancellationToken).ConfigureAwait(false)).Select(NodeMaking.Silver).ToList();
+            // Those that failed are taken by themselves and a few at a time, so one the model can't answer for lets the others through.
+            due = due.Where(node => !tries.ContainsKey(node.SilverNodeId)).ToList() is { Count: > 0 } fresh ? fresh : due.Take(NodeMaking.MostAgain).ToList();
             if (due.Count == 0)
                 continue;
             taken += due.Count;
             var gold = await GoldAsync(userId, due, cancellationToken).ConfigureAwait(false);
             if (gold.Failure.Length > 0)
             {
-                told.Add($"failed and will be taken again: {gold.Failure}");
+                told += ClockTries.Told(due.Count, _tries is null ? 0 : await _tries.FailedAsync(due.Select(node => node.SilverNodeId).ToList(), cancellationToken).ConfigureAwait(false), gold.Failure);
                 continue;
             }
             var (written, kept) = await WriteAsync(gold.Nodes.Select(node => SendEvent.Encode(node, SendEvent.GoldNodeKind)).ToList(), gold.Nodes.Select(node => node.Words), cancellationToken, PromptSteps.Rows(userId, gold.Steps, _now().UtcDateTime)).ConfigureAwait(false);
             made += written ? gold.Nodes.Count : 0;
             unsure += gold.Reply.Unsure.Count;
             if (kept != "written")
-                told.Add(kept);
+                told += $"; {kept}";
         }
-        return taken == 0 ? null : $"{taken} Silver nodes put in {made} Gold nodes, {unsure} pairs left apart as unsure{string.Concat(told.Select(line => $"; {line}"))}";
+        return taken == 0 ? null : $"{taken} Silver nodes put in {made} Gold nodes, {unsure} pairs left apart as unsure{told}";
     }
 
     // MCP tool: a word or a node with its whole line: the Gold and Silver nodes it is in, each Bronze mention behind them, and the chunks and turn each came from.

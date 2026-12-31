@@ -245,12 +245,20 @@ public static class GoldMaking
     public static string PeopleQuery(DateTimeOffset since)
         => $"{EveTables.SilverChunks} | where Rechunked > {KustoText.Time(since)} and isnotempty(UserId) | distinct UserId";
 
-    // The Silver the clock takes next: made since, in no Gold, and not looked back from since it was written, the one that has waited longest first.
-    public static string DueQuery(string userId, DateTimeOffset since)
+    // How a clock's work is taken: what was let go after its last try left out, what has failed behind the rest, so it holds up nothing newer, and then the one that has waited longest.
+    public static string InTurn(string id, IReadOnlyDictionary<string, int> tries, int mostTries, int most)
+    {
+        string Of(IEnumerable<KeyValuePair<string, int>> some) => string.Join(", ", some.Select(each => KustoText.Quote(each.Key)).DefaultIfEmpty("''"));
+        return $"| where {id} !in ({Of(tries.Where(each => each.Value >= mostTries))}) | extend Tried = {id} in ({Of(tries.Where(each => each.Value < mostTries))})\n"
+            + $"| sort by Tried asc, Made asc | take {most.ToString(CultureInfo.InvariantCulture)}";
+    }
+
+    // The Silver the clock takes next: made since, in no Gold, and not looked back from since it was written.
+    public static string DueQuery(string userId, DateTimeOffset since, IReadOnlyDictionary<string, int> tries, int mostTries)
         => string.Join("\n", Held(userId),
             $"let Looked = {EveTables.GoldComparisons} | where UserId == {KustoText.Quote(userId)} | summarize LookedAt = max(Compared) by MemoryId;",
             $"Held | where Tier == '{Silver}' and Made > {KustoText.Time(since)} | join kind=leftouter Looked on MemoryId | where isnull(LookedAt) or Made > LookedAt",
-            $"| top {MostByHand.ToString(CultureInfo.InvariantCulture)} by Made asc | project {Columns}, Score = 1.0");
+            $"{InTurn("MemoryId", tries, mostTries, MostByHand)} | project {Columns}, Score = 1.0");
 
     // The current Gold of one subject and topic, by the id PairId gives them; it is handed over whatever its closeness, which is given as none.
     public static string PairQuery(string userId, string goldId)
