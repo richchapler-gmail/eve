@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-31 · Build 1.2026.1231.30 · Interface: Last Buttons By Hand
+### 2026-12-31 · Build 1.2026.1231.5 · Interface: Last Buttons By Hand
 
 Queue item q-0e0a01247e, the end of the epic One Button Primitive. Every press drawn as a button on every page now comes from buttonPrimitive; thirteen places still wrote their own. It has two kinds more, both on Interface, Button: Quiet, words with no box, for Menu, the build, who is signed in, Sign Out, Add to Dictionary, + Group, Reset and a corrected word in a sentence; and Pill, for a word in the dictionary. The marks alone are its Drawn kind, with five icons more: the caret of a prompt's words, the graph's Collapse, the cross that takes a widget off the Dashboard and the two thumbs.
 What changes to see: those marks have the box every other icon has, and the caret and thumbs are drawn, so a phone shows the caret, which it had no font for. The thumb that is on is still the bright one with the blue edge.
