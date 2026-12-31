@@ -148,7 +148,10 @@ public static class CheckHealth
                 failed += await DeveloperAsync(context, token);
                 failed += await EraseAsync(context, token);
                 failed += await TryPromptsAsync(context, token);
-                failed += await DrawTiersAsync(credential, context);
+                failed += await AskOfPretendRowsAsync(credential, context, "Graph Tiers", "to draw a graph", async read =>
+                    TestInstanceUse.JudgeTiers(await read(TestInstanceUse.TieredNodesQuery), await read(TestInstanceUse.TieredEdgesQuery)));
+                failed += await AskOfPretendRowsAsync(credential, context, "Queue", "when each item last changed", async read =>
+                    TestInstanceUse.JudgePretendQueue(await read(TestInstanceUse.PretendQueueQuery)));
                 spoken = ReadCallBackAsync(credential, context, token);
                 if (context.DefaultDomain is not null && !context.AddUserTried)
                 {
@@ -182,6 +185,8 @@ public static class CheckHealth
         failed += await joking;
         if (token is not null)
             failed += await AskBackAsync(context, TestInstanceUse.QuestionsAsked(), TestInstanceUse.JudgeQuestionsAsked, token);
+        if (token is not null)
+            failed += await AskBackAsync(context, TestInstanceUse.AverageTurns(), TestInstanceUse.JudgeAverages, token);
         if (TestInstanceUse.SilverWritten(learned) > 0)
             failed += await ReadSilverBackAsync(credential, context, said);
         // After the learning run, so its newest Silver is among what is looked back from.
@@ -193,6 +198,7 @@ public static class CheckHealth
             failed += await FollowATurnAsync(credential, context, token);
             // After it, since its line in Logs is what Silver's times are read from.
             failed += await AskBackAsync(context, TestInstanceUse.DrawTimes(), TestInstanceUse.JudgeTimes, token);
+            failed += await AverageTodayAsync(credential, context);
         }
         // Words from the code would chunk a turn as well, so only its line says the Prompts table was read.
         if (token is not null)
@@ -493,8 +499,9 @@ public static class CheckHealth
         return answered ? 0 : 1;
     }
 
-    // The graph page's own queries over a made-up graph, since a fake answer can't show which node a word is drawn as.
-    private static async Task<int> DrawTiersAsync(TokenCredential credential, DeployContext context)
+    // A page's own queries over made-up rows, since a fake answer can't show what a query makes of them.
+    private static async Task<int> AskOfPretendRowsAsync(TokenCredential credential, DeployContext context, string title, string asked,
+        Func<Func<string, Task<IReadOnlyList<maas.Data.KustoRow>>>, Task<(TestInstanceUse.Outcome Outcome, string Detail)>> judge)
     {
         var (outcome, detail) = (TestInstanceUse.Outcome.Failed, "no database was found");
         try
@@ -502,8 +509,7 @@ public static class CheckHealth
             if (await DataExplorerDatabase.LocateAsync(credential, context, CancellationToken.None) is { } database)
             {
                 var client = new DataExplorerClient(database.QueryUri, database.DatabaseName, credential, new SilentLog());
-                (outcome, detail) = TestInstanceUse.JudgeTiers(maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.TieredNodesQuery, CancellationToken.None)),
-                    maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.TieredEdgesQuery, CancellationToken.None)));
+                (outcome, detail) = await judge(async query => maas.Data.KustoTable.Read(await client.QueryAsync(query, CancellationToken.None)));
             }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -511,7 +517,7 @@ public static class CheckHealth
             detail = OneLine(ex.Message);
         }
         bool answered = outcome == TestInstanceUse.Outcome.Answered;
-        Console.WriteLine($"{(answered ? "Healthy: " : "::error title=Graph Tiers::")}{context.PermanentPrefix}, asked to draw a graph: {detail}");
+        Console.WriteLine($"{(answered ? "Healthy: " : $"::error title={title}::")}{context.PermanentPrefix}, asked {asked}: {detail}");
         return answered ? 0 : 1;
     }
 
@@ -644,6 +650,30 @@ public static class CheckHealth
         }
         Console.WriteLine($"::error title=Health::the Silver {context.PermanentPrefix} wrote did not read back in {watch.Elapsed.TotalSeconds:0}s: {found}");
         return 1;
+    }
+
+    private static async Task<int> AverageTodayAsync(TokenCredential credential, DeployContext context)
+    {
+        var (outcome, detail) = (TestInstanceUse.Outcome.Failed, "no database was found");
+        try
+        {
+            if (await DataExplorerDatabase.LocateAsync(credential, context, CancellationToken.None) is { } database)
+            {
+                var client = new DataExplorerClient(database.QueryUri, database.DatabaseName, credential, new SilentLog());
+                async Task<IReadOnlyList<maas.Data.KustoRow>> ReadAsync(string query) => maas.Data.KustoTable.Read(await client.QueryAsync(query, CancellationToken.None));
+                (outcome, detail) = TestInstanceUse.JudgeAveragesOfToday(await ReadAsync(TestInstanceUse.AveragesOfTodayQuery(DateTimeOffset.UtcNow)));
+                var (pretend, came) = TestInstanceUse.JudgePretendAverages(await ReadAsync(TestInstanceUse.PretendAveragesQuery(DateTimeOffset.UtcNow)));
+                (outcome, detail) = (outcome == TestInstanceUse.Outcome.Answered ? pretend : outcome, $"{detail}; {came}");
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            detail = OneLine(ex.Message);
+        }
+        bool ok = outcome == TestInstanceUse.Outcome.Answered;
+        string said = $"{context.PermanentPrefix}, today among its averages: {detail}";
+        Console.WriteLine(ok ? $"Healthy: {said}" : $"::error title=Health::{said}");
+        return ok ? 0 : 1;
     }
 
     // The app reads the switch once a minute.

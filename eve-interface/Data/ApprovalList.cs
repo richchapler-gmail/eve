@@ -11,12 +11,23 @@ namespace maas.Data;
 public sealed record Approval(string ItemId, string SavedAt, string Question, string Words, bool InApproveAll = false);
 
 // The questions as eve-deploy prints them and eve-service reads them, one line among whatever else eve-deploy says.
+// The button that answers several at once: its words, why it leaves some out, and whether it can be pressed.
+public sealed record ApproveAllButton(string Words, string Why, bool Enabled);
+
 public static class ApprovalList
 {
     private const string Mark = "Approvals: ";
     public const string InApproveAllField = "inApproveAll";
 
     public static string Line(JsonArray questions) => Mark + questions.ToJsonString();
+
+    // Approve All as it stands over what is waiting: there from two on, saying how many it covers when it leaves some out, and held, saying why, when it
+    // covers none, so it never goes without a word.
+    public static ApproveAllButton? ApproveAll(int covered, int waiting)
+        => waiting < 2 ? null
+            : covered == waiting ? new("Approve All", "", true)
+            : covered > 0 ? new($"Approve {covered} of {waiting}", waiting - covered == 1 ? "The other needs its own press" : "The others each need their own press", true)
+            : new("Approve All", "Each of these needs its own press", false);
 
     // Null when no line holds them, so a run that said nothing is not read as nothing waiting.
     public static IReadOnlyList<Approval>? Read(string output)

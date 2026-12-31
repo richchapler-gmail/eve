@@ -9,7 +9,7 @@ using maas.Data;
 namespace maas.Functions;
 
 // MCP tools: get_transcripts, the turns recorded for the person asking, a page at a time, and get_transcript_turn, one of them whole as the
-// Transcripts page draws it; get_chunks, the chunks recall reads with their tiers, rechunk_chunks, Silver made now; get_cache, the texts
+// Transcripts page draws it; get_turn_averages, what an average one goes through; get_chunks, the chunks recall reads with their tiers, rechunk_chunks, Silver made now; get_cache, the texts
 // the embedding cache holds; compare_chunking_models, recent turns chunked again by each model worth comparing; get_graph, the graph's nodes most named first; get_graph_drawing and get_graph_selection, the drawn graph.
 public sealed class OperationalTools
 {
@@ -97,6 +97,11 @@ public sealed class OperationalTools
             ["more"] = exchanges.Count > 1
         };
     }
+
+    // MCP tool: get_turn_averages, what an average turn of the person asking goes through, step by step, and how each number has moved.
+    public async Task<JsonNode?> GetTurnAveragesAsync(JsonObject body, CancellationToken cancellationToken)
+        => Person(body) is { } userId ? TurnAverages.Of(await _query(TurnAverages.Query(userId, _now(), JsonKinds.StringOrNull(body["timeZone"])), cancellationToken).ConfigureAwait(false))
+            : new JsonObject { ["message"] = "No person was named, so no turns are read." };
 
     // What the turn became; a read that fails leaves the turn drawn without it, and says so.
     private async Task<JsonObject?> MadeOfAsync(string userId, string turnId, CancellationToken cancellationToken)
