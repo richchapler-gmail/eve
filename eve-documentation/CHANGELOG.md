@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-31 · Build 1.2026.1231.241 · Memory: Gold's Six Prompts
+### 2026-12-31 · Build 1.2026.1231.301 · Memory: Gold's Six Prompts
 
 Queue item q-6e0f82340e, piece 2 and the try of piece 3, on the owner's words of December 30 and 31. Gold Chunk has the six prompts the Recall Rule Set names: Is It a Fact, Is It Only Yours, Name Subject and Topic, Marry Duplicates, Improve Language, Check the Sources. The four that are new are on the Prompts page, off, and the two before stand as they were in the table: each change waits for his press. Gold still runs by hand alone, has no schedule, and nothing of his was kept.
 How they work together: the first three judge or name each memory by itself. Which memories are one matter is then held in code and not asked for: only one with the new memory's own subject and topic goes on to be married, and the current Gold of the two is handed over with them. The prompt that names is told the subjects and topics already in use for what is spoken of, so looks and appearance don't become two. It ends as soon as no Gold can come of it, so nobody pays for the prompts after.
