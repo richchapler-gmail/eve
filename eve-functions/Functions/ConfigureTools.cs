@@ -84,13 +84,13 @@ public sealed class ConfigureTools
         return answer;
     }
 
-    // The same from a chat, which may turn Gold's clock off and never on: words in something eve reads could ask for it, and it spends on every new memory from then on.
-    public async Task<JsonNode?> SetEnrichSettingsFromAChatAsync(JsonObject body, CancellationToken cancellationToken)
+    // The same with no press on the page, from a chat or an identity that names no one, which may turn Gold's clock off and never on: words in something eve reads could ask for it, and it spends on every new memory from then on.
+    public async Task<JsonNode?> SetEnrichSettingsWithNoPressAsync(JsonObject body, CancellationToken cancellationToken)
     {
         if (!ConfigureAnswer.OnlyFromThePage.Any(key => body[key] is JsonValue given && given.TryGetValue(out double value) && value > 0))
             return await SetEnrichSettingsAsync(body, cancellationToken).ConfigureAwait(false);
         var unchanged = await SettingsAnswerAsync(await LiveAsync(cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
-        (unchanged["saved"], unchanged["message"]) = (false, "Nothing was saved: Gold is made to run by itself only from eve's web page, under Settings, Packing. A chat can turn it off.");
+        (unchanged["saved"], unchanged["message"]) = (false, "Nothing was saved: Gold is made to run by itself only from eve's web page, under Settings, Packing. It can be turned off from anywhere.");
         return unchanged;
     }
 

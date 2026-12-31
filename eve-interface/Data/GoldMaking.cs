@@ -245,20 +245,26 @@ public static class GoldMaking
     public static string PeopleQuery(DateTimeOffset since)
         => $"{EveTables.SilverChunks} | where Rechunked > {KustoText.Time(since)} and isnotempty(UserId) | distinct UserId";
 
-    // How a clock's work is taken: what was let go after its last try left out, what has failed behind the rest, so it holds up nothing newer, and then the one that has waited longest.
-    public static string InTurn(string id, IReadOnlyDictionary<string, int> tries, int mostTries, int most)
+    // The ids of a clock's work that has failed: Left is let go or resting until its next try, Again is due that try, and Last are those of them it is the last one for.
+    public sealed record Failed(IReadOnlyList<string> Left, IReadOnlyList<string> Again, IReadOnlyList<string> Last)
     {
-        string Of(IEnumerable<KeyValuePair<string, int>> some) => string.Join(", ", some.Select(each => KustoText.Quote(each.Key)).DefaultIfEmpty("''"));
-        return $"| where {id} !in ({Of(tries.Where(each => each.Value >= mostTries))}) | extend Tried = {id} in ({Of(tries.Where(each => each.Value < mostTries))})\n"
+        public static Failed None { get; } = new([], [], []);
+    }
+
+    // How a clock's work is taken: what is left alone taken out, what has failed behind the rest, so it holds up nothing newer, and then the one that has waited longest.
+    public static string InTurn(string id, Failed failed, int most)
+    {
+        string Of(IReadOnlyList<string> some) => string.Join(", ", some.Select(each => KustoText.Quote(each)).DefaultIfEmpty("''"));
+        return $"| where {id} !in ({Of(failed.Left)}) | extend Tried = {id} in ({Of(failed.Again)})\n"
             + $"| sort by Tried asc, Made asc | take {most.ToString(CultureInfo.InvariantCulture)}";
     }
 
     // The Silver the clock takes next: made since, in no Gold, and not looked back from since it was written.
-    public static string DueQuery(string userId, DateTimeOffset since, IReadOnlyDictionary<string, int> tries, int mostTries)
+    public static string DueQuery(string userId, DateTimeOffset since, Failed failed)
         => string.Join("\n", Held(userId),
             $"let Looked = {EveTables.GoldComparisons} | where UserId == {KustoText.Quote(userId)} | summarize LookedAt = max(Compared) by MemoryId;",
             $"Held | where Tier == '{Silver}' and Made > {KustoText.Time(since)} | join kind=leftouter Looked on MemoryId | where isnull(LookedAt) or Made > LookedAt",
-            $"{InTurn("MemoryId", tries, mostTries, MostByHand)} | project {Columns}, Score = 1.0");
+            $"{InTurn("MemoryId", failed, MostByHand)} | project {Columns}, Score = 1.0");
 
     // The current Gold of one subject and topic, by the id PairId gives them; it is handed over whatever its closeness, which is given as none.
     public static string PairQuery(string userId, string goldId)

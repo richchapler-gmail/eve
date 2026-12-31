@@ -103,13 +103,16 @@ public static class PromptSteps
 
     // Join Names' step: each new word with what became of it, and each pair left apart because it was unsure, with why, for the person to settle. It holds the words of its own turns alone:
     // a name an older turn gave the thing would stay here when that turn is erased.
-    public static Step NamesJoined(ModelPrompt prompt, IReadOnlyList<NodeTiers.GoldNode> golds, IReadOnlyList<NodeTiers.SilverNode> asked, NodeMaking.GoldReply reply)
+    public static Step NamesJoined(ModelPrompt prompt, IReadOnlyList<NodeTiers.GoldNode> golds, IReadOnlyList<NodeTiers.SilverNode> asked, IReadOnlyList<NodeTiers.GoldNode> known, NodeMaking.GoldReply reply)
     {
         var words = golds.Select(gold => (Gold: gold, From: NewIn(gold, asked))).Where(each => each.From.Count > 0).Select(each => new Word(each.From.Contains(each.Gold.Words, StringComparer.Ordinal) ? each.Gold.Words : each.From[0],
             each.Gold.SilverNodeIds.Count > 1 ? Joined : Passed, string.Empty, each.Gold.Type, each.From)).ToList();
+        // The model writes its reason having read the older names too, so one that says any of them is left out whole.
+        var older = known.SelectMany(node => node.Names.Append(node.Words)).Except(asked.SelectMany(node => node.Forms.Append(node.Words)), StringComparer.OrdinalIgnoreCase).ToList();
+        string Why(string why) => older.Any(name => NodeJudging.Saying(why, name).Length > 0) ? string.Empty : why;
         return new(PromptTable.GoldNode.Name, prompt.Name, prompt.Place, prompt.Version, reply.Unsure.Count > 0 ? Unsure : words.Any(word => word.Outcome == Joined) ? Joined : Passed, Said(asked))
         {
-            Words = [.. words, .. reply.Unsure.Select(pair => new Word(string.Join(" / ", pair.Places.Select(at => asked[at].Words)), Unsure, pair.Why, string.Empty, pair.Places.Select(at => asked[at].Words).ToList()))],
+            Words = [.. words, .. reply.Unsure.Select(pair => new Word(string.Join(" / ", pair.Places.Select(at => asked[at].Words)), Unsure, Why(pair.Why), string.Empty, pair.Places.Select(at => asked[at].Words).ToList()))],
         };
     }
 

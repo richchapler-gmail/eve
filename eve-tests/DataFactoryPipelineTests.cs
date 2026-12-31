@@ -1328,12 +1328,12 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
             return Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(rows));
         };
 
-    private static maas.Functions.NodeTools NodeMaker(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, Func<ModelPrompt, string, string> reply, List<System.Text.Json.Nodes.JsonObject> sent, bool fits = true)
+    private static maas.Functions.NodeTools NodeMaker(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, Func<ModelPrompt, string, string> reply, List<System.Text.Json.Nodes.JsonObject> sent, bool fits = true, maas.Functions.ClockTries? tries = null)
     {
         void Keep(IReadOnlyList<byte[]> records) => sent.AddRange(records.Select(record => (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(record)!));
         return new maas.Functions.NodeTools(query, (_, instruction, prompt, _) => Task.FromResult((reply(instruction, prompt), string.Empty, 10L, 2L)), (_, _) => Task.FromResult("a-model"),
             (texts, _) => Task.FromResult<IReadOnlyList<maas.Functions.TextEmbedding>>(texts.Select(_ => new maas.Functions.TextEmbedding([0.5], string.Empty)).ToList()),
-            (records, _) => { Keep(records); return Task.CompletedTask; }, (records, _) => { if (fits) Keep(records); return Task.FromResult(fits); }, () => new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero));
+            (records, _) => { Keep(records); return Task.CompletedTask; }, (records, _) => { if (fits) Keep(records); return Task.FromResult(fits); }, () => new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero), tries: tries);
     }
 
     private static System.Text.Json.Nodes.JsonObject NodesAsked(string field, string[] ids, bool write = false)
@@ -1497,7 +1497,45 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Equal("""["bigidiot","dog"] ["t0","t2"]""", Assert.Single(sent, row => row[SendEvent.RecordKindField]!.GetValue<string>() == SendEvent.GoldNodeKind) is var gold ? $"{gold["Names"]!.ToJsonString()} {gold["TranscriptIds"]!.ToJsonString()}" : "");
     }
 
-    // What fails is counted from tick to tick, goes behind the rest, and is let go after its third try, which the line in Logs says; a failure too old to be due is forgotten.
+    // Why two were left apart is kept in the model's own words, which had an older turn's names to draw on; a reason that says one is left out whole, and the pair still stands.
+    [Theory]
+    [InlineData("Rex may be BigIdiot", "", "an older name, whatever its case")]
+    [InlineData("Rex may be the dog", "Rex may be the dog", "the new words' own names alone")]
+    [InlineData("only a bigidiotic guess", "only a bigidiotic guess", "another word that begins as the name does")]
+    public async Task WhyTwoWereLeftApartHoldsNoOlderName(string why, string kept, string equivalenceClass)
+    {
+        const string Known = """{"UserId":"u1","GoldNodeId":"g1","Words":"bigidiot","Names":["bigidiot","dog"],"Type":"animal","SilverNodeIds":["s0"],"BronzeNodeIds":[],"ChunkIds":[],"TranscriptIds":["t0"],"Model":"a-model","Made":"2026-12-03T00:00:00Z"}""";
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+
+        await NodeMaker(NodeRows(silver: KnownRex + "\n" + KnownDog, gold: Known), (_, _) => $$"""{"nodes":[],"unsure":[{"numbers":[1,2],"why":"{{why}}"}]}""", sent)
+            .MakeGoldNodesAsync(NodesAsked(NodeMaking.NodesField, ["s1", "s2"], write: true), CancellationToken.None);
+
+        var pair = Assert.Single(sent.Where(row => row[SendEvent.RecordKindField]!.GetValue<string>() == SendEvent.PromptStepKind).SelectMany(row => row["Words"]!.AsArray()), word => word!["Outcome"]!.GetValue<string>() == PromptSteps.Unsure);
+        Assert.True(("rex / dog", kept) == (pair!["Text"]!.GetValue<string>(), pair["Why"]!.GetValue<string>()), $"{equivalenceClass}: {pair.ToJsonString()}");
+    }
+
+    // Nodes that failed are taken together until the last try, when each is alone, so one the model can't answer for takes no other with it.
+    [Theory]
+    [InlineData(1, 1, "2 Silver nodes put in 2 Gold nodes, 0 pairs left apart as unsure", "both failed once, so together")]
+    [InlineData(2, 1, "1 Silver nodes put in 1 Gold nodes, 0 pairs left apart as unsure", "one at its last try, so the other goes first")]
+    [InlineData(2, 2, "1 Silver nodes put in 1 Gold nodes, 0 pairs left apart as unsure", "both at their last try, so one alone")]
+    public async Task TheLastTryIsTakenAlone(int rexFailed, int dogFailed, string expected, string equivalenceClass)
+    {
+        var now = new DateTimeOffset(2026, 12, 4, 0, 0, 0, TimeSpan.Zero);
+        var tries = new maas.Functions.ClockTries(new ManagerJobTests.Shelf(), "a-job", TimeSpan.FromDays(2), () => now);
+        for (int time = 1; time <= 2; time++)
+            await tries.FailedAsync(new[] { ("s1", rexFailed), ("s2", dogFailed) }.Where(each => each.Item2 >= time).Select(each => each.Item1).ToList(), CancellationToken.None);
+        now = now.AddHours(7);
+        var rows = NodeRows(silver: KnownRex + "\n" + KnownDog);
+        var tools = NodeMaker((csl, token) => csl == RecallRankSetting.GoldNodesOnSchedule.LiveQuery ? Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(Rows("""{"Threshold":"1","Timestamp":"2026-12-04T00:00:00Z"}""")))
+            : rows(csl, token), (_, _) => """{"nodes":[],"unsure":[]}""", [], tries: tries);
+
+        string? said = await tools.MakeDueAsync(() => true, CancellationToken.None);
+
+        Assert.True(expected == said, $"{equivalenceClass}: {said}");
+    }
+
+    // What fails rests half an hour and then six, so a model that is down is back before the third try, after which it is let go, as the line in Logs says; a failure too old to be due is forgotten.
     [Fact]
     public async Task WhatKeepsFailingIsLetGo()
     {
@@ -1509,10 +1547,16 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
             (_, _, _) => Task.FromResult((string.Empty, "overloaded")), _ => Task.FromResult(AllSix), _ => "a-model", (_, _) => throw new InvalidOperationException("nothing is kept"), (_, _) => throw new InvalidOperationException("nothing is kept"), () => now, tries);
 
         var told = new List<string?>();
-        for (int tick = 0; tick < maas.Functions.ClockTries.Most; tick++)
+        foreach (var (rested, tooSoon) in new[] { (TimeSpan.Zero, TimeSpan.FromMinutes(29)), (TimeSpan.FromMinutes(30), TimeSpan.FromMinutes(359)), (TimeSpan.FromHours(6), TimeSpan.FromDays(1)) })
+        {
+            now += rested;
             told.Add(await tools.MakeDueAsync(() => true, CancellationToken.None));
+            now += tooSoon;
+            Assert.Equal(["s1"], (await tries.ReadAsync(CancellationToken.None)).Left);
+            now -= tooSoon;
+        }
 
-        Assert.EndsWith("; 1 failed, to be taken again after the rest: Gold failed: Is It a Fact did not answer: overloaded", told[0], StringComparison.Ordinal);
+        Assert.EndsWith("; 1 failed, to be tried again later: Gold failed: Is It a Fact did not answer: overloaded", told[0], StringComparison.Ordinal);
         Assert.EndsWith("; 1 failed, 1 let go after 3 tries: Gold failed: Is It a Fact did not answer: overloaded", told[2], StringComparison.Ordinal);
         await tools.MakeDueAsync(() => true, CancellationToken.None);
         string[] due = asked.Where(csl => csl.Contains("Tried = ", StringComparison.Ordinal)).Select(csl => csl.Split('\n').Single(line => line.Contains("Tried = ", StringComparison.Ordinal)).Trim()).ToArray();
@@ -1520,7 +1564,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
             due.Select(line => line[..line.LastIndexOf(')')] + ")"));
 
         now = now.AddDays(3);
-        Assert.Empty(await tries.ReadAsync(CancellationToken.None));
+        Assert.Empty((await tries.ReadAsync(CancellationToken.None)).Left);
     }
 
     // The clock puts each new Silver node in a Gold one only where it is switched on, a lone one without a call, and says what it did.
@@ -1542,7 +1586,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     // Every query names the person at each table of theirs it reads.
     [Fact]
     public void GoldNodesAreLookedForAmongOnePersonsAlone()
-        => Assert.All(new[] { (NodeMaking.DueQuery("u1", DateTimeOffset.UnixEpoch, new Dictionary<string, int>(), 3), 2), (NodeMaking.NearGoldQuery("u1", ["rex", "dog"]), 1) }, each =>
+        => Assert.All(new[] { (NodeMaking.DueQuery("u1", DateTimeOffset.UnixEpoch, GoldMaking.Failed.None), 2), (NodeMaking.NearGoldQuery("u1", ["rex", "dog"]), 1) }, each =>
         {
             Assert.Equal(each.Item2, each.Item1.Split("UserId == \"u1\"").Length - 1);
             Assert.Empty(KustoReservedWords.ReservedNamesBound(each.Item1));
@@ -1970,7 +2014,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     // Every query names the person at each table it reads, and none binds a word the language keeps for itself.
     [Fact]
     public void GoldLooksBackOverOnePersonsMemoriesAlone()
-        => Assert.All(new[] { GoldMaking.NewQuery("u1", []), GoldMaking.NewQuery("u1", ["s1"]), GoldMaking.PairQuery("u1", "g1"), GoldMaking.PairsQuery("u1"), GoldMaking.NearWordsQuery("u1", [0.1, 0.2]), GoldMaking.NearQuery("u1", "s1", again: true), GoldMaking.NearQuery("u1", "s1", again: false), GoldMaking.DueQuery("u1", DateTimeOffset.UnixEpoch, new Dictionary<string, int>(), 3), maas.Deploy.TestInstanceUse.PretendGoldQuery, maas.Deploy.TestInstanceUse.PretendDueQuery }, query =>
+        => Assert.All(new[] { GoldMaking.NewQuery("u1", []), GoldMaking.NewQuery("u1", ["s1"]), GoldMaking.PairQuery("u1", "g1"), GoldMaking.PairsQuery("u1"), GoldMaking.NearWordsQuery("u1", [0.1, 0.2]), GoldMaking.NearQuery("u1", "s1", again: true), GoldMaking.NearQuery("u1", "s1", again: false), GoldMaking.DueQuery("u1", DateTimeOffset.UnixEpoch, GoldMaking.Failed.None), maas.Deploy.TestInstanceUse.PretendGoldQuery, maas.Deploy.TestInstanceUse.PretendDueQuery }, query =>
         {
             Assert.Equal(query.Contains("let Compared", StringComparison.Ordinal) || query.Contains("let Looked", StringComparison.Ordinal) ? 3 : query.Contains("SilverChunks", StringComparison.Ordinal) ? 2 : 1, query.Split("UserId == \"u1\"").Length - 1);
             Assert.Empty(KustoReservedWords.ReservedNamesBound(query));

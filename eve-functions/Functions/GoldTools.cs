@@ -88,13 +88,13 @@ public sealed class GoldTools
         var prompts = PromptTable.InUse(PromptTable.GoldChunk, await _prompts(cancellationToken).ConfigureAwait(false));
         if (prompts.Count == 0)
             return PromptTable.NoneInUse(PromptTable.GoldChunk);
-        IReadOnlyDictionary<string, int> tries = _tries is null ? new Dictionary<string, int>() : await _tries.ReadAsync(cancellationToken).ConfigureAwait(false);
+        var tries = _tries is null ? GoldMaking.Failed.None : await _tries.ReadAsync(cancellationToken).ConfigureAwait(false);
         var (looked, made, failed) = (0, 0, new List<(string Id, string Why)>());
         foreach (string userId in people)
         {
             if (!more())
                 break;
-            var due = GoldMaking.Read(await _query(GoldMaking.DueQuery(userId, since, tries, ClockTries.Most), cancellationToken).ConfigureAwait(false), 1);
+            var due = GoldMaking.Read(await _query(GoldMaking.DueQuery(userId, since, tries), cancellationToken).ConfigureAwait(false), 1);
             if (due.Count == 0)
                 continue;
             var pairs = GoldMaking.ReadPairs(await _query(GoldMaking.PairsQuery(userId), cancellationToken).ConfigureAwait(false));

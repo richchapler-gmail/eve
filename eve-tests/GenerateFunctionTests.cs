@@ -1423,6 +1423,22 @@ public sealed class GenerateFunctionTests
         Assert.True(maas.Data.OwnerPress.Actions.Contains(call.Function) && did == "ran");
     }
 
+    // Where only the owner's own press will do, eve's identity naming no one is turned from the page's work as a chat is; the try's pretend press still counts as one.
+    [Theory]
+    [InlineData(false, "asked", "eve's own identity, which names no one")]
+    [InlineData(true, "ran", "the page, as the try stands in for it")]
+    public async Task Only_a_named_press_turns_Golds_clock_on(bool pressed, string expected, string equivalenceClass)
+    {
+        var call = maas.Deploy.TestInstanceUse.FollowBronze(true);
+        string? Header(string name) => pressed ? call.Headers![name] : null;
+        string did = "";
+        await AnswerInvoke.RunPageAsync(Principal(("roles", Invoke), ("azp", "factory")), Invoke, Header(maas.Providers.TranscribeClient.UserHeader), Header(maas.Providers.TranscribeClient.ChannelHeader),
+            Header(maas.Providers.TranscribeClient.AdminHeader), Header(maas.Data.OwnerPress.SignedInFromHeader), call.Body.ToJsonString(),
+            (_, _) => { did += "ran"; return Task.FromResult<JsonNode?>(null); }, (_, _) => { did += "asked"; return Task.FromResult<JsonNode?>(null); }, CancellationToken.None, namedOnly: true);
+
+        Assert.True(expected == did, $"{equivalenceClass}: {did}");
+    }
+
     // A developer, a tester or a manager signed in as itself reaches the queue, Logs and decisions and nothing of the owner's, and is known by the gateway's word alone.
     [Theory]
     [InlineData("Developer 2", "set_queue_item", "{}", 200, "a developer writing the queue")]

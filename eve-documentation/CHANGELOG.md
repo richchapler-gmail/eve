@@ -2,6 +2,15 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-31 · Build 1.2026.1231.620 · Memory: Gold's Two Small Mends
+
+Queue items q-1a96f2fd9d and q-7e4fcc2818, found by eve reading #1020 and by the Security Manager. Gold's two switches have been on since 5:43 AM Central, so all three faults stood in what was running.
+Gold no longer gives up on a good memory because a model was down for a while. Three tries were three ticks, a quarter of an hour. What fails now rests half an hour before its second try and six hours before its third, and is not asked about meanwhile, so an outage costs less as well. At its last try a Silver node is taken alone, where five went together and one that can't be answered for would have taken four good ones with it.
+Why Join Names left two names apart is kept in the model's own words, under the turns the new words came from, and the model had read older turns' sentences too. It is asked to give the reason from the new words alone, and the code leaves out a reason that says a name only an older turn gave; the pair still stands, with no reason beside it. What the code can't tell is an older sentence told again with no such name in it.
+Only the owner's press on the page turns either switch on. A chat was refused already; eve's own service identity, which names no one, was taken for the page and is now refused the same way.
+Diagram check: the five-minute clock's box and Gold Node's say what runs and not how a failure is counted or a reason kept, and agree with the code.
+Substrate: Azure unchanged; Data Explorer unchanged, the same query given its ids another way; code about 25 lines more; tests 8 cases more.
+
 ### 2026-12-31 · Build 1.2026.1231.513 · Testing: Queue Walk Waits Right
 
 Queue item q-aa54a00427. The walk through the pages in a real browser, which the page tests read, no longer fails when GitHub's computer is slow for a moment. It failed once so on #1019, a change that touches no page, and cost it a second build.

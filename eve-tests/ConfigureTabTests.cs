@@ -467,7 +467,7 @@ public sealed class InstructionsTabTests
         var commands = new List<string>();
         var tools = new maas.Functions.ConfigureTools((_, _) => System.Threading.Tasks.Task.FromResult<IReadOnlyList<KustoRow>>([]), (command, _) => { commands.Add(command); return System.Threading.Tasks.Task.CompletedTask; });
 
-        var chat = (await tools.SetEnrichSettingsFromAChatAsync(System.Text.Json.Nodes.JsonNode.Parse(given)!.AsObject(), default))!;
+        var chat = (await tools.SetEnrichSettingsWithNoPressAsync(System.Text.Json.Nodes.JsonNode.Parse(given)!.AsObject(), default))!;
         Assert.True(written == commands.Count && written > 0 == chat["saved"]!.GetValue<bool>(), $"{equivalenceClass}: {commands.Count}, {chat["message"]}");
 
         commands.Clear();
