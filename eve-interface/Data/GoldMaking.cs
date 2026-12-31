@@ -76,8 +76,8 @@ public static class GoldMaking
 
     public static Draft Nothing { get; } = new(string.Empty, string.Empty, []);
 
-    // One step: the prompt, the Gold as it left it, and each memory it left out or named.
-    public sealed record Step(string Prompt, Draft After, IReadOnlyList<Source> Judged);
+    // One step: the prompt, the Gold as it left it, each memory it left out or named, and its reply as it was read.
+    public sealed record Step(string Prompt, Draft After, IReadOnlyList<Source> Judged, string Reply);
 
     // What every Gold Chunk prompt is handed and the one shape its reply is read by, added beneath each as it is sent, so a prompt's own words say only what to do.
     public const string Adds =
@@ -88,8 +88,10 @@ public static class GoldMaking
         + "<named> may stand there too: subjects and topics already in use.\n"
         + "\nHOW TO REPLY\n"
         + "Whatever is said above about how to reply, reply with JSON alone.\n"
-        + "When you are told to judge or name each memory, give every one a line, in this shape, with out only for one to be left out and why, and subject and topic only when you are told to name them:\n"
-        + "{\"memories\":[{\"id\":\"M1\",\"out\":\"why\",\"subject\":\"...\",\"topic\":\"...\"}]}\n"
+        + "When you are told to judge each memory, give every one a line, with out only for one to be left out, and why. Go by its own words alone: that it says the same as another, or another day, is no reason to leave it out.\n"
+        + "{\"memories\":[{\"id\":\"M1\"},{\"id\":\"M2\",\"out\":\"why\"}]}\n"
+        + "When you are told to name each memory, give every one a line with both its subject and its topic.\n"
+        + "{\"memories\":[{\"id\":\"M1\",\"subject\":\"...\",\"topic\":\"...\"},{\"id\":\"M2\",\"subject\":\"...\",\"topic\":\"...\"}]}\n"
         + "When you are told to write or check the one memory, use this shape:\n"
         + "{\"gold\":{\"sources\":[\"M1\",\"M3\"],\"memory\":\"...\",\"kind\":\"fact|opinion|plan\",\"dropped\":\"why\"}}\n"
         + "Give only the parts you change; what you leave out stays as it is. Give dropped only to take the memory out, with the reason. When nothing should change, reply {\"gold\":{}}.";
@@ -133,7 +135,8 @@ public static class GoldMaking
             + "- subject: the one person, pet, place, thing or piece of work the fact tells something about, by its own name, as short as still says which: Juniper, not \"Dana's dog Juniper\". Whoever said it, bought it or decided it is not the subject, unless the fact is about that person.\n"
             + "- topic: which side of the subject it tells of, in one or two lower case words, such as appearance, behavior, health, food, home, family, work, history, cost or equipment. Make it as narrow as its facts: two facts share a topic when one short sentence could tell both. That Juniper is a collie and that she is black and white are both appearance; that she chases squirrels is behavior.\n"
             + "- Look first in <named> and at the memories that have a subject and topic already. When one fits, copy it exactly. A memory that has both keeps them.\n"
-            + "- When a memory tells of no one thing you can name, or of two that can't be told apart, leave it out: no one subject.\n"
+            + "- When a memory tells several things, name the one it is mostly about.\n"
+            + "- Only a memory that tells of nothing you can name is left out, with out in place of the two: no one subject. Days and numbers that disagree between memories are settled after you, and are no reason.\n"
             + "\n<examples>\n"
             + "\"Dana Reyes sold the red canoe on June 4, 2025.\" is red canoe, history.\n"
             + "\"The red canoe leaks at the seam.\" is red canoe, condition.\n"
@@ -275,6 +278,8 @@ public static class GoldMaking
         return Day(source.FirstSaid) == Day(source.LastSaid) ? Day(source.FirstSaid) : $"{Day(source.FirstSaid)} to {Day(source.LastSaid)}";
     }
 
+    public static string Told(JsonObject reply) => reply.ToJsonString(Plain);
+
     private static JsonArray Lines(IEnumerable<string> lines) => new(lines.Select(line => (JsonNode?)line).ToArray());
 
     // What every prompt is handed, whichever it is: the memories still in, M1 first, the Gold so far, and, until M1 is named, the subjects and topics in use.
@@ -306,8 +311,9 @@ public static class GoldMaking
         var told = (reply["memories"] as JsonArray ?? []).OfType<JsonObject>().GroupBy(line => ChunkDistilling.Text(line["id"]).ToUpperInvariant(), StringComparer.Ordinal).ToDictionary(same => same.Key, same => same.Last(), StringComparer.Ordinal);
         bool Settled(Source source) => source.Tier == Gold && source.Named;
         var judged = sources.Select(source => source.Out.Length > 0 || Settled(source) || !told.TryGetValue(source.Label, out var line) ? source
-            : ChunkDistilling.Text(line["out"]) is { Length: > 0 } why ? source with { Out = why }
-            : IsPair(ChunkDistilling.Text(line["subject"]), ChunkDistilling.Text(line["topic"])) ? source with { Subject = ChunkDistilling.Text(line["subject"]).Trim(), Topic = ChunkDistilling.Text(line["topic"]).Trim() } : source).ToList();
+            // One that is named has a subject, whatever else its line says, as a model once wrote that its day differed from another's.
+            : IsPair(ChunkDistilling.Text(line["subject"]), ChunkDistilling.Text(line["topic"])) ? source with { Subject = ChunkDistilling.Text(line["subject"]).Trim(), Topic = ChunkDistilling.Text(line["topic"]).Trim() }
+            : ChunkDistilling.Text(line["out"]) is { Length: > 0 } why ? source with { Out = why } : source).ToList();
         if (judged[0].Out.Length > 0 || !judged.Any(source => source.Named && !Settled(source)))
             return judged;
         if (!judged[0].Named)
@@ -407,7 +413,7 @@ public static class GoldMaking
         => new()
         {
             ["memory"] = Json(sources[0]), ["near"] = new JsonArray(sources.Skip(1).Select(source => (JsonNode?)Json(source)).ToArray()),
-            ["steps"] = new JsonArray(steps.Select(step => (JsonNode?)new JsonObject { ["prompt"] = step.Prompt, ["sources"] = Lines(step.After.Sources), ["memory"] = step.After.Memory, ["dropped"] = step.After.Dropped,
+            ["steps"] = new JsonArray(steps.Select(step => (JsonNode?)new JsonObject { ["prompt"] = step.Prompt, ["sources"] = Lines(step.After.Sources), ["memory"] = step.After.Memory, ["dropped"] = step.After.Dropped, ["reply"] = step.Reply,
                 ["memories"] = new JsonArray(step.Judged.Select(source => (JsonNode?)new JsonObject { ["label"] = source.Label, ["out"] = source.Out, ["subject"] = source.Subject, ["topic"] = source.Topic }).ToArray()) }).ToArray()),
             ["gold"] = gold is null ? null : new JsonObject
             {
