@@ -2,6 +2,13 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-30 · Build 1.2026.1230.1842 · Error: Recall In Two Reads
+
+Queue item q-9611de3b4e. Build 1.2026.1230.1723 made recall about a quarter quicker, still 1.9 to 2.7 seconds a prompt. Timed part by part over the owner's own memories, two parts were long. Every current Gold and Silver memory was scored before the nodes said which few mattered, about 0.6 seconds whatever was asked. And everything after the memories were found took 0.6 seconds for a prompt of one word, 1.6 for five and 1.9 for eleven, where a copy holding one memory took 0.4: Data Explorer plans a kept name again wherever it is used, with each word's whole vector in it.
+So the search is two reads. The first matches the prompt's words to nodes; the second is given those nodes by name, holds no word's vector, finds what they lead to, and only then scores the Gold and Silver among it. Words close to no node ask for no memories. The rows are meant to be the same, which is read live with the three prompts on the item. With Recall Through Nodes off the query is unchanged. try_recall's timed list gives both reads, and Whole is the two together.
+Diagram: the Recall Rule Set draws Match Nodes, Pull Associated, then Scoring, and the two reads run in that order; no change.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 60 lines more; tests 1 case more and five changed.
+
 ### 2026-12-30 · Build 1.2026.1230.1835 · Interface: Every Prompt Timed
 
 Queue item q-6047053a04. Each prompt inside a tier's box on Chunks and Nodes says how long it took, beside its name, on a kept turn and on a try. A call's start and its length, the wait for a free place left out, are kept with its steps in PromptSteps. Memories asked side by side count as one stretch, so the time is what went by and not a sum, and a prompt that ran twice has both stretches without what ran between. A turn made before this has no time and says nothing of one. On a try the tier's blue foot counts the same way, where it used to add side-by-side calls up.
