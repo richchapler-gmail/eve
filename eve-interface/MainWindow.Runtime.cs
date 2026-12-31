@@ -620,11 +620,6 @@ public sealed partial class MainWindow
     // The stores hanging off the Kusto connection are rebuilt together whenever it changes.
     private void RebuildDataExplorerSinks()
     {
-        // The costs sink, on the same connection: the Cost tab reads this table, so a stage's spend is written from the turn that made it.
-        _costSink = _graphStore != null
-            ? new DataExplorerCostSink(_graphStore, CostQuery.ResolveTableName())
-            : null;
-
         // Narration goes to the direct Kusto sink, attached here because this is the first moment a credential and a query uri both exist; StreamTo replays earlier lines.
         // It is the fallback for the window before the Event Hub writer validates and when it is unconfigured; StreamTo holds one sink, so the two never run together.
         if (_graphStore != null)

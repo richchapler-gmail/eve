@@ -1328,10 +1328,11 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
             return Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(rows));
         };
 
-    private static maas.Functions.NodeTools NodeMaker(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, Func<ModelPrompt, string, string> reply, List<System.Text.Json.Nodes.JsonObject> sent, bool fits = true, maas.Functions.ClockTries? tries = null)
+    private static maas.Functions.NodeTools NodeMaker(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, Func<ModelPrompt, string, string> reply, List<System.Text.Json.Nodes.JsonObject> sent, bool fits = true, maas.Functions.ClockTries? tries = null,
+        System.Collections.Concurrent.ConcurrentBag<string>? forTurns = null)
     {
         void Keep(IReadOnlyList<byte[]> records) => sent.AddRange(records.Select(record => (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(record)!));
-        return new maas.Functions.NodeTools(query, (_, instruction, prompt, _) => Task.FromResult((reply(instruction, prompt), string.Empty, 10L, 2L)), (_, _) => Task.FromResult("a-model"),
+        return new maas.Functions.NodeTools(query, (_, instruction, prompt, turnIds, _) => { forTurns?.Add(string.Join(",", turnIds)); return Task.FromResult((reply(instruction, prompt), string.Empty, 10L, 2L)); }, (_, _) => Task.FromResult("a-model"),
             (texts, _) => Task.FromResult<IReadOnlyList<maas.Functions.TextEmbedding>>(texts.Select(_ => new maas.Functions.TextEmbedding([0.5], string.Empty)).ToList()),
             (records, _) => { Keep(records); return Task.CompletedTask; }, (records, _) => { if (fits) Keep(records); return Task.FromResult(fits); }, () => new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero), tries: tries);
     }
@@ -1411,7 +1412,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     {
         var asked = new List<string>();
         IReadOnlyList<PromptTable.Version> saved = NodeMaking.SilverPrompts.Select(prompt => new PromptTable.Version(PromptTable.IdOf(prompt), 2, default, "u1", "", $"Saved {prompt.Name}")).ToList();
-        var tools = new maas.Functions.NodeTools(NodeRows(), (_, instruction, _, _) => { asked.Add(instruction.Words); return Task.FromResult((asked.Count == 1 ? """{"wrong":[]}""" : """{"nodes":[]}""", string.Empty, 10L, 2L)); },
+        var tools = new maas.Functions.NodeTools(NodeRows(), (_, instruction, _, _, _) => { asked.Add(instruction.Words); return Task.FromResult((asked.Count == 1 ? """{"wrong":[]}""" : """{"nodes":[]}""", string.Empty, 10L, 2L)); },
             (_, _) => Task.FromResult("a-model"), new maas.Functions.EmbedTexts((_, _) => throw new InvalidOperationException("nothing is kept")), (_, _) => Task.CompletedTask, (_, _) => Task.FromResult(true), prompts: _ => Task.FromResult(saved));
 
         await tools.MakeSilverNodesAsync(NodesAsked(NodeMaking.TurnsField, ["t1"]), CancellationToken.None);
@@ -1544,7 +1545,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         var (rows, asked) = (GoldRows(married: false), new List<string>());
         var tools = new maas.Functions.GoldTools((csl, token) => { asked.Add(csl); return csl == RecallRankSetting.GoldOnSchedule.LiveQuery ? Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(Rows("""{"Threshold":"1","Timestamp":"2026-12-05T00:00:00Z"}""")))
                 : csl.EndsWith("distinct UserId", StringComparison.Ordinal) ? Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(Rows("""{"UserId":"u1"}"""))) : rows(csl, token); },
-            (_, _, _) => Task.FromResult((string.Empty, "overloaded")), _ => Task.FromResult(AllSix), _ => "a-model", (_, _) => throw new InvalidOperationException("nothing is kept"), (_, _) => throw new InvalidOperationException("nothing is kept"), () => now, tries);
+            (_, _, _, _) => Task.FromResult((string.Empty, "overloaded")), _ => Task.FromResult(AllSix), _ => "a-model", (_, _) => throw new InvalidOperationException("nothing is kept"), (_, _) => throw new InvalidOperationException("nothing is kept"), () => now, tries);
 
         var told = new List<string?>();
         foreach (var (rested, tooSoon) in new[] { (TimeSpan.Zero, TimeSpan.FromMinutes(29)), (TimeSpan.FromMinutes(30), TimeSpan.FromMinutes(359)), (TimeSpan.FromHours(6), TimeSpan.FromDays(1)) })
@@ -1664,11 +1665,13 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
 
     // Each prompt's reply by its name and the matter it is asked about, "Write Memory the boat", or by its name alone; one not named here changes nothing.
     private static maas.Functions.SilverTools SilverMaker(IReadOnlyDictionary<string, string> replies, List<System.Text.Json.Nodes.JsonObject> sent, List<(string Step, string Prompt)>? asked = null, bool embeds = true, List<string>? queries = null, bool waiting = true, IReadOnlyList<PromptTable.Version>? versions = null, Func<DateTimeOffset>? now = null,
-        maas.Functions.SilverTools.FollowNodes? nodes = null, maas.Functions.TurnClaims? claims = null, List<string>? sentWords = null, maas.Functions.TurnsSaid? turnsSaid = null)
+        maas.Functions.SilverTools.FollowNodes? nodes = null, maas.Functions.TurnClaims? claims = null, List<string>? sentWords = null, maas.Functions.TurnsSaid? turnsSaid = null,
+        System.Collections.Concurrent.ConcurrentBag<string>? forTurns = null)
     {
         var times = new Dictionary<string, int>();
-        return new(SilverRows(queries, waiting), (instruction, prompt, _) =>
+        return new(SilverRows(queries, waiting), (instruction, prompt, turnIds, _) =>
             {
+                forTurns?.Add(string.Join(",", turnIds));
                 string step = instruction.Name, matter = prompt.Contains("\"about\":\"the lake\"", StringComparison.Ordinal) ? " the lake" : prompt.Contains("\"about\":\"the boat\"", StringComparison.Ordinal) ? " the boat" : string.Empty;
                 int time;
                 lock (times)
@@ -1725,6 +1728,23 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Equal(7, asked.Count);
     }
 
+    // Every call that makes a memory names the turns it is made for, or what a turn cost can't be added up; what was only read beside them already paid for its own.
+    [Fact]
+    public async Task EachCallNamesTheTurnsItsMemoryIsMadeFor()
+    {
+        var (silver, nodes, gold) = (new System.Collections.Concurrent.ConcurrentBag<string>(), new System.Collections.Concurrent.ConcurrentBag<string>(), new System.Collections.Concurrent.ConcurrentBag<string>());
+
+        await MakeSilver(SilverMaker(new Dictionary<string, string>(), [], forTurns: silver));
+        await NodeMaker(NodeRows(), (instruction, _) => instruction.Name == NodeMaking.JoinNames.Name ? """{"nodes":[],"unsure":[]}""" : SilverOfRexAndTwoDogs(instruction), [], forTurns: nodes)
+            .MakeGoldNodesAsync(NodesAsked(NodeMaking.TurnsField, ["t1", "t2"]), CancellationToken.None);
+        await MakeGold(name => name == "Marry Duplicates" ? Marries : "{}", versions: AllSix, forTurns: gold);
+
+        // t0 was said before them, and the memories close to the new one are of t2, t3 and t4.
+        Assert.Equal(["t1,t2"], silver.Distinct());
+        Assert.Equal(["t1,t2"], nodes.Distinct());
+        Assert.Equal(["t1"], gold.Distinct());
+    }
+
     // One Silver and what stands close to it: the same boat said earlier, a Gold of the same, and another matter.
     private static Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> GoldRows(int fresh = 1, bool near = true, bool married = true)
         => (csl, _) => Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(csl.Contains("UserDisplayName", StringComparison.Ordinal) ? Rows("{\"Name\":\"Alex Lee\"}")
@@ -1738,12 +1758,13 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
 
     private const string Marries = """{"gold":{"sources":["M1","m2","M3","M9"],"memory":"Alex Lee owned a boat that leaked, and sold it.","kind":"fact"}}""";
 
-    private static async Task<(System.Text.Json.Nodes.JsonNode Answer, List<(ModelPrompt Prompt, string Given)> Asked)> MakeGold(Func<string, string> reply, Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>>? rows = null, string body = "{}", IReadOnlyList<PromptTable.Version>? versions = null, List<System.Text.Json.Nodes.JsonObject>? sent = null, bool embeds = true)
+    private static async Task<(System.Text.Json.Nodes.JsonNode Answer, List<(ModelPrompt Prompt, string Given)> Asked)> MakeGold(Func<string, string> reply, Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>>? rows = null, string body = "{}", IReadOnlyList<PromptTable.Version>? versions = null, List<System.Text.Json.Nodes.JsonObject>? sent = null, bool embeds = true,
+        System.Collections.Concurrent.ConcurrentBag<string>? forTurns = null)
     {
         var asked = new List<(ModelPrompt, string)>();
         var given = System.Text.Json.Nodes.JsonNode.Parse(body)!.AsObject();
         given["userId"] = "u1";
-        var tools = new maas.Functions.GoldTools(rows ?? GoldRows(), (prompt, handed, _) => { asked.Add((prompt, handed)); string text = reply(prompt.Name); return Task.FromResult(text == "refused" ? (string.Empty, "overloaded") : (text, string.Empty)); }, _ => Task.FromResult(versions ?? []),
+        var tools = new maas.Functions.GoldTools(rows ?? GoldRows(), (prompt, handed, turnIds, _) => { forTurns?.Add(string.Join(",", turnIds)); asked.Add((prompt, handed)); string text = reply(prompt.Name); return Task.FromResult(text == "refused" ? (string.Empty, "overloaded") : (text, string.Empty)); }, _ => Task.FromResult(versions ?? []),
             _ => "a-model", (texts, _) => Task.FromResult<IReadOnlyList<maas.Functions.TextEmbedding>>(texts.Select(_ => new maas.Functions.TextEmbedding(embeds ? [0.1, 0.2] : null, embeds ? string.Empty : "busy")).ToList()),
             (records, _) => { (sent ?? throw new InvalidOperationException("nothing is kept")).AddRange(records.Select(record => System.Text.Json.Nodes.JsonNode.Parse(record)!.AsObject())); return Task.FromResult(true); });
         return ((await tools.MakeByHandAsync(given, CancellationToken.None))!, asked);
@@ -1874,7 +1895,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         var rows = GoldRows(near: near, married: false);
         var tools = new maas.Functions.GoldTools((csl, token) => csl == RecallRankSetting.GoldOnSchedule.LiveQuery ? Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(Rows($$"""{"Threshold":"{{on}}","Timestamp":"2026-12-05T00:00:00Z"}""")))
                 : csl.EndsWith("distinct UserId", StringComparison.Ordinal) ? Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(Rows("""{"UserId":"u1"}"""))) : rows(csl, token),
-            (prompt, _, _) => { asked.Add(prompt.Name); return Task.FromResult((prompt.Name == names ? """{"memories":[{"id":"M1","subject":"the boat","topic":"sale"},{"id":"M2","subject":"the boat","topic":"sale"}]}"""
+            (prompt, _, _, _) => { asked.Add(prompt.Name); return Task.FromResult((prompt.Name == names ? """{"memories":[{"id":"M1","subject":"the boat","topic":"sale"},{"id":"M2","subject":"the boat","topic":"sale"}]}"""
                 : prompt.Name == "Marry Duplicates" ? Marries : prompt.Place is < 10 ? AllStay : """{"gold":{}}""", string.Empty)); }, _ => Task.FromResult(AllSix), _ => "a-model",
             (texts, _) => Task.FromResult<IReadOnlyList<maas.Functions.TextEmbedding>>(texts.Select(_ => new maas.Functions.TextEmbedding([0.1, 0.2], string.Empty)).ToList()),
             (records, _) => { sent.AddRange(records.Select(record => System.Text.Json.Nodes.JsonNode.Parse(record)!.AsObject())); return Task.FromResult(true); }, () => new DateTimeOffset(2026, 12, 6, 0, 0, 0, TimeSpan.Zero));

@@ -2,6 +2,19 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-31 · Build 1.2026.1231.1205 · Cost: Memory Names Its Turns
+
+Queue item q-8aa7df58ff, A Whole Turn, its first piece: what was spent making a turn's memory can be tied to that turn. A row written without its turn can never be tied later, so this goes ahead of the pages that will show it.
+Costs has one more column, TranscriptIds: every turn a call was made for. A Bronze call named its turn already; every Silver, Silver Node, Gold and Gold Node call now does too. TranscriptId still names the turn when it was for one alone, and is empty when it was for several, since none of them cost that alone.
+What a call is for: Silver, the turns being read and not the ones shown before them; a Silver Node, the turns its words were said in; a Gold, the turns of the new memory looked back from and not those of the memories close to it, which paid for themselves; a Gold Node, the turns of the Silver nodes it was made from.
+get_cost, asked for a day's calls, says which turns each was for.
+A purge of a turn takes the cost of every memory call it was behind, as it takes the memory.
+Found: the queue item says Costs has SourceTranscriptIds. That is Logs; Costs had one turn's id and nothing else, so a column was needed.
+Found: the desktop still built a writer of its own to Costs that nothing had called since fnGenerate took the writing over. It would have written rows one column short, so it is gone, with its command and its four tests.
+Not changed: distill_chunks, rechunk_chunks, judge_nodes and compare_chunking_models, which are run by hand and are paused or trials, still name no turn. Rows from before this build name none and are never guessed at, so the figure is whole from the first UTC day after it is live.
+Diagram check: Transcript's reading of the answer's tokens from Costs is by Caller and TranscriptId, both as they were; no box says which columns Costs has.
+Substrate: Azure unchanged; Data Explorer one column more, on Costs; code about 5 lines more; tests 1 case more.
+
 ### 2026-12-31 · Build 1.2026.1231.1109 · Memory: Said Once, Gold
 
 Queue item q-f0569f180b. A thing the owner said once can be Gold, on his word of December 31 that Silver and Gold go by quality and meaning and not by how many times a thing was heard. It takes the place of the two or more of December 29.

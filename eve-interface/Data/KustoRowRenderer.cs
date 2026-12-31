@@ -44,33 +44,6 @@ public static class KustoRowRenderer
             "LogId, Timestamp, Type, Activity, Outcome, Level, ConversationId, ExchangeId, SourceTranscriptIds = parse_json(SourceTranscriptIdsJson), Message, Reason, DurationMs, Detail = parse_json(DetailJson), Channel, TranscriptId, Source");
     }
 
-    // One row per model API call, in the same command shape as RenderLogs, with no dynamic columns and nothing priced on the way in.
-    // See decision-costs-store-tokens-and-money-is-derived-on-read.
-    public static string RenderCosts(IReadOnlyList<CostEntry> rows, string tableName)
-    {
-        if (rows.Count == 0)
-            throw new ArgumentException("Nothing to write.", nameof(rows));
-
-        var literals = rows.Select(row => string.Join(", ",
-            Timestamp(row.Timestamp),
-            KustoText.Quote(row.CallId),
-            KustoText.Quote(row.Caller),
-            KustoText.Quote(row.Channel),
-            KustoText.Quote(row.Model),
-            Int(row.InputTokens),
-            Int(row.CacheWriteTokens),
-            Int(row.CacheReadTokens),
-            Int(row.OutputTokens),
-            Bool(row.Measured),
-            KustoText.Quote(row.TurnId)));
-
-        return Compose(
-            tableName,
-            "Timestamp: datetime, CallId: string, Caller: string, Channel: string, Model: string, InputTokens: int, CacheWriteTokens: int, CacheReadTokens: int, OutputTokens: int, Measured: bool, TranscriptId: string",
-            literals,
-            "Timestamp, CallId, Caller, Channel, Model, InputTokens, CacheWriteTokens, CacheReadTokens, OutputTokens, Measured, TranscriptId");
-    }
-
     // Serialized with object values so a count stays a JSON number and a summarize over Detail is arithmetic rather than a text parse.
     private static string JsonDetail(IReadOnlyDictionary<string, object?> value)
         => value.Count == 0 ? "{}" : JsonSerializer.Serialize(value);
@@ -96,11 +69,6 @@ public static class KustoRowRenderer
     }
 
     private static string Long(long value) => value.ToString(CultureInfo.InvariantCulture);
-
-    private static string Int(int value) => value.ToString(CultureInfo.InvariantCulture);
-
-    // Kusto's bool literal is lower case. `True` parses as an identifier, not a value.
-    private static string Bool(bool value) => value ? "true" : "false";
 
     private static string Timestamp(DateTimeOffset value)
         => "datetime(" + value.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffffffZ", CultureInfo.InvariantCulture) + ")";

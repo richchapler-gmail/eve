@@ -17,7 +17,7 @@ public sealed class SilverTools
     private const int TriesPerCall = 2;
 
     private readonly Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> _query;
-    private readonly Ask _ask;
+    private readonly AskFor _ask;
     private readonly string _model;
     private readonly EmbedTexts _embed;
     private readonly Func<CancellationToken, Task<IReadOnlyList<PromptTable.Version>>> _prompts;
@@ -27,7 +27,7 @@ public sealed class SilverTools
     private readonly TurnClaims? _claims;
     private readonly TurnsSaid? _turnsSaid;
 
-    public SilverTools(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, Ask ask, string model,
+    public SilverTools(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, AskFor ask, string model,
         EmbedTexts embed, Func<IReadOnlyList<byte[]>, CancellationToken, Task<bool>> sendWhole, Func<CancellationToken, Task<IReadOnlyList<PromptTable.Version>>> prompts, Func<DateTimeOffset>? now = null,
         FollowNodes? nodes = null, TurnClaims? claims = null, TurnsSaid? turnsSaid = null)
     {
@@ -103,7 +103,7 @@ public sealed class SilverTools
     {
         // Every turn's answer may have been taken back, which leaves nothing to ask about and the mark still to move.
         var steps = new List<PromptSteps.Step>();
-        var (kept, found, unread) = talk.Turns.Count == 0 ? new Standing([], 0, []) : await KeptAsync(_ask, talk, prompts.Select(prompt => prompt.For(talk.Person)).ToList(), steps, cancellationToken).ConfigureAwait(false);
+        var (kept, found, unread) = talk.Turns.Count == 0 ? new Standing([], 0, []) : await KeptAsync((prompt, given, token) => _ask(prompt, given, talk.Turns.Select(turn => turn.TranscriptId).ToList(), token), talk, prompts.Select(prompt => prompt.For(talk.Person)).ToList(), steps, cancellationToken).ConfigureAwait(false);
         string message = $"{found} matters found, {kept.Count} Silver {(write ? "written" : "made and not kept")}, {PromptTable.Used(prompts)}{string.Concat(unread.Select(line => $"; {line}"))}";
         if (!write)
             return (kept, steps, message);
@@ -354,6 +354,9 @@ public sealed class SilverTools
 
     // What a prompt is asked and gives back, or why it gave nothing.
     public delegate Task<(string Text, string Error)> Ask(ModelPrompt instruction, string prompt, CancellationToken cancellationToken);
+
+    // The same, told the turns whose memory it makes, which its cost is kept under; what was only shown beside them is not among them.
+    public delegate Task<(string Text, string Error)> AskFor(ModelPrompt instruction, string prompt, IReadOnlyList<string> turnIds, CancellationToken cancellationToken);
 
     // What the prompts left standing, how many matters the first of them found, and what no reply of a prompt's could be read for, a line each.
     public sealed record Standing(IReadOnlyList<SilverMaking.Draft> Kept, int Found, IReadOnlyList<string> Unread);

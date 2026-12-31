@@ -388,36 +388,6 @@ public sealed class CostLedgerTests
         Assert.Equal(EveTables.Costs, CostQuery.ResolveTableName(_ => "   "));
     }
 
-    // The projection fixes the output column order, so the datatable the writer builds must declare
-    // the same columns in the same order or rows land in the wrong ones - which does not throw.
-    [Fact]
-    public void The_rendered_append_declares_exactly_the_projected_columns_in_order()
-    {
-        string command = KustoRowRenderer.RenderCosts([Call(March)], "Costs");
-
-        Assert.StartsWith(".set-or-append Costs <|", command);
-        Assert.Contains("| project " + string.Join(", ", CostQuery.ProjectedColumns), command);
-    }
-
-    // Kusto's bool literal is lower case; `True` parses as an identifier rather than a value.
-    [Fact]
-    public void The_measured_flag_is_rendered_as_a_kusto_bool()
-    {
-        Assert.Contains("true", KustoRowRenderer.RenderCosts([Call(March, measured: true)], "Costs"));
-        Assert.Contains("false", KustoRowRenderer.RenderCosts([Call(March, measured: false)], "Costs"));
-    }
-
-    // A model id is attacker-adjacent in the way a transcript is: it comes back from an API reply.
-    // A quote in it must not be able to terminate the literal and change the command being run.
-    [Fact]
-    public void A_quote_in_a_rendered_value_cannot_escape_the_literal()
-    {
-        // A double quote, because the rendered row is double-quoted: a single quote never needed escaping there.
-        string command = KustoRowRenderer.RenderCosts([Call(March, model: "ev\"il")], "Costs");
-
-        Assert.Contains("\"ev\\\"il\"", command);
-    }
-
     // Every command built by concatenation, the function app's included, quotes text through this one literal.
     [Theory]
     [InlineData("one\ntwo", "\"one\\ntwo\"")] // a newline goes by name
@@ -426,15 +396,6 @@ public sealed class CostLedgerTests
     [InlineData("a\"b\\c", "\"a\\\"b\\\\c\"")] // quotes and backslashes are escaped first
     public void A_value_survives_being_put_in_a_kql_literal(string value, string expected)
         => Assert.Equal(expected, KustoText.Quote(value));
-
-    // Many calls are written in one command, since a command each was throttled.
-    [Fact]
-    public void Many_calls_render_as_one_command_rather_than_one_each()
-    {
-        string command = KustoRowRenderer.RenderCosts([Call(March), Call(March.AddMinutes(-1))], "Costs");
-
-        Assert.Single(Regex.Matches(command, @"\.set-or-append"));
-    }
 
     // ----------------------------------------------------------------------------------------
 
@@ -991,7 +952,7 @@ public sealed class CostLedgerTests
             new AzureCostRow(captured, new DateOnly(2026, 10, 24), "/sub/rg/evedec", "Compute", 10m, "USD"),
             new AzureCostRow(captured, new DateOnly(2026, 10, 24), "/sub/rg/evedec", "Storage", 0.5m, "USD"),
         };
-        var call = new CostLedger(CostRateTable.Empty).Price(new CostEntry(new DateTimeOffset(2026, 10, 24, 15, 0, 0, TimeSpan.Zero), "submit", "windows", "claude-sonnet-5-5", 400, 0, 0, 90));
+        var call = new CostLedger(CostRateTable.Empty).Price(new CostEntry(new DateTimeOffset(2026, 10, 24, 15, 0, 0, TimeSpan.Zero), "submit", "windows", "claude-sonnet-5-5", 400, 0, 0, 90) { TurnIds = ["t1", "t2"] });
 
         var tree = CostTree.Build(monthStart, today, anthropic, azure, id => id[(id.LastIndexOf('/') + 1)..], [call], "$0.60", "$40.00");
 
@@ -999,6 +960,7 @@ public sealed class CostLedgerTests
         Assert.Equal(("Anthropic", 0.30m, "$0.60"), (claude.Name, claude.Amount, claude.Projected));
         var day = Assert.Single(Assert.Single(claude.Children).Children);
         Assert.Equal(("2026-10-24", "1 call"), (day.Name, day.Detail));
+        Assert.Equal("submit · windows · 400 in, 90 out · unpriced · for 2 turns: t1, t2", Assert.Single(day.Children).Detail);
 
         var resource = Assert.Single(tree[1].Children);
         Assert.Equal(("evedec", 18.5m), (resource.Name, resource.Amount));
