@@ -14,6 +14,15 @@ Not done here: no prompt is renamed, since the owner has not said yes to a name;
 Diagram check: the Recall Rule Set calls seven prompts by other names than the code does, as it was drawn with the owner, such as Check Details for Who, What, When. A new test holds the two lists together and names those seven, each to go once its prompt is called as it is drawn. Prompted and the other pages say nothing this changed.
 Substrate: Azure unchanged but for one field of set_prompt; Data Explorer unchanged; code about 30 lines more, no file new; tests 7 cases more.
 
+### 2026-12-31 · Build 1.2026.1231.513 · Testing: Queue Walk Waits Right
+
+Queue item q-aa54a00427. The walk through the pages in a real browser, which the page tests read, no longer fails when GitHub's computer is slow for a moment. It failed once so on #1019, a change that touches no page, and cost it a second build.
+The cause, proven before it was mended: the walk read the queue again, waited 150 milliseconds and kept the first row of What's Next. With every answer held back 130 milliseconds or more, the list was drawn after that, and the walk gave GitHub's failure and nothing else, "sameRow" false.
+Now it waits until What's Next has drawn its newest answer. Four more fixed waits went the same way: each page looked at for a control out of reach, the phone's Queue, the long turn on Transcripts and the graph wait until the page has been answered for all it asked. A page looked at too soon hid a control rather than failing, so that check is stronger too. Waits left as they were stand after a stand-in that answers at once, or wait on a timer of the page's own.
+With every answer 0, 130, 200, 400 and 1,000 milliseconds late the walk now sees the same each time, and on a quick machine it takes 16 seconds where it took 22.
+Diagram check: no box touched; tests alone, and nothing eve runs changes.
+Substrate: Azure unchanged; Data Explorer unchanged; code unchanged; tests unchanged in number, their page walk 14 lines more.
+
 ### 2026-12-31 · Build 1.2026.1231.520 · Memory: Bronze Padding, One
 
 Queue item q-d7bc679315, on the owner's yes of December 31. A new memory is cut with the one turn before it in view, so "that one too" is kept as what it was a yes to. The live setting has been 1 since 5:15 AM Central; this brings the rest to say the same.

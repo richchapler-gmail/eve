@@ -33,13 +33,21 @@ const server = http.createServer((request, response) => {
     response.end(fs.existsSync(file) ? fs.readFileSync(file) : '');
 });
 
-// Signed in, and the charts, grids and tables borrowed from other sites answered for by something that takes any call.
+// Signed in, and the charts, grids and tables borrowed from other sites answered for by something that takes any call; and what the page has asked for
+// and not been answered yet is counted, so a step waits for its answers however slow the machine.
 const before = `
     const claims = btoa(JSON.stringify({ name: 'Alex', email: 'alex@example.com', signed_in_from: 'page' }));
     localStorage.setItem('maas.token', 'x.' + claims + '.x');
     const anything = new Proxy(function () {}, { get: (target, name) => name === Symbol.toPrimitive ? () => '' : name === Symbol.iterator ? [][Symbol.iterator].bind([]) : name === 'then' ? undefined : anything,
         set: () => true, has: () => true, apply: () => anything, construct: () => anything });
-    window.Chart = window.GridStack = window.agGrid = anything;`;
+    window.Chart = window.GridStack = window.agGrid = anything;
+    const fetched = window.fetch.bind(window);
+    window.callsUnderWay = 0;
+    window.fetch = async (...given) => {
+        window.callsUnderWay++;
+        try { const response = await fetched(...given); await response.clone().text(); return response; }
+        finally { setTimeout(() => window.callsUnderWay--); }
+    };`;
 
 // The controls of the page shown that lie past the window's right edge with nothing around them that scrolls sideways.
 const unreachable = `[...document.querySelectorAll('header button, .page:not([hidden]) :is(button, input, select, textarea, a)')].filter(control => {
@@ -61,6 +69,11 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
             if (await evaluate(expression)) return;
         throw new Error(`Never came true: ${expression}. Links in the side bar: ${await evaluate("document.querySelectorAll('#nav a').length")}. The page threw: ${errors.join('; ') || 'nothing'}`);
     };
+    // Opens a page and waits until it has drawn whatever it asked for.
+    const showPage = async hash => {
+        await evaluate(`location.hash === '#${hash}' || new Promise(resolve => { addEventListener('hashchange', () => setTimeout(resolve), { once: true }); location.hash = '${hash}'; })`);
+        await until('callsUnderWay === 0');
+    };
     const size = width => send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: false });
     const shows = selector => evaluate(`(element => !!element && element.getClientRects().length > 0)(document.querySelector(${JSON.stringify(selector)}))`);
     const press = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
@@ -74,7 +87,7 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
     for (const width of [320, 390, 1600]) {
         await size(width);
         for (const id of await evaluate('PAGES.map(page => page.id)')) {
-            await evaluate(`location.hash = ${JSON.stringify(id)}; new Promise(resolve => setTimeout(resolve, 150))`);
+            await showPage(id);
             for (const control of await evaluate(unreachable)) past.push(`${width} ${id}: ${control}`);
         }
     }
@@ -91,7 +104,7 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
     await press('#menuButton'); phone.push(await seen());
     headings.shortestOnAPhone = await evaluate("Math.min(...[...document.querySelectorAll('#nav .group, #nav a.top')].map(heading => heading.getBoundingClientRect().height))");
     await press('#nav a.pinned'); await until("location.hash === '#dashboard'");
-    await evaluate("location.hash = 'queue'; new Promise(resolve => setTimeout(resolve, 300))"); phone.push(await seen());
+    await showPage('queue'); phone.push(await seen());
     await evaluate("openQueueDetail('q-0')"); phone.push(await seen());
     await press('#queueDetailClose'); phone.push(await seen());
 
@@ -130,8 +143,9 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
         return $('activeNext').textContent.trim();
     })()`);
     // An item pressed on Active, and the queue read again with every answer held back.
+    await evaluate('loadQueue()');
+    await until("$('activeNext').queueAnswered === $('activeNext').queueAsked");
     widgets.pressed = await evaluate(`(async () => {
-        await loadQueue(); await new Promise(resolve => setTimeout(resolve, 150));
         const rows = () => [...document.querySelectorAll('#activeNext .queue-pill')], chosen = () => [...document.querySelectorAll('#activeNext .chosen .pill-title')].map(title => title.textContent);
         const row = rows()[0], answers = callTool;
         await openQueueDetail('q-0');
@@ -192,8 +206,8 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
     // A long turn on the Transcripts page in a window of 1322 by 793 at 90%: each box three lines and no more, the rest scrolled to, Packed's legend still
     // in view, and a box scrolled partway left there when the same turn is read again.
     await send('Emulation.setDeviceMetricsOverride', { width: 1322, height: 793, deviceScaleFactor: 1, mobile: false });
+    await showPage('memory/raw');
     widgets.turnFits = await evaluate(`(async () => {
-        location.hash = 'memory/raw'; await new Promise(resolve => setTimeout(resolve, 150));
         clearTimeout(turnTimer);
         document.documentElement.style.setProperty('--magnification', 0.9);
         const long = 'A shed by the back fence with a green door and a roof that leaks. ', fixed = { state: '', fixes: [], parts: [{ text: long.repeat(20) }] };
@@ -501,7 +515,7 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
         return answer;
     })()`);
     // The graph's search: words wait for Enter, the cross brings the whole graph back in one press, and a search it overtook never lands on it.
-    await evaluate("location.hash = 'graph'; new Promise(resolve => setTimeout(resolve, 300))");
+    await showPage('graph');
     const graph = await evaluate(`(async () => {
         const kept = callTool, asked = [], waiting = [], box = $('graphSearch'), cross = box.nextElementSibling, settled = () => new Promise(resolve => setTimeout(resolve, SEARCH_PAUSE_MILLISECONDS + 100));
         const crossShows = () => cross.getClientRects().length > 0, says = search => ({ status: search ? '1 of 9 nodes' : '9 nodes', searchLine: search ? 'Nothing in this graph is named ' + search : '', overlay: { title: 'Drawn', detail: search || 'everything' } });
