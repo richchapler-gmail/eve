@@ -78,6 +78,9 @@ static async Task<int> RunAsync(string[] args)
         return await DeployAll.CheckNamesAsync();
     if (args is ["health"])
         return await DeployAll.CheckHealthAsync();
+    // front-door uses a test copy's page and tools once main has written them, before the live eve's are written.
+    if (args is ["front-door"])
+        return await CheckFrontDoor.RunAsync();
     if (args is ["copy-data", string fromPrefix])
         return await CopyData.RunAsync(fromPrefix, null);
     if (args is ["copy-data", string deltaPrefix, string since])
@@ -110,6 +113,7 @@ static int Usage()
     Console.Error.WriteLine("eve-deploy answer-approval <answer as json>");
     Console.Error.WriteLine("eve-deploy names");
     Console.Error.WriteLine("eve-deploy health");
+    Console.Error.WriteLine("eve-deploy front-door");
     Console.Error.WriteLine("eve-deploy load-backup-copy <folder restore-backup.ps1 kept> [--keep]");
     Console.Error.WriteLine("eve-deploy drop-backup-copy");
     Console.Error.WriteLine("eve-deploy copy-data <prefix to copy from> [rows taken in after, UTC]");

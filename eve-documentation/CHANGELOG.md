@@ -7,6 +7,117 @@ Every round of work on eve, newest first. Each entry says what the round was and
 Queue item q-c6c34e8fd6, the third part left on q-5c306f4f04 before a try can sign in as its own copy. The live eve's Logs are fed by the hub that feeds all her tables, so whoever may send one line there may write anything she remembers, and every try did. Now a try keeps its lines in a file beside its run, and once it has ended the new workflow tries to logs, main's own code signed in as main, reads the file as text and sends it. It takes a time, a level and a message from each line and nothing else; it leaves out a line that speaks for the live eve's deploy, a level there is none of and anything past 2,000 lines or 8,000 characters, and says how many. Each line's source now reads github try, so a try's line can be told from the live deploy's. The ids GitHub masks in a run's log are masked in the file too, since anybody may download it. The try's last job, which holds none of the branch's code, starts the workflow by name, since GitHub wakes none for a run its own token started.
 What changes to see: a try's lines reach Logs a minute or two after it ends. If they cannot be sent, the try still counts. A branch cut before this still writes them itself, and the right to do so is taken away only once tries sign in as their copies. This change's own try has no workflow on main to send its lines, so run tries to logs by hand once with its run's id. Not run: the workflow itself, which exists only once it is on main; its first step was run here against made-up answers from GitHub. Limit: a try's line can still be worded like another job's, as it always could; its source tells them apart. Deploy All: publishes nothing. Back out: revert. Diagram check: the GitHub Actions box and evetestrg's say nothing of how a try's lines reach Logs, so both still hold.
 Substrate: Azure unchanged; Data Explorer unchanged; code one file more, about 120 lines, one workflow more; tests 11 cases more.
+
+### 2026-12-30 · Build 1.2026.1230.2208 · Memory: The Better One Alone
+
+Queue item q-911f62fcc9. A Bronze with a better one made from it is left to it. Where a Silver or Gold node matches, the sayings it was made from no longer match beside it as Bronze; a Bronze node is matched only for the times it was said with no better node made. A Bronze memory with a Silver or Gold made from it is no longer pulled, so it is not scored either. Before, both were read and scored, and the Bronze was dropped at the end.
+Match Nodes on Conversations draws it: each Silver node with a line to every Bronze word it was made from, those struck through, then the Bronze ones said where no Silver was made yet, each with its tier's badge. The turn keeps what it draws from, so a turn from before this has the pills alone.
+One thing changes with it, on the owner's rule: a Bronze close enough to come back, whose own Silver is not, came back before and no longer does.
+Diagram: on the Recall Rule Set, Match Nodes and Pull Associated say no bronze with a silver made from it.
+Substrate: Azure unchanged; Data Explorer unchanged, two queries changed; code about 35 lines more; no test methods more, four extended.
+
+### 2026-12-30 · Build 1.2026.1230.1855 · Deploy: Page Tried First
+
+Queue item q-1c91313018, found by the DevOps Manager. Build 1.2026.1224.1512 stopped a branch's try from writing its copy's front door, for a good reason, and left a gap it said plainly: main writes the copy's page and tools minutes before the live eve's, and only a refusal by the gateway stopped it, so a page or a tool that was written and did not work went on to the live eve untried. #776 went that way. A new command, `eve-deploy front-door`, now runs on main between the two. It uses the first copy as a chat and a browser would: every tool this build offers is there, by the deploy rows' own check; a chat with no sign-in is answered 401 and told where to sign in; and the web page and its files are this build's, byte for byte. It asks again for about a minute, since the gateway is slow to serve what was just written, then fails the deploy, so the live eve keeps what she had. A try whose copy lacks a tool the branch adds now says so in its mark, "front door not tried".
+Limits: no tool is called with a sign-in, since the gateway admits only a token its own sign-in gave a person, and main has none; whether main should have one is a question for the Security Manager. A change is already on main when this fails, so it is backed out there. The mark cannot see a changed page, only a missing tool. When the check itself is wrong, the live eve is deployed by hand as the README says under all. Deploy All: publishes nothing new. Diagram check: the GitHub Actions box says main writes the first copy's front door before the live eve's, which is still so; that it now uses it between the two is left out, since two changes in line edit the same lines of the diagram.
+Substrate: Azure unchanged; Data Explorer unchanged; code one file more, about 125 lines, one workflow step and one command; tests eight cases more, two script cases more.
+
+### 2026-12-30 · Build 1.2026.1230.2127 · Interface: Split Joins The Prompt
+
+Queue item q-fd7e49e6f1. What the owner asked for over the live page. The tab Prompt Response is Prompt-Response. Split stands in User Prompt beneath Spelling Correction, one after another with no set height, and says not applicable where nothing was split. Each box of the flow is as wide as what it holds, 300 pixels at most, and the space between them is the standard large gap, which it wasn't. A tier's box is filled with its own metal, darker, and each prompt inside it is black on white. Each score's bar has a thin line where the threshold stood, read from why the others stayed out, and Scoring gives its number.
+Pressing a word dimmed the prompt it stands in, since the rule that keeps it lit was no stronger than the one that dims; it stays lit now, the word marked. Read by Vigil, who mended two things in it: the word marked was pale on yellow and is black now, and on the Recall Rule Set the time frame that had been Split's covered User Prompt while its own stood empty to the left. Joined with Overview In Averages and What Gold Stands For: the Overview has no Split box either, and says how many child prompts each prompt had under User Prompt.
+Diagram: on the Recall Rule Set, User Prompt holds split into child prompts, and the Split box is gone.
+Substrate: Azure unchanged; Data Explorer unchanged; page script; one browser test extended.
+
+### 2026-12-30 · Build 1.2026.1230.2120 · Interface: What Gold Stands For
+
+Queue item q-d38d7917a1. On Prompt Response a Gold says beneath its pill how many Silver and how many Bronze it took the place of, in Pull Associated, Scoring, Merge and Pack Prompt alike; a Silver says so where it joined several Bronze, and not where it is one Bronze checked. In Scoring, one that was packed also says how many of those matched this prompt too and were left out for it. The counts are read with the memories a prompt's nodes lead to, one column more in the query already asked, and kept with the turn's recall path, so a turn kept before today says nothing. What comes back, its scores and its order are as they were.
+Diagram: no box touched; what Pull Associated and Scoring do is unchanged, and these lines are drawn on a turn and not on the Recall Rule Set.
+Substrate: Azure unchanged; Data Explorer unchanged, one column more in recall's query; code about 70 lines more; tests 2 methods more (7 cases more), three extended.
+
+### 2026-12-30 · Build 1.2026.1230.2022 · Interface: Overview In Averages
+
+Queue item q-1a0d4184ae. Overview says what every step of the Recall Rule Set comes to on an average turn, where it drew one transcript: prompts a day and the share the spelling pass changed, child prompts, words, nodes by tier, memories pulled, the closest score and the average, what was included and what just missed, what was packed, how sure the answer was, and the memories and nodes made of it, each with a tiny line of how that number has moved and its average time beneath. It is drawn by day until three months hold a number and by month after; a day without one is a gap in the line, never a zero, and the words beneath say which. Prompt Response, Chunk Creation and Node Creation draw one transcript as before. Newer, Older and the time chart leave Overview; Try stays and is drawn on Prompt Response.
+The numbers come from a new tool, get_turn_averages, read from what turns already keep, over twelve months of whole days through last midnight. The question's words stay the same all day, so Data Explorer works it out once and answers from its cache until the next day. Every number asked for was kept already. Some began lately: nodes matched and memories pulled with the recall path, and the share of Silver kept with PromptSteps on December 30, so its line begins on December 31. Gold is off and says None Yet.
+The tiny line is one primitive, trendLine, which an evaluation's scores are drawn with too.
+A failed try over made-up rows names itself, where it printed braces (q-8bc473e224).
+Diagram: the Recall Rule Set's boxes and their names are the ones drawn; no change.
+Substrate: Azure one tool more; Data Explorer unchanged; code about 190 lines more; tests 4 more (10 cases), one browser test changed.
+
+### 2026-12-30 · Build 1.2026.1230.1932 · Interface: Approve All Shows
+
+Queue item q-e63f078530. Approve All is there whenever two or more things wait, on the web page's Pending Approval and on the panel by the clock alike. Since 1.2026.1226.1311 it showed only when it could cover two, so with one it covered and one it did not there was no button and nothing said why. When some are left out it now says how many it covers, as Approve 1 of 2, and when it covers none it stands but is held; why is on its hover, and on the panel in the line beneath the questions, since a held button shows no hover there. The rule and the button's words are written once, in ApproveAllRules and ApprovalList.
+What it covers of the questions is still only a finished change going live. Left for a press of its own, besides what was before: one that says it cannot be undone, one that costs money, and one that would let eve go on without his press or changes how his yes or her rules work. A first form covered any question that said it could be undone; the Security Manager and eve both found wordings that slipped past, so an ordinary question keeps its own Yes.
+A question that says it cannot be undone now takes a second press by itself too.
+Diagram: no box touched.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 30 lines more; tests 13 cases more.
+
+### 2026-12-30 · Build 1.2026.1230.2036 · Testing: Prompt Walk Waits Right
+
+Queue item q-5374e63e8e. The walk through the Prompts page in a real browser pressed Copy and gave the clipboard 20 milliseconds to answer. On GitHub's machine that was too few four times in one evening, so main's build and finished changes failed over nothing. It waits now until the step says Copied or Not copied, five seconds at most. A clipboard slowed on purpose failed it the same way before and not after.
+Diagram: no box touched.
+Substrate: Azure unchanged; Data Explorer unchanged; code unchanged; no test more, one made to wait.
+
+### 2026-12-30 · Build 1.2026.1230.2020 · Interface: Lines Miss The Headings
+
+Queue item q-3ccf388f18. On Node Creation the line to a word that Silver made is no longer drawn through the prompts that stand before it, where it ran across "1. Judge" and read as crossed out. It stops at the box's edge and goes on where the prompts end. In Bronze Chunk a memory scrolled out of sight holds its line to the edge of its own half, and not to the prompts above it. Found while Three Flows, Three Tabs was read.
+Diagram: no box touched.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 1 line more; one browser test extended, and an answer it worked out twice is worked out once.
+
+### 2026-12-30 · Build 1.2026.1230.2001 · Interface: Information Icon Opens Drawings
+
+Queue item q-4c664ef0a6, its first part. A small i now stands beside what eve can explain, and a press opens the explanation over the page: a few words, its drawing and a link to more in Documentation. It opens in the one popup the photos brought, wide on a desk and the whole window on a phone. The i is the Button Primitive with a drawn icon, shown on Interface, Button.
+Six drawings are new and made by the page: the rules of Bronze, Silver and Gold, each for chunks and for nodes, with the prompts in the box read from what is in use, so one added or turned off changes the drawing. They open from each tier's box on Conversations, its pill on Raw and its heading on Prompts. Gold's say it is not on yet. The people and places in the examples are made up.
+All twelve pages of eveDiagram.drawio open from an i too: the recall rule set, one prompt, enrich and one call from Conversations; prompted from Prompts; mcp from Users; a request's road and the team from Queue; evaluation from Evaluations; triggers and deploy from Activity; hearth from Hearth. A request's road is on Queue and not on Conversations, since it draws how something asked for goes live. The Diagrams page stays until these have been seen live. What a page is for, on every other page's heading, comes next.
+The page is served as one more script file, information. The diagrams.net viewer could not be reached where this was built, so its frame was tried with a stand-in; the real one is to be looked at live.
+Diagram: no box touched.
+Substrate: Azure one more file served by the gateway; Data Explorer unchanged; code about 185 lines more; tests 3 methods more (6 cases) and one count changed.
+
+### 2026-12-30 · Build 1.2026.1230.1932 · Interface: Three Flows, Three Tabs
+
+Queue item q-fd7e49e6f1. A conversation is three flows and each has its tab: Prompt Response, which was Recall, then Chunk Creation and Node Creation. Bronze is made once the answer is given, of both sides at once, so the last two begin with one Prompt Response box, what was said and what was answered and nothing of how; spelling correction stays on the prompt's own flow. A tier's prompts are drawn as they run: one under another with an arrow between, since each waits for the one before; how many memories a prompt read side by side; what goes back through the checks once it is rewritten; and what they made beside them. What somebody said stands in a pill as a chunk does, its marked words dark enough to read in Light; what was typed and its spelling correction have half of their box each; and every box of Prompt Response is one width. Thresholding is no box of its own: Scoring says at its top what a memory must reach, and one that did not is struck through with why beneath it. Shuffle is Merge, what each part of a prompt found, each memory once by its best score, which it shows; and Pull Associated says of each memory which nodes led to it and how close each was to a word. Bronze Node says that only his words go on to Silver and the response's stay in Bronze, where a search finds them. Overview has the two lines from Response to Bronze that the Recall Rule Set has and it left out.
+Diagram: on the Recall Rule Set, Scoring holds what Thresholding said and Thresholding is gone; Merge, which was Shuffle, Pack Prompt and Response stand one place to the left; Pull Associated says it shows each node's score. On the owner's words.
+Substrate: Azure unchanged; Data Explorer unchanged; page script; one browser test extended.
+
+### 2026-12-30 · Build 1.2026.1230.1908 · Memory: Newer Models Found
+
+Queue item q-4671298bbc. Each of eve's jobs asks for a size, Small, Medium or Large, and runs the newest Haiku, Sonnet or Opus; but the newest was only the newest in deploy-manifest.json, so a new one waited until somebody noticed it. Once a day run_waiting_jobs now reads Anthropic's own list of models, which costs nothing and asks no model (NewModels, find_new_models). A newer one of a kind in use is put on eve's queue once, due that day, with what to do: read its price, add it, try it on a test copy, say so in What's New. It isn't switched to by itself, since a new model goes on a test copy first and a price is never guessed. A list that can't be read, or that holds none of a kind, is an error in Logs and never read as nothing new. On December 30 the three in use, Haiku 5.5, Sonnet 5.6 and Opus 5.6, are the newest on Anthropic's own page. The judge stays held where it is.
+Diagram: no box touched; run_waiting_jobs is drawn, and what it looks at once a day is not.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 110 lines more; tests 2 more (8 cases), one extended.
+
+### 2026-12-30 · Build 1.2026.1230.1913 · Deploy: Failed Script Names Itself
+
+Queue item q-891a7d2024, what 1.2026.1230.1835 left of it. When Data Explorer refuses the schema script, the failure now leads with the command that failed, where Data Explorer's own words used to fill the line and cut the table's name off, and the whole message is in the deploy's log. Five tries were turned back on December 30 before anybody could read which table it was.
+Diagram: no box touched.
+Substrate: Azure unchanged; Data Explorer unchanged; code 5 lines more; tests 1 case more.
+
+### 2026-12-30 · Build 1.2026.1230.1900 · Interface: One Tabs Primitive
+
+Queue item q-0f2230ab98. Every row of tabs is drawn by one function, tabsPrimitive, beside the Button Primitive, and a tab wears an icon from the same set the buttons use. The ten rows that were written by hand are places filled from one table, TABS; Documentation's thirteen tabs have icons too. The Diagrams page's have none, since they are whatever pages the file holds. Interface has a tab, Tabs, that shows it. A tab's words no longer break in two: a row too wide for a desk goes on to a second line, and on a phone it scrolls sideways as before. A test lets no row be written by hand, and finds a tab with no icon or two in a row that wear the same.
+Diagram: no box touched.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 65 lines more, 39 of them icons; tests 2 methods more (4 cases), and four checks of markup gone that the new ones cover.
+
+### 2026-12-30 · Build 1.2026.1230.1859 · Interface: Queue Tells The Truth
+
+Queue items q-0aa7e073c6, q-c3016455ef and q-00db5e1c7a, page requests of the owner's, as one change. Pressing an item on the Queue moves only the pressed look: Active's lists are no longer built again from nothing, and when they are read again each keeps its rows until the new ones come. Every item wears a badge with when it last really changed, the time alone today and the day before that; open work left more than three days stands out, and a recurring item does not, since its due day measures it. A move in the order or beneath another item is no change, nor is triage_errors counting an error again; get_queue_items gives the moment as changedAt, and the Queue's Last Changed sort and its Time filter go by it too. Drafts are out of Pending. A row of keys is one size smaller on every page, by a role of its own.
+Queue Activity draws the seven days that end today; no other chart drew days ahead. Whoever saved an instruction, a setting, a model, a prompt, a decision or a queue item is said by name, their address where no name is known, and Somebody Else in place of an id.
+A try now asks a real cluster when seven made-up items last changed, beside the made-up graph it draws, through one helper.
+Diagram: no box touched.
+Substrate: Azure unchanged but one field in get_queue_items' answer; Data Explorer unchanged, one query more beside each reading of the list; code about 100 lines more; tests 11 cases more.
+
+### 2026-12-30 · Build 1.2026.1230.1830 · Interface: Pop-Up Header Right
+
+Queue item q-656e5704cb. In the panel by the clock, Build and Last Updated stand against the right edge, as far from it as eve's name is from the left, with nothing else moved. Drawn on a throwaway Windows machine with a short build number and a long one.
+Diagram: no box touched.
+Substrate: Azure unchanged; Data Explorer unchanged; code 1 line more; no tests changed, since only a picture shows it.
+
+### 2026-12-30 · Build 1.2026.1230.1842 · Error: Recall In Two Reads
+
+Queue item q-9611de3b4e. Build 1.2026.1230.1723 made recall about a quarter quicker, still 1.9 to 2.7 seconds a prompt. Timed part by part over the owner's own memories, two parts were long. Every current Gold and Silver memory was scored before the nodes said which few mattered, about 0.6 seconds whatever was asked. And everything after the memories were found took 0.6 seconds for a prompt of one word, 1.6 for five and 1.9 for eleven, where a copy holding one memory took 0.4: Data Explorer plans a kept name again wherever it is used, with each word's whole vector in it.
+So the search is two reads. The first matches the prompt's words to nodes; the second is given those nodes by name, holds no word's vector, finds what they lead to, and only then scores the Gold and Silver among it. Words close to no node ask for no memories. The rows are meant to be the same, which is read live with the three prompts on the item. With Recall Through Nodes off the query is unchanged. try_recall's timed list gives both reads, and Whole is the two together.
+Diagram: the Recall Rule Set draws Match Nodes, Pull Associated, then Scoring, and the two reads run in that order; no change.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 60 lines more; tests 1 case more and five changed.
+
 ### 2026-12-30 · Build 1.2026.1230.1835 · Interface: Every Prompt Timed
 
 Queue item q-6047053a04. Each prompt inside a tier's box on Chunks and Nodes says how long it took, beside its name, on a kept turn and on a try. A call's start and its length, the wait for a free place left out, are kept with its steps in PromptSteps. Memories asked side by side count as one stretch, so the time is what went by and not a sum, and a prompt that ran twice has both stretches without what ran between. A turn made before this has no time and says nothing of one. On a try the tier's blue foot counts the same way, where it used to add side-by-side calls up.

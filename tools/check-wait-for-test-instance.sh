@@ -153,6 +153,8 @@ deployed() { jq -n --arg job "${4:-deploy-evetest}" --arg began "$2" --arg ended
 others() { jq -n '{workflow_runs: ([{id: 20, head_branch: "mine", updated_at: "2026-12-24T20:29:00Z"}, {id: 5, head_branch: "main", updated_at: "2026-12-24T20:29:00Z"}] + $ARGS.positional | map(if type == "string" then {id: 30, head_branch: ., updated_at: "2026-12-24T20:29:00Z"} else . end))}' --args "$@" > "$work/answers/runs.json"; }
 rm -rf "$work/answers"; mkdir "$work/answers"; deployed 20 2026-12-24T20:24:56Z; others
 mark "a commit that was tried is marked with what was tried" "success|103 of 103 rows, answered 3 of 3" success "" "" "$rows$answered"
+mark "one whose tools its copy lacks says so" "success|103 of 103 rows, answered 3 of 3, front door not tried" success "" "" "Skipped: API Management MCP Server: evetest-mcp is left as main last wrote it; main's deploy writes it; probe Differs: evetest-mcp has no get_questions_asked tool\n$rows$answered"
+mark "one whose tools its copy has says nothing of them" "success|103 of 103 rows, answered 3 of 3" success "" "" "Skipped: API Management MCP Server: evetest-mcp is left as main last wrote it; main's deploy writes it; probe Exists: https://example.com/evetest-mcp/mcp\n$rows$answered"
 mark "a commit with nothing to publish is marked so" "success|nothing to publish" success true true ""
 mark "a turn given up is not marked" "" success true "" ""
 mark "a try that failed is marked failed" "failure|failed on the test copy, 101 of 103 rows, answered 3 of 3" failure "" "" "Deploy of evetest: 101 of 103 rows done, 2 not\n$answered"

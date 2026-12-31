@@ -61,8 +61,9 @@ public sealed class ManagerJobTests
     public async Task NothingWaitingCostsThreeQueries()
     {
         var job = new Job("Nothing asked here.");
-        // The month's spending is looked at once a day, already done here.
+        // The month's spending and Anthropic's list of models are looked at once a day, already done here.
         job.Store.Kept["claude-spending-20261224"] = "{}";
+        job.Store.Kept["new-models-20261224"] = "{}";
 
         var answer = await job.TickAsync();
 
@@ -503,6 +504,46 @@ public sealed class ManagerJobTests
         Assert.Empty(job.Asked);
     }
 
+    // A model that came out is on eve's list the day it is seen, and once: it stays unlisted here until it has been tried.
+    [Fact]
+    public async Task ANewModelIsLookedForOnceADayAndQueuedOnce()
+    {
+        var job = new Job("words") { NewestOut = [new("Haiku", "claude-haiku-9-9", "Claude Haiku 9.9", "2026-12-24T00:00:00Z", "claude-haiku-5-5")] };
+
+        await job.TickAsync();
+        await job.TickAsync();
+        job.Now = job.Now.AddDays(1);
+        await job.TickAsync();
+
+        Assert.Equal(2, job.ModelLists);
+        var item = Assert.Single(job.Saved);
+        Assert.Equal(("Memory: Haiku 9.9 Is Out", QueueTable.Eve, "2026-12-24"), (item["title"]!.GetValue<string>(), item["owner"]!.GetValue<string>(), item["due"]!.GetValue<string>()));
+        Assert.Empty(job.Errors);
+    }
+
+    // Anthropic's list against a catalog holding claude-haiku-5-5 alone, by what a day's list may look like.
+    [Theory]
+    [InlineData("haiku:claude-haiku-5-5:active", "", "nothing newer")]
+    [InlineData("haiku:claude-haiku-5-5-20260901:active", "", "the same model by its dated id")]
+    [InlineData("opus:claude-opus-9:active haiku:claude-haiku-5-5:active", "", "a newer one of a kind no job uses")]
+    [InlineData("haiku:claude-haiku-5-6:active haiku:claude-haiku-5-5:active", "claude-haiku-5-6", "a newer one first")]
+    [InlineData("haiku:claude-haiku-5-6:deprecated haiku:claude-haiku-5-5:active", "", "one already on its way out")]
+    [InlineData("opus:claude-opus-9:active", null, "none of the kind, which can't be judged")]
+    [InlineData("", null, "an empty answer")]
+    public void OnlyANewerModelOfAKindInUseIsFound(string listed, string? found, string equivalenceClass)
+    {
+        var prices = new ModelRatePrices(1m, 1m, 1m, 1m);
+        var catalog = new ModelCatalog([new CatalogModel("claude-haiku-5-5", "Claude Haiku 5.5", "Anthropic", "Haiku", "", prices, DateTimeOffset.UnixEpoch, "", new DateOnly(2026, 1, 1), "", [])],
+            "Haiku", new Dictionary<string, string> { ["Small"] = "Haiku", ["Medium"] = "Haiku", ["Large"] = "Haiku" });
+        var list = new JsonObject { ["data"] = new JsonArray(listed.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(each => each.Split(':'))
+            .Select(each => (JsonNode)new JsonObject { ["line"] = each[0], ["id"] = each[1], ["lifecycle"] = each[2], ["display_name"] = "" }).ToArray()) };
+
+        if (found is null)
+            Assert.Throws<InvalidOperationException>(() => NewModels.Find(list, catalog));
+        else
+            Assert.True(found == string.Join(" ", NewModels.Find(list, catalog).Select(model => model.Id)), equivalenceClass);
+    }
+
     [Theory]
     [InlineData(60, 149, 6, false, "on the way to less")]
     [InlineData(60, 150, 6, true, "on the way past it")]
@@ -591,7 +632,8 @@ public sealed class ManagerJobTests
                 }); },
                 readLogs: (body, _) => { LogsAsked = body; return Task.FromResult<JsonNode?>(JsonValue.Create("no rows")); },
                 stepUp: model => Steps.SkipWhile(step => step != model).Skip(1).FirstOrDefault(),
-                putLive: (item, said, commit, why, _) => { PutLive.Add($"{item.ItemId} at {commit} on {string.Join("|", said.Select(each => each.Words))}: {why}"); return Task.FromResult(""); });
+                putLive: (item, said, commit, why, _) => { PutLive.Add($"{item.ItemId} at {commit} on {string.Join("|", said.Select(each => each.Words))}: {why}"); return Task.FromResult(""); },
+                findNewModels: _ => { ModelLists++; return Task.FromResult(NewestOut); });
         }
 
         // The list the questions are read from, empty as on a copy of eve that holds none.
@@ -602,6 +644,8 @@ public sealed class ManagerJobTests
         public string? Status { get; init; } = "Open";
         public (decimal Spent, decimal Projected) ClaudeMonth { get; init; } = (50m, 61m);
         public int CostsRead { get; private set; }
+        public IReadOnlyList<NewModels.NewModel> NewestOut { get; init; } = [];
+        public int ModelLists { get; private set; }
         public List<JsonObject> Saved { get; } = [];
         public JsonObject? LogsAsked { get; private set; }
 

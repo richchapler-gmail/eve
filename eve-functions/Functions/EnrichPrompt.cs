@@ -272,10 +272,12 @@ public static class EnrichPrompt
         long started = clock.Start(StepQueryChunks);
         try
         {
-            var rows = await kusto(maas.Data.ChunkRecall.Pile(promptVectors, userId, currentTurnId, rules, through), cancellationToken).ConfigureAwait(false);
+            var matches = through is null ? null : new maas.Data.NodeRecall.Matches(through, await kusto(maas.Data.NodeRecall.MatchedQuery(through, userId), cancellationToken).ConfigureAwait(false));
+            // Words close to no node lead to no memory, so none is read for.
+            var rows = matches is { Nodes.Count: 0 } ? [] : await kusto(maas.Data.ChunkRecall.Pile(promptVectors, userId, currentTurnId, rules, matches), cancellationToken).ConfigureAwait(false);
             var chunks = maas.Data.ChunkRecall.ReadPile(rows);
             clock.Mark(StepQueryChunks, started, new JsonObject { ["chunks"] = chunks.Count });
-            return (chunks, maas.Data.ChunkRecall.ReadSpreads(rows), through is null ? null : maas.Data.NodeRecall.ReadPath(through, rows), null);
+            return (chunks, maas.Data.ChunkRecall.ReadSpreads(rows), matches is null ? null : maas.Data.NodeRecall.ReadPath(matches, rows), null);
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
@@ -617,20 +619,37 @@ public static class EnrichPrompt
         };
         // Only once both roads are done, since two queries at once slow each other.
         if (timed && asked.Words.Count > 0)
-            answer[maas.Data.NodeRecall.TimedField] = await TimedAsync(maas.Data.ChunkRecall.Pile(each, userId, string.Empty, maas.Data.NodeRecall.PageRules, asked), kusto, cancellationToken).ConfigureAwait(false);
+            answer[maas.Data.NodeRecall.TimedField] = await TimedAsync(each, userId, asked, kusto, cancellationToken).ConfigureAwait(false);
         return answer;
     }
 
-    // How long the search takes up to and including each part, one after another, and then whole.
-    private static async Task<JsonArray> TimedAsync(string query, QueryRows kusto, CancellationToken cancellationToken)
+    // How long the search takes up to and including each part, one after another: the read of the nodes, then the memories they lead to, then both reads whole.
+    private static async Task<JsonArray> TimedAsync(IReadOnlyList<IReadOnlyList<double>> vectors, string userId, maas.Data.NodeRecall.Asked asked, QueryRows kusto, CancellationToken cancellationToken)
     {
         var times = new JsonArray();
-        foreach (var (step, upTo) in maas.Data.NodeRecall.Steps(query).Append((Step: "Whole", Query: query)))
+        async Task<IReadOnlyList<JsonObject>> Time(string step, params string[] queries)
         {
             long began = EnrichClock.Now();
-            await kusto(upTo, cancellationToken).ConfigureAwait(false);
+            IReadOnlyList<JsonObject> rows = [];
+            foreach (string query in queries)
+                rows = await kusto(query, cancellationToken).ConfigureAwait(false);
             times.Add((JsonNode?)new JsonObject { ["step"] = step, ["milliseconds"] = EnrichClock.Between(began, EnrichClock.Now()) });
+            return rows;
         }
+
+        string nodes = maas.Data.NodeRecall.MatchedQuery(asked, userId);
+        foreach (var (step, upTo) in maas.Data.NodeRecall.Steps(nodes))
+            await Time(step, upTo).ConfigureAwait(false);
+        var matches = new maas.Data.NodeRecall.Matches(asked, await Time("Nodes", nodes).ConfigureAwait(false));
+        if (matches.Nodes.Count == 0)
+        {
+            await Time("Whole", nodes).ConfigureAwait(false);
+            return times;
+        }
+        string pile = maas.Data.ChunkRecall.Pile(vectors, userId, string.Empty, maas.Data.NodeRecall.PageRules, matches);
+        foreach (var (step, upTo) in maas.Data.NodeRecall.Steps(pile))
+            await Time(step, upTo).ConfigureAwait(false);
+        await Time("Whole", nodes, pile).ConfigureAwait(false);
         return times;
     }
 
@@ -805,7 +824,7 @@ public static class EnrichPrompt
                 ["chunkCount"] = chunks.Count,
                 ["promptChunkCount"] = read.PromptChunks.Count,
                 ["chunksError"] = chunksError,
-                [maas.Data.RecallPath.Key] = recallPath?.Line(),
+                [maas.Data.RecallPath.Key] = recallPath?.With(chunks).Line(),
                 ["instructionCount"] = instructions.Count,
                 ["instructionError"] = instructionError,
             });

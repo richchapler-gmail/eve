@@ -6,14 +6,28 @@ using System.Text.Json.Nodes;
 
 namespace maas.Data;
 
-// A node a parsed word was matched to, and how close it came.
-public sealed record PathNode(string Node, string Tier, double Score);
+// A node a parsed word was matched to, and how close it came; for a Bronze one how often it was said with no better node made of it, and for a better one the
+// Bronze words it was made from, which are not matched beside it. A turn kept before those were kept has neither.
+public sealed record PathNode(string Node, string Tier, double Score, int Said = 0, IReadOnlyList<string>? Behind = null);
 
 // A parsed word with every node it was matched to; none when nothing came close enough.
 public sealed record PathWord(string Word, IReadOnlyList<PathNode> Nodes);
 
 // A chunk a matched node led to: its key, its words as they stood then, and its score against the prompt.
-public sealed record PathChunk(string Key, string Tier, string Words, double Score);
+public sealed record PathChunk(string Key, string Tier, string Words, double Score)
+{
+    // What it was made from, in all; none for a Bronze chunk and for a turn kept before this was.
+    public MemoriesByTier InPlaceOf { get; init; } = MemoriesByTier.None;
+
+    // Of those, the ones that matched this prompt and were left out because it was packed.
+    public MemoriesByTier LeftOut { get; init; } = MemoriesByTier.None;
+}
+
+// How many Silver and how many Bronze memories.
+public sealed record MemoriesByTier(int Silver, int Bronze)
+{
+    public static readonly MemoriesByTier None = new(0, 0);
+}
 
 // A matched node with the chunks it led to, closest first, and how many there were, which can be more than are kept.
 public sealed record PathPull(string Node, string Tier, IReadOnlyList<PathChunk> Chunks, int Count);
@@ -37,6 +51,21 @@ public sealed record RecallPath(IReadOnlyList<PathWord> Words, IReadOnlyList<Pat
 
     private const string Bullet = "• ";
 
+    // The path with what each packed memory kept out. A pulled memory is known by its tier and its words, cut short here.
+    public RecallPath With(IReadOnlyList<RecalledChunk> packed)
+    {
+        var keeping = packed.Where(memory => memory.LeftOut != MemoriesByTier.None).ToList();
+        return keeping.Count == 0 ? this : this with
+        {
+            Pulled = Pulled.Select(pull => pull with
+            {
+                Chunks = pull.Chunks.Select(chunk => keeping.FirstOrDefault(memory => memory.Tier == chunk.Tier && Said(memory.Chunk) == Said(chunk.Words)) is { } memory ? chunk with { LeftOut = memory.LeftOut } : chunk).ToList()
+            }).ToList()
+        };
+    }
+
+    private static string Said(string words) => words.Trim() is { Length: > MostCharactersKept } whole ? whole[..MostCharactersKept] : words.Trim();
+
     // The bullet's value, on one line. Each chunk is kept once, however many nodes led to it, and a node names its chunks by their place in that list.
     public string Line()
     {
@@ -45,9 +74,9 @@ public sealed record RecallPath(IReadOnlyList<PathWord> Words, IReadOnlyList<Pat
         var places = chunks.Select((chunk, place) => (chunk.Key, place)).ToDictionary(pair => pair.Key, pair => pair.place, StringComparer.Ordinal);
         return new JsonObject
         {
-            ["words"] = Each(Words, word => new JsonObject { ["word"] = word.Word, ["nodes"] = Each(word.Nodes, node => new JsonObject { ["node"] = node.Node, ["tier"] = node.Tier, ["score"] = node.Score }) }),
+            ["words"] = Each(Words, word => new JsonObject { ["word"] = word.Word, ["nodes"] = Each(word.Nodes, node => new JsonObject { ["node"] = node.Node, ["tier"] = node.Tier, ["score"] = node.Score, ["said"] = node.Said, ["behind"] = Each(node.Behind ?? [], from => JsonValue.Create(from)) }) }),
             ["pulled"] = Each(Pulled.Zip(kept), pair => new JsonObject { ["node"] = pair.First.Node, ["tier"] = pair.First.Tier, ["count"] = Math.Max(pair.First.Count, pair.First.Chunks.Count), ["chunks"] = Each(pair.Second.Where(chunk => places.ContainsKey(chunk.Key)), chunk => JsonValue.Create(places[chunk.Key])) }),
-            ["chunks"] = Each(chunks, chunk => new JsonObject { ["key"] = chunk.Key, ["tier"] = chunk.Tier, ["words"] = Cut(chunk.Words), ["score"] = chunk.Score }),
+            ["chunks"] = Each(chunks, chunk => Written(chunk)),
         }.ToJsonString();
     }
 
@@ -62,10 +91,11 @@ public sealed record RecallPath(IReadOnlyList<PathWord> Words, IReadOnlyList<Pat
         try
         {
             var read = JsonNode.Parse(line[opening.Length..])!;
-            var chunks = read["chunks"]!.AsArray().Select(chunk => new PathChunk(Text(chunk, "key"), Text(chunk, "tier"), Text(chunk, "words"), chunk!["score"]!.GetValue<double>())).ToList();
+            var chunks = read["chunks"]!.AsArray().Select(chunk => new PathChunk(Text(chunk, "key"), Text(chunk, "tier"), Text(chunk, "words"), chunk!["score"]!.GetValue<double>()) { InPlaceOf = Counts(chunk["inPlaceOf"]), LeftOut = Counts(chunk["leftOut"]) }).ToList();
             return (new RecallPath(
                 read["words"]!.AsArray().Select(word => new PathWord(Text(word, "word"),
-                    word!["nodes"]!.AsArray().Select(node => new PathNode(Text(node, "node"), Text(node, "tier"), node!["score"]!.GetValue<double>())).ToList())).ToList(),
+                    word!["nodes"]!.AsArray().Select(node => new PathNode(Text(node, "node"), Text(node, "tier"), node!["score"]!.GetValue<double>(), node["said"]?.GetValue<int>() ?? 0,
+                        (node["behind"] as JsonArray ?? []).Select(from => from!.GetValue<string>()).ToList())).ToList())).ToList(),
                 read["pulled"]!.AsArray().Select(pull => new PathPull(Text(pull, "node"), Text(pull, "tier"),
                     pull!["chunks"]!.AsArray().Select(place => chunks[place!.GetValue<int>()]).ToList(), pull["count"]!.GetValue<int>())).ToList()), string.Empty);
         }
@@ -74,6 +104,22 @@ public sealed record RecallPath(IReadOnlyList<PathWord> Words, IReadOnlyList<Pat
             return (null, NotRead);
         }
     }
+
+    // Its counts are written only where there are any, since three hundred chunks can stand in one line.
+    private static JsonObject Written(PathChunk chunk)
+    {
+        var written = new JsonObject { ["key"] = chunk.Key, ["tier"] = chunk.Tier, ["words"] = Cut(chunk.Words), ["score"] = chunk.Score };
+        if (chunk.InPlaceOf != MemoriesByTier.None)
+            written["inPlaceOf"] = Json(chunk.InPlaceOf);
+        if (chunk.LeftOut != MemoriesByTier.None)
+            written["leftOut"] = Json(chunk.LeftOut);
+        return written;
+    }
+
+    // Silver, then Bronze.
+    public static JsonArray Json(MemoriesByTier counts) => [counts.Silver, counts.Bronze];
+
+    private static MemoriesByTier Counts(JsonNode? kept) => kept is null ? MemoriesByTier.None : new(kept[0]!.GetValue<int>(), kept[1]!.GetValue<int>());
 
     private static string Text(JsonNode? from, string name) => from![name]!.GetValue<string>();
 

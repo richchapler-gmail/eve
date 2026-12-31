@@ -2480,15 +2480,30 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     {
         var shared = new PathChunk("t-1|UserSummary|0", ChunkTiers.Silver, "The dog waited at the airport\nall day", 0.71);
         var line = new RecallPath(
-            [new PathWord("airport", [new PathNode("airfield", ChunkTiers.Bronze, 0.62), new PathNode("airport", ChunkTiers.Silver, 1)]), new PathWord("runway", [new PathNode("airfield", ChunkTiers.Bronze, 0.8)]), new PathWord("lamp", [])],
+            [new PathWord("airport", [new PathNode("airfield", ChunkTiers.Bronze, 0.62, 4), new PathNode("airport", ChunkTiers.Silver, 1, 0, ["airport", "airports"])]), new PathWord("runway", [new PathNode("airfield", ChunkTiers.Bronze, 0.8)]), new PathWord("lamp", [])],
             [new PathPull("airport", ChunkTiers.Silver, [new PathChunk("t-2|UserSummary|0", ChunkTiers.Bronze, "An airport is loud", 0.4), shared], 2), new PathPull("airfield", ChunkTiers.Bronze, [shared], 1)]).Line();
 
         var path = TurnKeeping("• recall path: " + line)["path"]!;
 
-        Assert.Equal(["airport: airport Silver 1.00, airfield Bronze 0.62", "runway: airfield Bronze 0.80", "lamp: "], path["matched"]!.AsArray()
-            .Select(word => $"{word!["word"]}: " + string.Join(", ", word["nodes"]!.AsArray().Select(node => $"{node!["node"]} {node["tier"]} {node["score"]}"))));
+        Assert.Equal(["airport: airport Silver 1.00 0 airport airports, airfield Bronze 0.62 4 ", "runway: airfield Bronze 0.80 0 ", "lamp: "], path["matched"]!.AsArray()
+            .Select(word => $"{word!["word"]}: " + string.Join(", ", word["nodes"]!.AsArray().Select(node => $"{node!["node"]} {node["tier"]} {node["score"]} {node["said"]} {string.Join(" ", node["behind"]!.AsArray())}"))));
         Assert.Equal(["0 airport Silver 2: The dog waited at the airport\nall day Silver 0.71, An airport is loud Bronze 0.40", "0 1 airfield Bronze 1: The dog waited at the airport\nall day Silver 0.71"], path["pulled"]!.AsArray()
             .Select(pull => $"{string.Join(" ", pull!["words"]!.AsArray())} {pull["node"]} {pull["tier"]} {pull["count"]}: " + string.Join(", ", pull["chunks"]!.AsArray().Select(chunk => $"{chunk!["words"]} {chunk["tier"]} {chunk["score"]}"))));
+    }
+
+    // What a memory was made from is kept with the turn, and what it kept out, found by its words though the path cuts them short; a turn kept before says neither.
+    [Fact]
+    public void ARecallPathKeepsWhatAMemoryTookThePlaceOf()
+    {
+        string words = "The dog waits at the airport " + new string('a', RecallPath.MostCharactersKept);
+        var gold = new PathChunk("0|1", ChunkTiers.Gold, words[..(RecallPath.MostCharactersKept + 1)], 0.71) { InPlaceOf = new(2, 5) };
+        var path = new RecallPath([], [new PathPull("airport", ChunkTiers.Gold, [gold, new PathChunk("1|2", ChunkTiers.Silver, "The dog waits", 0.4)], 2)])
+            .With([new RecalledChunk("t-1", null, words, 0.71) { Tier = ChunkTiers.Gold, LeftOut = new(1, 3) }]);
+
+        string Counts(string line) => string.Join("; ", TurnKeeping("• recall path: " + line)["path"]!["pulled"]![0]!["chunks"]!.AsArray().Select(chunk => $"{chunk!["inPlaceOf"]!.ToJsonString()} {chunk["leftOut"]!.ToJsonString()}"));
+
+        Assert.Equal("[2,5] [1,3]; [0,0] [0,0]", Counts(path.Line()));
+        Assert.Equal("[0,0] [0,0]", Counts("""{"words":[],"pulled":[{"node":"dog","tier":"Gold","count":1,"chunks":[0]}],"chunks":[{"key":"0|1","tier":"Gold","words":"The dog waits","score":0.5}]}"""));
     }
 
     // A common word leads to hundreds of chunks: the closest are kept, their words cut, and the count still says how many there were.
@@ -3612,6 +3627,20 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True(JsonSerializer.Deserialize<string>(said) == expected, $"{equivalenceClass}: {said}");
     }
 
+    // A Gold says what it took the place of whenever that is known; a Silver only when it joined several Bronze.
+    [Theory]
+    [InlineData("\"Gold\", [2, 5]", "2 Silver, 5 Bronze", "both tiers behind it")]
+    [InlineData("\"Gold\", [0, 1]", "1 Bronze", "no Silver kept on an older Gold")]
+    [InlineData("\"Gold\", undefined", "", "a turn kept before the counts were")]
+    [InlineData("\"Silver\", [0, 1]", "", "a Silver that is one Bronze checked")]
+    [InlineData("\"Silver\", [0, 1200]", "1,200 Bronze", "a Silver that joined several")]
+    public async Task AMemorySaysWhatItTookThePlaceOf(string memory, string expected, string equivalenceClass)
+    {
+        string said = await RunWebInterfaceAsync($"flowInPlaceOf({memory})");
+
+        Assert.True(JsonSerializer.Deserialize<string>(said) == expected, $"{equivalenceClass}: {said}");
+    }
+
     // Each half of a turn reads top to bottom as the Recall Rule Set does, and only the prompt is matched, pulled for and packed.
     [Fact]
     public async Task ATurnReadsInTheOrderOfTheRecallRuleSet()
@@ -3683,6 +3712,50 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("build and test running, draft", "false", "a draft nobody has put forward")]
     public async Task AChangeIsInFlightOnlyWhileItIsWorkedOn(string check, string expected, string equivalenceClass)
         => Assert.True(expected == await RunWebInterfaceAsync($"pullUnderWay({{ check: \"{check}\" }})"), equivalenceClass);
+
+    // Pending holds the changes somebody has to answer, so a list of old drafts never hides the one that waits.
+    [Fact]
+    public async Task ADraftIsNotPending()
+    {
+        string pending = await RunWebInterfaceAsync("pullsPending(openPullRequests([{ message: \"Pull requests open | #1 build and test passed: Memory: One Thing | "
+            + "#2 build and test passed, draft: Memory: Old Thing | #3 build and test running: Memory: Moving Thing\" }])).map(pull => pull.number)");
+
+        Assert.Equal("[\"1\"]", pending);
+    }
+
+    // When an item last changed is a badge: the clock alone today, the day before that, and open work left three days stands out where a recurring item does not.
+    [Theory]
+    [InlineData(1, "Open", "", "none", false, "a change of an hour or a day ago")]
+    [InlineData(100, "Open", "", "partial", true, "open and left alone")]
+    [InlineData(100, "Waiting", "", "none", true, "waiting on somebody, which its line says")]
+    [InlineData(100, "Open", "weekly on Sunday", "none", true, "recurring, measured by the day it is due")]
+    public async Task AnItemSaysWhenItLastChanged(int hoursAgo, string status, string recurrence, string look, bool day, string equivalenceClass)
+    {
+        // At the page's own noon, so an hour ago is always today.
+        string drawn = System.Text.Json.JsonSerializer.Deserialize<string>(await RunWebInterfaceAsync($$"""
+            (() => {
+              const now = new Date(); now.setUTCHours(12, 0, 0, 0); Date.now = () => now.getTime();
+              const changedAt = new Date(now.getTime() - {{hoursAgo}} * 3600000).toISOString();
+              return updatedBadge(queueItemRow({ itemId: "q-1", owner: "Eve", title: "Memory: A Thing", status: "{{status}}", recurrence: "{{recurrence}}", changedAt }));
+            })()
+            """))!;
+
+        Assert.True(drawn.Contains($"state-badge {look} item-updated", StringComparison.Ordinal), $"{equivalenceClass}: {drawn}");
+        Assert.True(day == System.Text.RegularExpressions.Regex.IsMatch(drawn, @">[A-Z][a-z]{2} \d+(, \d{4})?</span>$"), $"{equivalenceClass}: {drawn}");
+        Assert.True(day || drawn.EndsWith(">11:00 AM</span>", StringComparison.Ordinal), $"{equivalenceClass}: {drawn}");
+    }
+
+    // Whoever saved a thing is said by name, and an id is never what a page shows.
+    [Theory]
+    [InlineData("11111111-1111-1111-1111-111111111111", "Alex", "the person signed in, by their id")]
+    [InlineData("Alex@Example.com", "Alex", "the same person, by their address")]
+    [InlineData("22222222-2222-2222-2222-222222222222", "Sam", "another person Users knows")]
+    [InlineData("33333333-3333-3333-3333-333333333333", "Somebody Else", "one nobody has a name for")]
+    [InlineData("someone@example.org", "someone@example.org", "an address with no name")]
+    [InlineData("eve", "Eve", "eve herself")]
+    public async Task WhoSavedItIsAName(string savedBy, string shown, string equivalenceClass)
+        => Assert.True($"\"{shown}\"" == await RunWebInterfaceAsync(
+            $"(claimsOf = () => ({{ oid: \"11111111-1111-1111-1111-111111111111\", email: \"alex@example.com\", name: \"Alex\" }}), peopleNames.set(\"22222222-2222-2222-2222-222222222222\", \"Sam\"), whoName(\"{savedBy}\"))"), equivalenceClass);
 
     // Delete on the graph takes out every word its node was said by, since the plural alone would come back as a node of its own.
     [Theory]
@@ -3925,21 +3998,28 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True(said == "\"" + expected + "\"", equivalenceClass + ": " + said);
     }
 
-    // Queue Activity draws a day's Added less its Closed as the change in its Total, on two axes, and counts the Sunday before only as where the week began.
+    // Queue Activity draws a day's Added less its Closed as the change in its Total, on two axes, over the seven days that end today, with the day before
+    // them read only as where the first began.
     [Fact]
     public async Task QueueActivitysBarsAddUpToTheChangeInItsTotal()
     {
+        // Today a Tuesday, so the calendar week would run on to December 27.
         string drawn = await RunWebInterfaceAsync("""
             (() => {
               const kept = [];
-              Chart = function (canvas, config) { kept.push(...config.data.datasets.map(set => `${set.label} ${set.type || "line"} ${set.yAxisID || "y"} ${set.data.map(point => point.y)}`)); };
+              Chart = function (canvas, config) {
+                kept.push(...config.data.datasets.map(set => `${set.label} ${set.type || "line"} ${set.yAxisID || "y"} ${set.data.map(point => point.y)}`));
+                const axis = {}; config.options.scales.x.afterBuildTicks(axis);
+                kept.push(axis.ticks.map(tick => new Date(tick.value).getUTCDate()).join());
+              };
               const day = (date, owner, opened, completed, closed, open) => ({ date, owner, opened, completed, closed, open });
-              drawQueueActivity(document.body, { days: [day("2026-12-19", "Eve", 9, 9, 9, 9), day("2026-12-20", "Eve", 7, 0, 0, 10), day("2026-12-21", "Eve", 5, 1, 2, 13), day("2026-12-21", "me", 1, 0, 0, 1), day("2026-12-22", "Eve", 0, 4, 4, 9), day("2026-12-22", "me", 0, 0, 0, 1)] });
+              const quiet = ["16", "17", "18", "19", "20"].map(date => day("2026-12-" + date, "Eve", 0, 0, 0, 10));
+              drawQueueActivity(document.body, { days: [day("2026-12-15", "Eve", 9, 9, 9, 10), ...quiet, day("2026-12-21", "Eve", 5, 1, 2, 13), day("2026-12-21", "me", 1, 0, 0, 1), day("2026-12-22", "Eve", 0, 4, 4, 9), day("2026-12-22", "me", 0, 0, 0, 1)] });
               return kept;
             })()
             """);
 
-        Assert.Equal(["Added bar y 6,0", "Closed bar y 2,4", "Total line right 10,14,10"], System.Text.Json.JsonSerializer.Deserialize<string[]>(drawn)!);
+        Assert.Equal(["Added bar y 0,0,0,0,0,6,0", "Closed bar y 0,0,0,0,0,2,4", "Total line right 10,10,10,10,10,10,14,10", "16,17,18,19,20,21,22"], System.Text.Json.JsonSerializer.Deserialize<string[]>(drawn)!);
     }
 
     // The words on every tier's metal, and on the light fill of a pill inside a pill, are read at 4.5 to 1 or better, the contrast WCAG asks of small text.
@@ -4029,6 +4109,15 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.EndsWith("Last Updated: 7:08:09 AM", widgets.GetProperty("toDo").GetString(), StringComparison.Ordinal);
     }
 
+    // An item pressed on Active opens beside the lists: the same rows stand, the one pressed marked, and a slow reading of the queue leaves them until it answers.
+    [Fact]
+    public async Task PressingAnItemLeavesTheListsWhereTheyAre()
+    {
+        using var seen = System.Text.Json.JsonDocument.Parse(await PagesWalked.Value);
+
+        Assert.Equal("""{"sameRow":true,"chosen":["Interface: First thing"],"badges":2,"whileReading":[true,2],"closed":[],"keySmaller":true}""", seen.RootElement.GetProperty("widgets").GetProperty("pressed").GetRawText());
+    }
+
     // Every photo is one Polaroid of one size. Hearth's come a page at a time after those eve has words for, one with both on one card, and one pressed opens over the page.
     [Fact]
     public async Task ThePhotosPageShowsThePicturesOnHearth()
@@ -4062,33 +4151,53 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         var spike = seen.RootElement.GetProperty("spike");
         string[] Texts(JsonElement from) => from.EnumerateArray().Select(each => each.GetString()!).ToArray();
         var (all, chunk, node) = (spike.GetProperty("all"), spike.GetProperty("chunk"), spike.GetProperty("node"));
-        string[] recall = ["User Prompt", "Split", "Parse Words", "Match Nodes", "Pull Associated", "Scoring", "Thresholding", "Shuffle", "Pack Prompt", "Response"];
+        string[] recall = ["User Prompt", "Parse Words", "Match Nodes", "Pull Associated", "Scoring", "Merge", "Pack Prompt", "Response"];
 
         Assert.Equal(["Bronze Chunk", "Silver Chunk", "Gold Chunk", .. recall, "Bronze Node", "Silver Node", "Gold Node"], Texts(all.GetProperty("boxes")));
-        Assert.Equal("Spelling Correctionteh → the", all.GetProperty("spelled").GetString()); // the bottom half of User Prompt, in every drawing
-        Assert.Equal(["One child prompt", "2 nodes: 1 Silver, 1 Bronze", "10 memories", "Closest 0.70", "1 kept, 1 just missed", "1 memory, each once", "1 memory, 1 instruction", "1 statement"], Texts(all.GetProperty("counts")));
+        // Every box in averages, and None Yet where nothing is counted; a day with no turn breaks the line, and one number alone draws none.
+        var says = all.GetProperty("says");
+        Assert.Equal(["61.7 prompts a day", "Spelling corrected in 18%", "1.3 child prompts each"], Texts(says.GetProperty("prompt")));
+        Assert.Equal(["9.3 nodes each", "0.0 Gold, 2.1 Silver, 7.2 Bronze"], Texts(says.GetProperty("match")));
+        Assert.Equal(["1,214 memories each", "Closest 0.71, average 0.42", "0.61 for what is included", "6.2 included, 8.1 just missed", "6.2 memories, each once", "7.4 memories, 9.0 instructions", "94% sure", "2.1 statements each", "61% of what was found is kept", "None yet"],
+            new[] { "pull", "score", "merge", "pack", "response", "silverChunk", "goldChunk" }.SelectMany(box => Texts(says.GetProperty(box))));
+        Assert.Equal("""{"prompt":[2,2],"pull":[2],"match":[]}""", all.GetProperty("trends").GetRawText());
+        Assert.StartsWith("Dec 27: Closest 0.70, average 0.40\nDec 29: Closest 0.71", all.GetProperty("hover").GetString(), StringComparison.Ordinal);
+        Assert.Equal(0, all.GetProperty("spilling").GetInt32());
+        var overview = spike.GetProperty("overview");
+        Assert.Equal(["get_turn_averages"], Texts(overview.GetProperty("asked")));
+        Assert.Equal(("An average turn, drawn by day: Dec 27 to Dec 30", 14), (overview.GetProperty("status").GetString(), overview.GetProperty("boxes").GetInt32()));
+        Assert.Equal(["overviewView"], Texts(overview.GetProperty("shows")));
+        Assert.Equal(["spikeView", "spikeTimes", "spikePager"], Texts(overview.GetProperty("recall")));
         Assert.Equal(recall, Texts(spike.GetProperty("boxes")));
-        Assert.Equal(["User Prompt", "Bronze Chunk", "Silver Chunk", "Gold Chunk", "Response"], Texts(chunk.GetProperty("boxes")));
-        Assert.Equal(["User Prompt", "Bronze Node", "Silver Node", "Gold Node", "Response"], Texts(node.GetProperty("boxes")));
+        Assert.Equal(["Prompt-Response", "Bronze Chunk", "Silver Chunk", "Gold Chunk"], Texts(chunk.GetProperty("boxes")));
+        Assert.Equal(["Prompt-Response", "Bronze Node", "Silver Node", "Gold Node"], Texts(node.GetProperty("boxes")));
 
         const string shed = "Silver|the shed has a green door";
-        Assert.All([(spike, new[] { "prompt:shed > split:shed", "split:shed > parse:shed", "parse:shed > match:Silver|shed", $"match:Silver|shed > pull:{shed}", $"pull:{shed} > score:{shed}", $"score:{shed} > cut:{shed}", $"cut:{shed} > shuffle:{shed}", $"shuffle:{shed} > pack:{shed}", $"pack:{shed} > response:whole", "pull:Bronze|the boat is by the dock > score:Bronze|the boat is by the dock" }),
-            (chunk, ["prompt:whole > bronzeChunk:prompt|Alex asked about the shed", "bronzeChunk:prompt|Alex asked about the shed > silverChunk:The shed is green", "silverChunk:The shed is green > goldChunk:The shed stays green"]),
-            (node, ["response:whole > bronzeNode:response|door", "prompt:shed > bronzeNode:prompt|shed", "bronzeNode:prompt|shed > silverNode:s1", "bronzeNode:prompt|oslo > silverNode:s2", "silverNode:s1 > goldNode:g1"])],
+        Assert.All([(spike, new[] { "prompt:shed > parse:shed", "parse:shed > match:Silver|shed", $"match:Silver|shed > pull:{shed}", $"pull:{shed} > score:{shed}", $"score:{shed} > merge:{shed}", $"merge:{shed} > pack:{shed}", $"pack:{shed} > response:whole", "pull:Bronze|the boat is by the dock > score:Bronze|the boat is by the dock" }),
+            (all, ["pack:whole > response:whole", "response:whole > bronzeChunk:whole", "response:whole > bronzeNode:whole"]), // as the Recall Rule Set draws them
+            (chunk, ["turn:Prompt > bronzeChunk:prompt|Alex asked about the shed", "bronzeChunk:prompt|Alex asked about the shed > silverChunk:The shed is green", "silverChunk:The shed is green > goldChunk:The shed stays green"]),
+            (node, ["turn:Response > bronzeNode:response|door", "turn:shed > bronzeNode:prompt|shed", "bronzeNode:prompt|shed > silverNode:s1", "bronzeNode:prompt|oslo > silverNode:s2", "silverNode:s1 > goldNode:g1"])],
             each => { Assert.Empty(each.Item2.Except(Texts(each.Item1.GetProperty("lines")))); Assert.Equal(each.Item1.GetProperty("lines").GetArrayLength(), each.Item1.GetProperty("drawn").GetInt32()); });
         Assert.All([spike, all, chunk, node], drawing => Assert.Equal((0, false), (drawing.GetProperty("wrong").GetInt32(), drawing.GetProperty("tall").GetBoolean())));
         Assert.False(all.GetProperty("sideways").GetBoolean());
         // Each box's time in its foot, the averages until something is tried; the boxes one time is for share a foot, its words in the middle one.
-        Assert.Equal(["bronzeChunk: avg 36.2 s", "silverChunk: not timed", "goldChunk: not timed", "prompt: avg 340 ms", "split:  >", "parse: avg 310 ms <", "match:  >", "pull: avg 3.4 s < >", "score:  <", "cut:  >",
-            "shuffle: avg 12 ms < >", "pack:  <", "response: not timed", "bronzeNode: not timed", "silverNode: not timed", "goldNode: not timed"], Texts(all.GetProperty("feet")));
+        Assert.Equal(["bronzeChunk: avg 36.2 s", "silverChunk: not timed", "goldChunk: not timed", "prompt: avg 340 ms", "parse: avg 310 ms", "match:  >", "pull: avg 3.4 s < >", "score:  <",
+            "merge:  >", "pack: avg 12 ms <", "response: not timed", "bronzeNode: not timed", "silverNode: not timed", "goldNode: not timed"], Texts(all.GetProperty("feet")));
+        Assert.Equal(["Only your words go on to Silver; the response's stay here, where a search finds them"], Texts(node.GetProperty("stays")));
+        Assert.Equal(["prompt: avg 340 ms", "parse: avg 310 ms"], Texts(spike.GetProperty("feet"))[..2]); // on one turn too, until something is tried
         Assert.Equal(2, node.GetProperty("tails").GetInt32()); // the way from one node to another, drawn to the word itself at both ends
-        Assert.Equal("Is teh shed or the boat (old) in Oslo green? Spelling Correction teh → the Read as Is the shed or the boat (old) in Oslo green?", spike.GetProperty("spell").GetString());
-        Assert.Equal(["Is the shed or the boat (old) in Oslo green?child 1"], Texts(spike.GetProperty("split")));
-        Assert.Equal("You said “Is teh shed or the boat (old) in Oslo green?” The shed has a green door 0.70 Silver The boat is by the dock 0.40 Bronze", spike.GetProperty("score").GetString());
-        Assert.Equal("Kept The shed has a green door 0.70 Silver Left out: under 0.5, too far off The boat is by the dock 0.40 Bronze", spike.GetProperty("cut").GetString());
-        Assert.Equal("Gold Chunk none Silver Chunk The shed has a green door Bronze Chunk The boat is by the dock the closest of 10", spike.GetProperty("pull").GetString());
+        Assert.Equal("Is teh shed or the boat (old) in Oslo green? Spelling Correction teh → the Read as Is the shed or the boat (old) in Oslo green? Split not applicable", spike.GetProperty("spell").GetString());
+        // Each box is as wide as what it holds, 300 at most, with one gap between them all.
+        Assert.Equal((300, true, "16"), (spike.GetProperty("widest").GetInt32(), spike.GetProperty("narrow").GetBoolean(), spike.GetProperty("gap").GetString()));
+        Assert.Equal(["50%", "50%"], Texts(spike.GetProperty("marks"))); // where the threshold stood, through each score's bar
+        Assert.Equal("""{"pills":["Is the shed green?child 1","Is the boat?child 2"],"seen":true,"dark":"rgb(17, 17, 17)","marks":["50%","60%"]}""", spike.GetProperty("parted").GetRawText());
+        Assert.Equal("You said “Is teh shed or the boat (old) in Oslo green?” Included At least 0.50, two standard deviations over the average, and the closest 5 The shed has a green door 0.70 Silver in place of 3 bronze 1 bronze matched too, left out for this one The boat is by the dock 0.40 Bronze under 0.5, too far off", spike.GetProperty("score").GetString());
+        Assert.All(["merge", "pack"], box => Assert.Contains("Silver in place of 3 bronze", spike.GetProperty(box).GetString()));
+        // The Bronze words the Silver node was made from are struck through beneath a line from it; a Bronze node said where no Silver was made is matched itself.
+        Assert.Equal(["shed1.00Silver > shedBronze struck, shedsBronze struck", "Said where no Silver was made yet", "boat1.00Bronze"], Texts(spike.GetProperty("matched")));
+        Assert.Equal("Gold Chunk none Silver Chunk The shed has a green door matched by shed 1.00 in place of 3 bronze Bronze Chunk The boat is by the dock matched by boat 1.00 the closest of 10", spike.GetProperty("pull").GetString());
         Assert.Equal(["shed", "boat", "Oslo"], Texts(spike.GetProperty("marked")));
-        Assert.Equal(["shed", "shed", "The shed has a green door", "The shed has a green door", "The shed has a green door", "The shed has a green door", "The shed has a green door"], Texts(spike.GetProperty("lit")));
+        Assert.Equal(["shed", "shed", "The shed has a green door", "The shed has a green door", "The shed has a green door", "The shed has a green door"], Texts(spike.GetProperty("lit")));
         Assert.Equal(["shed", "shed", "the shed"], Texts(node.GetProperty("lit")));
         Assert.All(["sideways", "letGo", "transcriptsLeftAlone"], each => Assert.True(spike.GetProperty(each).GetBoolean(), each));
         Assert.Equal("[350,true,false]", spike.GetProperty("drag").GetProperty("far").GetRawText());
@@ -4098,38 +4207,40 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("Not Used Yet", spike.GetProperty("withoutNodes").GetProperty("says").GetString(), StringComparison.Ordinal);
         Assert.Equal(2, spike.GetProperty("withoutNodes").GetProperty("lines").GetInt32());
         Assert.Equal("No transcripts recorded.", spike.GetProperty("none").GetString());
-        Assert.Equal("Real-Time: 1.0 s: User Prompt 10 msMatch Nodes to Scoring 10 msThresholding to Pack Prompt 10 msBronze Chunk 10 msEverything Else 0.0 s: 6", spike.GetProperty("times").GetString()); // the turn's own times, one after another, beneath every drawing
+        Assert.Equal("Real-Time: 1.0 s: User Prompt 10 msMatch Nodes to Scoring 10 msMerge to Pack Prompt 10 msBronze Chunk 10 msEverything Else 0.0 s: 6", spike.GetProperty("times").GetString()); // the turn's own times, one after another, beneath every drawing
         Assert.Matches("^Transcript 3 .* / Transcript 2 .* / 0,1,2,1$", spike.GetProperty("opens").GetString());
 
         var trial = spike.GetProperty("trial");
-        Assert.Equal(["User Prompt", "Bronze Chunk", "Silver Chunk", "Gold Chunk", "Response"], Texts(trial.GetProperty("boxes")));
+        Assert.Equal(["Prompt-Response", "Bronze Chunk", "Silver Chunk", "Gold Chunk"], Texts(trial.GetProperty("boxes")));
         Assert.Equal(["1. Listen: 900 ms"], Texts(trial.GetProperty("inBronze"))); // each prompt inside its tier's box, in the order they run
         Assert.Equal(["1. Find: 900 ms", "2. Write: 900 ms"], Texts(trial.GetProperty("inSilver")));
         Assert.Equal(["1. Judge"], Texts(trial.GetProperty("inNodes")));
-        Assert.Equal(["User Prompt", "Bronze Node", "Silver Node", "Gold Node", "Response"], Texts(trial.GetProperty("nodes")));
-        Assert.Equal(["prompt: 300 ms", "bronzeChunk: 900 ms", "silverChunk: 1.8 s", "goldChunk: not timed", "response: not timed"], Texts(trial.GetProperty("stepFeet")));
-        Assert.All(["pull: 3.6 s < >", "bronzeChunk: 900 ms", "silverChunk: 1.8 s", "silverNode: not timed"], foot => Assert.Contains(foot, Texts(trial.GetProperty("feet"))));
+        Assert.Equal(["Prompt-Response", "Bronze Node", "Silver Node", "Gold Node"], Texts(trial.GetProperty("nodes")));
+        Assert.Equal(["turn: none", "bronzeChunk: 900 ms", "silverChunk: 1.8 s", "goldChunk: not timed"], Texts(trial.GetProperty("stepFeet")));
+        Assert.All(["pull: 3.6 s < >", "prompt: 300 ms"], foot => Assert.Contains(foot, Texts(trial.GetProperty("feet"))));
         Assert.Contains("the shed", trial.GetProperty("gave").GetString(), StringComparison.Ordinal);
         Assert.Contains("$0.0012", trial.GetProperty("gave").GetString(), StringComparison.Ordinal);
         Assert.Equal(["Alex asked about the shed", "Alex wonders if the shed is green"], Texts(trial.GetProperty("lit")));
-        Assert.StartsWith("A try stops here", Texts(trial.GetProperty("all"))[0], StringComparison.Ordinal);
-        Assert.Equal("1 statement", Texts(trial.GetProperty("all"))[1]);
+        Assert.StartsWith("A try stops here", trial.GetProperty("stops").GetString(), StringComparison.Ordinal);
         Assert.Equal(0, trial.GetProperty("wrong").GetInt32());
         Assert.Equal(["Every shed gets its day", "Dashed: not meant word for word, so it goes no further"], Texts(trial.GetProperty("figurative")));
 
         var kept = trial.GetProperty("kept");
-        Assert.Equal(["User Prompt", "Bronze Chunk", "Silver Chunk", "Gold Chunk", "Response"], Texts(kept.GetProperty("boxes")));
-        Assert.Equal(["User Prompt", "Bronze Node", "Silver Node", "Gold Node", "Response"], Texts(kept.GetProperty("nodes")));
+        Assert.Equal(["Prompt-Response", "Bronze Chunk", "Silver Chunk", "Gold Chunk"], Texts(kept.GetProperty("boxes")));
+        Assert.Equal(["Prompt-Response", "Bronze Node", "Silver Node", "Gold Node"], Texts(kept.GetProperty("nodes")));
         Assert.Equal(["1. Find: 1.2 s", "2. Check: 3.0 s"], Texts(kept.GetProperty("inside"))); // one answer's steps are one call, and what was asked side by side one stretch
         Assert.Equal(["1. Judge", "2. Group"], Texts(kept.GetProperty("insideNodes"))); // made before calls were timed, so nothing is said of a time
+        Assert.Equal("[true,0]", kept.GetProperty("crossed").GetRawText()); // a line to what the prompts made is never drawn through them, where a heading would look crossed out
         // Its words, what it was given, what it answered and what came of that.
         string[] found = ["Prompt", "Find <b>what</b> matters.", "ran on version 1; these are version 2's words", "Response: the M1: Result: Worth remembering, so it goes on to be written", "Response: the M2\nmomentary: Result: Left out, it goes no further"];
         Assert.Equal(found, Texts(kept.GetProperty("find")));
-        Assert.Equal(["Prompt", "Check it.", "Given: It is <b>green</b>.: Response: which shed: Result: Turned down: it goes to be written again, and is not kept unless that puts it right",
+        Assert.Equal(["2 memories, side by side", "Prompt", "Check it.", "Given: It is <b>green</b>.: Response: which shed: Result: Turned down: it goes to be written again, and is not kept unless that puts it right",
             "Given: It is green.: Response: The shed is green.: Result: These are the memory's words now, in place of the old", "1 found right and passed on as it was"], Texts(kept.GetProperty("check")));
         Assert.Equal(["Given: my: Response: a pointer: Result: Not a node, since it names no thing", "one word had no verdict", "Thing", "shed"], Texts(kept.GetProperty("judge")));
         Assert.Equal(["Given: shed, sheds: Response: shed (place): Result: One node in place of these", "Kept as it was", "oslo (place)"], Texts(kept.GetProperty("group")));
         Assert.Equal([.. found, "$0.0012"], Texts(kept.GetProperty("tried"))); // a try tells it the same way
+        // Drawn as they run: one under another with an arrow between, a prompt's memories side by side, and what they made beside them, in sight.
+        Assert.Equal(["1. Find", "↓", "2. Check", "2 memories, side by side", "True", "True"], kept.GetProperty("runs").EnumerateArray().Select(each => each.ToString()));
         Assert.Equal("[true,true,true]", kept.GetProperty("whole").GetRawText()); // a prompt pressed is read whole, and leads nowhere; Enter makes it short again
         Assert.Equal("[true]", kept.GetProperty("twice").GetRawText()); // a statement said twice hides no other statement's line
         Assert.Equal(["Alex asked about the shed", "The shed is green", "The shed stays green"], Texts(kept.GetProperty("word"))); // a word leads to the statements that hold it
@@ -4156,6 +4267,31 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         string query = BoxTimes.AverageQuery("ash\"");
         Assert.Contains(KustoText.Quote("ash\""), query, StringComparison.Ordinal);
         Assert.Contains(BoxTimes.ChunksMadeIn, query, StringComparison.Ordinal);
+    }
+
+    // An average is over every turn and not over its days, a day without one is a gap, and three months of them are drawn by month.
+    [Theory]
+    [InlineData("kept 2026-12-01 10 2,kept 2026-12-03 8 1", """{"by":"day","days":["2026-12-01","2026-12-02","2026-12-03"],"averages":{"kept":{"average":6,"line":[5,null,8]}}}""", "a day between with no turn")]
+    [InlineData("kept 2026-10-30 4 1,kept 2026-11-02 8 2,kept 2027-01-05 6 1", """{"by":"month","days":["2026-10-01","2026-11-01","2026-12-01","2027-01-01"],"averages":{"kept":{"average":4.5,"line":[4,4,null,6]}}}""", "three months with one, over a month without")]
+    [InlineData("", """{"by":"day","days":[],"averages":{}}""", "no whole day yet")]
+    public void AveragesAreOverTurnsAndLeaveGaps(string rows, string expected, string equivalenceClass)
+    {
+        var read = KustoTable.Read(RoutedKustoScript.Frames(["Name", "Day", "Total", "Count"], rows.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(row => row.Split(' '))
+            .Select(row => new System.Text.Json.Nodes.JsonNode?[] { row[0], row[1] + "T00:00:00Z", double.Parse(row[2], System.Globalization.CultureInfo.InvariantCulture), double.Parse(row[3], System.Globalization.CultureInfo.InvariantCulture) }).ToArray()));
+
+        Assert.Equal((expected, equivalenceClass), (TurnAverages.Of(read).ToJsonString(), equivalenceClass));
+    }
+
+    // The same words all day where the person is, so Data Explorer answers from what it kept, and new ones past their midnight; every table read is held to the person.
+    [Fact]
+    public void AveragesAreWorkedOutOnceADay()
+    {
+        string At(string moment) => TurnAverages.Query("ash\"", DateTimeOffset.Parse(moment, System.Globalization.CultureInfo.InvariantCulture), "America/Chicago");
+
+        Assert.Equal(At("2026-12-30T06:00:01Z"), At("2026-12-31T05:59:00Z"));
+        Assert.NotEqual(At("2026-12-31T05:59:00Z"), At("2026-12-31T06:01:00Z"));
+        Assert.Contains("Created < datetime(2026-12-30T06:00:00.0000000Z)", At("2026-12-30T12:00:00Z"), StringComparison.Ordinal);
+        Assert.Empty(KustoReservedWords.ReservedNamesBound(At("2026-12-30T12:00:00Z")));
     }
 
     // What a turn became names only this turn's Bronze, by the same key its own memories carry, so a line can join the two.
@@ -4353,15 +4489,6 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     public async Task TheHearthPageSaysWhatItKeepsOrWhyItCannot(string listed, string said)
         => Assert.Equal($"\"{said}\"", await RunWebInterfaceAsync($"hearthFilesSaid({listed})"));
 
-    // Approve All starts what can be taken back; an erasing, a new person's sign-in and a question that is no finished change each still take a press of their own.
-    [Fact]
-    public async Task YesToAllLeavesOutWhatIsWorthAPressOfItsOwn()
-    {
-        const string asks = "[{ id: \"words\", action: \"set_instruction\", undone: true }, { id: \"erase\", action: \"purge_data\", undone: false }, { id: \"person\", action: \"add_user\", undone: true }, { id: \"hearth\", action: \"start_hearth\", undone: true }, { id: \"change\", action: \"question\", undone: true, inApproveAll: true }, { id: \"other\", action: \"question\", undone: true, inApproveAll: false }]";
-
-        Assert.Equal("[\"words\",\"hearth\",\"change\"]", await RunWebInterfaceAsync($"{asks}.filter(askInAll).map(ask => ask.id)"));
-    }
-
     // The Team widget says who did nothing and who is stuck, so nobody has to ask; a refusal older than its last few ticks is over.
     [Theory]
     [InlineData("2026-12-25T17:25:00Z", "failed", "the queue refused its look just now")]
@@ -4422,7 +4549,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.DoesNotContain("viewer.diagrams.net/js", own, StringComparison.Ordinal);
 
         var frames = System.Text.RegularExpressions.Regex.Matches(own, "<iframe[^>]*>").Select(match => match.Value).ToList();
-        Assert.Equal(2, frames.Count);
+        Assert.Equal(3, frames.Count);
         Assert.All(frames, frame => Assert.Contains(" sandbox=\"allow-scripts\">", frame, StringComparison.Ordinal));
         // The hash published for no bytes at all, so what the health check compares is what a browser would.
         Assert.Equal("sha384-OLBgp1GsljhM2TJ+sbHjaiH9txEUvgdDTAzHv2P24donTt6/529l+9Ua0vFImLlb", WebInterface.IntegrityOf([]));
@@ -4435,7 +4562,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     {
         string page = WebInterface.Page("o", "m", "h").Replace(WebInterface.GraphPageJson(), string.Empty, StringComparison.Ordinal);
         string[] sizes = ["extra-extra-small", "extra-small", "small", "medium", "large", "extra-large"];
-        string[] roles = ["page-heading", "panel-heading", "navigation-heading", "body", "label", "caption", "fine-print", "pill", "pill-inside-pill", "control", "compact-control", "table", "code"];
+        string[] roles = ["page-heading", "panel-heading", "navigation-heading", "body", "label", "caption", "fine-print", "pill", "pill-inside-pill", "control", "compact-control", "key", "table", "code"];
 
         var named = System.Text.RegularExpressions.Regex.Matches(page, @"font-size: ?([^;""}]+)").Select(match => match.Groups[1].Value.Trim()).ToList();
         Assert.NotEmpty(named);
@@ -4469,7 +4596,6 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True(gaps.Count >= 100);
         Assert.All(gaps, gap => Assert.All(gap.Split(' '), part => Assert.True(part is "0" or "var(--gap-small)" or "var(--gap-medium)" or "var(--gap-large)", $"gap {gap}")));
         Assert.Contains("--gap-small: calc(4px * var(--spacing));", page, StringComparison.Ordinal);
-        Assert.Contains("<button data-tab=\"gap\">Gap</button>", page, StringComparison.Ordinal);
 
         // A margin between stacked elements is a gap too; a nudge under 4px aligns rather than spaces, and a left margin of 10px or more indents.
         string styles = page[page.IndexOf("<style data-file=\"style\">", StringComparison.Ordinal)..page.IndexOf("</style>", StringComparison.Ordinal)];
@@ -4620,6 +4746,34 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True(expected == drawn, $"{equivalenceClass}: {drawn}");
     }
 
+    // One function draws every row of tabs, so an icon, the open one and a name's marks read the same on each.
+    [Theory]
+    [InlineData("tabsPrimitive({ id: \"parts\", tabs: [[\"a\", \"One\"], [\"b\", \"<b>\"]], open: 1 })", "<div class=\"tabs\" id=\"parts\"><button data-tab=\"a\">One</button><button class=\"current\" data-tab=\"b\">&lt;b></button></div>", "words alone, the second open")]
+    [InlineData("tabsPrimitive({ tabs: [[\"a\", \"One\", \"up\"]] }).replace(/ d=\"[^\"]+\"/, \"\")", "<div class=\"tabs\"><button class=\"current\" data-tab=\"a\"><svg class=\"drawn\" viewBox=\"0 0 16 16\" fill=\"currentColor\" aria-hidden=\"true\"><path/></svg>One</button></div>", "with its icon, the first open when none is named")]
+    [InlineData("tabsPrimitive({ tabs: [] })", "<div class=\"tabs\"></div>", "a row filled later")]
+    public async Task EveryRowOfTabsIsDrawnByTheTabsPrimitive(string expression, string expected, string equivalenceClass)
+    {
+        string? drawn = JsonSerializer.Deserialize<string>(await RunWebInterfaceAsync(expression));
+
+        Assert.True(expected == drawn, $"{equivalenceClass}: {drawn}");
+    }
+
+    // A row of tabs written by hand, or a tab whose icon is misspelled, is a second look, so every place left for a row is in the one table and every icon is drawn;
+    // two tabs of one row never wear the same.
+    [Fact]
+    public async Task NoRowOfTabsIsWrittenByHandAndEachTabHasItsIcon()
+    {
+        string page = WebInterface.Page("o", "m", "h").Replace(WebInterface.GraphPageJson(), string.Empty, StringComparison.Ordinal);
+        using var read = JsonDocument.Parse(await RunWebInterfaceAsync(
+            "({ rows: Object.keys(TABS), wrong: [...Object.entries(TABS), [\"documentation\", DOCUMENTATION.map((each, at) => [at, each[0], DOCUMENTATION_ICONS[at]])]].flatMap(([row, tabs]) => tabs.filter(([, , icon], at) => !BUTTON_ICONS[icon] || tabs.findIndex(each => each[2] === icon) !== at).map(tab => row + \" \" + tab[1])), interface: TABS.interfaceTabs.map(([tab]) => tab).join() === INTERFACE_TABS.join() })"));
+
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, @"<div class=""tabs"""));
+        Assert.DoesNotMatch(@"<button[^>]* data-tab=""(?!\$\{escapeText\(tab\)\})", page);
+        Assert.Equal(System.Text.RegularExpressions.Regex.Matches(page, @"<div data-tabs=""(\w+)""").Select(match => match.Groups[1].Value), read.RootElement.GetProperty("rows").EnumerateArray().Select(row => row.GetString()));
+        Assert.Empty(read.RootElement.GetProperty("wrong").EnumerateArray());
+        Assert.True(read.RootElement.GetProperty("interface").GetBoolean());
+    }
+
     // A row of keys and a pager are the same buttons set side by side, so neither can drift from them.
     [Theory]
     [InlineData("cassettePrimitive({ id: \"views\", data: \"view\", pressed: \"b\", keys: [[\"a\", \"One\"], [\"b\", \"<b>\"]] })", "<span class=\"cassette\" id=\"views\"><button class=\"std small\" data-view=\"a\">One</button><button class=\"std small down\" data-view=\"b\">&lt;b></button></span>", "keys with one down")]
@@ -4652,6 +4806,46 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             System.Text.RegularExpressions.Regex.Unescape(seen.RootElement.GetProperty("widgets").GetProperty("buttons").GetRawText()));
     }
 
+    // An i that opens nothing, words no i opens and a drawing nobody can reach are each a dead end, so every one asked for is in the table, every one in
+    // the table is asked for, and every page of eveDiagram.drawio opens from some i. decision-anything-worth-explaining-carries-an-information-icon
+    [Fact]
+    public async Task EveryInformationIconOpensSomethingAndEveryDrawingHasOne()
+    {
+        using var read = JsonDocument.Parse(await RunWebInterfaceAsync(
+            "({ tabs: Object.values(TAB_INFORMATION).flatMap(Object.values), rules: Object.keys(RULE_PICTURES), boxes: Object.values(FLOW_BOXES).map(([name]) => name).filter(name => RULE_PICTURES[name]), entries: Object.keys(INFORMATION), pictures: Object.values(INFORMATION).flatMap(each => each.pictures), more: Object.values(INFORMATION).every(each => DOCUMENTATION.some(([tab]) => tab === each.more)) })"));
+        string[] Named(string list) => [.. read.RootElement.GetProperty(list).EnumerateArray().Select(name => name.GetString()!)];
+        var places = System.Text.RegularExpressions.Regex.Matches(WebInterface.Page("o", "m", "h"), "data-information-place=\"([^\"]+)\"").Select(match => match.Groups[1].Value);
+        var drawings = System.Xml.Linq.XDocument.Load(Path.Combine(RepositoryFolder.FindUpward("eve.slnx")!, "eve-documentation", "eveDiagram.drawio")).Root!.Elements("diagram").Select(page => (string)page.Attribute("name")!);
+
+        Assert.Equal(Named("rules").Order(), Named("boxes").Order());
+        Assert.Equal(Named("entries").Order(), Named("tabs").Concat(places).Concat(Named("boxes")).Order());
+        Assert.Equal(drawings.Concat(Named("rules")).Order(), Named("pictures").Distinct().Order());
+        Assert.True(read.RootElement.GetProperty("more").GetBoolean());
+    }
+
+    // A tier's box lists the prompts in use as they are read, so one added, renamed or turned off changes the drawing with nothing rewritten.
+    [Theory]
+    [InlineData("Silver Chunk", "[{ name: 'Find', tier: 'Silver Chunk', inUse: true }, { name: 'Off', tier: 'Silver Chunk', inUse: false }, { name: '<b>', tier: 'Silver Chunk', inUse: true }, { name: 'Paused', group: 'Silver', paused: true }]", "1. Find|2. <b>", "in their order, one turned off left out, a name's marks as they are")]
+    [InlineData("Gold Node", "[{ name: 'Gold Nodes', group: 'Gold Node', inUse: null }]", "1. Gold Nodes", "one that is not in the table of prompts, known by its group")]
+    [InlineData("Bronze Node", "[]", "None", "a tier that asks no model")]
+    [InlineData("Silver Chunk", "null", "Reading", "not read yet")]
+    public async Task ARulesDrawingListsThePromptsInUse(string tier, string prompts, string expected, string equivalenceClass)
+    {
+        string? drawn = JsonSerializer.Deserialize<string>(await RunWebInterfaceAsync($"ruleDrawing('{tier}', {prompts}).split('<b>Prompts</b>')[1].split('<div class=\"rule-lines\">')[0].replace(/<\\/div>(?=<div>)/g, '|').replace(/<\\/?div>/g, '').replace(/&lt;/g, '<')"));
+
+        Assert.True(expected == drawn, $"{equivalenceClass}: {drawn}");
+    }
+
+    // In a real browser the i opens the popup, Escape closes it and gives the i the keyboard back, and on a phone it is the whole window.
+    [Fact]
+    public async Task AnInformationIconOpensInThePopupAndGivesTheKeyboardBack()
+    {
+        using var seen = JsonDocument.Parse(await PagesWalked.Value);
+
+        Assert.Equal("""{"nothingToExplain":0,"opened":["Node Creation",true],"prompts":"Prompts1. Judge Words","back":["Node Creation","#memory/nodes"],"phone":[true,true,true]}""",
+            seen.RootElement.GetProperty("widgets").GetProperty("information").GetRawText());
+    }
+
     // One function draws Markdown on every page, and whatever it does not know stands as it was typed.
     [Theory]
     [InlineData("1. One\\n  2) Two", "<div class=\"rule numbered\"><span>1.</span><span>One</span></div><div class=\"rule numbered sub\"><span>2)</span><span>Two</span></div>", "numbered lines, one beneath another")]
@@ -4673,7 +4867,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     {
         using var seen = JsonDocument.Parse(await PagesWalked.Value);
 
-        Assert.Equal("""{"all":"Approve All","first":["Press again, this cannot be undone",0],"held":true,"pressed":["erase true","one false","one true","two true"]}""", seen.RootElement.GetProperty("widgets").GetProperty("waitingAsks").GetRawText());
+        Assert.Equal("""{"all":["Approve 2 of 3","The other needs its own press"],"first":["Press again, this cannot be undone",0],"held":true,"pressed":["erase true","one false","one true","two true"]}""", seen.RootElement.GetProperty("widgets").GetProperty("waitingAsks").GetRawText());
     }
 
     // The steps of a try pressed in a real browser: words typed in one outlive another being moved, go with the try and are saved as typed, a tier's last prompt is turned off only by a press made while its warning stands, and a memory is a pill where a reason is plain.
@@ -4734,7 +4928,6 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("{ group: \"Memories\", name: \"Conversations\", id: \"memory\"", page, StringComparison.Ordinal);
         Assert.Contains("{ group: \"Memories\", name: \"Documents\", id: \"documents\"", page, StringComparison.Ordinal);
         Assert.Contains("<section id=\"page-documents\"", page, StringComparison.Ordinal);
-        Assert.Contains("<div class=\"tabs\" id=\"documentsTabs\"><button class=\"current\" data-tab=\"directories\">Directories</button><button data-tab=\"rules\">Rules</button></div>", page, StringComparison.Ordinal);
         Assert.Contains("const STORAGE_LAYOUT = " + StorageLayout.Json() + ";", page, StringComparison.Ordinal);
         Assert.Equal(8, StorageLayout.Folders.Select(folder => folder.Name).Distinct().Count());
         Assert.Equal("Inbox", StorageLayout.Folders[0].Name); // where every file lands before it is sorted
@@ -4773,20 +4966,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         string page = WebInterface.Page("o", "m", "h");
 
         Assert.Contains("const CHUNK_STAGES = [\"Transcripts\", \"Bronze\", \"Silver\", \"Gold\"];", page, StringComparison.Ordinal);
-        Assert.Contains("<div class=\"tabs\" id=\"memoryTabs\"><button class=\"current\" data-tab=\"rules\">Overview</button><button data-tab=\"recall\">Recall</button><button data-tab=\"chunks\">Chunks</button><button data-tab=\"nodes\">Nodes</button><button data-tab=\"raw\">Raw</button><button data-tab=\"cache\">Cache</button></div>", page, StringComparison.Ordinal);
         Assert.Contains("if (chunksTier === \"Transcripts\") { loadTierCounts(); return loadTurn(); }", page, StringComparison.Ordinal);
         Assert.Contains("callNewest(\"get_chunks\", { page: chunksPage, search: chunksSearch, tier: chunksTier, ...(chunksSort ? { sort: chunksSort } : {}) })", page, StringComparison.Ordinal);
-    }
-
-    // Who reads as a name: the signed-in person's sign-in id shows as the name on their token, the id only on hover, and the queue's history uses the same helper.
-    [Fact]
-    public void WhoShowsTheSignedInPersonsNameNotTheirSignInId()
-    {
-        string page = WebInterface.Page("o", "m", "h");
-
-        Assert.Contains("return id === claims.oid || (queueYou && id === queueYou) ? claims.name || queueMe() : id;", page, StringComparison.Ordinal);
-        Assert.Contains("tooltipField: \"Who\", valueFormatter: cell => whoName(cell.value) },", page, StringComparison.Ordinal);
-        Assert.Contains("const queueWho = whoName;", page, StringComparison.Ordinal);
     }
 
     // Two names in the side bar hold the whole queue between them, so nothing one of eve's own still owns goes unseen.
@@ -4880,7 +5061,6 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         string page = WebInterface.Page("o", "m", "h");
 
         Assert.Contains("{ group: \"Manage\", name: \"Interface\", id: \"interface\", load: () => openInterfaceTab(keptInterfaceTab()), open: child => openInterfaceTab(child || keptInterfaceTab()) },", page, StringComparison.Ordinal);
-        Assert.Contains("<div class=\"tabs\" id=\"interfaceTabs\"><button class=\"current\" data-tab=\"spacing\">Spacing</button><button data-tab=\"pill\">Pill</button><button data-tab=\"gap\">Gap</button><button data-tab=\"filter\">Filter</button><button data-tab=\"button\">Button</button><button data-tab=\"photo\">Photo</button><button data-tab=\"font\">Fonts</button><button data-tab=\"colour\">Colours</button></div>", page, StringComparison.Ordinal);
         Assert.Contains("corner: { variable: \"--corner-radius\", steps: { \"-1\": \"0px\", \"0\": \"6px\", \"1\": \"12px\" } },", page, StringComparison.Ordinal);
         // Outline was .5px before it was a setting, so a browser that never picked one keeps Thin rather than thickening every line.
         Assert.Contains("Object.entries({ spacing: \"0\", corner: \"0\", outline: \"-1\" })", page, StringComparison.Ordinal);
