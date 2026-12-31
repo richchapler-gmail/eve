@@ -188,11 +188,12 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
         own.forEach(([element]) => element.id = '');
         host.innerHTML = '<span id="waitingAsksStatus"></span><div id="waitingAsks"></div>';
         document.body.appendChild(host);
-        const waiting = [{ id: 'one', undone: true }, { id: 'two', undone: true }, { id: 'erase', undone: false }].map(ask => ({ ...ask, says: 'Do ' + ask.id, action: 'purge_data', input: {}, askedAt: '2026-12-24T12:00:00Z' }));
+        const waiting = [{ id: 'one', undone: true, inApproveAll: true }, { id: 'two', undone: true, inApproveAll: true }, { id: 'erase', undone: false, inApproveAll: false }].map(ask => ({ ...ask, says: 'Do ' + ask.id, action: 'purge_data', input: {}, askedAt: '2026-12-24T12:00:00Z' }));
+        const all = { words: 'Approve 2 of 3', why: 'The other needs its own press', enabled: true };
         const pressed = [], kept = callTool, button = selector => host.querySelector(selector), settled = () => new Promise(resolve => setTimeout(resolve, 50));
-        callTool = async (name, given) => { if (name === 'get_waiting_asks') return { asks: waiting }; pressed.push(given.id + ' ' + given.yes); return { done: true }; };
-        waitingAsks = waiting; drawWaitingAsks('');
-        const answer = { all: button('#waitingAsksStatus button').textContent };
+        callTool = async (name, given) => { if (name === 'get_waiting_asks') return { asks: waiting, approveAll: all }; pressed.push(given.id + ' ' + given.yes); return { done: true }; };
+        waitingAsks = waiting; approveAll = all; drawWaitingAsks('');
+        const answer = { all: [button('#waitingAsksStatus button').textContent, button('#waitingAsksStatus button').title] };
         button('[data-ask=erase] [data-yes]').click(); await settled();
         answer.first = [button('[data-ask=erase] [data-yes]').textContent, pressed.length];
         button('[data-ask=erase] [data-yes]').click(); answer.held = [...host.querySelectorAll('button')].every(each => each.disabled); await settled();
