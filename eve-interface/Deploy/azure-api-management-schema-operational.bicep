@@ -275,6 +275,10 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                 type: 'boolean'
                 description: 'True to keep what is made; left out, it is only returned.'
               }
+              unsaved: {
+                type: 'string'
+                description: 'Words not saved yet, to try in place of the ones in use: a JSON object of each Silver Chunk prompt\'s name and its whole words. Never with write.'
+              }
             }
           }
           MakeGoldChunksRequest: {

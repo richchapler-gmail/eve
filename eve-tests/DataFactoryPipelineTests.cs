@@ -1664,7 +1664,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
 
     // Each prompt's reply by its name and the matter it is asked about, "Write Memory the boat", or by its name alone; one not named here changes nothing.
     private static maas.Functions.SilverTools SilverMaker(IReadOnlyDictionary<string, string> replies, List<System.Text.Json.Nodes.JsonObject> sent, List<(string Step, string Prompt)>? asked = null, bool embeds = true, List<string>? queries = null, bool waiting = true, IReadOnlyList<PromptTable.Version>? versions = null, Func<DateTimeOffset>? now = null,
-        maas.Functions.SilverTools.FollowNodes? nodes = null, maas.Functions.TurnClaims? claims = null)
+        maas.Functions.SilverTools.FollowNodes? nodes = null, maas.Functions.TurnClaims? claims = null, List<string>? sentWords = null)
     {
         var times = new Dictionary<string, int>();
         return new(SilverRows(queries, waiting), (instruction, prompt, _) =>
@@ -1674,6 +1674,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
                 lock (times)
                 {
                     asked?.Add((step, prompt));
+                    sentWords?.Add(instruction.Sent);
                     times[step + matter] = time = times.GetValueOrDefault(step + matter) + 1;
                 }
                 string reply = replies.TryGetValue(step + matter + time, out var given) || replies.TryGetValue(step + matter, out given) || replies.TryGetValue(step, out given) ? given : step switch
@@ -2424,6 +2425,30 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
 
         Assert.Equal(records, WhatWasMade(sent).Count);
         Assert.Equal(turns == 1, answer!["turns"]?[0]?["silver"]?[0]?["memory"]?.GetValue<string>() == "Alex Lee plans to sell the boat.");
+    }
+
+    // Two wordings are set side by side on the same turns by what each left out and why, so the words sent are the ones tried, and what they make is never written.
+    [Fact]
+    public async Task WordsNotSavedAreTriedOnNamedTurnsAndSayWhatWasLeftOut()
+    {
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+        var asked = new List<string>();
+        var maker = SilverMaker(new Dictionary<string, string>
+        {
+            ["Select Memories"] = "{\"memories\":[{\"about\":\"the boat\",\"turns\":[\"T1\"]},{\"about\":\"Rex slept\",\"turns\":[\"T1\"],\"chunks\":[\"C1\"],\"dropped\":\"momentary\"}]}",
+            ["Write Memory"] = BoatAlone["Write Memory"], ["Check Details"] = "{\"memories\":[{\"id\":\"M1\",\"refused\":\"no day\"}]}",
+        }, sent, sentWords: asked);
+        var body = NodesAsked(SilverMaking.TurnsField, ["t1"]);
+        body[PromptTrial.UnsavedField] = "{\"Select Memories\":\"Keep only boats.\"}";
+
+        var turn = (await maker.MakeByHandAsync(body, CancellationToken.None))!["turns"]![0]!;
+
+        Assert.StartsWith("Keep only boats.", asked[0], StringComparison.Ordinal);
+        Assert.Equal(["the boat|Check Details|Refused|no day|1", "Rex slept|Select Memories|Dropped|momentary|1"],
+            turn["leftOut"]!.AsArray().Select(each => $"{each!["about"]}|{each["prompt"]}|{each["outcome"]}|{each["why"]}|{each["bronze"]!.AsArray().Count}"));
+        body[SilverMaking.WriteField] = true;
+        Assert.Contains("only tried", (await maker.MakeByHandAsync(body, CancellationToken.None))!["message"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Empty(sent);
     }
 
     // Turns by hand are made one after another, so when a request's time runs short the rest are named as not begun and what was made still comes back.
