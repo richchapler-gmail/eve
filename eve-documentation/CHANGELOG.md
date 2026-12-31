@@ -2,6 +2,14 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-30 · Build 1.2026.1230.1859 · Interface: Queue Tells The Truth
+
+Queue items q-0aa7e073c6, q-c3016455ef and q-00db5e1c7a, page requests of the owner's, as one change. Pressing an item on the Queue moves only the pressed look: Active's lists are no longer built again from nothing, and when they are read again each keeps its rows until the new ones come. Every item wears a badge with when it last really changed, the time alone today and the day before that; open work left more than three days stands out, and a recurring item does not, since its due day measures it. A move in the order or beneath another item is no change, nor is triage_errors counting an error again; get_queue_items gives the moment as changedAt, and the Queue's Last Changed sort and its Time filter go by it too. Drafts are out of Pending. A row of keys is one size smaller on every page, by a role of its own.
+Queue Activity draws the seven days that end today; no other chart drew days ahead. Whoever saved an instruction, a setting, a model, a prompt, a decision or a queue item is said by name, their address where no name is known, and Somebody Else in place of an id.
+A try now asks a real cluster when seven made-up items last changed, beside the made-up graph it draws, through one helper.
+Diagram: no box touched.
+Substrate: Azure unchanged but one field in get_queue_items' answer; Data Explorer unchanged, one query more beside each reading of the list; code about 100 lines more; tests 11 cases more.
+
 ### 2026-12-30 · Build 1.2026.1230.1830 · Interface: Pop-Up Header Right
 
 Queue item q-656e5704cb. In the panel by the clock, Build and Last Updated stand against the right edge, as far from it as eve's name is from the left, with nothing else moved. Drawn on a throwaway Windows machine with a short build number and a long one.
