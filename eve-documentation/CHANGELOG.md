@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-31 · Build 1.2026.1231.0 · Memory: Turned Down Stays Out
+### 2026-12-31 · Build 1.2026.1231.2111 · Memory: Turned Down Stays Out
 
 Queue item q-a344e6f88c, its second piece, built switched off. When Silver turns a memory down, the Bronze lines behind it are written to SilverQuarantine, one row a line, saying whether a prompt dropped the memory or it was still refused when the last prompt was done, and why. Only a line a prompt names is turned down, and never one a kept memory stands on. A line turned down before and not now is let back, and one chunked again in other words is read afresh. Nothing is deleted.
 Two switches under Settings, Packing decide what recall and the graph do with them, one for what was dropped and one for what was refused, since a true line can be refused only for naming nobody. Both are off, so nothing changes yet but the rows being kept from now on. While one is on, its lines come back by no road, and a word leaves the graph with its edges when every line that says it in that turn is turned down; a word no line says stays.
