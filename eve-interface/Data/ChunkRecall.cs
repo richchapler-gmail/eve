@@ -84,7 +84,10 @@ public static class ChunkRecall
             // A fact kept under two subjects is one memory. decision-a-gold-fact-is-shown-once
             .. When(RecallRules.GoldOnce, ChunkDistilling.OncePerFact()),
             $"| project Tier = 0, Chunk, Kind, Created = LastSaid, Evidence = ChunkKeys, TurnIds = TranscriptIds, Entity = {MemoryVectors.Text("Chunk")}{(through is null ? string.Empty : ", Silvers = array_length(SilverIds)")});",
-            "let Refined = union CurrentGold, CurrentSilver;",
+            // Kept, since every tier is read against it: a Silver or Gold turned down by hand is known by its words, with no key.
+            .. through is not null ? (string[])[] : When(RecallRules.TurnedDown, $"let TurnedDown = materialize({TurnedDownLines.InForce(userId)});"),
+            through is not null || !Has(RecallRules.TurnedDown) ? "let Refined = union CurrentGold, CurrentSilver;"
+                : "let Refined = materialize(union CurrentGold, CurrentSilver | extend Key = \"\", ChunkText = trim(@\"\\s+\", Chunk) | join kind=leftanti TurnedDown on Key, ChunkText);",
             .. through is not null ? (string[])[] :
             [
                 $"let Close = {EveTables.EntityVectors} | where Entity in ((Refined | distinct Entity))",
@@ -111,7 +114,7 @@ public static class ChunkRecall
             $"| extend Key = strcat(TranscriptId, \"|\", Author, \"|\", tostring(iff(Author == \"{TranscriptLanes.EveSummaryAuthor}\", Position - {AnswerPositions}, Position)))",
             .. When(RecallRules.Misread, "| extend ChunkText = trim(@\"\\s+\", Chunk) | join kind=leftanti Misread on Key, ChunkText"),
             // Through nodes the same is left out once it is known which were led to, since this read is planned again at each of its uses there.
-            .. through is not null ? (string[])[] : When(RecallRules.TurnedDown, $"| extend ChunkText = trim(@\"\\s+\", Chunk) | join kind=leftanti ({TurnedDownLines.InForce(userId)}) on Key, ChunkText"),
+            .. through is not null ? (string[])[] : When(RecallRules.TurnedDown, $"| extend ChunkText = trim(@\"\\s+\", Chunk) | join kind=leftanti TurnedDown on Key, ChunkText"),
             $"| project Tier = 2, Chunk, Kind, Created, Evidence = pack_array(Key), TurnIds = pack_array(TranscriptId), Position = tolong(Position), {columns};",
             .. through is not null ? NodeRecall.PulledLets(through.Asked, each.Select(number => $"P{number}").ToList(), closeness, userId) :
             [

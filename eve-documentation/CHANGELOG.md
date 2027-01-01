@@ -2,6 +2,15 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2027-01-01 · Build 1.2027.101.1611 · Memory: Thumb Holds Either Way
+
+Queue item q-980d255039, a mend to 1.2027.101.804. A Silver or Gold memory turned down by hand is left out whichever way memory is searched.
+Recall through nodes left it out already. The older search, which scores every memory and runs while Recall Through Nodes is off, left out a Bronze line turned down and packed the Silver made of it, since it read only Bronze against what was turned down. It reads all three tiers against it now, a Silver or Gold by its words, as its row has no key.
+What was turned down is read once and kept for both, so that search reads the quarantine no more often than it did. Recall through nodes is sent the query it was.
+The try has a made-up Silver turned down by hand and one that stands, over the older search, whatever silver's own switches say.
+Diagram check: the Recall Rule Set draws recall through nodes, which does not change; no box touched.
+Substrate: Azure and Data Explorer unchanged; code 4 lines more, one of them the made-up memories the try reads; tests the same cases, three of them asking for more.
+
 ### 2027-01-01 · Build 1.2027.101.1544 · Memory: Tin Node, Side By Side
 
 Queue item q-9add56424d, what its step 8 needs. One prompt can have its things found six ways at once, so which way Tin Node is built is chosen by what each finds and how long it takes: by the dictionaries as today, by the Tin Node prompt alone, by it with the dictionaries' words joined after, and by it shown those words, the person's own nodes nearest the prompt, or both.
