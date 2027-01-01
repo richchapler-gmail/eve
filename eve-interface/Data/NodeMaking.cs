@@ -366,14 +366,14 @@ public static class NodeMaking
             return null;
         // In one list, as they were numbered: the known things, then the new ones.
         IReadOnlyList<IReadOnlyList<string>> lines = [.. known.Select(node => (IReadOnlyList<string>)[node.Words, .. node.Names]), .. nodes.Select(node => (IReadOnlyList<string>)[node.Words, .. node.Forms])];
-        IReadOnlyList<int>? Things(JsonArray listed, List<string> told) => PlacesNamed(listed, lines, known.Count, nodes.Count, told);
         var problems = new List<string>();
         var used = new HashSet<int>();
-        var usedKnown = new HashSet<int>();
         var groups = new List<Group>();
         foreach (var each in given)
         {
-            if (each is not JsonObject one || one["numbers"] is not JsonArray { Count: > 0 } listed || Things(listed, problems) is not { } places || places.Any(place => !used.Add(place)))
+            // A small model often writes the known thing's number among the new ones and not beside them. No number stands for two things, so what it means is plain.
+            var among = new List<int>();
+            if (each is not JsonObject one || one["numbers"] is not JsonArray { Count: > 0 } listed || PlacesNamed(listed, lines, known.Count, nodes.Count, problems, among) is not { } places || places.Any(place => !used.Add(place)))
                 return null;
             int match = -1;
             if (one["known"] is { } standing && Number(standing) != 0)
@@ -384,20 +384,31 @@ public static class NodeMaking
             }
             if (places.Count == 0)
                 continue;
-            if (match >= 0 && !usedKnown.Add(match))
-                return null;
-            // Which of its names it goes by is Improve Names' to say, and its type is what Silver called it.
-            groups.Add(new Group(string.Empty, string.Empty, places, match));
+            if (match < 0 && among.Count > 0)
+            {
+                // Two known nodes of one name are one thing twice, and either will do; two that share none are two things, and nothing says which was meant.
+                if (lines[among[0]].Any(name => among.All(at => lines[at].Any(other => PluralForms.Same(name.ToLowerInvariant(), other.ToLowerInvariant())))))
+                    match = among[0];
+                else
+                    problems.Add($"{JoinNames.Name} gave {string.Join(" and ", among.Distinct().Select(at => $"\"{lines[at][0]}\""))} as one known thing, and they share no name, so neither was joined");
+            }
+            // Two groups that are each the same known thing are one. Which of its names it goes by is Improve Names' to say, and its type is what Silver called it.
+            int same = match < 0 ? -1 : groups.FindIndex(group => group.Known == match);
+            if (same < 0)
+                groups.Add(new Group(string.Empty, string.Empty, places, match));
+            else
+                groups[same] = groups[same] with { Places = [.. groups[same].Places, .. places] };
         }
         groups.AddRange(Enumerable.Range(0, nodes.Count).Where(at => !used.Contains(at)).Select(at => new Group(string.Empty, string.Empty, [at], -1)));
         var unsure = (whole["unsure"] as JsonArray ?? []).OfType<JsonObject>()
-            .Select(each => (Places: (IReadOnlyList<int>)(Things(each["numbers"] as JsonArray ?? [], problems) ?? []).Distinct().ToList(), Why: ChunkDistilling.Text(each["why"])))
+            .Select(each => (Places: (IReadOnlyList<int>)(PlacesNamed(each["numbers"] as JsonArray ?? [], lines, known.Count, nodes.Count, problems, []) ?? []).Distinct().ToList(), Why: ChunkDistilling.Text(each["why"])))
             .Where(each => each.Places.Count > 1).ToList();
         return new GoldReply(groups, unsure, problems);
     }
 
-    // The places, counted from `from`, whose number came with a name of its own line; one of the other list joins nothing, and null is for no number with a name or a number never given.
-    private static IReadOnlyList<int>? PlacesNamed(JsonArray given, IReadOnlyList<IReadOnlyList<string>> lines, int from, int count, List<string> problems)
+    // The places, counted from `from`, whose number came with a name of its own line. One of the known things goes in `among` where that is given, and any other of the other list joins nothing;
+    // null is for no number with a name or a number never given.
+    private static IReadOnlyList<int>? PlacesNamed(JsonArray given, IReadOnlyList<IReadOnlyList<string>> lines, int from, int count, List<string> problems, List<int>? among = null)
     {
         var places = new List<int>();
         foreach (var each in given)
@@ -407,8 +418,10 @@ public static class NodeMaking
             string told = $"{JoinNames.Name} gave number {number.ToString(CultureInfo.InvariantCulture)} for \"{word}\", and that is";
             if (!lines[number - 1].Any(name => string.Equals(Fenced(name), word, StringComparison.OrdinalIgnoreCase)))
                 problems.Add($"{told} \"{lines[number - 1][0]}\", so it joined nothing");
-            else if (number <= from || number > from + count)
-                problems.Add($"{told} a {(from > 0 ? "known" : "new")} thing where a {(from > 0 ? "new" : "known")} one was asked for, so it joined nothing");
+            else if (number <= from)
+                among?.Add(number - 1);
+            else if (number > from + count)
+                problems.Add($"{told} a new thing where a known one was asked for, so it joined nothing");
             else
                 places.Add(number - 1 - from);
         }
