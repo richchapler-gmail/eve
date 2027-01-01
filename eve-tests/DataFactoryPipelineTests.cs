@@ -3115,17 +3115,33 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.All(queries, csl => { Assert.Empty(KustoReservedWords.ReservedNamesBound(csl)); Assert.Contains("UserId == \"u1\"", csl, StringComparison.Ordinal); });
     }
 
-    // A memory shown cut short is found by how it begins, and one that stands on a single line takes that line with it however it was worded.
+    // A memory shown cut short is found by how it begins.
     [Fact]
-    public void AMemoryCutShortAndOneOfASingleLine()
+    public void AMemoryCutShortIsFoundByHowItBegins()
     {
         Assert.Contains("startswith_cs \"The bronze node\"", MemoryThumbs.PressedQuery("u1", "The bronze node…", ""), StringComparison.Ordinal);
-        Assert.EndsWith("| where Tier == \"Gold\" | extend Score = 1.0", MemoryThumbs.PressedQuery("u1", "The bronze node", "Gold"), StringComparison.Ordinal);
+        Assert.EndsWith("| where Tier == \"Gold\"", MemoryThumbs.PressedQuery("u1", "The bronze node", "Gold"), StringComparison.Ordinal);
+    }
 
-        var silver = new MemoryThumbs.Memory(ChunkTiers.Silver, "A boat leaks.", ["t1|UserSummary|1"], ["t1"], 1);
-        var line = new MemoryThumbs.Memory(ChunkTiers.Bronze, "Alex mentions water coming in", ["t1|UserSummary|1"], ["t1"], 0.4);
+    // The one line a memory stands on goes with it however it was worded, but only the line its Silver was made from: a turn chunked again may hold another thought there, and its own elsewhere.
+    [Theory]
+    [InlineData(ChunkTiers.Silver, 1, 0.4, "Silver+Bronze 1", "its line, there before it")]
+    [InlineData(ChunkTiers.Silver, 3, 0.4, "Silver+Bronze 2", "chunked again: another thought in its place, and its own one place on")]
+    [InlineData(ChunkTiers.Silver, 0, 0.4, "Silver+Bronze 2", "a line whose writing has no time")]
+    [InlineData(ChunkTiers.Silver, 3, 0.9, "Silver+Bronze 1+Bronze 2", "chunked again, and it still says the same")]
+    [InlineData(ChunkTiers.Gold, 3, 0.4, "Gold+Silver+Bronze 2", "a Gold pressed after the turn was chunked again")]
+    [InlineData(ChunkTiers.Gold, 1, 0.4, "Gold+Silver+Bronze 1", "a Gold pressed, its Silver's line there before it")]
+    public void TheLineAMemoryStandsOnIsTheOneItWasMadeFrom(string pressed, int writtenOn, double score, string taken, string equivalenceClass)
+    {
+        static DateTimeOffset? Day(int day) => day == 0 ? null : new DateTimeOffset(2026, 12, day, 0, 0, 0, TimeSpan.Zero);
+        var silver = new MemoryThumbs.Memory(ChunkTiers.Silver, "A boat leaks.", ["t1|UserSummary|1"], ["t1"], 1, Day(2));
+        var gold = new MemoryThumbs.Memory(ChunkTiers.Gold, "The boat leaks.", ["t1|UserSummary|1"], ["t1"], 1);
+        MemoryThumbs.Memory[] line = [silver, new(ChunkTiers.Bronze, "Alex mentions water coming in", ["t1|UserSummary|1"], ["t1"], score, Day(writtenOn)),
+            new(ChunkTiers.Bronze, "Alex says the boat leaks", ["t1|UserSummary|2"], ["t1"], writtenOn == 1 ? 0.2 : 0.92, Day(writtenOn))];
 
-        Assert.Equal([silver, line], MemoryThumbs.Line([silver], [line, silver]));
+        string took = string.Join("+", MemoryThumbs.Line([pressed == ChunkTiers.Gold ? gold : silver], line).Select(each => each.Tier == ChunkTiers.Bronze ? $"{each.Tier} {each.Keys[0][^1]}" : each.Tier));
+
+        Assert.True(taken == took, $"{equivalenceClass}: {took}");
     }
 
     // Recall reads a turn's latest writing alone, so a joke filed later goes back with its whole turn, or every true thing said beside it would be forgotten.

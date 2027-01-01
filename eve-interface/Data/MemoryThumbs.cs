@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 
 namespace maas.Data;
 
@@ -24,56 +25,71 @@ public static class MemoryThumbs
     // A page cuts a long memory short and ends it so; it is looked up by how it begins.
     public const string CutShort = "…";
 
-    // One memory of the line a thumb was put on: its words, what it stands on, and how close it is to the one pressed.
-    public sealed record Memory(string Tier, string Chunk, IReadOnlyList<string> Keys, IReadOnlyList<string> TranscriptIds, double Score);
+    // One memory of the line a thumb was put on: its words, what it stands on, how close it is to the one pressed, and when a Bronze line was written or a Silver made.
+    public sealed record Memory(string Tier, string Chunk, IReadOnlyList<string> Keys, IReadOnlyList<string> TranscriptIds, double Score, DateTimeOffset? Made = null);
 
     private static string Own(string userId) => $"UserId == {KustoText.Quote(userId)}";
 
     private const string Words = @"trim(@'\s+', Chunk)";
 
-    // Every current memory of the person as one list: Bronze with its own vector's closeness, Gold and Silver by the vector kept for their words.
-    private static string Memories(string userId, string turns, string bronze, string better)
+    // Every current memory of the person as one list, each with its closeness: Bronze from the turns named, each as it was last written, and Gold and Silver. A Gold says no time:
+    // it takes its keys from its Silver, so only the Silver's tells whether a key still names the line it did.
+    private static string Memories(string userId, string turns, string bronze, string bronzeScore, string better)
     {
         string source = $"{EveTables.Chunks} | where {Own(userId)} and Author in ('{TranscriptLanes.UserSummaryAuthor}', '{TranscriptLanes.EveSummaryAuthor}') and {turns}"
-            + " | project UserId, TranscriptId, Author, Position, Chunk, Write, Embedding, Written = ingestion_time()";
+            + $" | project UserId, TranscriptId, Author, Position, Chunk, Write, Score = {bronzeScore}, Written = ingestion_time()";
         return $"let Bronze = {Chunks.LatestWrite(source)}\n"
-            + $"    | summarize arg_max(Written, Chunk, Embedding) by TranscriptId, Author, Position | where {bronze}\n"
-            + $"    | project Tier = '{ChunkTiers.Bronze}', Chunk, Keys = pack_array(strcat(TranscriptId, '|', Author, '|', tostring(Position))), TranscriptIds = pack_array(TranscriptId), Embedding;\n"
-            + $"let Better = materialize(union ({ChunkRechunking.CurrentRows} | where {Own(userId)} and isnotempty(Chunk) | project Tier = '{ChunkTiers.Silver}', Chunk, Keys = BronzeKeys, TranscriptIds),\n"
-            + $"    ({ChunkDistilling.CurrentQuery} | where {Own(userId)} | project Tier = '{ChunkTiers.Gold}', Chunk, Keys = ChunkKeys, TranscriptIds)\n"
+            + $"    | summarize arg_max(Written, Chunk, Score, Write) by TranscriptId, Author, Position | extend Key = strcat(TranscriptId, '|', Author, '|', tostring(Position)) | where {bronze}\n"
+            + $"    | project Tier = '{ChunkTiers.Bronze}', Chunk, Keys = pack_array(Key), TranscriptIds = pack_array(TranscriptId), Made = iff(coalesce(Write, 0) > 0, unixtime_milliseconds_todatetime(Write), Written), Score;\n"
+            + $"let Better = materialize(union ({ChunkRechunking.CurrentRows} | where {Own(userId)} and isnotempty(Chunk) | project Tier = '{ChunkTiers.Silver}', Chunk, Keys = BronzeKeys, TranscriptIds, Made = Rechunked),\n"
+            + $"    ({ChunkDistilling.CurrentQuery} | where {Own(userId)} | project Tier = '{ChunkTiers.Gold}', Chunk, Keys = ChunkKeys, TranscriptIds, Made = datetime(null))\n"
             + $"    | where {better} | extend Entity = {MemoryVectors.Text("Chunk")});\n";
     }
 
-    // The memories that say these very words, in the tier named or in any.
+    // The memories that say these very words, in the tier named or in any. The turns that ever held them are found first and the words looked for after, in each turn's last
+    // writing alone, or a turn chunked again would give back a line it no longer has.
     public static string PressedQuery(string userId, string memory, string tier)
     {
         string words = memory.Trim(), says = words.EndsWith(CutShort, StringComparison.Ordinal) ? $"{Words} startswith_cs {KustoText.Quote(words[..^CutShort.Length].TrimEnd())}" : $"{Words} == {KustoText.Quote(words)}";
-        return Memories(userId, says, "true", says) + "union (Bronze | project-away Embedding), (Better | project-away Entity)"
-            + (tier.Length == 0 ? string.Empty : $" | where Tier == {KustoText.Quote(tier)}") + " | extend Score = 1.0";
+        return $"let Held = materialize({EveTables.Chunks} | where {Own(userId)} and {says} | distinct TranscriptId);\n"
+            + Memories(userId, "TranscriptId in (Held)", says, "1.0", says) + "union Bronze, (Better | project-away Entity | extend Score = 1.0)"
+            + (tier.Length == 0 ? string.Empty : $" | where Tier == {KustoText.Quote(tier)}");
     }
 
-    // Every memory that stands on one of these Bronze lines, each with how close its meaning is to the words pressed.
+    // Every Bronze line of the turns behind these keys that one of them names or that says the same, and every Silver and Gold that stands on one of them, each with how close its
+    // meaning is to the words pressed. The turn is read whole since a line may stand elsewhere in it than it did when its Silver was made.
     public static string LineQuery(string userId, string memory, IReadOnlyList<string> keys)
     {
         string list = string.Join(", ", keys.Distinct(StringComparer.Ordinal).Select(KustoText.Quote));
         string turns = string.Join(", ", keys.Select(key => key.Split('|')[0]).Distinct(StringComparer.Ordinal).Select(KustoText.Quote));
+        string same = SaysTheSame.ToString(System.Globalization.CultureInfo.InvariantCulture);
         // A Silver or Gold has its vector under its words, and a Bronze line its own.
         return $"let Pressed = coalesce(toscalar({EveTables.EntityVectors} | where Entity == {KustoText.Quote(MemoryVectors.TextOf(memory.Trim()))} | top 1 by Created desc | project Embedding),\n"
             + $"    toscalar({EveTables.Chunks} | where {Own(userId)} and TranscriptId in ({turns}) and {Words} == {KustoText.Quote(memory.Trim())} | top 1 by Created desc | project Embedding));\n"
-            + Memories(userId, $"TranscriptId in ({turns})", $"strcat(TranscriptId, '|', Author, '|', tostring(Position)) in ({list})", $"array_length(set_intersect(Keys, dynamic([{list}]))) > 0")
-            + "union (Bronze | extend Score = series_cosine_similarity(Embedding, Pressed)),\n"
-            + $"  (Better | join kind=leftouter ({EveTables.EntityVectors} | where Entity in ((Better | project Entity)) | summarize arg_max(Created, Embedding) by Entity) on Entity | extend Score = series_cosine_similarity(Embedding, Pressed))\n"
-            + "| project Tier, Chunk, Keys, TranscriptIds, Score = round(coalesce(Score, 0.0), 4)";
+            + Memories(userId, $"TranscriptId in ({turns})", $"Key in ({list}) or Score >= {same}", "round(coalesce(series_cosine_similarity(Embedding, Pressed), 0.0), 4)", $"array_length(set_intersect(Keys, dynamic([{list}]))) > 0")
+            + "union Bronze,\n"
+            + $"  (Better | join kind=leftouter ({EveTables.EntityVectors} | where Entity in ((Better | project Entity)) | summarize arg_max(Created, Embedding) by Entity) on Entity\n"
+            + "  | project Tier, Chunk, Keys, TranscriptIds, Made, Score = round(coalesce(series_cosine_similarity(Embedding, Pressed), 0.0), 4))";
+    }
+
+    // What a thumb down on these words takes: the memories that say them, and what goes with those.
+    public static async Task<IReadOnlyList<Memory>> FindAsync(Func<string, Task<IReadOnlyList<KustoRow>>> query, string userId, string memory, string tier)
+    {
+        var pressed = Read(await query(PressedQuery(userId, memory, tier)).ConfigureAwait(false));
+        var keys = pressed.SelectMany(each => each.Keys).Distinct(StringComparer.Ordinal).ToList();
+        return keys.Count == 0 ? pressed : Line(pressed, Read(await query(LineQuery(userId, pressed[0].Chunk, keys)).ConfigureAwait(false)));
     }
 
     public static IReadOnlyList<Memory> Read(IReadOnlyList<KustoRow> rows)
-        => rows.Select(row => new Memory(row.Text("Tier") ?? string.Empty, (row.Text("Chunk") ?? string.Empty).Trim(), row.Strings("Keys"), row.Strings("TranscriptIds"), row.Number("Score") ?? 0)).ToList();
+        => rows.Select(row => new Memory(row.Text("Tier") ?? string.Empty, (row.Text("Chunk") ?? string.Empty).Trim(), row.Strings("Keys"), row.Strings("TranscriptIds"), row.Number("Score") ?? 0, row.Time("Made"))).ToList();
 
-    // What goes with the memories pressed: every other on their line that says the same, and the one Bronze line a memory stands on alone. A Gold made of several keeps its others.
+    // What goes with the memories pressed: every other on their line that says the same, and the one Bronze line a Silver among them stands on alone, however it is worded. That line goes
+    // only where it was written before the Silver was made; a turn chunked again may hold another thought at the same place. A Gold made of several keeps its others.
     public static IReadOnlyList<Memory> Line(IReadOnlyList<Memory> pressed, IReadOnlyList<Memory> line)
     {
-        var only = pressed.Where(memory => memory.Keys.Count == 1).Select(memory => memory.Keys[0]).ToHashSet(StringComparer.Ordinal);
-        return pressed.Concat(line.Where(memory => memory.Score >= SaysTheSame || (memory.Tier == ChunkTiers.Bronze && only.Contains(memory.Keys[0]))))
+        var same = pressed.Concat(line.Where(memory => memory.Score >= SaysTheSame)).ToList();
+        var alone = same.Where(memory => memory.Tier == ChunkTiers.Silver && memory.Keys.Count == 1).ToLookup(memory => memory.Keys[0], memory => memory.Made, StringComparer.Ordinal);
+        return same.Concat(line.Where(memory => memory.Tier == ChunkTiers.Bronze && alone[memory.Keys[0]].Any(made => memory.Made <= made)))
             .DistinctBy(memory => (memory.Tier, memory.Chunk, memory.Tier == ChunkTiers.Bronze ? memory.Keys[0] : string.Empty)).ToList();
     }
 
