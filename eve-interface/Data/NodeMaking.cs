@@ -21,6 +21,7 @@ public static class NodeMaking
     public const string WriteField = "write";
     public const string WordField = "word";
     public const string IdField = "id";
+    public const string SplitField = "split";
 
     // A handful, so a try is read by a person whole and never becomes a pass over a memory.
     public const int MostTurns = 10;
@@ -38,6 +39,9 @@ public static class NodeMaking
     public const string OtherType = "other";
 
     public static readonly IReadOnlyList<string> Types = ["person", "animal", "place", "organization", "object", "event", "idea", "amount", OtherType];
+
+    // The types that are not one of many of their kind, so the same common word is the same thing each time. Whether two kids or two meetings are one is Join Names' to say.
+    private static readonly HashSet<string> KindsOfThing = new(StringComparer.Ordinal) { "object", "idea", "amount" };
 
     // Silver's second prompt, asked of the words Judge Words left: only forms of one word are put together, since joining two names of one thing is Gold's.
     public static ModelPrompt GroupWords { get; } = ModelPrompt.Opening("Group Words", "Groups the words that mean the same one thing.", JobModels.SilverNodes,
@@ -69,7 +73,7 @@ public static class NodeMaking
     private const string AddsJoins =
         "HOW TO REPLY\n"
         + "Whatever is said above about how to reply, reply with JSON alone, in this shape, and beside every number give one of the names that stand in brackets on its line, copied exactly:\n"
-        + "{\"nodes\":[{\"numbers\":[{\"number\":1,\"word\":\"rex\"},{\"number\":3,\"word\":\"big idiot\"}],\"known\":{\"number\":2,\"word\":\"rex\"}}],\"unsure\":[{\"numbers\":[{\"number\":2,\"word\":\"bella\"},{\"number\":5,\"word\":\"puppy\"}],\"why\":\"...\"}]}\n"
+        + "{\"nodes\":[{\"numbers\":[{\"number\":4,\"word\":\"rex\"},{\"number\":6,\"word\":\"big idiot\"}],\"known\":{\"number\":2,\"word\":\"rex\"}}],\"unsure\":[{\"numbers\":[{\"number\":5,\"word\":\"bella\"},{\"number\":8,\"word\":\"puppy\"}],\"why\":\"...\"}]}\n"
         + "Each name is checked against its line, and a number whose name stands on another line joins nothing. Leave known out when it is none of those. When nothing is the same and nothing is unsure, reply {\"nodes\":[],\"unsure\":[]}.";
 
     public static ModelPrompt JoinNames { get; } = ModelPrompt.Opening("Join Names", "Joins the different names of one thing.", JobModels.WholeGold,
@@ -182,6 +186,14 @@ public static class NodeMaking
         => $"{Current(EveTables.GoldNodes, "GoldNodeId", userId)} and (GoldNodeId in ({List(ids.DefaultIfEmpty(string.Empty))}) or {Holds("SilverNodeIds", silver)} or {Holds("Names", names)})"
             + " | order by Made asc";
 
+    // The person's current Gold nodes that go by a word another goes by too, or by what may be its plural; which are is told in code.
+    public static string SplitQuery(string userId)
+        => $"let Golds = materialize({Current(EveTables.GoldNodes, "GoldNodeId", userId)} | extend Alike = trim_end('s', Words));\n"
+            + $"Golds | where Alike in ((Golds | summarize Sharing = count() by Alike | where Sharing > 1 | project Alike)) | top {MostNumbered.ToString(CultureInfo.InvariantCulture)} by Alike asc | project-away Alike";
+
+    // Which of these words a lexicon holds; one of letters alone that none does is a name.
+    public static string LexiconQuery(IReadOnlyList<string> words) => $"{EveTables.Lexicon} | where Word in~ ({List(words)}) | distinct Word = tolower(Word)";
+
     public static NodeTiers.SilverNode Silver(KustoRow row)
         => new(row.Text("UserId") ?? string.Empty, row.Text("SilverNodeId") ?? string.Empty, row.Text("Words") ?? string.Empty, row.Strings("Forms"), row.Text("Type") ?? string.Empty,
             row.Strings("BronzeNodeIds"), row.Strings("ChunkIds"), row.Strings("TranscriptIds"), true, row.Text("Model") ?? string.Empty, (row.Time("Made") ?? DateTimeOffset.MinValue).UtcDateTime);
@@ -240,6 +252,7 @@ public static class NodeMaking
 
     private static string Short(string text) => text.Length <= LongestBefore ? text : text[..LongestBefore];
 
+    // The known things are numbered first and the new ones on from them: two lists that both counted from 1 were mixed up by a small model, and the right join was lost.
     private static string KnownBlock(IReadOnlyList<(string Words, IReadOnlyList<string> Forms, string Type, string Said)> known)
         => known.Count == 0 ? string.Empty
             : "<known>\n" + string.Concat(known.Select((node, index) => $"{index + 1}. [{Fenced(string.Join(", ", node.Forms.Prepend(node.Words).Distinct(StringComparer.Ordinal)))}] {node.Type}: {Fenced(node.Said)}\n")) + "</known>\n";
@@ -267,7 +280,7 @@ public static class NodeMaking
 
     public static string GoldPrompt(IReadOnlyList<(string Words, IReadOnlyList<string> Forms, string Type, string Said)> nodes, IReadOnlyList<(string Words, IReadOnlyList<string> Forms, string Type, string Said)> known)
         => KnownBlock(known) + "<things>\n"
-            + string.Concat(nodes.Select((node, index) => $"{index + 1}. [{Fenced(string.Join(", ", node.Forms.Prepend(node.Words).Distinct(StringComparer.Ordinal)))}] {node.Type}: {Fenced(node.Said)}\n")) + "</things>\n";
+            + string.Concat(nodes.Select((node, index) => $"{known.Count + index + 1}. [{Fenced(string.Join(", ", node.Forms.Prepend(node.Words).Distinct(StringComparer.Ordinal)))}] {node.Type}: {Fenced(node.Said)}\n")) + "</things>\n";
 
     // Group Words' reply as nodes, with what of it could not be read, or null when it is not the whole JSON asked for. A number that stands in two nodes, or that the
     // reply leaves out, is a node of its own, since what was never judged one thing is never joined; it keeps its type where the nodes it stood in agree on one. The rest of the reply stands.
@@ -333,20 +346,21 @@ public static class NodeMaking
     {
         if (ChunkDistilling.Whole(reply) is not { } whole || whole["nodes"] is not JsonArray given)
             return null;
-        var things = nodes.Select(node => (IReadOnlyList<string>)[node.Words, .. node.Forms]).ToList();
-        var before = known.Select(node => (IReadOnlyList<string>)[node.Words, .. node.Names]).ToList();
+        // In one list, as they were numbered: the known things, then the new ones.
+        IReadOnlyList<IReadOnlyList<string>> lines = [.. known.Select(node => (IReadOnlyList<string>)[node.Words, .. node.Names]), .. nodes.Select(node => (IReadOnlyList<string>)[node.Words, .. node.Forms])];
+        IReadOnlyList<int>? Things(JsonArray listed, List<string> told) => PlacesNamed(listed, lines, known.Count, nodes.Count, told);
         var problems = new List<string>();
         var used = new HashSet<int>();
         var usedKnown = new HashSet<int>();
         var groups = new List<Group>();
         foreach (var each in given)
         {
-            if (each is not JsonObject one || one["numbers"] is not JsonArray { Count: > 0 } listed || PlacesNamed(listed, things, problems) is not { } places || places.Any(place => !used.Add(place)))
+            if (each is not JsonObject one || one["numbers"] is not JsonArray { Count: > 0 } listed || Things(listed, problems) is not { } places || places.Any(place => !used.Add(place)))
                 return null;
             int match = -1;
             if (one["known"] is { } standing && Number(standing) != 0)
             {
-                if (PlacesNamed([standing.DeepClone()], before, problems) is not { } matched)
+                if (PlacesNamed([standing.DeepClone()], lines, 0, known.Count, problems) is not { } matched)
                     return null;
                 match = matched.Count > 0 ? matched[0] : -1;
             }
@@ -359,23 +373,26 @@ public static class NodeMaking
         }
         groups.AddRange(Enumerable.Range(0, nodes.Count).Where(at => !used.Contains(at)).Select(at => new Group(string.Empty, string.Empty, [at], -1)));
         var unsure = (whole["unsure"] as JsonArray ?? []).OfType<JsonObject>()
-            .Select(each => (Places: (IReadOnlyList<int>)(PlacesNamed(each["numbers"] as JsonArray ?? [], things, problems) ?? []).Distinct().ToList(), Why: ChunkDistilling.Text(each["why"])))
+            .Select(each => (Places: (IReadOnlyList<int>)(Things(each["numbers"] as JsonArray ?? [], problems) ?? []).Distinct().ToList(), Why: ChunkDistilling.Text(each["why"])))
             .Where(each => each.Places.Count > 1).ToList();
         return new GoldReply(groups, unsure, problems);
     }
 
-    // The places whose number came with a name of its own line; null when one is no number with a name, or a number never given.
-    private static IReadOnlyList<int>? PlacesNamed(JsonArray given, IReadOnlyList<IReadOnlyList<string>> names, List<string> problems)
+    // The places, counted from `from`, whose number came with a name of its own line; one of the other list joins nothing, and null is for no number with a name or a number never given.
+    private static IReadOnlyList<int>? PlacesNamed(JsonArray given, IReadOnlyList<IReadOnlyList<string>> lines, int from, int count, List<string> problems)
     {
         var places = new List<int>();
         foreach (var each in given)
         {
-            if (each is not JsonObject one || Number(one["number"]) is not int number || number < 1 || number > names.Count || ChunkDistilling.Text(one["word"]).Trim() is not { Length: > 0 } word)
+            if (each is not JsonObject one || Number(one["number"]) is not int number || number < 1 || number > lines.Count || ChunkDistilling.Text(one["word"]).Trim() is not { Length: > 0 } word)
                 return null;
-            if (names[number - 1].Any(name => string.Equals(Fenced(name), word, StringComparison.OrdinalIgnoreCase)))
-                places.Add(number - 1);
+            string told = $"{JoinNames.Name} gave number {number.ToString(CultureInfo.InvariantCulture)} for \"{word}\", and that is";
+            if (!lines[number - 1].Any(name => string.Equals(Fenced(name), word, StringComparison.OrdinalIgnoreCase)))
+                problems.Add($"{told} \"{lines[number - 1][0]}\", so it joined nothing");
+            else if (number <= from || number > from + count)
+                problems.Add($"{told} a {(from > 0 ? "known" : "new")} thing where a {(from > 0 ? "new" : "known")} one was asked for, so it joined nothing");
             else
-                problems.Add($"{JoinNames.Name} gave number {number.ToString(CultureInfo.InvariantCulture)} for \"{word}\", and that is \"{names[number - 1][0]}\", so it joined nothing");
+                places.Add(number - 1 - from);
         }
         return places;
     }
@@ -467,6 +484,53 @@ public static class NodeMaking
                 TranscriptIds = Both(held.TranscriptIds, behind.SelectMany(node => node.TranscriptIds)), Model = model, Made = made,
             };
         }).ToList();
+
+    // One thing that stood as several Gold nodes: the node it is from now on, and the others' last rows, which say they are no longer current. Every version before stays.
+    public sealed record Merged(NodeTiers.GoldNode One, IReadOnlyList<NodeTiers.GoldNode> Gone);
+
+    // Gold nodes put into the one of those already kept that stands on the most turns; any not kept yet only brings what is behind it.
+    public static Merged Merge(IReadOnlyList<NodeTiers.GoldNode> same, IReadOnlyList<NodeTiers.GoldNode> kept, DateTime made)
+    {
+        var first = kept.OrderByDescending(node => node.TranscriptIds.Count).ThenBy(node => node.Made).ThenBy(node => node.GoldNodeId, StringComparer.Ordinal).First();
+        // In the order they were made, since a thing's sentences are taken from the last of its turns.
+        var all = same.OrderBy(node => node.Made).ToList();
+        IReadOnlyList<string> Every(Func<NodeTiers.GoldNode, IReadOnlyList<string>> of) => Both([], all.SelectMany(of));
+        var names = Every(node => node.Names);
+        return new Merged(first with
+        {
+            Words = PluralForms.SingularsOf(first.Words).FirstOrDefault(names.Contains) ?? first.Words, Names = names,
+            Type = first.Type != OtherType ? first.Type : all.Select(node => node.Type).FirstOrDefault(type => type != OtherType) ?? OtherType,
+            SilverNodeIds = Every(node => node.SilverNodeIds), BronzeNodeIds = Every(node => node.BronzeNodeIds), ChunkIds = Every(node => node.ChunkIds), TranscriptIds = Every(node => node.TranscriptIds), Made = made,
+        }, kept.Where(node => node.GoldNodeId != first.GoldNodeId).Select(node => node with { IsCurrent = false, Made = made }).ToList());
+    }
+
+    // The Gold nodes that go by one common word, in any of its forms, each set to be one node, with no model asked. A name keeps its own form and is Join Names' to
+    // join, and so is a word whose type eve could not tell, unless another node of it shows what it is.
+    public static IReadOnlyList<IReadOnlyList<NodeTiers.GoldNode>> OfOneWord(IReadOnlyList<NodeTiers.GoldNode> nodes, IReadOnlySet<string> lexicon)
+    {
+        var common = nodes.Where(node => (KindsOfThing.Contains(node.Type) || node.Type == OtherType) && !GraphKinds.IsName(node.Words, lexicon)).ToList();
+        return ByWord(Enumerable.Range(0, common.Count).ToList(), common.Select(node => node.Words).ToList())
+            .Select(same => (IReadOnlyList<NodeTiers.GoldNode>)same.Select(at => common[at]).ToList())
+            .Where(same => same.Count > 1 && same.Any(node => KindsOfThing.Contains(node.Type))).ToList();
+    }
+
+    // The known things once every common word of these Silver nodes stands in one of them: those that stood apart are put together, and each new Silver of the word is in it.
+    public static (IReadOnlyList<NodeTiers.GoldNode> Known, IReadOnlyList<NodeTiers.GoldNode> Gone) JoinCommon(string userId, IReadOnlyList<NodeTiers.SilverNode> nodes, IReadOnlyList<NodeTiers.GoldNode> known, IReadOnlySet<string> lexicon, string model, DateTime made)
+    {
+        var held = known.SelectMany(node => node.SilverNodeIds).ToHashSet(StringComparer.Ordinal);
+        var alone = nodes.Where(node => !held.Contains(node.SilverNodeId)).ToList();
+        var fresh = MakeGold(userId, Enumerable.Range(0, alone.Count).Select(at => new Group(string.Empty, string.Empty, [at], -1)).ToList(), alone, [], model, made);
+        var (standing, gone) = (known.ToList(), new List<NodeTiers.GoldNode>());
+        // A word none of these nodes says is left as it stands, since nothing of it is being made.
+        foreach (var same in OfOneWord([.. known, .. fresh], lexicon).Where(same => same.Any(gold => nodes.Any(node => gold.SilverNodeIds.Contains(node.SilverNodeId, StringComparer.Ordinal)))))
+        {
+            var merged = Merge(same, same.Any(known.Contains) ? same.Where(known.Contains).ToList() : [same[0]], made);
+            standing.RemoveAll(same.Contains);
+            standing.Add(merged.One);
+            gone.AddRange(merged.Gone);
+        }
+        return (standing, gone);
+    }
 
     private static IReadOnlyList<string> Both(IEnumerable<string> held, IEnumerable<string> added) => held.Concat(added).Distinct(StringComparer.Ordinal).ToList();
 
