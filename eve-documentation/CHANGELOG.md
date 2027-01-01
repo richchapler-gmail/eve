@@ -10,6 +10,14 @@ Found and mended with it: a message chunked again counted both makings, so Bronz
 Not here: Gold Chunk's prompts write no steps, so its six lines say "not kept" where a Gold was made. That is the item's next piece.
 Diagram check: Bronze Chunk, Silver Chunk, Gold Chunk, Bronze Node, Silver Node and Gold Node keep their names and prompts; the drawing says nothing of how a page lists them, and is unchanged.
 Substrate: Azure unchanged; Data Explorer unchanged; code about 120 lines more; tests 1 more, two browser tests and one timeline test widened.
+### 2027-01-01 · Build 1.2027.101.247 · Deploy: Parrot And Call Apart
+
+Queue items q-a0ad3c9d54 and q-edf52fe1c7. A try sends the test copy a made-up spoken call stamped 100, 80 and 60 seconds back, and reads it by those times. The parrot another check tells it of is stamped as it is sent, so once 60 seconds stood between the two it was among the call's rows and was taken for its last saying. Five tries passed with 31 to 53 seconds between them; build 1.2027.101.218, words alone, failed with 62. What stands between is mostly a model's time, so it would have come again.
+JudgeCallRead now passes over a row that is no saying of the call. One that lands twice or out of order still fails, and one still to land is still waited for.
+eve-interface/README.md and README.md say what Logs shows with Deploy pressed: the newest runs of today, then each step's latest outcome, failures first.
+It stands on build 1.2027.101.218, approved and still being tried, and carries it in.
+Diagram check: no box draws what a try asks, so none was touched.
+Substrate: Azure unchanged; Data Explorer unchanged; code 2 lines more; tests 1 case fuller, none added.
 
 ### 2027-01-01 · Build 1.2027.101.218 · Documentation: New Year's Mends
 

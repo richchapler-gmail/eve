@@ -106,7 +106,7 @@ Every resource is created or reconciled by a step in `Deploy/`, run by `eve-depl
 
 ### Deploy
 
-A depth-first walk of the manifest's tree is what `eve-deploy` runs. Dependencies that cross branches are stated on the row rather than drawn by nesting. A step never announces its own verdict: it hands off to a probe that asks Azure, and Logs records what Azure said. The web interface's Logs, with Deploy pressed, shows each run's rows, newest first.
+A depth-first walk of the manifest's tree is what `eve-deploy` runs. Dependencies that cross branches are stated on the row rather than drawn by nesting. A step never announces its own verdict: it hands off to a probe that asks Azure, and Logs records what Azure said. The web interface's Logs, with Deploy pressed, shows the newest run of GitHub and of the desktop today, then each step's latest outcome today, failures first.
 
 ## Data Explorer tables
 
