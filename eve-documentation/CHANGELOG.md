@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2027-01-01 · Build 1.2027.101.1546 · Memory: Tin Node, Side By Side
+### 2027-01-01 · Build 1.2027.101.1544 · Memory: Tin Node, Side By Side
 
 Queue item q-9add56424d, what its step 8 needs. One prompt can have its things found six ways at once, so which way Tin Node is built is chosen by what each finds and how long it takes: by the dictionaries as today, by the Tin Node prompt alone, by it with the dictionaries' words joined after, and by it shown those words, the person's own nodes nearest the prompt, or both.
 It is a new field on try_recall, things, an admin's alone. Each way gives the things it named, the node each one matches and how near, what the model said, its cost and the wait it would add to a turn. Words not saved yet can be tried in place of the prompt's own.
