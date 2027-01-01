@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2027-01-01 · Build 1.2027.101.1630 · Memory: Thumb Holds Either Way
+### 2027-01-01 · Build 1.2027.101.1611 · Memory: Thumb Holds Either Way
 
 Queue item q-980d255039, a mend to 1.2027.101.804. A Silver or Gold memory turned down by hand is left out whichever way memory is searched.
 Recall through nodes left it out already. The older search, which scores every memory and runs while Recall Through Nodes is off, left out a Bronze line turned down and packed the Silver made of it, since it read only Bronze against what was turned down. It reads all three tiers against it now, a Silver or Gold by its words, as its row has no key.
