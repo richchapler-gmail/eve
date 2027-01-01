@@ -828,7 +828,7 @@ public sealed class EnrichFunctionTests
         Assert.Equal(reads > 0, reading.Contains(maas.Data.RecallQueries.SaidAgain("user-7", "current")));
         // The reads it is about were among them: its spelling, its words, its settings and its memories, through nodes or over them all.
         Assert.All(["DictionaryWords", "parse_nouns(Texts)", "print Bar = ", through == 1 ? "let Near" : "let Spread", "let Latest"], marker => Assert.Contains(kusto.Queries, query => query.Contains(marker, StringComparison.Ordinal)));
-        Assert.Equal(through == 1, !result["steps"]!.AsArray().Any(step => step!["name"]!.GetValue<string>() == EnrichPrompt.StepSaid));
+        Assert.Equal(through == 1, result["steps"]!.AsArray().Single(step => step!["name"]!.GetValue<string>() == EnrichPrompt.StepSaid)!["ms"] is null);
     }
 
     // ---- spelling a float ----
