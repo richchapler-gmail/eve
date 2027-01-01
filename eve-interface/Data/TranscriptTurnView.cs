@@ -14,7 +14,7 @@ public static class TranscriptTurnView
 
     private const int PulledLength = 60;
 
-    public static JsonObject Of(TranscriptExchange exchange, DateTimeOffset now, TimeSpan? usual, IReadOnlyList<Instruction>? instructions = null, JsonObject? made = null, IReadOnlyList<PromptSteps.Step>? steps = null)
+    public static JsonObject Of(TranscriptExchange exchange, DateTimeOffset now, TimeSpan? usual, IReadOnlyList<Instruction>? instructions = null, JsonObject? made = null, IReadOnlyList<PromptSteps.Step>? steps = null, NodeTypeBadges? types = null)
     {
         ArgumentNullException.ThrowIfNull(exchange);
         var vectors = exchange.Vectors;
@@ -42,7 +42,7 @@ public static class TranscriptTurnView
                 exchange.ResponseEntities, exchange.ResponseChunks, exchange.ResponseTiers,
                 missing, summarizing, TranscriptLanes.EveSummaryAuthor),
             ["made"] = made,
-            ["path"] = Path(exchange.PackedPrompt, hasPacked),
+            ["path"] = Path(exchange.PackedPrompt, hasPacked, types ?? NodeTypeBadges.None),
             // Each memory packed carries its own why, its score line, so the page shows it on the pill rather than in a box of its own.
             ["packed"] = new JsonObject
             {
@@ -100,7 +100,7 @@ public static class TranscriptTurnView
         };
 
     // Matched and Pulled: each parsed word with its nodes, each node with its chunks, closest first, and which words led to it, so one can be followed through.
-    private static JsonObject Path(string kept, bool packed)
+    private static JsonObject Path(string kept, bool packed, NodeTypeBadges types)
     {
         var (path, state) = RecallPath.Read(kept, packed);
         return new JsonObject
@@ -110,7 +110,7 @@ public static class TranscriptTurnView
             ["matched"] = new JsonArray((path?.Words ?? []).Select(word => (JsonNode?)new JsonObject
             {
                 ["word"] = word.Word,
-                ["nodes"] = new JsonArray(word.Nodes.OrderByDescending(node => node.Score).Select(node => (JsonNode?)new JsonObject { ["node"] = node.Node, ["tier"] = node.Tier, ["score"] = Two(node.Score), ["said"] = node.Said, ["behind"] = new JsonArray((node.Behind ?? []).Select(from => (JsonNode?)JsonValue.Create(from)).ToArray()), ["silver"] = RecallPath.Json(node.Silver) }).ToArray())
+                ["nodes"] = new JsonArray(word.Nodes.OrderByDescending(node => node.Score).Select(node => (JsonNode?)new JsonObject { ["node"] = node.Node, ["tier"] = node.Tier, ["type"] = types.Of(node.Tier, node.Node), ["score"] = Two(node.Score), ["said"] = node.Said, ["behind"] = new JsonArray((node.Behind ?? []).Select(from => (JsonNode?)JsonValue.Create(from)).ToArray()), ["silver"] = RecallPath.Json(node.Silver) }).ToArray())
             }).ToArray()),
             ["pulled"] = new JsonArray((path?.Pulled ?? []).Select(pull => (JsonNode?)new JsonObject
             {

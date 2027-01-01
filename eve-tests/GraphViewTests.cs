@@ -591,7 +591,9 @@ public sealed class GraphViewTests
         Assert.Empty(root.GetProperty("errors").EnumerateArray());
         Assert.Empty(root.GetProperty("consoleErrors").EnumerateArray());
         Assert.Equal(3, root.GetProperty("icons").GetInt32());
-        Assert.Equal(3, root.GetProperty("badges").GetInt32());
+        // Each says its type where it has one, and two that say the same share one picture.
+        Assert.Equal(["noun", "person", "person"], root.GetProperty("badges").EnumerateArray().Select(word => word.GetString()!));
+        Assert.Equal(2, root.GetProperty("badgePictures").GetInt32());
         Assert.Equal(TierMetals.All.Select(metal => $"{metal.Tier.ToLowerInvariant()}={metal.Colour}").Order(StringComparer.Ordinal), root.GetProperty("colors").EnumerateArray().Select(each => each.GetString()));
     }
 
@@ -630,6 +632,22 @@ public sealed class GraphViewTests
         var shown = Assert.Single(drawn.RootElement.GetProperty("kinds").EnumerateArray());
         Assert.Equal((kind, badge), (shown.GetProperty("name").GetString(), shown.GetProperty("badge").GetString()));
         Assert.Empty(unread.RootElement.GetProperty("kinds").EnumerateArray());
+    }
+
+    // A Silver or Gold node says its type in place of its kind's word, but for the person's own; a Bronze one and one eve could not type have none.
+    [Theory]
+    [InlineData("rex", "Gold", "animal", "animal")]
+    [InlineData("rex", "Silver", "other", "")]        // no type eve knows
+    [InlineData("rex", "Bronze", "animal", "")]       // the Silver beside it says nothing of it
+    [InlineData("alex", "Gold", "person", "")]        // the person's own node
+    public void ASilverOrGoldNodeSaysItsType(string node, string tier, string type, string badge)
+    {
+        var snapshot = GraphSnapshot.FromRead([Node(node) with { Tier = tier }], [], false, DateTimeOffset.UnixEpoch)
+            with { Kinds = new Dictionary<string, string> { ["alex"] = GraphKinds.You }, Types = Typed((tier == "Bronze" ? "Silver" : tier, node, type)) };
+
+        using var drawn = JsonDocument.Parse(GraphSnapshotJson.Serialize(snapshot));
+
+        Assert.Equal(badge, drawn.RootElement.GetProperty("nodes")[0].GetProperty("badge").GetString());
     }
 
     // The person's node is the one of their own name, whole before its first word, and nobody's when nothing they said made one.
@@ -709,7 +727,9 @@ public sealed class GraphViewTests
         var asked = new List<string>();
         var tools = new maas.Functions.OperationalTools(
             (query, _) => Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(query.Contains("Places", StringComparison.Ordinal)
-                ? KustoResponse(["Id", "Kind"], ["button", GraphKinds.Noun], ["knob", GraphKinds.Noun], ["coat", GraphKinds.Noun]) : KustoResponse([], []))),
+                ? KustoResponse(["Id", "Kind"], ["button", GraphKinds.Noun], ["buttons", GraphKinds.Noun], ["knob", GraphKinds.Noun], ["coat", GraphKinds.Noun])
+                : query.Contains("InGold", StringComparison.Ordinal) ? KustoResponse(["Tier", "Words", "Type", "InGold", "Nodes", "Newest"],
+                    ["Silver", "buttons", "object", false, 1, "2026-10-10T00:00:00Z"], ["Gold", "button", "idea", false, 1, "2026-10-10T00:00:00Z"]) : KustoResponse([], []))),
             (query, _) =>
             {
                 asked.Add(query);
@@ -725,6 +745,8 @@ public sealed class GraphViewTests
         var pressed = await tools.GetGraphSelectionAsync(new System.Text.Json.Nodes.JsonObject { ["userId"] = "u1", ["node"] = "button" }, default);
 
         Assert.Equal([$"button:{tier}", "coat:Bronze"], drawing["nodes"]!.AsArray().Select(node => $"{node!["id"]}:{node["tier"]}"));
+        // Typed as the tier it is drawn in, a plural's type under its singular.
+        Assert.Equal(tier switch { "Silver" => "object", "Gold" => "idea", _ => "" }, drawing["nodes"]![0]!["badge"]!.ToString());
         Assert.Equal(["button>coat"], drawing["links"]!.AsArray().Select(link => $"{link!["source"]}>{link["target"]}"));
         Assert.Equal(new[] { "Bronze", tier }.Distinct(), drawing["metals"]!.AsArray().Select(metal => metal!["tier"]!.ToString()));
         // The side bar names every tier, one that holds nothing yet too, each in its own metal.
@@ -797,6 +819,9 @@ public sealed class GraphViewTests
         Assert.All(TierMetals.All, metal => Assert.Equal(onMetal, kind.SvgOn(metal).Contains(metal.Colour, StringComparison.Ordinal) && kind.SvgOn(metal).Contains("fill='#ffffff'", StringComparison.Ordinal)));
         Assert.Equal(onMetal, kind.SvgOn(TierMetals.Gold) != kind.Svg);
     }
+
+    private static NodeTypeBadges Typed(params (string Tier, string Node, string Type)[] nodes)
+        => NodeTypeBadges.Read(KustoTable.Read(KustoResponse(["Tier", "Words", "Type", "InGold", "Nodes", "Newest"], [.. nodes.Select(node => new object[] { node.Tier, node.Node, node.Type, false, 1, "2026-10-10T00:00:00Z" })])), KnownNodeTypes.BuiltWith);
 
     private static Photo Picture(string id, string name, string[] people, string[] pets, string place, string storedIn = "Hearth")
         => new(id, DateTimeOffset.UnixEpoch, "u1", name, people, pets, place, "2026-07", PhotosTable.About, "Splashing off the dock", "f", storedIn, "Photos/dock.jpg", 0);
@@ -905,7 +930,7 @@ public sealed class GraphViewTests
             with { NodeOnlyMode = true, TrailMode = true, Kinds = new Dictionary<string, string> { ["rex"] = GraphKinds.Name } };
 
         var tiers = GraphSnapshot.FromRead([.. TierMetals.All.Select(metal => Node(metal.Tier.ToLowerInvariant()) with { Tier = metal.Tier })], [], false, DateTimeOffset.UnixEpoch)
-            with { NodeOnlyMode = true, TrailMode = true, Kinds = new Dictionary<string, string>() };
+            with { NodeOnlyMode = true, TrailMode = true, Kinds = new Dictionary<string, string>(), Types = Typed(("Silver", "silver", "person"), ("Gold", "gold", "person")) };
 
         // In BrowserRender's order, since each test reads its result by that position.
         (GraphSnapshot Snapshot, string Mode)[] jobs = [(dogVisitsPark, "snapshot"), (dogVisitsPark, "hide-eve"), (dogAlone, "error"), (dogAndRex, "off-Name"), (Pictured(), "snapshot"), (tiers, "snapshot"), (tiers, "off-Silver")];

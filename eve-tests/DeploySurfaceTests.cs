@@ -1053,6 +1053,23 @@ public class DeploySurfaceTests
         Assert.All(TestInstanceUse.PretendNamedQueries, query => Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(query)));
     }
 
+    // The made-up nodes as Data Explorer should give them: the try fails where a Silver node held by a Gold one, or an older one on a tie, says what a node is.
+    [Theory]
+    [InlineData("2026-12-02", true, TestInstanceUse.Outcome.Answered)]
+    [InlineData("2026-11-01", true, TestInstanceUse.Outcome.Failed)]  // the other type is the newer
+    [InlineData("2026-12-02", false, TestInstanceUse.Outcome.Failed)] // what Gold holds was not told apart
+    public void ATryFailsWhenANodeWearsTheWrongType(string lakeIsAPlace, bool inGold, TestInstanceUse.Outcome expected)
+    {
+        static IReadOnlyList<maas.Data.KustoRow> Read(string[] columns, params System.Text.Json.Nodes.JsonNode?[][] rows) => maas.Data.KustoTable.Read(RoutedKustoScript.Frames(columns, rows));
+        var nodes = Read(["Tier", "Words", "Type", "InGold", "Nodes", "Newest"], ["Silver", "Sam", "person", false, 1, "2026-12-01"], ["Silver", "sam", "person", false, 1, "2026-12-01"], ["Silver", "sam", "object", false, 1, "2026-12-04"],
+            ["Silver", "lake", "organization", false, 1, "2026-12-01"], ["Silver", "lake", "place", false, 1, lakeIsAPlace], ["Silver", "pup", "animal", inGold, 2, "2026-12-02"], ["Silver", "pup", "idea", false, 1, "2026-12-01"],
+            ["Silver", "news", "other", false, 1, "2026-12-01"], ["Gold", "pup", "animal", false, 1, "2026-12-05"]);
+
+        Assert.Equal(expected, TestInstanceUse.JudgeBadges(nodes, Read(["TypeId", "Name", "Means", "SameWordSameThing", "OfferedTo", "Position", "Retired"], ["place", "spot", "", false, new System.Text.Json.Nodes.JsonArray(), 1, false],
+            ["person", "person", "", false, new System.Text.Json.Nodes.JsonArray(), 2, false])).Outcome);
+        Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(TestInstanceUse.PretendBadgesQuery));
+    }
+
     // The try erases one person's texts from made-up rows: one that takes a name somebody else gave, or leaves what nothing holds, fails it.
     [Theory]
     [InlineData("held by nothing", TestInstanceUse.Outcome.Answered)]      // what nothing holds, alone

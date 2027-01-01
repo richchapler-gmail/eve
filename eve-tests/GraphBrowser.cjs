@@ -62,7 +62,7 @@ async function run() {
             const result = await send('Runtime.evaluate', { expression: `JSON.stringify((function() {
                 const graph = window.__graph;
                 const data = graph ? graph.graphData() : {nodes: [], links: []};
-                let spheres = 0, labels = 0, icons = 0, badges = 0;
+                let spheres = 0, labels = 0, icons = 0, badges = [];
                 data.nodes.forEach(function(node) {
                     if (node.__threeObj) node.__threeObj.traverse(function(object) {
                         if (object.geometry && object.geometry.type === 'SphereGeometry') spheres++;
@@ -71,7 +71,7 @@ async function run() {
                 if (graph) graph.scene().traverse(function(object) {
                     if (object.userData && object.userData.linkId) labels++;
                     if (object.userData && object.userData.isEveIcon && object.material.visible) icons++;
-                    if (object.userData && object.userData.isEveLabel) badges += object.userData.badge ? 1 : 0;
+                    if (object.userData && object.userData.isEveLabel) if (object.userData.badge) badges.push(object.userData.badge.material);
                 });
                 return {
                     nodes: data.nodes.length,
@@ -79,7 +79,8 @@ async function run() {
                     dots: spheres,
                     edgeLabels: labels,
                     icons: icons,
-                    badges: badges,
+                    badges: badges.map(badge => badge.userData.word).sort(),
+                    badgePictures: new Set(badges).size,
                     colors: data.nodes.map(node => node.id + '=' + graph.nodeColor()(node)).sort(),
                     looks: graph ? data.links.map(link => link.author + ' ' + graph.linkWidth() + ' ' + graph.linkColor()(link)) : [],
                     arrowLength: graph ? graph.linkDirectionalArrowLength()(data.links[0]) : 0,

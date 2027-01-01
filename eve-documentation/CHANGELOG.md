@@ -2,6 +2,17 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2027-01-01 · Build 1.2027.101.1510 · Graph: Types As Badges
+
+Queue items q-02207aadc9, half of the last piece of q-9c598e00ef, and q-504d7fab44. A Gold or Silver thing says what it is, such as person, animal or organization, where its badge said noun, name or location: on the Graph, in the Nodes box of Prompt-Response, and in the Silver Node and Gold Node boxes of Node Creation, which had no badge before.
+Every one of them asks NodeTypeBadges, which reads the person's standing nodes once beside the rest and looks each type's name up in NodeTypes, so a type renamed there is renamed on the badge. Things drawn together as one word that don't agree wear the type most of them have, the newest on a tie. One eve could not type has no say in that, and a Silver node held by a Gold one is asked only where no other goes by the word.
+What keeps the word it had: a Bronze node, which has no type while the Bronze Node prompt is off, a thing typed as other, the person's own node and the photos. Types that can't be read leave the drawing as it was, and Logs say so.
+The graph makes one picture for each word and shares it, as it did for each kind.
+Bronze, Silver and Gold beside the Graph are as small as the names on the chart beneath them.
+The try asks the new query over made-up nodes that disagree, and reads them with a type renamed.
+Diagram check: Silver Node and Gold Node give a thing its type and are as drawn; the Graph page's badges are on no drawing.
+Substrate: Azure and Data Explorer unchanged; code about 120 lines more, half of them the one reader and a fifth the try's made-up nodes; tests 8 cases more.
+
 ### 2027-01-01 · Build 1.2027.101.1403 · Memory: Names Outlive An Erase
 
 Queue item q-8f204782c3, found while reading 1.2027.101.1329. An erase for one person leaves the vector of every thing somebody else has named.
