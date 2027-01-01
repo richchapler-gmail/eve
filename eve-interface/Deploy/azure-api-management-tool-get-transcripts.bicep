@@ -39,7 +39,7 @@ resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = 
   name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${getTranscriptsName}'
   properties: {
     displayName: 'get_transcripts'
-    description: 'A page of fifty of the turns recorded for the person asking, newest first, each with when, the channel, the prompt, the response and the model; searched. Only an admin may call it. Call it when the person asks to look through what was recorded.'
+    description: 'A page of fifty of the turns recorded for the person asking, newest first, each with when, the channel, the prompt, the response and the model, and how many were found. Searched by words, by a day or by both, in what was said, answered or pasted and in the memories made from it. Only an admin may call it. Call it when the person asks to look through what was recorded or to find a past conversation.'
     operationId: resourceId('Microsoft.ApiManagement/service/apis/operations', serviceName, restApiName, getTranscriptsName)
   }
   dependsOn: [

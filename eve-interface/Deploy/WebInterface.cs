@@ -263,8 +263,8 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
           --font-page-heading: var(--font-extra-large); --font-panel-heading: var(--font-large); --font-body: var(--font-medium); --font-label: var(--font-small);
           --font-navigation-heading: var(--font-medium); --font-caption: var(--font-extra-small); --font-fine-print: var(--font-extra-extra-small); --font-pill: var(--font-small); --font-pill-inside-pill: var(--font-extra-small); --font-key: var(--font-extra-small);
           --font-control: var(--font-small); --font-compact-control: var(--font-small); --font-table: var(--font-medium); --font-code: var(--font-medium);
-          /* The three tiers of memory are the metals they are named for, in Dark and Light alike, and Transcripts a pale blue that is none of them. */
-          __TIERMETALS__ --transcripts: #dbe8f7;
+          /* The three tiers of memory are the metals they are named for, in Dark and Light alike. */
+          __TIERMETALS__
           /* A kind's badge is a shade deeper than any pill's fill, so it shows on every one: decision-a-pill-inside-a-pill-is-light-with-a-black-line */
           --kind-blue: #a9c8ee; --kind-green: #a8d8a8; --kind-lavender: #d2b4ea; --kind-yellow: #f7da7c; --kind-peach: #f6bd9c; --kind-pink: #f2aec6; --kind-teal: #97d9d2; --kind-orange: #ffb45c;
           /* Packed Prompt's parts, each a pale fill by what it is, its legend's dots and its pills alike. */
@@ -367,8 +367,8 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   label.checkbox input { flex: none; width: 14px; height: 14px; margin: 0; accent-color: var(--button); cursor: pointer; }
   /* The search box of the Filter Primitive, on a bar and in a heading's popover alike: a cross at its right clears it once it holds something. */
   .search-field { position: relative; display: inline-flex; align-items: center; } .search-field input.filter-control { padding-right: 22px; }
-  /* Search takes the room the Queue's bar has left. */
-  label.filter:has(#queueSearch) { flex: 1 1 260px; } label.filter:has(#queueSearch) .search-field { flex: 1; } #queueSearch { width: 100%; box-sizing: border-box; }
+  /* Search takes the room its bar has left. */
+  label.filter:has(#queueSearch, #rawSearch) { flex: 1 1 260px; } label.filter:has(#queueSearch, #rawSearch) .search-field { flex: 1; } #queueSearch, #rawSearch { width: 100%; box-sizing: border-box; }
   .search-field .search-clear { position: absolute; right: 2px; background: none; border: 0; color: var(--control-ink); padding: 0 var(--gap-small); font-size: var(--font-body); line-height: 1; } .search-field input:placeholder-shown + .search-clear { display: none; }
   /* A toolbar wraps onto a second line rather than run past its box: the Queue page's filters ran off a window 1343 pixels wide. */
   .toolbar { display: flex; flex-wrap: wrap; gap: var(--gap-small); align-items: center; background: var(--tint); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-small); }
@@ -480,49 +480,12 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .active-heading { display: flex; gap: var(--gap-medium); font-size: var(--font-page-heading); color: var(--panel-ink); margin: var(--gap-medium) 0 var(--gap-small); }
   .pill[draggable="true"] { cursor: grab; user-select: none; }
   /* A pill that can be pressed brightens under the pointer over whatever colour it has, and its outline stays, so nothing moves or fades. */
-  .pill:is([data-open], [data-toggle], [data-who], [data-why], [draggable="true"]):hover, .tier-pills > .pill:hover { background-image: linear-gradient(var(--lift), var(--lift)); }
-  .tier-pills { display: flex; flex-wrap: wrap; gap: var(--gap-medium); flex: 0 0 auto; }
-  /* :where keeps a page's pill below .pill .pill, so the pill inside a pill is the same small size on every page. */
-  .tier-pills > .pill { cursor: pointer; } .tier-pills .pill.chosen { outline: 2px solid var(--foreground); outline-offset: 1px; }
-  .chunk-table { display: flex; flex-direction: column; } .chunk-table[hidden] { display: none; }
-  .tier-Transcripts { background: var(--transcripts); } .tier-Bronze, .pill .pill.tier-Bronze { background: var(--bronze); color: var(--bronze-ink); } .tier-Silver, .pill .pill.tier-Silver { background: var(--silver); } .tier-Gold, .pill .pill.tier-Gold { background: var(--gold); }
+  .pill:is([data-open], [data-toggle], [data-who], [draggable="true"]):hover { background-image: linear-gradient(var(--lift), var(--lift)); }
+  .tier-Bronze, .pill .pill.tier-Bronze { background: var(--bronze); color: var(--bronze-ink); } .tier-Silver, .pill .pill.tier-Silver { background: var(--silver); } .tier-Gold, .pill .pill.tier-Gold { background: var(--gold); }
   .turn { position: relative; margin: 2px 3px var(--gap-medium); padding: var(--gap-small) var(--gap-medium) calc(var(--gap-small) * 3); background: #1f4466; border-radius: var(--corner-radius); }
-  .turn .headline { text-align: right; font-size: var(--font-panel-heading); line-height: 1.1; font-weight: 400; color: #fff; }
-  /* The prompt's half beside the answer's, or above it where a turn is too narrow for both; measured on the turn, since the side bar takes its share. */
-  .turn { container: turn / inline-size; }
-  .turn .halves { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: var(--gap-large); row-gap: var(--gap-small); align-items: start; margin-bottom: var(--gap-small); }
-  @container turn (max-width: 800px) { .turn .halves { grid-template-columns: minmax(0, 1fr); } }
-  .turn .halves .tpill.half { max-width: 100%; }
-  /* Matched and Pulled: a word or a node, then what it led to; a word pressed leaves lit only its own. */
-  .turn .path { display: flex; flex-direction: column; gap: var(--gap-small); flex: 1; min-width: 0; margin: 1px 0; }
-  .turn .path-line { display: flex; gap: var(--gap-medium); align-items: baseline; }
-  .turn .path-line > .tpill { flex: none; max-width: 40%; }
-  .turn .path-line .pills { margin: 0; }
-  .turn .path-line .not-packed { flex-basis: 100%; margin: 0; } .turn .not-packed { font-size: var(--font-caption); }
-  @container turn (max-width: 500px) { .turn .path.pulled .path-line { flex-wrap: wrap; row-gap: var(--gap-small); } .turn .path.pulled .path-line > .tpill { max-width: 100%; } .turn .path.pulled .path-line > .pills { flex: 1 0 100%; padding-left: var(--gap-medium); box-sizing: border-box; } }
-  .turn .path-line.unlit { opacity: 0.25; }
-  .tpill[data-word] { cursor: pointer; }
   .turn .sections { display: grid; grid-template-columns: 112px minmax(0, 1fr); column-gap: var(--gap-medium); row-gap: var(--gap-small); }
   .turn .label { font-size: var(--font-label); line-height: 1.15; color: #d6e2ee; margin-top: 2px; }
-  /* A name beneath another is a size down, which is also the size of the words it stands beside. */
-  .turn .label.sub { margin-left: var(--gap-small); font-size: var(--font-caption); }
-  /* A turn holds hundreds of pills, so its pills are a size down, and the one inside each a size below that. */
-  .turn, .turn-why { --font-pill: var(--font-extra-small); --font-pill-inside-pill: var(--font-extra-extra-small); }
-  .turn-why { display: flex; flex-direction: column; gap: var(--gap-medium); font-size: var(--font-label); }
-  .tpill[data-why] { cursor: pointer; }
-  .turn .value { background: var(--field); border-radius: var(--corner-radius); padding: 2px var(--gap-large) 2px var(--gap-small); display: flex; gap: var(--gap-medium); align-items: flex-start; min-width: 0; cursor: pointer; }
-  .turn .value .text { flex: 1; min-width: 0; font-size: var(--font-caption); line-height: 1.15; color: var(--panel-ink); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
-  /* Every box of a turn grows to three lines, of words or of pills, then scrolls, so a whole turn fits a screen; what stands beside the lines stays in view. */
-  .turn .lines { --line: calc(var(--font-caption) * 1.15); display: flex; gap: var(--gap-medium); align-items: flex-start; flex: 1; min-width: 0; max-height: calc(3 * var(--line)); overflow: auto; scrollbar-width: thin; }
-  .turn .lines:has(.tpill) { --line: calc(var(--font-pill) * 1.3 + 2 * var(--pill-inset) + 2px + var(--gap-small)); }
-  .turn .value .text.response { color: var(--response-ink); }
-  .turn .value .text.packed { color: var(--panel-quiet); }
-  .turn .value .text.missing { color: var(--panel-quiet); }
-  .turn .vector { font-family: Consolas, monospace; font-size: var(--font-caption); color: var(--panel-quiet); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40%; }
-  .turn .pills { display: flex; flex-wrap: wrap; gap: var(--gap-small); margin: 1px 0; flex: 1; min-width: 0; }
-  .turn .stack { display: flex; flex-direction: column; gap: var(--gap-small); flex: 1; min-width: 0; }
   .tpill { background: var(--tint); color: var(--panel-ink); white-space: nowrap; }
-  .tpill.half { max-width: 50%; }
   .tpill .words { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   /* As much room before the words as between them and the first badge. */
   .tpill.kind { background: var(--field); padding: var(--pill-inset) var(--pill-inset) var(--pill-inset) var(--gap-medium); } .tpill.kind > .words { margin-right: var(--gap-small); }
@@ -539,11 +502,14 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   /* A legend is one outlined pill of dots and their names, wherever one shows. */
   .legend { display: flex; flex-wrap: wrap; column-gap: var(--gap-medium); box-sizing: border-box; border: var(--outline); border-radius: var(--corner-radius); padding: 1px var(--gap-small) 2px; font-size: var(--font-caption); line-height: 1.3; color: var(--panel-ink); white-space: nowrap; max-width: 100%; }
   .legend i { display: inline-block; box-sizing: border-box; width: 9px; height: 9px; border: var(--outline); border-radius: var(--corner-radius); margin-right: 3px; vertical-align: middle; }
-  /* Packed's legend stands at its right, a name to a line, or above it on a phone. */
-  .turn .value > .legend { flex: none; flex-direction: column; margin: 1px 0; }
-  .turn .packed { flex: 1; min-width: 0; container: packed / inline-size; display: flex; flex-direction: column; gap: var(--gap-small); }
-  .turn .packed > .pills { flex: none; margin: 1px 0 0; } .turn .packed > .pills:empty { display: none; }
-  @container turn (max-width: 500px) { .turn .value:has(> .legend) { flex-wrap: wrap; row-gap: var(--gap-small); } .turn .value > .legend { order: -1; flex-direction: row; } .turn .lines:has(~ .legend) { flex-basis: 100%; } }
+  /* Raw: a transcript found is when it was said beside what was, each side a few lines; one opened is the same, whole. */
+  #rawList { padding: 0; }
+  .raw-row { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: var(--gap-small) var(--gap-medium); padding: var(--gap-small) var(--gap-medium); cursor: pointer; } .raw-row:is(:hover, :focus-visible) { background-image: linear-gradient(var(--lift), var(--lift)); }
+  .raw-when, .raw-side { font-size: var(--font-label); color: var(--panel-quiet); } .raw-parts, .raw-text { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: var(--gap-small) var(--gap-medium); align-items: baseline; }
+  .raw-piece { font-size: var(--font-body); color: var(--panel-ink); line-height: 1.35; overflow-wrap: anywhere; } .raw-row .raw-piece { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } .raw-Response { color: var(--response-ink); }
+  .raw-text { row-gap: var(--gap-medium); } .raw-text .raw-piece { white-space: pre-wrap; user-select: text; } .raw-keys { display: flex; flex-wrap: wrap; gap: var(--gap-small); } .raw-whole > [role=status]:empty { display: none; }
+  .raw-piece mark { background: var(--chosen); color: inherit; font-weight: 700; }
+  @media (max-width: 700px) { .raw-row, .raw-parts, .raw-text { grid-template-columns: minmax(0, 1fr); } .raw-parts, .raw-row { row-gap: 0; } .raw-row .raw-side:is(.of-Prompt, .of-Response) { display: none; } }
   /* The Spike: one turn drawn as the Recall Rule Set is, left to right, how it was answered in one lane and what was kept of it in two, scrolled sideways, its lines behind its boxes. */
   .flow-view { border-radius: var(--corner-radius); background: #0b1622; overflow: auto; cursor: grab; } .flow-view.dragging, .flow-view.dragging * { cursor: grabbing; user-select: none; }
   .flow { --font-pill: var(--font-caption); --font-pill-inside-pill: var(--font-extra-small); position: relative; box-sizing: border-box; width: max-content; min-width: 100%; height: 100%; min-height: 260px; padding: var(--gap-large);
@@ -609,44 +575,6 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .flow.opening .flow-box { animation: flow-in .35s ease-out backwards; animation-delay: calc(var(--column) * 110ms); } .flow.opening > svg { animation: flow-in .5s ease-out .85s backwards; }
   @keyframes flow-in { from { opacity: 0; } }
   @media (prefers-reduced-motion: reduce) { .flow, .flow * { animation: none !important; } }
-  .spin { width: 12px; height: 12px; border: 2px solid #c7d6e6; border-top-color: var(--accent); border-radius: 50%; animation: spin 0.9s linear infinite; flex: none; margin-top: 1px; }
-  @keyframes spin { to { transform: rotate(360deg); } }
-  .score { display: grid; grid-template-columns: 72px 160px auto minmax(0, 1fr); column-gap: var(--gap-medium); align-items: center; font-size: var(--font-label); line-height: 1.15; }
-  .score .bar { height: 9px; background: var(--tint); border-radius: var(--corner-radius); }
-  .score .bar span { display: block; height: 100%; background: var(--button); border-radius: var(--corner-radius); }
-  .score .tpill { max-width: 420px; }
-  .score .numbers { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .score .equation { grid-column: 2 / span 3; font-size: var(--font-label); color: var(--panel-quiet); margin-bottom: var(--gap-small); user-select: text; }
-  .score .equation .total { font-weight: 400; font-size: var(--font-body); color: var(--panel-ink); }
-  /* A prompt of several Prompt Chunks shows its math: a column of scores for each chunk, the sum last, the chunk a memory was packed for in bold. */
-  .chunk-math { display: grid; grid-template-columns: fit-content(560px) repeat(var(--prompt-chunks), auto) auto; justify-content: start; column-gap: var(--gap-medium); row-gap: var(--gap-small); align-items: center; font-size: var(--font-label); line-height: 1.15; }
-  .chunk-math .said { grid-column: 1 / -1; color: var(--panel-ink); font-weight: 600; margin-top: var(--gap-small); }
-  .chunk-math .tpill { max-width: 560px; justify-self: start; }
-  .chunk-math > .tpill { grid-column: 1; } .chunk-math .heading { align-self: end; } .chunk-math .heading.each { width: min-content; justify-self: end; }
-  /* What matched a memory, in the column past its Sum; on a phone, beneath its scores and named there, since no heading stands over it. */
-  /* As wide as its columns at least, so one too wide for its box is scrolled to rather than squeezed. */
-  .chunk-math { grid-auto-columns: minmax(180px, auto); min-width: min-content; }
-  .chunk-math .reason { grid-column: calc(var(--prompt-chunks) + 3); justify-self: start; color: var(--panel-ink); overflow-wrap: anywhere; }
-  .chunk-math .reason.named { align-self: end; color: var(--panel-quiet); }
-  @container packed (max-width: 700px) {
-    .chunk-math { min-width: 0; } .chunk-math .reason { grid-column: 1 / -1; } .chunk-math .reason.named { display: none; }
-    .chunk-math .reason::before { content: "Match Reason: "; color: var(--panel-quiet); }
-  }
-  .chunk-math .number { text-align: right; color: var(--panel-quiet); font-variant-numeric: tabular-nums; }
-  .chunk-math .number.own { color: var(--panel-ink); font-weight: 600; }
-  .chunk-math .number.sum { color: var(--panel-ink); border-left: var(--outline); padding-left: var(--gap-medium); }
-  .chunk-math .heading { text-align: right; color: var(--panel-quiet); }
-  @media (max-width: 700px) { .tpill.half { max-width: 100%; } }
-  /* In half a page or on a phone a memory has its own line and its scores the next, going on to another when there are many, headings and scores alike. */
-  @container packed (max-width: 700px) {
-    .chunk-math { grid-template-columns: repeat(auto-fill, 50px); column-gap: var(--gap-small); }
-    .chunk-math > .tpill { grid-column: 1 / -1; max-width: 100%; } .chunk-math > span:empty:first-child { display: none; }
-    .chunk-math .number.sum { padding-left: 0; }
-  }
-  /* Up to three Prompt Chunks leave room beside the score in half a desk, so what matched keeps its place there. */
-  @container packed (min-width: 421px) and (max-width: 700px) {
-    .chunk-math.few .reason { grid-column: calc(var(--prompt-chunks) + 2) / -1; padding-left: var(--gap-small); } .chunk-math.few .reason.named { display: block; } .chunk-math.few .reason::before { content: none; }
-  }
   .timeline { background: var(--field); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); display: flex; align-items: flex-start; min-width: 0; }
   .timeline .stretch { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .timeline .lane { position: relative; height: 16px; }
@@ -657,11 +585,9 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .timeline .break { width: 52px; flex: none; display: flex; flex-direction: column; align-items: center; font-size: var(--font-caption); color: var(--panel-quiet); }
   .timeline .legend { align-self: center; margin-top: 2px; }
   .turn .lanes .label { height: 16px; padding-top: 3px; box-sizing: border-box; margin-top: 0; }
-  .turn .footer { display: flex; flex-wrap: wrap; gap: var(--gap-small); margin: var(--gap-small) 0 0 120px; }
-  /* What hangs, a time, a badge or an i, sits half over the bottom right corner of what it belongs to, so it takes no room inside. */
-  .turn .when, .badge-hang, .std[data-information] { position: absolute; right: -5px; bottom: -9px; z-index: 1; border-radius: var(--corner-radius); } .turn .when, .badge-hang { background: var(--field); } .badge-hang { display: flex; }
+  /* What hangs, a badge or an i, sits half over the bottom right corner of what it belongs to, so it takes no room inside. */
+  .badge-hang, .std[data-information] { position: absolute; right: -5px; bottom: -9px; z-index: 1; border-radius: var(--corner-radius); } .badge-hang { background: var(--field); } .badge-hang { display: flex; }
   .page, .pill:has(> .std[data-information]) { position: relative; } .page > .std[data-information] { right: -9px; }
-  .turn .when span { display: inline-block; font-size: var(--font-label); padding: 0 var(--gap-small) 1px; border-radius: var(--corner-radius); color: var(--panel-quiet); border: var(--outline); }
   .graph-page { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: var(--gap-medium); background: #0b1622; border-radius: var(--corner-radius); padding: var(--gap-medium); }
   .graph-page.collapsed { grid-template-columns: minmax(0, 1fr) 40px; }
   .graph-stage { position: relative; min-height: 0; }
@@ -705,7 +631,6 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .hf-pop .hf-list { max-height: 360px; overflow-y: auto; display: flex; flex-direction: column; gap: var(--gap-small); font-size: var(--font-body); }
   .press-menu .hf-option { font-size: var(--font-control); padding: 3px var(--gap-medium); cursor: pointer; border-radius: var(--corner-radius); } .press-menu .hf-option:hover { background: var(--chosen); }
   .data-table .dim { color: var(--panel-quiet); }
-  .data-table .link-cell { color: var(--button); cursor: pointer; }
   .data-table .mono { font-family: Consolas, monospace; }
   /* A list beside the one row it opens, read as the tool writes it. */
   .split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--gap-medium); min-height: 0; }
@@ -1005,7 +930,6 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   #notes { font-size: var(--font-body); color: var(--panel-quiet); margin: 0; }
   .popover { position: fixed; top: 52px; right: 24px; width: 380px; max-height: 70vh; overflow: auto; z-index: 10; background: var(--field); color: var(--control-ink); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-medium) var(--gap-medium); box-shadow: 0 6px 24px rgba(0,0,0,.35); }
   .popover > .panel-title { display: flex; justify-content: space-between; align-items: center; gap: var(--gap-small); }
-  .popover.sources { width: 560px; }
   /* What an i opens, in the popup: wide over the page on a desk, the whole window on a phone. */
   .information { box-sizing: border-box; width: min(1280px, 92vw); background: var(--field); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-large); display: flex; flex-direction: column; gap: var(--gap-medium); }
   .information-heading { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-medium); font-size: var(--font-panel-heading); } .information a { color: var(--link); font-size: var(--font-label); }
@@ -1019,8 +943,6 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .rule-row { display: grid; grid-template-columns: minmax(0, 5fr) 20px minmax(0, 5fr) 20px minmax(0, 6fr); gap: var(--gap-small); align-items: center; } .rule-sides { color: var(--panel-quiet); font-size: var(--font-label); } .rule-way { text-align: center; color: var(--panel-quiet); }
   .rule-cell { border: 1px solid var(--panel-quiet); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); white-space: pre-line; overflow-wrap: anywhere; } .rule-cell.left-out { border-style: dashed; color: var(--panel-quiet); }
   .rule-ends { border-top: 1px solid var(--panel-line); padding-top: var(--gap-medium); }
-  .popover.sources .dim { color: var(--panel-quiet); }
-  .popover.sources .source { padding: var(--gap-small) 0; border-top: 1px solid var(--panel-line); white-space: pre-wrap; }
   /* A table: AG Grid Community, every table on the web drawn through dataTable, its headings its filters as the desktop's HeaderFilter is. */
   .data-table { height: 100%; }
   /* When the page last read Eve, ghost text at the foot of every page, the same way on each. */
@@ -1028,12 +950,12 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   /* eve's goal under her mark, as the owner set it; a goal to argue over time, so it is one line of the page and nothing reads it. */
   #nav .motto { font-size: var(--font-body); color: var(--ink-strong); text-align: center; white-space: normal; max-width: 140px; margin: 0 auto var(--gap-medium); }
   /* A box on Surface takes Surface's ink, even inside a blue box whose words are white, so its words follow Dark or Light. */
-  .test-box, .turn .value, .tpill, .pill, .timeline, .turn .when, .hf-pop, tr.chosen td, .log-detail, .badge-hang, .qs-row, .widget-picker,
+  .test-box, .tpill, .pill, .timeline, .hf-pop, tr.chosen td, .log-detail, .badge-hang, .qs-row, .widget-picker,
   .subject-head, .white-box, .prompt-box, .words-frame, .add-box, .answer-card .bubble {
     --panel-ink: var(--surface-ink); --panel-quiet: var(--surface-quiet); --panel-line: var(--control-line); color: var(--panel-ink);
   }
   /* A pale box keeps the dark ink in Dark and Light alike, since its own colour does not change with them. */
-  .tier-Transcripts, .tier-Silver, .tier-Gold, .tpill.packed-instruction, .tpill.packed-chunk, .tpill.packed-conversation, .tpill.packed-prompt, .tpill.copied, .location-pill, .exclusion-area.excluded,
+  .tier-Silver, .tier-Gold, .tpill.packed-instruction, .tpill.packed-chunk, .tpill.packed-conversation, .tpill.packed-prompt, .tpill.copied, .location-pill, .exclusion-area.excluded,
   .exclusion-area.proposed, .contest-box, .callout, .instruction-card, .rules .match {
     --panel-ink: #1b2738; --panel-quiet: #5b6b80; --panel-line: var(--control-line); --link: #0f4c93; color: var(--panel-ink);
   }
@@ -1079,8 +1001,6 @@ __BORROWED__
 <body>
 <header><div class="left"><span data-button="menuButton"></span><div class="brand"><div class="name"><h1>eve</h1></div><div class="build"><span data-button="buildLink"></span><span id="headerUpdated"></span></div></div></div><div class="corner"><div class="who"><span data-button="person"></span></div></div></header>
 <div id="personMenu" class="popover menu" hidden><span data-button="signOut"></span></div>
-<div id="chunkSourcesPopover" class="popover sources" hidden><div class="panel-title"><span>Sources</span><span data-button="chunkSourcesClose"></span></div><div id="chunkSourcesList"></div></div>
-<div id="whyPopover" class="popover sources" hidden><div class="panel-title"><span>Why</span><span data-button="whyClose"></span></div><div id="whyList"></div></div>
 <div id="whatsNewPopover" class="popover" hidden><div class="panel-title"><span>What's New</span><span data-button="whatsNewClose"></span></div><div id="whatsNewList"></div></div>
 <main>
   <div id="signedOut" hidden>
@@ -1240,23 +1160,10 @@ __BORROWED__
     </section>
     <section id="page-memory" class="page" hidden>
       <div data-tabs="memoryTabs"></div>
-      <div class="tier-pills" id="tierPills"></div>
-      <div class="page-part fill" id="opTranscripts" hidden>
-        <div class="toolbar">
-          <span data-button="turnCopy"></span>
-          <span data-refresh="turnRefresh" data-what="the transcripts"></span>
-          <span data-filter="turnSearch"></span>
-        </div>
-        <div class="fill scroll" id="turnView"></div>
-        <div class="table-footer"><span class="status" id="turnStatus"></span><span data-switch="turnAuto"></span><span data-pager="turn"></span></div>
-      </div>
-      <div class="page-part fill" id="opChunks" hidden>
-        <div class="toolbar">
-          <span data-button="chunksCopy"></span>
-          <span data-refresh="chunksRefresh" data-what="these memories"></span>
-        </div>
-        <div class="chunk-table fill" id="chunksTableFrame"><div class="panel fill" id="chunksTable"></div></div>
-        <div class="table-footer"><span class="status" id="chunksStatus"></span><span data-pager="chunks"></span></div>
+      <div class="page-part fill" id="opRaw" hidden>
+        <div class="toolbar"><span data-filter="rawSearch"></span><span data-refresh="rawRefresh" data-what="the transcripts"></span></div>
+        <div class="panel fill scroll" id="rawList"></div>
+        <div class="table-footer"><span class="status" id="rawStatus"></span><span data-pager="raw"></span></div>
       </div>
       <div class="page-part fill" id="opSpike" hidden>
         <div class="fill flow-view" id="statisticsView" hidden></div><div class="fill flow-view" id="spikeView"></div>
@@ -4241,16 +4148,30 @@ const RULE_PICTURES = {
       ["juniper\ncollie", "a collie is a kind of dog, not her name", "stay apart", false],
       ["alex\nalexander", "close, but two people", "stay apart", false],
       ["vet\ndr. moss", "likely, and never said outright", "stay apart, and listed for you to say", false]],
-    ends: ["The thing itself", "A wrong join mixes two people's memories and nobody sees it, so it joins only what was plainly said. This is where Gold chunks land: the subject is the node, and each topic is one of its attributes."] }
+    ends: ["The thing itself", "A wrong join mixes two people's memories and nobody sees it, so it joins only what was plainly said. This is where Gold chunks land: the subject is the node, and each topic is one of its attributes."] },
+  // Not a tier of its own but what two of them do to Bronze, so it opens from the i of each. What is in force is said by the name of its switch, never as on or off, since a press changes that.
+  "Quality Cop": {
+    tier: "Silver", of: ["Silver Chunk", "Silver Node"],
+    says: "What Silver turns down, Bronze stops remembering.", facts: [["Checks", "each word, and each line a memory is made of"], ["Turned Down", "not matched, not pulled, not on the graph"]], columns: ["bronze chunk id", "transcript id", "reason"],
+    sides: ["Bronze", "What Silver says", "What becomes of it"], from: "Bronze", rows: [
+      ["Alex says Biscuit runs the bank.", "**{Find}**: a joke", "turned down: joke", false],
+      ["Alex is waiting for the kettle.", "**{Find}**: true only that minute", "turned down: momentary", false],
+      ["Alex says okay, that works.", "**{Find}**: nothing to remember", "turned down: worth nothing", false],
+      ["Eve thinks the vet may have moved.", "**{Find}**: a guess", "turned down: guess", false],
+      ["Alex says they are going in June.", "nobody can tell who \"they\" are, and it is still refused once **{Rewrite}** has tried", "turned down: missing key fact", false],
+      ["fall, in \"let an acorn fall\"", "**{Judge Words}**: something done, and no thing", "turned down in that one message; fall the season stays", false],
+      ["Alex plans to fix the fence on Saturday.", "a first try said he had fixed it, and was refused; **{Rewrite}** put it right", "stays, with a Silver memory made of it", true],
+      ["Alex asked if the vet is open on Friday.", "a question, but a memory Silver kept stands on it too", "stays", true]],
+    ends: ["Nothing is deleted", "The line stays in the transcript with the reason beside it, struck through on Chunk Creation or Node Creation, and it comes back when its message is read again and passes. A line Silver says nothing of stays. A word leaves at once; a line leaves while Leave Out What Silver Dropped or Leave Out What Silver Refused is on, under Settings, Packing."] }
 };
-// A drawing is one of the rules above by its tier's name, or a page of eveDiagram.drawio by its own.
+// A drawing is one of the rules above by its tier's name, or a page of eveDiagram.drawio by its own. One that tells of several tiers opens beside each one's own.
 const INFORMATION = {
-  ...Object.fromEntries(Object.keys(RULE_PICTURES).map(name => [name, { heading: `${name} Rules`, pictures: [name], more: "Read Me" }])),
+  ...Object.fromEntries(Object.keys(RULE_PICTURES).filter(name => !RULE_PICTURES[name].of).map(name => [name, { heading: `${name} Rules`, pictures: [name, ...Object.keys(RULE_PICTURES).filter(other => (RULE_PICTURES[other].of || []).includes(name))], more: "Read Me" }])),
   "Statistics": { heading: "Statistics", words: "One turn, start to end: how your prompt was answered across the middle, the memories made of it above, and the things it named below. Each tier lists its prompts in the order they run, each with how long a call takes and what comes of it. Press a box on the page to see it in detail.", pictures: ["recall rule set"], more: "Read Me" },
   "Prompt-Response": { heading: "Prompt-Response", words: "How the turn was answered: what was found in memory, how each piece scored, and what was packed for the model that answered.", pictures: ["one prompt", "enrich"], more: "eve-functions" },
-  "Chunk Creation": { heading: "Chunk Creation", words: "A chunk is one memory in a sentence or two. Bronze cuts what was said into pieces, Silver keeps what is worth a month and puts it right, and Gold holds the facts of your own life, said once or many times, one for each side of each thing.", pictures: ["Bronze Chunk", "Silver Chunk", "Gold Chunk"], more: "Read Me" },
-  "Node Creation": { heading: "Node Creation", words: "A node is one thing you talk about: a person, a place, a pet. Bronze picks out the words, Silver leaves out what names no thing, and Gold puts every name for one thing together.", pictures: ["Bronze Node", "Silver Node", "Gold Node"], more: "Read Me" },
-  "Raw": { heading: "Raw", words: "Each turn as it is kept, and every memory by its tier. The drawing is one message on its way from your chat to eve and back.", pictures: ["one call"], more: "eve-functions" },
+  "Chunk Creation": { heading: "Chunk Creation", words: "A chunk is one memory in a sentence or two. Bronze cuts what was said into pieces, Silver keeps what is worth a month, puts it right and turns down what is not, and Gold holds the facts of your own life, said once or many times, one for each side of each thing.", pictures: ["Bronze Chunk", "Silver Chunk", "Quality Cop", "Gold Chunk"], more: "Read Me" },
+  "Node Creation": { heading: "Node Creation", words: "A node is one thing you talk about: a person, a place, a pet. Bronze picks out the words, Silver leaves out what names no thing, and Gold puts every name for one thing together.", pictures: ["Bronze Node", "Silver Node", "Quality Cop", "Gold Node"], more: "Read Me" },
+  "Raw": { heading: "Raw", words: "Everything ever said, newest first. Type words in any order to find the transcripts that hold all of them, in what you said, what was answered, what was pasted or any memory made from it. Put words in quotation marks to find them just as they stand. Type a day, such as December 22, to find that day. Press one to read it whole.", pictures: ["one call"], more: "eve-functions" },
   "Prompts": { heading: "Prompts", words: "Every prompt eve sends to a model, and where each one runs as a turn is answered and remembered.", pictures: ["prompted"], more: "eve-functions" },
   "Users": { heading: "Who May Use eve", words: "Which parts of eve are on the internet, which are private, and what checks each call.", pictures: ["mcp"], more: "Read Me" },
   "Queue": { heading: "Queue", words: "What eve is working on and what waits, most important first. The drawings are how something you ask for goes live, and who does the work.", pictures: ["a request's road", "the team"], more: "Rules" },
@@ -4273,11 +4194,11 @@ function placeTabInformation(barId, tab) {
 
 // The rules of one tier: its box, with the prompts it runs, and a row for each example. Prompts not read yet, or that could not be, say so in their place.
 function ruleDrawing(name, prompts, waits) {
-  const picture = RULE_PICTURES[name], tier = name.split(" ")[0], called = words => words.replace(/\{([^}]+)\}/g, (_, key) => ((prompts || []).find(prompt => prompt.key === key) || { name: key }).name);
-  const own = (prompts || []).filter(prompt => (prompt.tier || prompt.group) === name && prompt.inUse !== false && !prompt.paused).map(prompt => prompt.name);
+  const picture = RULE_PICTURES[name], tier = picture.tier || name.split(" ")[0], tiers = picture.of || [name], called = words => words.replace(/\{([^}]+)\}/g, (_, key) => ((prompts || []).find(prompt => prompt.key === key) || { name: key }).name);
+  const own = (prompts || []).filter(prompt => tiers.includes(prompt.tier || prompt.group) && prompt.inUse !== false && !prompt.paused).map(prompt => prompt.name);
   const lines = (heading, all) => `<div class="rule-lines"><b>${heading}</b>${all.map(line => `<div>${escapeText(line)}</div>`).join("")}</div>`;
   const cell = (words, metal) => `<div class="rule-cell${metal ? " tier-line-" + metal : ""}">${boldMarkdown(words)}</div>`;
-  return `<div class="rule-picture"><div class="rule-box tier-line-${tier}"><div class="rule-title"><span>${name.split(" ")[1]}</span>${tierBadge(tier)}</div>`
+  return `<div class="rule-picture"><div class="rule-box tier-line-${tier}"><div class="rule-title"><span>${picture.of ? name : name.split(" ")[1]}</span>${tierBadge(tier)}</div>`
     + picture.facts.map(([fact, value]) => lines(fact, [value])).join("")
     + lines("Prompts", !prompts ? [waits || "Reading"] : own.length ? own.map((prompt, at) => `${at + 1}. ${prompt}`) : ["None"]) + lines("Columns", picture.columns.map(column => "+ " + column)) + `</div>`
     + `<div class="rule-rows"><div class="rule-says">${escapeText(picture.says)}</div>${picture.said ? `<div class="rule-said">“${escapeText(picture.said)}”</div>` : ""}`
@@ -4535,11 +4456,9 @@ async function runEvaluation(id) {
   } catch (error) { sayFailed($("evaluationsStatus"), "The run did not start, press Run again", error); }
 }
 
-// Operational: what memory holds, each tab drawn as the desktop drew it. Raw shows one turn whole through get_transcript_turn; Graph, a page of
-// its own since it joins every kind of memory, draws the desktop's own graph page in a frame, fed by get_graph_drawing, and reads a pressed node or edge through get_graph_selection;
-// Raw holds every tier of memory as a row of pills, the turns under Transcripts and each chunk tier's table under its own; the tier tables
-// and Cache are filtered from their headings and paged from their footers.
-// Statistics draws what every turn comes to and each prompt's own numbers, Recall, Chunks and Nodes one turn, each its own way, and Raw is the turn as it is kept. A link from before the tabs had these names still opens its own.
+// Operational: what memory holds, each tab drawn as the desktop drew it. Graph, a page of its own since it joins every kind of memory, draws the desktop's own graph page in a frame, fed by get_graph_drawing, and reads a pressed node or edge through get_graph_selection;
+// Cache is filtered from its headings and paged from its footer.
+// Statistics draws what every turn comes to and each prompt's own numbers, Recall, Chunks and Nodes one turn, each its own way, and Raw finds any of them by what was said. A link from before the tabs had these names still opens its own.
 const FLOW_TABS = { recall: "recall", chunks: "chunk", nodes: "node" }, OLD_TABS = { transcripts: "raw", spike: "statistics", everything: "statistics", rules: "statistics" };
 let operationalTab = "statistics";
 
@@ -4548,10 +4467,7 @@ function openOperationalTab(tab) {
   operationalTab = tab === "cache" || tab === "raw" || FLOW_TABS[tab] ? tab : "statistics";
   tab = operationalTab;
   showTab("memoryTabs", tab, {});
-  const tiers = tab === "raw";
-  $("tierPills").hidden = !tiers;
-  $("opTranscripts").hidden = !tiers || chunksTier !== "Transcripts";
-  $("opChunks").hidden = !tiers || chunksTier === "Transcripts";
+  $("opRaw").hidden = tab !== "raw";
   $("opCache").hidden = tab !== "cache";
   const statistics = tab === "statistics";
   $("opSpike").hidden = !FLOW_TABS[tab] && !statistics;
@@ -4566,9 +4482,9 @@ function openOperationalTab(tab) {
 
 function loadOperational() {
   if (operationalTab === "raw") {
-    drawTierPills();
-    if (chunksTier === "Transcripts") { loadTierCounts(); return loadTurn(); }
-    return loadChunks();
+    // A finger would be given its keyboard over the list, so there the box waits to be pressed.
+    if (!matchMedia("(pointer: coarse)").matches) $("rawSearch").focus();
+    return loadRaw();
   }
   if (operationalTab === "statistics") return loadStatistics();
   if (FLOW_TABS[operationalTab]) { spikeFlow = FLOW_TABS[operationalTab]; return loadSpike(); }
@@ -4579,53 +4495,24 @@ function loadOperational() {
 const boldMarkdown = text => escapeText(text).replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
 const turnWhen = iso => formatWhen(iso);
 // A pill pressed copies its whole words, which its width may have cut short; its hover says what it is and where it came from.
-const textPill = (text, half, role) => `<span class="pill pill-fit tpill${half ? " half" : ""}${role ? " packed-" + role : ""}" data-copy="${escapeText(text)}" title="${escapeText(text)}\n\nPress to copy"><span class="words">${escapeText(text)}</span></span>`;
+const textPill = text => `<span class="pill pill-fit tpill" data-copy="${escapeText(text)}" title="${escapeText(text)}\n\nPress to copy"><span class="words">${escapeText(text)}</span></span>`;
 // Each kind's pastel, by name, a chunk's and a word's alike; one not named here stays near white.
 const KIND_PASTELS = { statement: "blue", preference: "pink", opinion: "lavender", plan: "green", question: "yellow", figurative: "orange", joke: "orange", noun: "yellow", name: "peach", location: "teal", verb: "green", adjective: "lavender", instruction: "blue", transcript: "lavender" };
 const kindBadge = kind => !kind ? "" : `<span class="pill kindbox${KIND_PASTELS[kind] ? " kind-" + KIND_PASTELS[kind] : ""}">${escapeText(kind)}</span>`;
 const tierBadge = tier => tier ? `<span class="pill kindbox tier-${escapeText(tier)}">${escapeText(tier)}</span>` : "";
-// Whom a packed instruction was written for: all, the person by their short name, or one of eve's own by its name; none is drawn where it is not known.
-const instructionPill = (text, whose) => whose ? kindPill(text, whose === "me" ? queueMe() : whose, { half: true, role: "instruction" }) : textPill(text, true, "instruction");
-// The one pill of a chunk or a word with its badges. Of its options, role is its part of a Packed Prompt, and why, a packed memory's place, has a press
-// open its why instead of copying its words; whole shows every word where it stands, half cuts it at half a line.
+// The one pill of a chunk or a word with its badges. Of its options, role is its part of a Packed Prompt, and whole shows every word where it stands.
 function kindPill(words, kind, options = {}) {
-  const { tip, bold, half, whole, role, tier, why } = options, opens = why !== undefined, said = escapeText(words);
-  return `<span class="pill pill-fit tpill kind${half ? " half" : ""}${whole ? " whole" : ""}${role ? " packed-" + role : ""}" ${opens ? `data-why="${why}"` : `data-copy="${said}"`} title="${said}${tip ? "\n\n" + escapeText(tip) : ""}\n\n${opens ? "Press for why" : "Press to copy"}">`
+  const { tip, bold, whole, role, tier } = options, said = escapeText(words);
+  return `<span class="pill pill-fit tpill kind${whole ? " whole" : ""}${role ? " packed-" + role : ""}" data-copy="${said}" title="${said}${tip ? "\n\n" + escapeText(tip) : ""}\n\nPress to copy">`
     + `<span class="words">${bold ? `<b>${said}</b>` : said}</span>${kindBadge(kind)}${tierBadge(tier)}</span>`;
 }
 // A legend in its one pill, each entry a color and its name.
 const legendPill = entries => `<div class="legend">${entries.map(([color, name]) => `<span><i style="background:${color}"></i>${escapeText(name)}</span>`).join("")}</div>`;
-// A packed memory's pill carries its own why: resting on it shows the why as its tooltip, and pressing it opens the same why until Close is pressed.
-const whyTip = why => why ? `${why.name}: ${why.numbers}${why.matchReason ? "\nMatch Reason: " + why.matchReason : ""}${why.equation && why.equation.formula ? "\n" + why.equation.formula + " = " + why.equation.score : ""}` : "";
-const packedPill = (memory, index, role) => kindPill(memory.chunk, memory.kind, { tip: whyTip(memory.why), role, tier: memory.why && memory.why.tier, why: index });
-document.addEventListener("click", event => {
-  const pill = event.target.closest && event.target.closest(".tpill[data-why]");
-  if (!pill || !turnShown) return;
-  const memory = turnShown.packed.memories[Number(pill.dataset.why)];
-  if (!memory) return;
-  $("whyList").innerHTML = `<div class="turn-why"><div class="text">${escapeText(memory.tip)}</div>${memory.why ? turnScores([memory.why]) : `<div class="text missing">${escapeText(turnShown.packed.why)}</div>`}</div>`;
-  $("whyPopover").hidden = false;
-});
 document.addEventListener("click", async event => {
   const pill = event.target.closest && event.target.closest(".tpill[data-copy]");
   if (!pill) return;
   try { await navigator.clipboard.writeText(pill.dataset.copy); pill.classList.add("copied"); setTimeout(() => pill.classList.remove("copied"), 900); } catch (error) { }
 });
-
-// One labelled section: its label at the left on the blue, its box at the right, three lines of it in view and the rest scrolled to, with what stays beside them.
-function turnSection(label, sub, inner, beside = "") {
-  return `<div class="label${sub ? " sub" : ""}">${escapeText(label)}</div><div class="value"><div class="lines">${inner}</div>${beside}</div>`;
-}
-
-// The prompt the parse read, each word the spelling pass changed in bold and pressed for its small menu, where what was typed joins the person's own
-// dictionary; otherwise why there is none.
-function turnCorrected(corrected) {
-  if (corrected.state) return `<div class="text missing">${escapeText(corrected.state)}</div>`;
-  return `<div class="text" title="${escapeText(corrected.fixes.join("\n"))}">${corrected.parts.map(part => part.changed ? buttonPrimitive({ words: part.text, quiet: true, data: { typed: typedAs(corrected.fixes, part.text) } }) : escapeText(part.text)).join("")}</div>`;
-}
-
-// What a corrected word was typed as, from the changes as they are kept, "taht → that".
-const typedAs = (fixes, word) => (fixes.map(fix => fix.split(" \u2192 ")).find(([, to]) => to === word) || [""])[0];
 
 // A corrected word pressed offers what was typed for the dictionary, beside the word; said there, since the row keeps what this turn's parse read.
 document.addEventListener("click", event => {
@@ -4644,91 +4531,6 @@ document.addEventListener("click", event => {
     catch (error) { menu.innerHTML = `<div class="dim" title="${escapeText(error.message)}">Could not be saved, press the word to try again</div>`; }
   };
 }, true);
-
-// Matched, each parsed word with its nodes, and Pulled, each matched node with its chunks, both as recall kept them; or the plain words for why there is none.
-const pathLine = (words, head, pills) => `<div class="path-line" data-words="${words.join(" ")}">${head}<div class="pills">${pills}</div></div>`;
-const PATH_CHUNKS_SHOWN = 3;
-
-function turnMatched(path) {
-  if (path.state) return `<div class="text missing">${escapeText(path.state)}</div>`;
-  if (!path.matched.length) return `<div class="text missing">No nouns or locations to match</div>`;
-  return `<div class="path">${path.matched.map((word, index) => pathLine([index],
-    `<span class="pill pill-fit tpill" data-word="${index}" title="${escapeText(word.word)}\n\nPress to follow it alone"><span class="words">${escapeText(word.word)}</span></span>`,
-    word.nodes.length ? word.nodes.map(node => kindPill(node.node, node.score, { tier: node.tier, tip: "How close it came to " + word.word })).join("") : `<div class="text missing">No node close enough</div>`)).join("")}</div>`;
-}
-
-function turnPulled(path) {
-  if (path.state) return `<div class="text missing">${escapeText(path.state)}</div>`;
-  if (!path.pulled.length) return `<div class="text missing">No node to pull from</div>`;
-  const pill = chunk => kindPill(chunk.words, chunk.score, { tier: chunk.tier, half: true, tip: "How close it came to the prompt" });
-  return `<div class="path pulled">${path.pulled.map(pull => {
-    const more = pull.count - PATH_CHUNKS_SHOWN, unkept = pull.count - pull.chunks.length;
-    return pathLine(pull.words, kindPill(pull.node, "", { tier: pull.tier, tip: "A matched node" }),
-      (pull.chunks.length ? pull.chunks.slice(0, PATH_CHUNKS_SHOWN).map(pill).join("") : `<div class="text missing">No chunks</div>`)
-      + (more > 0 && pull.chunks.length ? expandPrimitive(`More (${more.toLocaleString()})`, `<div class="pills">${pull.chunks.slice(PATH_CHUNKS_SHOWN).map(pill).join("")}</div>`
-        + (unkept > 0 ? `<div class="text missing">${unkept.toLocaleString()} further off, counted and not kept</div>` : ""), { className: "not-packed" }) : ""));
-  }).join("")}</div>`;
-}
-
-// The word pressed, kept through the newest turn's own refreshing and let go when another turn is shown or it is pressed again.
-let wordFollowed = null;
-function followWord(turn) {
-  turn.querySelectorAll(".path-line").forEach(line => line.classList.toggle("unlit", wordFollowed !== null && !line.dataset.words.split(" ").includes(wordFollowed)));
-}
-document.addEventListener("click", event => {
-  const pill = event.target.closest && event.target.closest(".tpill[data-word]");
-  if (!pill) return;
-  wordFollowed = pill.dataset.word === wordFollowed ? null : pill.dataset.word;
-  followWord(pill.closest(".turn"));
-  // What the word led to may be past Pulled's three lines, so its box goes to it.
-  const led = wordFollowed !== null && pill.closest(".turn").querySelector(".path.pulled .path-line:not(.unlit)");
-  if (led) led.scrollIntoView({ block: "nearest" });
-});
-
-// A side reads top to bottom as the Recall Rule Set does: its text, Corrected on the Prompt, Chunked, its Bronze then the Silver and Gold made from them, and Parsed; the Prompt goes on to Matched, Pulled and Packed.
-function turnSide(side, label, response, path, packed, legend) {
-  const entities = side.entities.length
-    ? `<div class="pills">${side.entities.map(entity => kindPill(entity.entity, entity.kind, { tip: entity.tip, bold: true })).join("")}</div>`
-    : `<div class="text missing">No nouns or locations found</div>`;
-  const chunks = (side.chunksSpinning ? `<div class="spin"></div>` : "") + (side.chunks.length
-    ? `<div class="pills">${side.chunks.map(chunk => kindPill(chunk.chunk, chunk.kind, { tip: chunk.tip, half: true, tier: chunk.tier })).join("")}</div>`
-    : `<div class="text missing">${escapeText(side.chunksText)}</div>`);
-  return turnSection(label, false, `<div class="text${response ? " response" : ""}">${escapeText(side.text)}</div>`, side.vector ? `<div class="vector" title="Its vector's first numbers, or pending until it is made">${escapeText(side.vector)}</div>` : "")
-    + (side.corrected ? turnSection("└ Corrected", true, turnCorrected(side.corrected)) : "")
-    + turnSection(side.chunksLabel, true, chunks)
-    + turnSection("└ Parsed", true, entities)
-    + (path ? turnSection("└ Matched", true, turnMatched(path)) + turnSection("└ Pulled", true, turnPulled(path)) : "")
-    + (packed ? turnSection("└ Packed", true, packed, legend) : "");
-}
-
-function turnScores(scores) {
-  return scores.map(score => {
-    const equation = score.equation ? `<div class="equation">${score.equation.labelled
-      ? `<b>Words (W) </b>${escapeText(score.equation.words)}<b>  |  Meaning (M) </b>${escapeText(score.equation.meaning)}<b>  |  Score (S) </b>${escapeText(score.equation.formula)}`
-      : escapeText(score.equation.words)}<span class="total">${escapeText(score.equation.score)}</span></div>` : "";
-    return `<div class="score"><span>${escapeText(score.name)}</span><div class="bar"><span style="width:${score.share * 100}%"></span></div>`
-      + kindPill(score.pulled, score.kind, { tier: score.tier })
-      + `<span class="numbers">${escapeText(score.numbers)}</span>${score.matchReason ? `<div class="equation"><b>Match Reason </b>${escapeText(score.matchReason)}</div>` : ""}${equation}</div>`;
-  }).join("");
-}
-
-// The memories that just missed the Packed Prompt, collapsed until pressed; nothing when none did.
-const notPackedHtml = missed => !(missed || []).length ? "" : expandPrimitive(`Not Packed (${missed.length})`, missed.map(memory => `<div class="text">${memory.score.toFixed(2)} ${escapeText(memory.text)}: ${escapeText(memory.why)}</div>`).join(""), { className: "not-packed" });
-
-const packedIndex = (memory, memories) => memories.findIndex(packed => packed.chunk === memory.chunk);
-
-// Each Prompt Chunk on its own line, the memories packed for it under it, each with its score for every chunk, the one it was packed for and what
-// matched it; a turn packed while scores were added up shows their Sum instead. Each is the one pill it has on the page.
-function promptChunkMath(chunks, memories, role) {
-  const count = chunks.length;
-  const headings = `<span></span>${chunks.map(chunk => `<span class="heading each" title="${escapeText(chunk.text)}">Prompt Chunk&nbsp;${chunk.number}</span>`).join("")}<span class="heading number sum">${chunks.some(chunk => chunk.memories.some(memory => memory.summed)) ? "Sum" : "Score"}</span><span class="reason named">Match Reason</span>`;
-  const rows = chunks.map(chunk => `<div class="said">Prompt Chunk ${chunk.number}: ${escapeText(chunk.text)}</div>`
-    + (chunk.memories.length ? chunk.memories.map(memory => packedPill(memories[packedIndex(memory, memories)] || memory, packedIndex(memory, memories), role(memory))
-      + chunks.map((_, index) => `<span class="number${index + 1 === chunk.number ? " own" : ""}">${escapeText(memory.scores[index] ?? "")}</span>`).join("")
-      + `<span class="number sum">${escapeText(memory.sum)}</span><span class="reason">${escapeText(memory.matchReason || "")}</span>`).join("")
-      : `<div class="text missing" style="grid-column: 1 / -1">Nothing was packed for it</div>`)).join("");
-  return `<div class="chunk-math${count > 3 ? "" : " few"}" style="--prompt-chunks: ${count}">${headings}${rows}</div>`;
-}
 
 // The turn's clock as the desktop's chart drew it: each stretch at its own scale with the time between cut out, the lanes with Real-Time above
 // Async and the clock between them, each step in its colour where it ran, and under each stretch the legend of its steps in the order they ran.
@@ -4759,56 +4561,77 @@ function turnTimeline(timeline) {
 // The legend's words for each part of a Packed Prompt, in the order the parts are drawn.
 const PACKED_ROLE_NAMES = { instruction: "Instruction", chunk: "Chunk", conversation: "Conversation", prompt: "Prompt" };
 
-let turnPage = 0, turnMore = false, turnShown = null, turnTimer = null;
-
-// Into Memory's Transcripts by default, or into any widget that shows a turn.
 // Where a turn's time went, each lane's name beside it, as Transcripts and the Spike both show it.
 function turnTimes(timeline) {
   const lanes = `<div class="lanes" style="padding-top:6px">${timeline.rows.map((row, index) => `<div class="label"${index === 1 ? ' style="margin-top:13px"' : ""}>${escapeText(row.title)}</div>`).join("")}</div>`;
   return `<div class="sections">${lanes}${turnTimeline(timeline)}</div>`;
 }
 
-function drawTurn(turn, host) {
-  const into = host || $("turnView");
-  if (!host) {
-    // The same turn read again is left as it stands, so a box scrolled partway keeps its place.
-    if (turn && $("turnView").firstChild && JSON.stringify(turn) === JSON.stringify(turnShown)) return;
-    if (!turn || !turnShown || turn.exchangeId !== turnShown.exchangeId) wordFollowed = null;
-    turnShown = turn;
-  }
-  if (!turn) { into.innerHTML = `<div class="note">No transcripts recorded${!host && $("turnSearch").value.trim() ? " that hold that" : ""}.</div>`; return; }
-  const packed = turn.packed;
-  const memoryRole = memory => memory.kind === "conversation" ? "conversation" : "chunk";
-  const roles = [packed.instructions.length && "instruction", ...new Set(packed.memories.map(memoryRole)), packed.has && packed.text.trim() && "prompt"].filter(Boolean);
-  // A memory shown under its Prompt Chunk is not shown again above it.
-  const under = new Set((packed.promptChunks || []).flatMap(chunk => chunk.memories.map(memory => packedIndex(memory, packed.memories))));
-  const legend = roles.length ? legendPill(roles.map(role => [`var(--packed-${role})`, PACKED_ROLE_NAMES[role]])) : "";
-  const packedInner = `<div class="packed" title="${escapeText(packed.why)}">`
-    + `${packed.instructions.length ? `<div class="pills">${packed.instructions.map((text, index) => instructionPill(text, (packed.instructionsFor || [])[index])).join("")}</div>` : ""}`
-    + `${packed.memories.length ? `<div class="pills">${packed.memories.map((memory, index) => under.has(index) ? "" : packedPill(memory, index, memoryRole(memory))).join("")}</div>` : `<div class="text missing">${escapeText(packed.why)}</div>`}`
-    + `${packed.promptChunks && packed.promptChunks.length ? promptChunkMath(packed.promptChunks, packed.memories, memoryRole) : ""}`
-    + notPackedHtml(packed.notPacked)
-    + `${packed.text.trim() ? (packed.has ? `<div class="pills">${textPill(packed.text.trim(), false, "prompt")}</div>` : `<div class="text missing">${boldMarkdown(packed.text)}</div>`) : ""}</div>`;
-  into.innerHTML = `<div class="turn">${turn.headline ? `<div class="headline" title="From the prompt being complete to the answer reaching the person">${escapeText(turn.headline)}</div>` : ""}`
-    + `<div class="halves"><div class="sections">${turnSide(turn.prompt, "Prompt", false, turn.path, packedInner, legend)}</div><div class="sections">${turnSide(turn.response, "Response", true)}</div></div>`
-    + turnTimes(turn.timeline)
-    + (turn.footer.length ? `<div class="footer">${turn.footer.map(part => `<span class="pill pill-fit tpill"><b>${escapeText(part.header)}</b>: ${escapeText(part.value)}</span>`).join("")}</div>` : "")
-    + `<div class="when" title="When this was said"><span>◷ ${escapeText(turnWhen(turn.timestamp))}</span></div></div>`;
-  if (!host) followWord(into);
+// Raw: one search box over everything ever said, for finding the one transcript that is wanted. What is found is listed as text with the words looked for
+// marked, and one pressed opens whole in the popup, from where it is opened on the tabs that draw it.
+let rawPage = 0, rawMore = false, rawRows = [], rawWords = [];
+const rawFinds = words => words.length ? new RegExp(`(${[...words].sort((a, b) => b.length - a.length).map(word => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/['\u2019]/g, "['\u2019]")).join("|")})`, "giu") : null;
+const rawMarked = (text, words) => words.length ? String(text).split(rawFinds(words)).map((part, index) => index % 2 ? `<mark>${escapeText(part)}</mark>` : escapeText(part)).join("") : escapeText(text);
+// As much of a text as a row shows, from a little before the first word found in it where that is further on.
+const RAW_SHOWN = 400, RAW_BEFORE = 60;
+function rawPiece(text, words) {
+  const line = String(text || "").replace(/\s+/g, " ").trim(), at = words.length ? line.search(rawFinds(words)) : -1, from = at > 2 * RAW_BEFORE ? line.indexOf(" ", at - RAW_BEFORE) + 1 : 0;
+  return (from ? "… " : "") + rawMarked(line.slice(from, from + RAW_SHOWN), words) + (line.length > from + RAW_SHOWN ? " …" : "");
+}
+const rawParts = (row, words) => [["Prompt", row.Prompt], ["Pasted", row.Pasted && Number(row.PastedLength) > row.Pasted.length ? row.Pasted.trimEnd() + " …" : row.Pasted], ["Response", row.Response], ["Remembered", row.Remembered]].map(([name, text]) => [name, rawPiece(text, words)]).filter(([, piece]) => piece);
+const rawRow = (row, index, words) => `<div class="raw-row" role="button" tabindex="0" data-raw="${index}"><div class="raw-when">${escapeText(turnWhen(row.Timestamp))}</div><div class="raw-parts">`
+  + rawParts(row, words).map(([name, piece]) => `<div class="raw-side of-${name}">${name}</div><div class="raw-piece raw-${name}">${piece}</div>`).join("") + `</div></div>`;
+
+async function loadRaw() {
+  const search = $("rawSearch").value.trim();
+  await readPage($("rawStatus"), "the transcripts", async () => {
+    const answer = await callNewest("get_transcripts", { page: rawPage, search: search, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+    if (answer.message) return answer.message;
+    rawRows = answer.rows || []; rawWords = answer.words || []; rawMore = !!answer.more;
+    $("rawList").innerHTML = rawRows.length ? `<div class="alternating">${rawRows.map((row, index) => rawRow(row, index, rawWords)).join("")}</div>` : `<div class="note">${search ? "No transcript holds that" : "No transcripts yet"}</div>`;
+    $("rawList").scrollTop = 0;
+    $("rawNewer").disabled = rawPage === 0; $("rawOlder").disabled = !rawMore;
+    const first = rawPage * 50 + 1, total = Number(answer.total || 0).toLocaleString();
+    // A day is said as it was read, so one taken for a day by mistake is seen.
+    const day = answer.day ? `On ${formatDate(answer.day + "T12:00:00Z", "UTC")}` : "";
+    return [rawRows.length ? `${search ? "Found" : "Transcripts"}: ${first.toLocaleString()} to ${(first + rawRows.length - 1).toLocaleString()} of ${total}` : "Found: 0", day].filter(Boolean).join(" | ");
+  });
 }
 
-async function loadTurn(quiet) {
-  await readPage($("turnStatus"), "the transcript", async () => {
-    const answer = await callNewest("get_transcript_turn", { page: turnPage, search: $("turnSearch").value.trim() });
-    if (answer.message) return answer.message;
-    turnMore = !!answer.more;
-    drawTurn(answer.turn);
-    $("turnNewer").disabled = turnPage === 0; $("turnOlder").disabled = !turnMore;
-    return (answer.turn ? `Transcript ${(turnPage + 1).toLocaleString()}` : "No rows") + ($("turnSearch").value.trim() ? ` | Search: ${$("turnSearch").value.trim()}` : "");
-  }, quiet);
-  // Only the newest turn refreshes itself while the tab is open, since refreshing an older one would move it under the reader.
-  clearTimeout(turnTimer);
-  turnTimer = setTimeout(() => { if (switchOn($("turnAuto")) && turnPage === 0 && !$("opTranscripts").hidden && !$("page-memory").hidden) loadTurn(true); }, AUTO_REFRESH_MILLISECONDS);
+const rawWhole = row => [["Prompt", row.Prompt], ["Pasted", row.Pasted], ["Response", row.Response]].filter(([, text]) => text && text.trim());
+const rawCopied = row => [turnWhen(row.Timestamp), ...rawWhole(row).map(([name, text]) => `${name}:\n${text.trim()}`)].join("\n\n");
+// The tabs that draw one transcript, each by its name on the page's own row.
+const RAW_OPENS = ["recall", "chunks", "nodes"];
+async function openRaw(index) {
+  const words = rawWords, tabs = TABS.memoryTabs.filter(([tab]) => RAW_OPENS.includes(tab));
+  let row = rawRows[index];
+  if (!row) return;
+  const inside = openPopup(turnWhen(row.Timestamp), `<section class="information raw-whole"><div class="information-heading"><span>${escapeText(turnWhen(row.Timestamp))}</span></div>`
+    + `<div class="raw-keys">${buttonPrimitive({ words: "Copy", drawn: "copy", data: { rawcopy: "" } })}${row.TurnId ? tabs.map(([tab, name, icon]) => buttonPrimitive({ words: name, drawn: icon, title: `Open it on ${name}`, data: { rawopen: tab } })).join("") : ""}</div>`
+    + `<div class="lead" role="status"></div><div class="raw-text"></div></section>`);
+  const status = inside.querySelector("[role=status]"), text = inside.querySelector(".raw-text"), copy = inside.querySelector("[data-rawcopy]");
+  const draw = () => { text.innerHTML = rawWhole(row).map(([name, whole]) => `<div class="raw-side">${name}</div><div class="raw-piece raw-${name}">${rawMarked(whole.trim(), words)}</div>`).join("") + (row.Remembered ? `<div class="raw-side">Remembered</div><div class="raw-piece">${rawMarked(row.Remembered, words)}</div>` : ""); };
+  draw();
+  copy.onclick = () => copyWith(copy, rawCopied(row));
+  inside.querySelectorAll("[data-rawopen]").forEach(button => button.onclick = () => { $("popup").close(); openTranscript(row, button.dataset.rawopen); });
+  if (!(Number(row.PastedLength) > (row.Pasted || "").length)) return;
+  // Only a piece of what was pasted comes with the list, so the whole of it is read as one is opened.
+  copy.disabled = true; status.textContent = "Reading all that was pasted";
+  try {
+    const whole = ((await callTool("get_transcripts", { search: row.TurnId })).rows || [])[0];
+    if (!whole) throw new Error("get_transcripts gave no transcript for its id");
+    row = { ...row, Pasted: whole.Pasted };
+    if (!status.isConnected) return;
+    draw(); status.textContent = "";
+  } catch (error) { if (status.isConnected) sayFailed(status, "Only a piece of what was pasted is shown, close this and open it again", error); }
+  copy.disabled = false;
+}
+
+// One transcript on a tab that draws it, by its id, since new ones move its place; Newer and Older go on from where it stood when it was found.
+function openTranscript(row, tab) {
+  spikeFound = row.TurnId; spikeNewest = false; spikePage = Number(row.Place) || 0; spikeTurn = null;
+  $("spikeView").innerHTML = $("spikeTimes").innerHTML = "";
+  location.hash = "#memory/" + tab;
 }
 
 // A turn drawn as the Recall Rule Set is. flowOf says what is in each box and what leads where, from the turn alone, so drawFlow shows only what happened;
@@ -4865,6 +4688,7 @@ const flowKey = words => String(words).trim().toLowerCase().replace(/…$/, "").
 // A place keeps its capitals in a turn and has none as a node, so a word is told by its letters alone.
 const flowWord = word => String(word).toLowerCase();
 
+const flowDown = why => `turned down by Silver${why ? `: ${why}` : ""}`;
 function flowOf(turn) {
   const boxes = Object.fromEntries(Object.keys(FLOW_BOXES).map(box => [box, []])), links = [], known = new Set();
   const add = (box, id, thing) => { const at = `${box}:${id}`; if (!known.has(at)) { known.add(at); boxes[box].push({ id: at, ...thing }); } return at; };
@@ -4872,11 +4696,14 @@ function flowOf(turn) {
   known.add("prompt:whole"); known.add("response:whole");
 
   const words = turn.prompt.entities.map(entity => entity.entity);
+  // What Silver turned down of Bronze, and why: a word by the verdict on it, a line by the row kept of it while its words are the ones that were read.
+  const downWords = new Map(((turn.made || {}).steps || []).filter(step => step.tier === "Silver Node").flatMap(step => step.words || []).filter(word => word.outcome === "No Thing").map(word => [flowWord(word.word), flowDown(word.why)]));
+  const downLine = chunk => { const row = ((turn.made || {}).turnedDown || []).find(each => each.key === chunk.key && each.chunk === String(chunk.chunk).trim()); return row ? flowDown(row.why) : ""; };
   turn.prompt.entities.forEach(entity => {
     const word = flowWord(entity.entity);
     known.add(`prompt:${word}`);
     link(`prompt:${word}`, add("parse", word, { words: entity.entity, badge: entity.kind }));
-    link(`prompt:${word}`, add("bronzeNode", `prompt|${word}`, { words: entity.entity, side: "Prompt" }));
+    link(`prompt:${word}`, add("bronzeNode", `prompt|${word}`, { words: entity.entity, side: "Prompt", struck: downWords.get(word) || "" }));
   });
   turn.response.entities.forEach(entity => link("response:whole", add("bronzeNode", `response|${flowWord(entity.entity)}`, { words: entity.entity, side: "Response" })));
 
@@ -4884,7 +4711,7 @@ function flowOf(turn) {
   const bronze = {};
   for (const [side, name] of [["prompt", "Prompt"], ["response", "Response"]])
     turn[side].chunks.filter(chunk => chunk.tier === "Bronze").forEach(chunk => {
-      const id = add("bronzeChunk", `${side}|${chunk.chunk}`, { words: chunk.chunk, badge: chunk.kind, side: name, out: chunk.kind === "figurative" });
+      const id = add("bronzeChunk", `${side}|${chunk.chunk}`, { words: chunk.chunk, badge: chunk.kind, side: name, out: chunk.kind === "figurative", struck: downLine(chunk) });
       if (chunk.key) bronze[chunk.key] = id;
       link(`${side}:whole`, id);
       // A statement is made from the whole of what was said, so a word's own way to those that hold it is drawn once the word is pointed at.
@@ -5026,7 +4853,7 @@ function turnTime(turn, name, own) {
   return typeof ms === "number" ? flowSeconds(ms) : name && turn.steps && !turn.tried ? "not yet" : "not timed";
 }
 
-let spikeReadAt = 0, spikePage = 0, spikeNewest = true, spikeMore = false, spikeFlow = "recall", spikeTurn = null, flowShown = null, flowPressed = null;
+let spikeReadAt = 0, spikeFound = "", spikePage = 0, spikeNewest = true, spikeMore = false, spikeFlow = "recall", spikeTurn = null, flowShown = null, flowPressed = null;
 
 // User Prompt is in three parts, one after another, in every drawing, since every way through starts from the prompt as the spelling pass left it.
 // The words each prompt goes by, read once and again whenever the Prompts page reads them.
@@ -5114,7 +4941,7 @@ function drawFlow(turn, view, drawing) {
     turn: ["Prompt", "Response"].map((side, at) => `<div class="flow-half"><div class="flow-half-name" data-thing="turn:${side}">${side}</div>${flowSaid(at ? escapeText(turn.response.text) : flowText(turn.prompt.text, flow.words, "turn"))}</div>`).join(""),
     // What was typed above and what the spelling pass made of it below. What the parse read is what is marked, so a line leaves from the words as they were read.
     prompt: flowParts(flowSaid(fixes.length ? escapeText(turn.prompt.text) : flowText(turn.prompt.text, flow.words, "prompt")),
-      fixes.length ? fixes.map(fix => { const [was, is] = fix.split(" → "); return `<div class="flow-fix"><s>${escapeText(was)}</s> → <b>${escapeText(is || "")}</b></div>`; }).join("") + `<div class="flow-side">Read as</div>${flowSaid(corrected.parts.map(part => part.changed ? `<b class="flow-fixed">${flowText(part.text, flow.words, "prompt")}</b>` : flowText(part.text, flow.words, "prompt")).join(""))}`
+      fixes.length ? fixes.map(fix => { const [was, is] = fix.split(" → "); return `<div class="flow-fix"><s>${escapeText(was)}</s> → <b>${buttonPrimitive({ words: is || "", quiet: true, title: "Press to keep it as you typed it from now on", data: { typed: was } })}</b></div>`; }).join("") + `<div class="flow-side">Read as</div>${flowSaid(corrected.parts.map(part => part.changed ? `<b class="flow-fixed">${flowText(part.text, flow.words, "prompt")}</b>` : flowText(part.text, flow.words, "prompt")).join(""))}`
         : `<div class="flow-says">${escapeText(corrected && corrected.state && corrected.state !== "no changes" ? corrected.state : FLOW_NO_FIXES)}</div>`,
       // The parent prompt's children, each on its own; a prompt that says one thing was not split.
       turn.packed.promptChunks.map((chunk, at) => `<span class="pill pill-fit tpill kind said"><span class="words">${flowText(chunk.text, flow.words, "prompt")}</span>${kindBadge(`child ${at + 1}`)}</span>`).join("") || `<div class="flow-says">${FLOW_NOT_SPLIT}</div>`),
@@ -5180,7 +5007,7 @@ const STATISTICS = {
   pack: [["memories", "instructions", (memories, instructions) => `${some(memories, "memory", "memories")}, ${some(instructions, "instruction", "instructions")}`]],
   response: [["confidence", share => `${percent(share)} sure`]],
   bronzeChunk: [["bronzeChunks", count => `${some(count, "statement", "statements")} each`]],
-  silverChunk: [["silverChunks", count => `${some(count, "statement", "statements")} each`], ["silverKept", share => `${percent(share)} of what was found is kept`]],
+  silverChunk: [["silverChunks", count => `${some(count, "statement", "statements")} each`], ["silverKept", share => `${percent(share)} of what was found is kept`], ["bronzeTurnedDown", share => `${share > 0 && share < .5 ? "under 1%" : percent(share)} of Bronze turned down`]],
   goldChunk: [["goldChunks", count => `${some(count, "statement", "statements")} each`]],
   bronzeNode: [["bronzeNodes", count => `${some(count, "node", "nodes")} each`]], silverNode: [["silverNodes", count => `${some(count, "node", "nodes")} each`]], goldNode: [["goldNodes", count => `${some(count, "node", "nodes")} each`]]
 };
@@ -5384,10 +5211,10 @@ async function loadSpike() {
     if (spikeNewest) spikePage = 0;
     let answer;
     do {
-      answer = await callNewest("get_transcript_turn", { page: spikePage, made: true });
+      answer = await callNewest("get_transcript_turn", spikeFound ? { page: 0, search: spikeFound, made: true } : { page: spikePage, made: true });
       if (answer.message) return answer.message;
     } while (spikeNewest && answer.turn && !answer.turn.prompt.text.trim() && answer.more && spikePage < MOST_UNASKED && ++spikePage);
-    spikeMore = !!answer.more;
+    spikeMore = !!answer.more || !!spikeFound;
     spikeTurn = answer.turn && { ...answer.turn, averages: answer.averages }; spikeReadAt = Date.now();
     if (flowOpened) showFlow(spikeFlow); else drawFlow(spikeTurn, $("spikeView"), spikeFlow);
     readPromptWords();
@@ -5601,103 +5428,6 @@ function openHeaderFilter(anchor, spec, redraw) {
 }
 
 const stamp = iso => iso ? formatWhen(iso) : "";
-let chunksPage = 0, chunksMore = false, chunksTier = "Transcripts", chunksSearch = "", chunksSort = "";
-const chunkSources = row => [Number(row.SourceSilver || 0) ? `Silver: ${Number(row.SourceSilver).toLocaleString()}` : "", Number(row.SourceBronze || 0) ? `Bronze: ${Number(row.SourceBronze).toLocaleString()}` : "", `Transcripts: ${Number(row.SourceTurns || 0).toLocaleString()}`].filter(Boolean).join(" | ");
-const turnRange = (first, last) => { const from = first ? formatDate(first) : "", to = last ? formatDate(last) : ""; return !from || from === to ? to : `${from} to ${to}`; };
-const CHUNK_STAGES = ["Transcripts", "Bronze", "Silver", "Gold"];
-// A fact Re-Chunk kept out of Silver reads with the gate it failed, so the Silver tier shows why it was left out.
-const quarantinedChunk = row => row.Reason ? `${row.Chunk || ""} | Kept out: ${row.Reason}` : row.Chunk || "";
-let chunkCounts = {};
-
-// One row of ordinary pills, each tier with its count; pressing one shows its turns or chunks below.
-function drawTierPills() {
-  const holder = $("tierPills");
-  holder.innerHTML = "";
-  CHUNK_STAGES.forEach(stage => {
-    const pill = document.createElement("span");
-    pill.className = `pill tier-${stage}` + (chunksTier === stage ? " chosen" : "");
-    pill.innerHTML = `<span>${stage}</span><span class="pill">${Number(chunkCounts[stage] || 0).toLocaleString()}</span>${informationButton(`${stage} Chunk`)}`;
-    pill.onclick = event => { if (chunksTier === stage || event.target.closest("[data-information]")) return; chunksTier = stage; chunksPage = 0; chunksSearch = ""; chunksSort = ""; openOperationalTab("raw"); };
-    holder.appendChild(pill);
-  });
-}
-
-// Under Transcripts the turn view reads no tier, so the counts come from get_chunks' smallest page, its tiers being every tier's count.
-async function loadTierCounts() {
-  try { const answer = await callTool("get_chunks", { page: 0, tier: "Gold" }); if (answer.tiers) { chunkCounts = answer.tiers; drawTierPills(); } } catch { }
-}
-
-// Sorted where the chunks are read, so the most is on top of the whole tier and not of one page; pressed again, the newest are first again.
-const SOURCE_SORTS = { Silver: "Most Silver", Bronze: "Most Bronze", Transcripts: "Most Said" };
-function sourceHeading(title) {
-  return class { init() { this.element = document.createElement("div"); this.element.className = "header-filter"; this.element.textContent = title + (chunksSort === SOURCE_SORTS[title] ? " ▼" : "");
-    this.element.onclick = () => { chunksSort = chunksSort === SOURCE_SORTS[title] ? "" : SOURCE_SORTS[title]; chunksPage = 0; loadChunks(); }; }
-    getGui() { return this.element; } refresh() { return false; } };
-}
-// How many stand behind a row in each tier beneath its own.
-const sourceColumn = (title, field) => ({ field: field, headerName: title, width: 110, flex: 0, cellClass: "link-cell", headerTooltip: `How many ${title} are behind it; press to sort by it`, tooltipValueGetter: () => "Press to open what is behind it",
-  valueFormatter: cell => Number(cell.value || 0).toLocaleString(), onCellClicked: params => openChunkSources(params.data), headerComponent: sourceHeading(title) });
-const sourceColumns = tier => [["Silver", "SourceSilver"], ["Bronze", "SourceBronze"], ["Transcripts", "SourceTurns"]].slice({ Gold: 0, Silver: 1 }[tier] ?? 2).map(([title, field]) => sourceColumn(title, field));
-
-const searchHeader = () => headerFilter({ title: "Chunk", value: () => chunksSearch, apply: value => { chunksSearch = value; chunksPage = 0; loadChunks(); } });
-
-// A memory as it is pasted into a chat: what it is, its words whole, why it was kept out, what is behind it, and the keys that find that very row.
-const MOST_KEYS_COPIED = 5;
-function chunkCopied(row) {
-  const some = (name, keys) => (keys || []).length ? `${name}: ${keys.slice(0, MOST_KEYS_COPIED).join(", ")}${keys.length > MOST_KEYS_COPIED ? ` and ${keys.length - MOST_KEYS_COPIED} more` : ""}` : "";
-  return [[row.Tier, row.Kind, whoName(row.Who)].filter(Boolean).join(" | "), row.Chunk, row.Reason ? `Kept out: ${row.Reason}` : "",
-    [chunkSources(row), turnRange(row.FirstTurn, row.LastTurn)].filter(Boolean).join(" | "), some("Keys", row.SourceKeys), some("Silver ids", row.SourceSilverIds), some("Transcript ids", row.SourceTurnIds)].filter(Boolean).join("\n");
-}
-
-async function loadChunkTier() {
-  const answer = await callNewest("get_chunks", { page: chunksPage, search: chunksSearch, tier: chunksTier, ...(chunksSort ? { sort: chunksSort } : {}) });
-  if (answer.message) return answer;
-  chunkCounts = answer.tiers || {};
-  dataTable($("chunksTable"), [
-    { field: "Who", width: 160, flex: 0, headerTooltip: "Whose words the chunk reads: the person, eve, or both for a transcript's summary", tooltipField: "Who", valueFormatter: cell => whoName(cell.value) },
-    { field: "Kind", width: 110, flex: 0, cellClass: "dim", headerTooltip: "What the chunk says; quarantined is a statement Re-Chunk kept out of Silver" },
-    { field: "Chunk", flex: 1, minWidth: 260, tooltipValueGetter: params => quarantinedChunk(params.data), valueGetter: params => quarantinedChunk(params.data), headerComponent: searchHeader() },
-    ...sourceColumns(chunksTier),
-    { field: "TurnRange", headerName: "Transcript Range", width: 190, flex: 0, cellClass: "dim", headerTooltip: "The first to the last transcript behind it", valueGetter: params => turnRange(params.data.FirstTurn, params.data.LastTurn) }
-  ], answer.rows || [], { copy: { text: chunkCopied, button: $("chunksCopy") }, pagination: false, defaultColDef: { sortable: false, filter: false, resizable: true } });
-  return answer;
-}
-
-async function loadChunks() {
-  await readPage($("chunksStatus"), "the memories", async () => {
-    const answer = await loadChunkTier();
-    if (answer.message) return answer.message;
-    chunksMore = !!answer.more;
-    drawTierPills();
-    const rows = (answer.rows || []).length;
-    $("chunksNewer").disabled = chunksPage === 0; $("chunksOlder").disabled = !chunksMore;
-    return [rows ? `Rows ${chunksPage * 50 + 1}–${chunksPage * 50 + rows}` : "No rows",
-      chunksSearch ? `Search: ${chunksSearch}` : ""].filter(Boolean).join(" | ");
-  });
-}
-
-
-// A row's sources, read through get_chunks with the keys and turn ids the row gave, so every Gold ties back through its Silver to the words it came from.
-async function openChunkSources(row) {
-  const list = $("chunkSourcesList");
-  list.textContent = "Reading where it came from";
-  $("chunkSourcesPopover").hidden = false;
-  try {
-    const answer = await callTool("get_chunks", { sourceKeys: row.SourceKeys || [], sourceSilverIds: row.SourceSilverIds || [], sourceTurnIds: row.SourceTurnIds || [] });
-    const chunks = answer.chunks || [], turns = answer.turns || [], silver = row.Tier === "Gold" ? answer.silver || [] : [];
-    // Bronze the same turn says twice in the same words is one saying, shown once.
-    const shown = chunks.filter((chunk, index) => chunks.findIndex(other => other.Created === chunk.Created && other.Chunk === chunk.Chunk) === index);
-    const section = (title, count, total, items) => `<div class="panel-title"><span>${title}: ${count < total ? `${count} of ${total}` : count}</span></div>` + items.join("");
-    list.innerHTML = (silver.length ? section("Silver", silver.length, Number(row.SourceSilver || 0), silver.map(fact =>
-        `<div class="source"><span class="dim">${escapeText(stamp(fact.Rechunked))} | ${escapeText(fact.Subject || "")} | ${escapeText(fact.Kind || "")}</span><br>${escapeText(fact.Chunk || "")}</div>`)) : "")
-      + (chunks.length ? section("Bronze", chunks.length, Number(row.SourceBronze || 0), shown.map(chunk =>
-        `<div class="source"><span class="dim">${escapeText(stamp(chunk.Created))} | ${escapeText(whoName(chunk.Who))} | ${escapeText(chunk.Kind || "")}</span><br>${escapeText(chunk.Chunk || "")}</div>`)) : "")
-      + section("Transcripts", turns.length, Number(row.SourceTurns || 0), turns.map(turn =>
-        `<div class="source"><span class="dim">${escapeText(stamp(turn.Timestamp))}</span><br><b>Prompt:</b> ${escapeText(turn.Prompt || "")}<br><b>Response:</b> ${escapeText(turn.Response || "")}</div>`));
-  } catch (error) { sayFailed(list, "Where it came from could not be read, press it again", error); }
-}
-
-
 let cachePage = 0, cacheMore = false, cacheSearch = "";
 
 function age(iso) {
@@ -7286,8 +7016,6 @@ const BUTTONS = {
   buildLink: { words: "__BUILD__", quiet: true },
   person: { words: "Sign In", quiet: true },
   signOut: { words: "Sign Out", quiet: true },
-  chunkSourcesClose: { words: "Close" },
-  whyClose: { words: "Close" },
   whatsNewClose: { words: "Close" },
   dashboardAdd: { drawn: "widget", title: "Add Widget" },
   lexiconDownload: { words: "Download", icon: "E896", data: { "lexicon-step": "download_lexicon" }, title: "Download the lexicon from its published source and convert it" },
@@ -7319,8 +7047,6 @@ const BUTTONS = {
   storageAddPhoto: { words: "＋ Photo", title: "Add a photo to memory" },
   hearthSwitch: { main: true, tall: true, disabled: true },
   queueAdd: { words: "Add", icon: "E710" },
-  turnCopy: { words: "Copy", drawn: "copy" },
-  chunksCopy: { words: "Copy", drawn: "copy", disabled: true, title: "Copy the memories chosen; Ctrl or Shift chooses several" },
   spikeTry: { words: "Try", icon: "E768", main: true },
   spikeBack: { words: "Back to the Transcript", sends: false, hidden: true },
   cacheCheck: { words: "✓ Check", main: true },
@@ -7388,7 +7114,7 @@ const FILTERS = {
   wordsSearch: { kind: "search", atRight: true, title: "Every word holding what you typed, in the lexicons chosen" },
   questionsFlavor: { label: "Flavor", kind: "choose" },
   questionsSearch: { kind: "search" },
-  turnSearch: { kind: "search", atRight: true },
+  rawSearch: { kind: "search", placeholder: "Words, \"words together\" or a day", title: "Finds every transcript that holds all the words typed, in any order, a few words in quotation marks as they stand, and a day such as December 22" },
   documentationSearch: { kind: "search", atRight: true, title: "What this page says that holds what you typed" },
   graphSearch: { kind: "search", placeholder: "A word, or +word exactly", title: "A word finds every name that holds it. A + before it, such as +work, finds that word alone." },
   photosSearch: { kind: "search", atRight: true, title: "Who, where or what is going on, in plain words" },
@@ -7400,7 +7126,6 @@ const CHECKBOXES = {
 };
 document.querySelectorAll("[data-checkbox]").forEach(slot => { slot.outerHTML = checkboxPrimitive(Object.assign({ id: slot.dataset.checkbox }, CHECKBOXES[slot.dataset.checkbox])); });
 const SWITCHES = {
-  turnAuto: { label: "Auto Refresh", on: true },
   logsAuto: { label: "Auto Refresh", on: true }
 };
 document.querySelectorAll("[data-switch]").forEach(slot => { slot.outerHTML = switchPrimitive(Object.assign({ id: slot.dataset.switch }, SWITCHES[slot.dataset.switch])); });
@@ -7447,7 +7172,7 @@ $("dashboardRefresh").onclick = () => loadDashboard();
 $("dashboardAdd").onclick = () => { $("widgetPicker").hidden = !$("widgetPicker").hidden; if (!$("widgetPicker").hidden) drawWidgetPicker(); };
 // Every popover, each with the button that opens it, closes on Escape, on a press outside both and on a page change, so none stays open on its own;
 // the press is read on pointerdown, before the click that may open another, such as a row opening its Sources.
-const POPOVERS = [["personMenu", "person"], ["correctedMenu", null], ["chunkSourcesPopover", null], ["whyPopover", null], ["whatsNewPopover", "buildLink"], ["widgetPicker", "dashboardAdd"]];
+const POPOVERS = [["personMenu", "person"], ["correctedMenu", null], ["whatsNewPopover", "buildLink"], ["widgetPicker", "dashboardAdd"]];
 const closePopovers = keep => POPOVERS.forEach(([id, opener]) => { if (!keep || !keep(id, opener)) $(id).hidden = true; });
 document.addEventListener("pointerdown", event => closePopovers((id, opener) => $(id).contains(event.target) || (opener && $(opener).contains(event.target))));
 document.addEventListener("keydown", event => { if (event.key === "Escape") closePopovers(); });
@@ -7479,7 +7204,7 @@ $("logsNewer").onclick = () => { if (logsCursors.length) { logsCursors.pop(); lo
 $("logsOlder").onclick = () => { if (logsMore && logsOldest) { logsCursors.push(logsOldest); loadLogs(); } };
 $("logsAuto").onclick = () => { if (switchOn($("logsAuto"))) loadLogs(); };
 $("logDetailClose").onclick = () => showLogDetail(null);
-$("turnRefresh").onclick = () => loadTurn();
+$("rawRefresh").onclick = () => loadRaw();
 $("spikeRefresh").onclick = () => operationalTab === "statistics" ? loadStatistics(true) : loadSpike();
 $("spikeSaying").onsubmit = event => { event.preventDefault(); trySpike(); };
 $("spikeBack").onclick = () => loadSpike();
@@ -7501,14 +7226,14 @@ function openFlowBox(event) {
 }
 $("statisticsView").addEventListener("click", openFlowBox);
 $("statisticsView").addEventListener("keydown", openFlowBox);
-$("spikeNewer").onclick = () => { if (spikePage > 0) { spikeNewest = false; spikePage--; loadSpike(); } };
-$("spikeOlder").onclick = () => { if (spikeMore) { spikeNewest = false; spikePage++; loadSpike(); } };
-$("turnNewer").onclick = () => { if (turnPage > 0) { turnPage--; loadTurn(); } };
-$("turnOlder").onclick = () => { if (turnMore) { turnPage++; loadTurn(); } };
-$("turnSearch").onchange = () => { turnPage = 0; loadTurn(); };
-$("turnAuto").onclick = () => { if (switchOn($("turnAuto"))) loadTurn(); };
-$("chunksRefresh").onclick = loadChunks;
-$("turnCopy").onclick = () => { if (turnShown) copyWith($("turnCopy"), `${turnWhen(turnShown.timestamp)}\t${turnShown.prompt.text}\t${turnShown.response.text}`); };
+const spikeGo = to => { spikeFound = ""; spikeNewest = false; spikePage = to; loadSpike(); };
+$("spikeNewer").onclick = () => { if (spikePage > 0) spikeGo(spikePage - 1); };
+$("spikeOlder").onclick = () => { if (spikeMore) spikeGo(spikePage + 1); };
+$("rawNewer").onclick = () => { if (rawPage > 0) { rawPage--; loadRaw(); } };
+$("rawOlder").onclick = () => { if (rawMore) { rawPage++; loadRaw(); } };
+$("rawSearch").onchange = () => { rawPage = 0; loadRaw(); };
+$("rawList").onclick = event => { const row = event.target.closest("[data-raw]"); if (row && !String(getSelection())) openRaw(Number(row.dataset.raw)); };
+$("rawList").onkeydown = event => { if (event.key === "Enter" && event.target.matches("[data-raw]")) openRaw(Number(event.target.dataset.raw)); };
 $("graphGo").onclick = loadGraph;
 $("graphSearch").onkeydown = event => { if (event.key === "Enter") loadGraph(); };
 // Words wait for Go or Enter, since each search draws the whole graph again; one emptied after a search brings the whole graph back at once.
@@ -7518,8 +7243,6 @@ $("graphCollapse").onclick = $("graphSideName").onclick = () => {
   showGraphSearch(!collapsed);
   try { localStorage.setItem("maas.graph.collapsed", String(collapsed)); } catch (error) { /* the choice lasts the visit */ }
 };
-$("chunksNewer").onclick = () => { if (chunksPage > 0) { chunksPage--; loadChunks(); } };
-$("chunksOlder").onclick = () => { if (chunksMore) { chunksPage++; loadChunks(); } };
 $("cacheNewer").onclick = () => { if (cachePage > 0) { cachePage--; loadCache(); } };
 $("cacheOlder").onclick = () => { if (cacheMore) { cachePage++; loadCache(); } };
 $("cacheCheck").onclick = checkCache;
@@ -7568,11 +7291,9 @@ $("exclusionsEvery").onclick = async () => {
   for (const reason of [...new Set(proposed.map(word => word.because || ""))]) await setExclusions(proposed.filter(word => (word.because || "") === reason).map(word => word.word), true, reason);
 };
 $("buildLink").onclick = () => { drawQueueWidget($("whatsNewList"), whatsNewWidget); $("whatsNewPopover").hidden = false; };
-$("chunkSourcesClose").onclick = () => { $("chunkSourcesPopover").hidden = true; };
 document.addEventListener("click", event => { const pressed = event.target.closest && event.target.closest("[data-information]"); if (pressed) openInformation(pressed.dataset.information); });
 // The drawing's frame is sealed, so Escape pressed inside it is told by message.
 window.addEventListener("message", event => { const frame = $("informationDiagram"); if (frame && event.source === frame.contentWindow && event.data && event.data.diagramEscape) $("popup").close(); });
-$("whyClose").onclick = () => { $("whyPopover").hidden = true; };
 $("tryRun").onclick = () => runTry();
 $("whatsNewClose").onclick = () => { $("whatsNewPopover").hidden = true; };
 wireTabs("costTabs", openCostTab);

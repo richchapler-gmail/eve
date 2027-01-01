@@ -59,13 +59,24 @@ Recall is what Enrich does. It searches the chunks of every recorded turn except
 
 The current graph is Ant Trails: update policies in Azure Data Explorer produce noun and verb occurrences in `Nodes` and `Edges` from each new transcript, and `NodeFirstAndLastSeen` materializes noun entities. Governing what memory holds — accepted facts, preferences, corrections, and provenance — remains future work.
 
-What was said climbs three tiers, one road for memories and for nodes, drawn as the Medallion lane on the diagram's prompted page. The transcript itself is never changed.
+What was said climbs three tiers, one road for memories and for nodes, drawn as the Medallion lane on the diagram's prompted page. The transcript itself is never changed: Conversations, Raw finds any of them by words in any order, words in quotation marks or a day, in what was said, answered or pasted and in the memories made from it (get_transcripts).
 
 - **Bronze** is fast and may be wrong: embed_turn cuts a turn into single statements, reading the one turn before it only to tell what words like "that" or "yes" point to (Bronze Padding, under Settings, Packing), waiting up to 45 seconds for that turn to land and never taking an older one in its place, and an update policy picks its nouns and places with no model. Nothing is taken away
-- **Silver takes out errors**, right after, by follow_bronze. A memory that is not so is refused. A word that was no thing where it was said makes no node, is neither drawn on the graph nor matched by recall for that turn, and why is kept in `NodeVerdicts`. A line behind a memory it dropped, or refused to the end, is written to `SilverQuarantine` with why, and is left out of recall and the graph, with the words only it says, while Leave Out What Silver Dropped or Leave Out What Silver Refused is on under Settings, Packing; both are off until the list of them is read; the forms of one word are put together. It looks up nothing older, so a thing said twice may stand twice
+- **Silver takes out errors**, right after, by follow_bronze. A memory that is not so is refused. A word that was no thing where it was said makes no node, is neither drawn on the graph nor matched by recall for that turn, and why is kept in `NodeVerdicts`. What it turns down, Bronze stops remembering: see Quality Cop below; the forms of one word are put together. It looks up nothing older, so a thing said twice may stand twice
 - **Gold joins duplicates**: every name for one thing in one node, and a pair it is unsure of is left apart and written down in `PromptSteps` for a person; and the facts of one subject and topic in one memory. Each runs on the clock while its switch is on, Gold On A Schedule and Gold Nodes On A Schedule, both on since December 31, 2026; a Gold from before then was made by an older prompt that is paused
 
 Each Silver and Gold keeps the ids of everything beneath it, which get_node_lineage reads back for a node. What each of Silver's prompts did on the way, a word or a memory at a time, is kept in `PromptSteps` in the same send, with when that prompt was asked and how long it took to answer, and get_transcript_turn gives it with the turn.
+
+## Quality Cop
+
+Silver controls Bronze's quality. Bronze is fast and may be wrong, so what Silver turns down, for memories and for nodes alike, Bronze stops remembering too, or a joke or a wrong line would come back by the side door. It is drawn beside Silver's rules, from the i on Silver Chunk and on Silver Node.
+
+- **What counts**: a line named behind a memory that a prompt dropped, whatever the reason, a joke, momentary, worth nothing, a guess or a missing key fact; a line behind one still refused when the last prompt is done; and a word that was no thing where it was said
+- **What doesn't**: a line a kept memory also stands on; one left out because another memory tells of it; one no prompt named; one refused and then written again right; and every line of a message whose Silver failed or was never made
+- **What happens**: a line turned down is neither recalled nor behind a node on the graph, and a word goes from the graph once every line that says it in that message is turned down. A word that was no thing is neither drawn nor matched, in that one message and never everywhere
+- **When**: a word leaves at once. A line leaves while Leave Out What Silver Dropped or Leave Out What Silver Refused is on, each a switch of its own under Settings, Packing
+- **Nothing is deleted**: the transcript keeps the line, `SilverQuarantine` keeps why it was turned down and `NodeVerdicts` why a word was, and Chunk Creation and Node Creation draw each struck through with its reason
+- **How one comes back**: the newest reading counts, so when its message is read again and it passes, it is remembered again; a line cut again in other words is read afresh
 
 ## Where things actually stand
 

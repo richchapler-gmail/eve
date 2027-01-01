@@ -538,6 +538,29 @@ public static class TestInstanceUse
         return (changed.Count == 7 && onTheThird.SequenceEqual(ReallyChanged) ? Outcome.Answered : Outcome.Failed, $"of {changed.Count} items, last changed by what was done last: {string.Join(", ", onTheThird)}");
     }
 
+    // Made-up transcripts in place of the real ones, each named for why it is found or not, searched for two words on December 22 in Chicago.
+    public static string PretendSearchQuery { get; } = """
+        let Transcripts = datatable(Timestamp:datetime, ExchangeId:string, TranscriptId:string, Role:string, UserId:string, Prompt:string, Response:string, Payload:dynamic)[
+            datetime(2026-12-23T06:00:00Z), 'e1', 'the next day', 'Exchange', 'u1', 'The shed is green', '', dynamic({}),
+            datetime(2026-12-23T05:59:00Z), 'e2', 'said', 'Exchange', 'u1', 'The Shed', 'It is green', dynamic({"Channel":"claude"}),
+            datetime(2026-12-22T20:00:00Z), 'e3', 'one word', 'Exchange', 'u1', 'The shed', '', dynamic({}),
+            datetime(2026-12-22T19:00:00Z), 'e4', 'remembered', 'Exchange', 'u1', 'What color is it?', 'Green', dynamic({}),
+            datetime(2026-12-22T18:00:00Z), 'e5', 'pasted', 'Exchange', 'u1', 'Read this', '', dynamic({"Pasted":"A long page about a shed"}),
+            datetime(2026-12-22T17:00:00Z), 'e6', 'of somebody else', 'Exchange', 'u2', 'The shed is green', '', dynamic({})];
+        let Chunks = datatable(TranscriptId:string, Chunk:string)['remembered', 'It has a color', 'one word', 'The shed stands'];
+        let SilverChunks = datatable(UserId:string, Chunk:string, TranscriptIds:dynamic)['u1', 'The shed is green', dynamic(['remembered']), 'u2', 'The shed is green', dynamic(['one word'])];
+        let GoldChunks = datatable(UserId:string, Chunk:string, TranscriptIds:dynamic)['u1', 'The barn is green', dynamic(['pasted'])];
+
+        """ + TranscriptSearch.Read("shed green December 22", new DateOnly(2026, 12, 31)).Query("u1", 0, TimeZoneInfo.FindSystemTimeZoneById("America/Chicago"));
+
+    public static (Outcome Outcome, string Detail) JudgePretendSearch(IReadOnlyList<KustoRow> rows)
+    {
+        string found = string.Join(", ", rows.Select(row => $"{row.Text("Place")} {row.Text("TurnId")} [{row.Text("Remembered")}] {row.Text("PastedLength")} of {row.Text("Total")}"));
+        return found == "1 said [] 0 of 3, 3 remembered [The shed is green] 0 of 3, 4 pasted [The barn is green] 24 of 3"
+            ? (Outcome.Answered, "the three that hold both words that day, in what was said, pasted or remembered, and nobody else's")
+            : (Outcome.Failed, $"the search found wrong: {found}");
+    }
+
     // The Silver the copy made since a moment, in its own words, so a try shows what the prompts made of a turn a person can check.
     public static string SilverQuery(DateTimeOffset since)
         => $"{ChunkRechunking.CurrentRows} | where UserId == {KustoText.Quote(UserId)} and Rechunked >= {KustoText.Time(since)} and Subject == '' | project Chunk, BronzeKeys, TranscriptIds | order by Chunk asc";
@@ -623,7 +646,7 @@ public static class TestInstanceUse
     public static (Outcome Outcome, string Detail) JudgeAveragesOfToday(IReadOnlyList<KustoRow> rows) => JudgeAverages(TurnAverages.Of(rows), TurnAverages.Names.Where(name => !name.StartsWith("gold", StringComparison.Ordinal) && !NotOnACopy.Contains(name, StringComparer.Ordinal)));
 
     // Kept only where recall goes through nodes and the lexicons are there to spell by, and a copy has neither, so these are read from two made-up turns: one of two questions with everything in it, one of nothing.
-    private static readonly string[] NotOnACopy = ["corrected", "match", "matchGold", "matchSilver", "matchBronze", "pull"];
+    private static readonly string[] NotOnACopy = ["corrected", "match", "matchGold", "matchSilver", "matchBronze", "pull", TurnAverages.BronzeTurnedDown];
     private const string PretendUser = "somebody-made-up";
 
     public static string PretendAveragesQuery(DateTimeOffset now)
@@ -647,19 +670,24 @@ public static class TestInstanceUse
         rows += $"let {EveTables.PromptSteps} = datatable(UserId:string, Made:datetime, Tier:string, Step:int, Prompt:string, Outcome:string, AskedAt:datetime, Milliseconds:int, Words:dynamic, MemoryId:string, After:string) ["
             + string.Join(", ", steps.Select(step => $"{KustoText.Quote(PretendUser)}, {KustoText.Time(now)}, {KustoText.Quote(step.Tier)}, {KustoText.Int(step.Step)}, {KustoText.Quote(step.Prompt)}, {KustoText.Quote(step.Outcome)}, "
                 + $"{(step.Milliseconds is null ? "datetime(null)" : KustoText.Time(now))}, {(step.Milliseconds is { } took ? KustoText.Int(took) : "int(null)")}, dynamic({step.Words}), '', ''")) + "];\n";
-        string query = TurnAverages.Query(PretendUser, now.AddDays(1), null);
+        // Four lines of one turn: one turned down, one turned down and then let back, and two nobody spoke of. Made-up rows were never taken in, so when they were said stands in for it.
+        string line(int place) => $"{KustoText.Quote(PretendUser)}, 't1', '{TranscriptLanes.UserSummaryAuthor}', {KustoText.Int(place)}, 'line {place}', {KustoText.Time(now)}";
+        string read(int place, string reason, int minute) => $"{KustoText.Quote(PretendUser)}, dynamic(['t1|{TranscriptLanes.UserSummaryAuthor}|{place}']), 'line {place}', '{reason}', {KustoText.Time(now.AddMinutes(minute))}";
+        rows += $"let {EveTables.Chunks} = datatable(UserId:string, TranscriptId:string, Author:string, Position:int, Chunk:string, Created:datetime) [{string.Join(", ", Enumerable.Range(0, 4).Select(line))}];\n"
+            + $"let {EveTables.SilverQuarantine} = datatable(UserId:string, BronzeKeys:dynamic, Chunk:string, Reason:string, Rechunked:datetime) [{read(0, TurnedDownLines.Dropped, 1)}, {read(1, TurnedDownLines.Dropped, 1)}, {read(1, TurnedDownLines.Stands, 2)}];\n";
+        string query = TurnAverages.Query(PretendUser, now.AddDays(1), null).Replace("extend Written = ingestion_time()", "extend Written = Created", StringComparison.Ordinal);
         return query.Insert(query.IndexOf('\n', StringComparison.Ordinal) + 1, rows);
     }
 
     // What the two come to, by hand; Silver's times are left out, since a line in Logs names no person and so is everybody's.
     public const string PretendAverages = "Bronze Chunk|First|Ms 2000, Bronze Chunk|First|changed 0, Bronze Chunk|First|leftOut 0, Bronze Chunk|First|made 2, "
         + "Bronze Chunk|Second|Ms 500, Bronze Chunk|Second|changed 50, Bronze Chunk|Second|leftOut 0, Bronze Chunk|Second|made 0, Gold Node|Join|Ms 900, Gold Node|Join|changed 100, Gold Node|Join|leftOut 0, Gold Node|Join|made 0, "
-        + "Silver Node|Judge|changed 0, Silver Node|Judge|leftOut 50, Silver Node|Judge|made 0, closest 0.8, corrected 50, instructions 1, kept 1, match 2, matchBronze 1, matchGold 0, matchSilver 1, memories 1.5, missed 0.5, parse 1.5, passed 0.7, pull 10, queryMs 350, scored 0.6, split 1.5";
+        + "Silver Node|Judge|changed 0, Silver Node|Judge|leftOut 50, Silver Node|Judge|made 0, bronzeChunks 4, bronzeTurnedDown 25, closest 0.8, corrected 50, instructions 1, kept 1, match 2, matchBronze 1, matchGold 0, matchSilver 1, memories 1.5, missed 0.5, parse 1.5, passed 0.7, pull 10, queryMs 350, scored 0.6, split 1.5";
 
     public static (Outcome Outcome, string Detail) JudgePretendAverages(IReadOnlyList<KustoRow> rows)
     {
         string read = Said((TurnAverages.Of(rows)["averages"] as JsonObject ?? []).Where(each => each.Key != TurnAverages.TimeOf(BoxTimes.SilverChunk) && each.Key != TurnAverages.TimeOf(BoxTimes.SilverNode)));
-        return read == PretendAverages ? (Outcome.Answered, "two made-up turns, and four prompts' steps, come to what they hold") : (Outcome.Failed, $"two made-up turns came to {read} and not {PretendAverages}");
+        return read == PretendAverages ? (Outcome.Answered, "two made-up turns, four prompts' steps, and four lines with one turned down, come to what they hold") : (Outcome.Failed, $"two made-up turns came to {read} and not {PretendAverages}");
     }
 
     private static string Said(IEnumerable<KeyValuePair<string, JsonNode?>> averages) => string.Join(", ", averages.Select(each => $"{each.Key} {each.Value?["average"]}"));

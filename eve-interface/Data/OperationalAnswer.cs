@@ -38,10 +38,8 @@ public static class OperationalAnswer
         return new JsonObject { ["rows"] = new JsonArray(shown), ["page"] = page, ["more"] = rows.Count > Paging.RowsPerPage };
     }
 
-    public static string TranscriptsQuery(string userId, JsonObject body)
-        => TranscriptPageQuery.Build(EveTables.Transcripts, Page(body) * Paging.RowsPerPage, Paging.RowsPerPage, Search(body), null, [userId]);
-
-    public static readonly IReadOnlyList<string> TranscriptColumns = ["Timestamp", "Channel", "Prompt", "Response", "Confidence", "Model"];
+    // Words, Day and the rows' own columns are what the page marks, opens and counts by.
+    public static readonly IReadOnlyList<string> TranscriptColumns = ["Timestamp", "Channel", "Prompt", "Response", "Confidence", "Model", "TurnId", "Place", "Pasted", "PastedLength", "Remembered"];
 
     public static string ChunksQuery(JsonObject body, string userId) => ChunkTiers.PageQuery(Page(body) * Paging.RowsPerPage, Paging.RowsPerPage, Search(body), Tier(body), GraphDrawing.Text(body, "sort"), userId);
 
