@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-31 · Build 1.2026.1231.1938 · Testing: Slow Runner, Same Answer
+### 2026-12-31 · Build 1.2026.1231.1941 · Testing: Slow Runner, Same Answer
 
 Queue item q-e6a326a08b, a mend of build 1.2026.1231.1924, which was live minutes before. One of its new checks of the line failed on GitHub and passed where it was written: a run that is slow to show was taken for one that never comes, since every case gave it one second and GitHub's machine was slower than that. The line steps over a change with a failed check, so it would have turned finished work away at random.
 Only the case where the run never comes has the one second now; the others have ten minutes and end when the run shows. The line itself is unchanged.
