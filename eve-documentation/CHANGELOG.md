@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2027-01-01 · Build 1.2027.101.714 · Interface: Prompts To Review
+### 2027-01-01 · Build 1.2027.101.720 · Interface: Prompts To Review
 
 Queue item q-fecb5e6d47. Settings, Prompts opens on a first tab, To Review, with a count: every prompt whose newest version the owner has not looked at, newest first, whatever its tier. Each opens to what came and went since the version looked at last, and then its whole words. Copy gives a prompt's words and, marked, what eve's code sends beneath them; Copy All gives every prompt on the tab under its name, with its tier, its version and what it does. Looked At takes one off until it is changed again, and the tab goes when none is left.
 Two prompts are new there, Tin Node and Bronze Node, each in a tier of its own, both switched off. No code runs either, so they can't be turned on: set_prompt refuses it and says why. Their words and their names can be changed. Tin's stands in Bronze's tab until it has one.
