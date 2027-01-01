@@ -83,14 +83,14 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
         maas.Data.BenchmarkAnswer.GetQuestionSetsFunctionName, maas.Data.BenchmarkAnswer.SetContestFunctionName, maas.Data.BenchmarkAnswer.AddQuestionSetVersionFunctionName];
 
     // What memory holds, read by an admin as the web interface's Operational page does: turns, chunks, the cache and the graph, drawn as the
-    // desktop drew them, the scheduled runs, Silver and Gold made on asking, the graph's words judged, a chunk filed again as what it was,
+    // desktop drew them, the scheduled runs, Silver and Gold made on asking, the graph's words judged, a chunk filed again as what it was, a memory turned down by the person it is of,
     // the chunking models compared, a few memories married into Gold, Silver and Gold nodes made from a named handful and traced back.
     public static IReadOnlyList<string> OperationalToolNames { get; } = [maas.Data.OperationalAnswer.GetTranscriptsFunctionName, maas.Data.OperationalAnswer.GetChunksFunctionName,
         maas.Data.OperationalAnswer.GetCacheFunctionName, maas.Data.OperationalAnswer.GetGraphFunctionName, maas.Data.TranscriptTurnView.FunctionName, maas.Data.TurnAverages.FunctionName,
         maas.Data.GraphDrawing.GetDrawingFunctionName, maas.Data.GraphDrawing.GetSelectionFunctionName,
         maas.Data.LogsPage.FunctionName, maas.Data.NightlyRuns.FunctionName, maas.Data.ChunkDistilling.FunctionName,
         maas.Data.ChunkRechunking.FunctionName, maas.Data.ChunkingComparison.FunctionName, maas.Data.NodeJudging.FunctionName,
-        maas.Data.KeptJokes.MarkFunctionName,
+        maas.Data.KeptJokes.MarkFunctionName, maas.Data.MemoryThumbs.SetFunctionName,
         maas.Data.SilverMaking.ToolName, maas.Data.GoldMaking.ToolName, maas.Data.NodeRecall.FunctionName, maas.Data.NodeMaking.SilverFunctionName, maas.Data.NodeMaking.GoldFunctionName, maas.Data.NodeMaking.LineageFunctionName];
 
     // The name each person's assistant goes by, read and chosen by that person alone, so no admin list guards it.

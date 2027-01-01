@@ -2245,7 +2245,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     public void GoldLooksBackOverOnePersonsMemoriesAlone()
         => Assert.All(new[] { GoldMaking.NewQuery("u1", []), GoldMaking.NewQuery("u1", ["s1"]), GoldMaking.PairQuery("u1", "g1"), GoldMaking.PairsQuery("u1"), GoldMaking.NearWordsQuery("u1", [0.1, 0.2]), GoldMaking.NearQuery("u1", "s1", again: true), GoldMaking.NearQuery("u1", "s1", again: false), GoldMaking.DueQuery("u1", DateTimeOffset.UnixEpoch, GoldMaking.Failed.None), maas.Deploy.TestInstanceUse.PretendGoldQuery, maas.Deploy.TestInstanceUse.PretendDueQuery }, query =>
         {
-            Assert.Equal(query.Contains("let Compared", StringComparison.Ordinal) || query.Contains("let Looked", StringComparison.Ordinal) ? 3 : query.Contains("SilverChunks", StringComparison.Ordinal) ? 2 : 1, query.Split("UserId == \"u1\"").Length - 1);
+            Assert.Equal(query.Contains("let Compared", StringComparison.Ordinal) || query.Contains("let Looked", StringComparison.Ordinal) ? 4 : query.Contains("SilverChunks", StringComparison.Ordinal) ? 3 : 1, query.Split("UserId == \"u1\"").Length - 1);
             Assert.Empty(KustoReservedWords.ReservedNamesBound(query));
         });
 
@@ -2913,6 +2913,56 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Equal(6, queries.Count);
         Assert.All(queries.Append(SilverMaking.UnreadCountQuery("u1")), csl => Assert.Empty(KustoReservedWords.ReservedNamesBound(csl)));
         Assert.All(queries.Where(csl => csl != RecallRankSetting.SilverPaddingBefore.LiveQuery), csl => Assert.Contains("\"u1\"", csl, StringComparison.Ordinal));
+    }
+
+    // A thumb down takes the memory pressed and what says the same on its line, whatever its tier, and leaves the rest; taken back, it lets go of what went down with it. Nothing is written for words no memory says.
+    [Theory]
+    [InlineData("down", "The bronze node is a chunk.", "turned down by hand, Silver: nonsense>The bronze node is a chunk.|turned down by hand, Bronze: nonsense>Alex says the bronze node is a chunk|turned down by hand, Gold: nonsense>A bronze node is a chunk.", "one pressed in Silver, and the same said in Bronze and in Gold")]
+    [InlineData("none", "The bronze node is a chunk.", "let back by hand, Silver>The bronze node is a chunk.|let back by hand, Bronze>Alex says the bronze node is a chunk", "the press taken back")]
+    [InlineData("down", "The shed is blue.", "", "words no memory says")]
+    [InlineData("up", "The bronze node is a chunk.", "", "a thumb there is not")]
+    [InlineData("down", "  ", "", "no words")]
+    public async Task AThumbDownTakesWhatSaysTheSame(string thumb, string memory, string written, string equivalenceClass)
+    {
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+        var queries = new List<string>();
+        static string Row(string tier, string chunk, double score, params string[] keys) => $$"""{"Tier":"{{tier}}","Chunk":"{{chunk}}","Keys":["{{string.Join("\",\"", keys)}}"],"TranscriptIds":["t1"],"Score":{{score.ToString(System.Globalization.CultureInfo.InvariantCulture)}}}""";
+        string pressed = Row("Silver", "The bronze node is a chunk.", 1, "t1|UserSummary|4", "t1|UserSummary|5"), bronze = Row("Bronze", "Alex says the bronze node is a chunk", 0.93, "t1|UserSummary|4");
+        var tools = new maas.Functions.OperationalTools(
+            (csl, _) =>
+            {
+                queries.Add(csl);
+                return Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(memory != "The bronze node is a chunk." ? Rows()
+                    : csl.StartsWith("let Thumbs", StringComparison.Ordinal) ? Rows(pressed, bronze)
+                    : csl.StartsWith("let Pressed", StringComparison.Ordinal) ? Rows(pressed, bronze, Row("Bronze", "Alex drew two boxes", 0.41, "t1|UserSummary|5"), Row("Gold", "A bronze node is a chunk.", 0.96, "t1|UserSummary|4"), Row("Gold", "Alex drew a diagram in December.", 0.5, "t1|UserSummary|5"))
+                    : Rows(pressed)));
+            },
+            now: () => new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero), sendRecords: (_, _) => throw new InvalidOperationException("sent whole or not at all"),
+            sendWhole: (records, _) => { sent.AddRange(records.Select(record => (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(record)!)); return Task.FromResult(true); });
+
+        var answer = await tools.SetMemoryThumbAsync(new System.Text.Json.Nodes.JsonObject
+        {
+            [maas.Functions.NameAskingUser.UserIdField] = "u1", [MemoryThumbs.MemoryField] = memory, [MemoryThumbs.ThumbField] = thumb, [MemoryThumbs.WhyField] = "nonsense",
+        }, CancellationToken.None);
+
+        string rows = string.Join("|", sent.Select(row => $"{row["Reason"]}>{row["Chunk"]}"));
+        Assert.True(written == rows, $"{equivalenceClass}: {rows}");
+        Assert.Equal(sent.Count, answer!["changed"]!.GetValue<int>());
+        Assert.All(sent, row => Assert.Equal(("u1", "", SendEvent.SilverQuarantineKind, "[\"t1\"]"), (row["UserId"]!.GetValue<string>(), row["Subject"]!.GetValue<string>(), row[SendEvent.RecordKindField]!.GetValue<string>(), row["TranscriptIds"]!.ToJsonString())));
+        Assert.All(queries, csl => { Assert.Empty(KustoReservedWords.ReservedNamesBound(csl)); Assert.Contains("UserId == \"u1\"", csl, StringComparison.Ordinal); });
+    }
+
+    // A memory shown cut short is found by how it begins, and one that stands on a single line takes that line with it however it was worded.
+    [Fact]
+    public void AMemoryCutShortAndOneOfASingleLine()
+    {
+        Assert.Contains("startswith_cs \"The bronze node\"", MemoryThumbs.PressedQuery("u1", "The bronze node…", ""), StringComparison.Ordinal);
+        Assert.EndsWith("| where Tier == \"Gold\" | extend Score = 1.0", MemoryThumbs.PressedQuery("u1", "The bronze node", "Gold"), StringComparison.Ordinal);
+
+        var silver = new MemoryThumbs.Memory(ChunkTiers.Silver, "A boat leaks.", ["t1|UserSummary|1"], ["t1"], 1);
+        var line = new MemoryThumbs.Memory(ChunkTiers.Bronze, "Alex mentions water coming in", ["t1|UserSummary|1"], ["t1"], 0.4);
+
+        Assert.Equal([silver, line], MemoryThumbs.Line([silver], [line, silver]));
     }
 
     // Recall reads a turn's latest writing alone, so a joke filed later goes back with its whole turn, or every true thing said beside it would be forgotten.

@@ -18,7 +18,10 @@ public static class TurnedDownLines
     private const string Ours = $"(Reason startswith_cs '{Dropped}' or Reason startswith_cs '{Refused}' or Reason == '{Stands}')";
 
     // Every other row of the quarantine: a fact kept out of Silver or a chunk found misread, which have readers of their own.
-    public const string NotOurs = $"not{Ours}";
+    public static string NotOurs => $"not{Ours} and {MemoryThumbs.NotOurs}";
+
+    // The rows a prompt of silver's wrote.
+    public const string BySilver = Ours;
 
     // A row for each line named behind a memory a prompt dropped, or that was still refused when the last was done, but none a kept memory stands on; then one for each turned down before and not now.
     public static IReadOnlyList<ChunkRechunking.Quarantined> Of(string userId, SilverMaking.Talk talk, IReadOnlyList<SilverMaking.Draft> kept, IReadOnlyList<SilverMaking.Draft> refused,
@@ -59,9 +62,12 @@ public static class TurnedDownLines
         => $"{EveTables.Heuristics} | where Id in ({KustoText.Quote(RecallRankSetting.DroppedLeftOut.HeuristicId)}, {KustoText.Quote(RecallRankSetting.RefusedLeftOut.HeuristicId)})"
             + " | summarize arg_max(Timestamp, Threshold, Retired) by Id | where Retired == false and toreal(Threshold) >= 1 | project Id";
 
-    // The lines left out now, by key and words, so a line chunked again is read afresh: those dropped and those refused, each only while its own switch is on. Everybody's where nobody is named.
+    // The lines left out now, by key and words, so a line chunked again is read afresh: those dropped and those refused, each only while its own switch is on, and what the person turned down
+    // by hand, whose Silver and Gold have no key. The two are told apart as they are read, so neither's newest word is taken for the other's; one read, since recall plans this again at each of its uses. Everybody's where nobody is named.
     public static string InForce(string userId = "")
-        => $"{Newest(userId)} | where case(Reason startswith_cs '{Dropped}', '{RecallRankSetting.DroppedLeftOut.HeuristicId}', Reason startswith_cs '{Refused}', '{RecallRankSetting.RefusedLeftOut.HeuristicId}', '') in (({SwitchesOn})) | project Key, ChunkText";
+        => $"{EveTables.SilverQuarantine} | where {(userId.Length == 0 ? string.Empty : $"UserId == {KustoText.Quote(userId)} and ")}({Ours} or {MemoryThumbs.Ours})"
+            + $" | summarize arg_max(Rechunked, Reason) by ByHand = {MemoryThumbs.Ours}, Key = {MemoryThumbs.KeyOf}, ChunkText = Chunk"
+            + $" | where Reason startswith_cs '{MemoryThumbs.Down}' or case(Reason startswith_cs '{Dropped}', '{RecallRankSetting.DroppedLeftOut.HeuristicId}', Reason startswith_cs '{Refused}', '{RecallRankSetting.RefusedLeftOut.HeuristicId}', '') in (({SwitchesOn})) | project Key, ChunkText";
 
     // Leaves out a word of a turn when every line that holds it, on the side that said it, was turned down; one no line holds stays. Needs Theirs, whether the person said it.
     public static string LeaveOutSaid(string column)

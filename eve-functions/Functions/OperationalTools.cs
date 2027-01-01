@@ -396,6 +396,44 @@ public sealed class OperationalTools
         };
     }
 
+    // MCP tool: a thumb down on a memory of the person asking, by its words, which takes out of use that memory and every one on its line that says the same; none takes the thumb back,
+    // and what went with it. Only rows are written, so nothing is lost by a press.
+    public async Task<JsonNode?> SetMemoryThumbAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        static JsonObject Said(string message) => new() { ["changed"] = 0, ["message"] = message };
+        if (Person(body) is not { } userId)
+            return Said("No person was named, so nothing is changed.");
+        string memory = GraphDrawing.Text(body, MemoryThumbs.MemoryField).Trim(), thumb = GraphDrawing.Text(body, MemoryThumbs.ThumbField).Trim().ToLowerInvariant();
+        string tier = ChunkTiers.Choices.Skip(1).FirstOrDefault(each => string.Equals(each, GraphDrawing.Text(body, MemoryThumbs.TierField).Trim(), StringComparison.OrdinalIgnoreCase)) ?? string.Empty;
+        if (thumb is not (AnswerThumbs.Down or AnswerThumbs.None) || memory.TrimEnd(MemoryThumbs.CutShort[0]).Length == 0)
+            return Said($"Give the memory's words, and {AnswerThumbs.Down} or {AnswerThumbs.None}; nothing is changed.");
+
+        bool down = thumb == AnswerThumbs.Down;
+        IReadOnlyList<MemoryThumbs.Memory> found;
+        if (down)
+        {
+            var pressed = MemoryThumbs.Read(await _query(MemoryThumbs.PressedQuery(userId, memory, tier), cancellationToken).ConfigureAwait(false));
+            var keys = pressed.SelectMany(each => each.Keys).Distinct(StringComparer.Ordinal).ToList();
+            found = keys.Count == 0 ? pressed : MemoryThumbs.Line(pressed, MemoryThumbs.Read(await _query(MemoryThumbs.LineQuery(userId, pressed[0].Chunk, keys), cancellationToken).ConfigureAwait(false)));
+        }
+        else
+            found = MemoryThumbs.Read(await _query(MemoryThumbs.PressQuery(userId, memory), cancellationToken).ConfigureAwait(false));
+        if (found.Count == 0)
+            return Said(down ? "No memory of yours says those words, so nothing is changed." : "No thumb is down on a memory of those words, so nothing is changed.");
+
+        var rows = MemoryThumbs.Rows(userId, found, down, down ? GraphDrawing.Text(body, MemoryThumbs.WhyField) : string.Empty, _now().UtcDateTime);
+        if (!await _sendWhole(rows.Select(row => SendEvent.Encode(row, SendEvent.SilverQuarantineKind)).ToList(), cancellationToken).ConfigureAwait(false))
+            return Said("It was too large to be written in one piece, so nothing is changed.");
+        string counted = string.Join(", ", found.GroupBy(each => each.Tier, StringComparer.Ordinal).Select(same => $"{same.Count()} {same.Key}"));
+        AnswerInvoke.FailureLog?.Info($"{MemoryThumbs.SetFunctionName}: {counted} {(down ? "turned down" : "let back")} by hand", LogTypes.Function);
+        return new JsonObject
+        {
+            ["changed"] = found.Count,
+            ["message"] = down ? $"Turned down, and not used again from about half a minute on: {counted}" : $"Let back, and used again from about half a minute on: {counted}",
+            ["memories"] = new JsonArray(found.Select(each => (JsonNode)new JsonObject { ["tier"] = each.Tier, ["memory"] = each.Chunk }).ToArray()),
+        };
+    }
+
     // MCP tool: the person asking's chunks named by key filed as jokes, or as another kind to take one back, each turn written again whole through the Event Hub with
     // nothing else changed; Silver standing on jokes alone is ended, and Gold standing on one is named for distill_chunks. A turn goes in one batch, since half a turn
     // written would hide its other half, and the first send that fails stops the call: asked again, it goes on from there.

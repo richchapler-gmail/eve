@@ -1014,9 +1014,9 @@ public class DeploySurfaceTests
         var on = TestInstanceUse.PretendTurnedDownQueries.Select(each => each.On).ToList();
 
         Assert.Equal(expected, TestInstanceUse.JudgeTurnedDown([
-            TestInstanceUse.TurnedDownLine(on[0], [Named("plan+boat+kite+lake+unsaid"), Lines("boat>plan", "boat>lake"), Said("chunked again+let back+refused+" + recalled), Said("chunked again+hours later+let back+refused+stands")]),
-            TestInstanceUse.TurnedDownLine(on[1], [Named("boat+jest+kite+lake+unsaid"), Lines("jest>boat", "boat>lake"), Said("chunked again+dropped+let back+stands"), Said("chunked again+dropped+hours later+let back+stands")]),
-            TestInstanceUse.TurnedDownLine(on[2], [Named("boat+jest+kite+lake+plan+unsaid"), Lines("jest>boat", "boat>plan", "boat>lake"), Said("chunked again+dropped+let back+refused+stands"), Said("chunked again+dropped+hours later+let back+refused+stands")])], []).Outcome);
+            TestInstanceUse.TurnedDownLine(on[0], [Named("plan+boat+kite+lake+unsaid"), Lines("boat>plan", "boat>lake"), Said("by hand and back+chunked again+let back+refused+" + recalled), Said("by hand and back+chunked again+hours later+let back+refused+stands")]),
+            TestInstanceUse.TurnedDownLine(on[1], [Named("boat+jest+kite+lake+unsaid"), Lines("jest>boat", "boat>lake"), Said("by hand and back+chunked again+dropped+let back+stands"), Said("by hand and back+chunked again+dropped+hours later+let back+stands")]),
+            TestInstanceUse.TurnedDownLine(on[2], [Named("boat+jest+kite+lake+plan+unsaid"), Lines("jest>boat", "boat>plan", "boat>lake"), Said("by hand and back+chunked again+dropped+let back+refused+stands"), Said("by hand and back+chunked again+dropped+hours later+let back+refused+stands")])], []).Outcome);
         Assert.All(TestInstanceUse.PretendTurnedDownQueries.SelectMany(each => each.Queries), query => Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(query)));
     }
 
