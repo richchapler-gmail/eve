@@ -663,6 +663,9 @@ public sealed class GraphViewTests
         var kinds = new Dictionary<string, string> { [singular] = singular == "alex" ? GraphKinds.You : GraphKinds.Noun, [plural] = plural switch { "rexs" => GraphKinds.Name, "texas" => GraphKinds.Location, _ => GraphKinds.Noun } };
 
         Assert.Equal(joined ? new Dictionary<string, string> { [plural] = singular } : [], PluralForms.Joined(kinds));
+        // And the other way, for finding what stands under the plural.
+        if (joined)
+            Assert.Contains(plural, PluralForms.PluralsOf(singular));
     }
 
     // The drawing counts both words in Data Explorer, so a turn that said both counts once; a search for either finds the node, a picture chosen for

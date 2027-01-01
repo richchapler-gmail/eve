@@ -42,6 +42,11 @@ public static class PluralForms
         yield return word[..^1];
     }
 
+    // What a word's own plural may be spelled as, for looking up what stands under it: each is one the rule above reads back to the word.
+    public static IReadOnlyList<string> PluralsOf(string word)
+        => new[] { word + "s", word + "es", word[..^Math.Min(1, word.Length)] + "ies", word[..^Math.Min(1, word.Length)] + "ves", word[..^Math.Min(2, word.Length)] + "ves" }
+            .Concat(Irregular.Where(pair => pair.Value == word).Select(pair => pair.Key)).Where(plural => SingularsOf(plural).Contains(word)).ToList();
+
     public static bool Same(string one, string other)
         => string.Equals(one, other, StringComparison.Ordinal) || SingularsOf(one).Contains(other) || SingularsOf(other).Contains(one);
 

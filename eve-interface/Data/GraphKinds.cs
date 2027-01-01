@@ -102,6 +102,9 @@ public static class GraphKinds
         => read?.FirstOrDefault(pair => pair.Value == You).Key is { } person && under.TryGetValue(person, out string? node)
             ? new Dictionary<string, string>(read, StringComparer.OrdinalIgnoreCase) { [node] = You } : read;
 
+    // Whether a word is a name, from the lexicons alone: eve, or letters no lexicon holds as a word.
+    public static bool IsName(string word, IReadOnlySet<string> lexicon) => word == EveNode || (word.All(char.IsAsciiLetterLower) && !lexicon.Contains(word));
+
     public static string Of(string nodeId, IReadOnlyDictionary<string, string> read)
         => string.Equals(nodeId, EveNode, StringComparison.OrdinalIgnoreCase) ? Name : read.TryGetValue(nodeId, out string? kind) ? kind : Noun;
 }
