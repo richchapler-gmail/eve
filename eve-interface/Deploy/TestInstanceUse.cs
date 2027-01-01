@@ -569,6 +569,38 @@ public static class TestInstanceUse
             : (Outcome.Failed, $"what silver turned down was left out wrong: {string.Join(" / ", lines.Except(right))}");
     }
 
+    // Made-up memories a thumb is put on, over real rows: one turn chunked again after its Silver was made, so the line its key names is another thought and its own stands one place on,
+    // and one never touched, whose Silver stands alone on a line worded otherwise. When each row landed stands in for ingestion_time().
+    private static string PretendThumbed { get; } = $"""
+        let Chunks = datatable(UserId:string, TranscriptId:string, Author:string, Position:int, Chunk:string, Embedding:dynamic, Created:datetime, Landed:datetime, Write:long)[
+            'u1', 'again', 'UserSummary', 4, 'the older writing of it', dynamic([1.0, 0.0]), datetime(2026-12-01), datetime(2026-12-01), 0, 'u1', 'again', 'UserSummary', 5, 'a wish for an arrow', dynamic([0.0, 1.0]), datetime(2026-12-01), datetime(2026-12-01), 0,
+            'u1', 'again', 'UserSummary', 4, 'another thought in its place', dynamic([0.0, 1.0]), datetime(2026-12-01), datetime(2026-12-03), 1796256000000, 'u1', 'again', 'UserSummary', 5, 'the same, one place on', dynamic([1.0, 0.1]), datetime(2026-12-01), datetime(2026-12-03), 1796256000000,
+            'u1', 'again', 'EveSummary', 1, 'what eve said', dynamic([0.0, 1.0]), datetime(2026-12-01), datetime(2026-12-03), 1796256000000,
+            'u1', 'never again', 'UserSummary', 1, 'its one line, worded otherwise', dynamic([0.0, 1.0]), datetime(2026-12-01), datetime(2026-12-01), 0, 'u1', 'never again', 'UserSummary', 2, 'a line beside it', dynamic([0.0, 1.0]), datetime(2026-12-01), datetime(2026-12-01), 0,
+            'u2', 'of somebody else', 'UserSummary', 4, 'The boat is a coat.', dynamic([1.0, 0.0]), datetime(2026-12-01), datetime(2026-12-01), 0];
+        let SilverChunks = datatable(UserId:string, SilverId:string, Subject:string, Chunk:string, Kind:string, BronzeKeys:dynamic, TranscriptIds:dynamic, ValidFrom:datetime, ValidTo:datetime, IsCurrent:bool, Rechunked:datetime)[
+            'u1', 's1', '', 'The boat is a coat.', 'fact', dynamic(['again|UserSummary|4']), dynamic(['again']), datetime(2026-12-01), datetime(null), true, datetime(2026-12-02),
+            'u1', 's2', '', 'The lamp leans.', 'fact', dynamic(['never again|UserSummary|1']), dynamic(['never again']), datetime(2026-12-01), datetime(null), true, datetime(2026-12-02)];
+        let GoldChunks = datatable(UserId:string, Subject:string, Chunk:string, Kind:string, FirstSaid:datetime, LastSaid:datetime, TranscriptIds:dynamic, ChunkKeys:dynamic, Distilled:datetime, SilverIds:dynamic, GoldId:string, GoldIds:dynamic, IsCurrent:bool, Topic:string)[
+            'u1', '', 'A Gold of that Silver', 'fact', datetime(2026-12-01), datetime(2026-12-01), dynamic(['again']), dynamic(['again|UserSummary|4']), datetime(2026-12-04), dynamic(['s1']), 'g1', dynamic([]), true, ''];
+        let EntityVectors = datatable(Entity:string, Embedding:dynamic, Created:datetime)['The boat is a coat.', dynamic([1.0, 0.0]), datetime(2026-12-02), 'A Gold of that Silver', dynamic([1.0, 0.0]), datetime(2026-12-04), 'The lamp leans.', dynamic([1.0, 0.0]), datetime(2026-12-02)];
+
+        """;
+
+    // Each memory a thumb is put on, and what should go with it; the words only an older writing held are no memory now.
+    public static IReadOnlyList<(string Memory, string Takes)> PretendThumbs { get; } =
+        [("The boat is a coat.", "A Gold of that Silver+The boat is a coat.+the same, one place on"), ("A Gold of that Silver", "A Gold of that Silver+The boat is a coat.+the same, one place on"), ("The lamp leans.", "The lamp leans.+its one line, worded otherwise"), ("the older writing of it", "")];
+
+    public static async Task<string> PretendThumbTakesAsync(string memory, Func<string, Task<IReadOnlyList<KustoRow>>> read)
+        => string.Join("+", (await MemoryThumbs.FindAsync(query => read(PretendThumbed + query.Replace("ingestion_time()", "Landed", StringComparison.Ordinal)), "u1", memory, string.Empty).ConfigureAwait(false)).Select(each => each.Chunk).Order(StringComparer.Ordinal));
+
+    public static (Outcome Outcome, string Detail) JudgePretendThumbs(IReadOnlyList<string> took)
+    {
+        var wrong = PretendThumbs.Zip(took).Where(each => each.First.Takes != each.Second).Select(each => $"{each.First.Memory}: {each.Second}").ToList();
+        return wrong.Count == 0 && took.Count == PretendThumbs.Count ? (Outcome.Answered, "what says the same goes with it, wherever its line stands now, and the thought that took its line's place stays; a line worded otherwise goes where it was there before its Silver")
+            : (Outcome.Failed, $"a thumb took the wrong memories: {string.Join(" / ", wrong)}");
+    }
+
     public static (Outcome Outcome, string Detail) JudgePretendQueue(IReadOnlyList<KustoRow> rows)
     {
         var changed = QueueTable.Changed(rows);
