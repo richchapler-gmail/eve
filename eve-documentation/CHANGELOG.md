@@ -10,6 +10,25 @@ compare_chunking_models falls back to the same 200, so what it says a live turn 
 Not here: two turns whose leak is on the person's side, which this can't reach. One more line in Real-Time Chunk mends most of that, and its words are the owner's to approve.
 Diagram check: Bronze Chunk says "padding: 1 prior turn", and it still reads one; the drawing is unchanged.
 Substrate: Azure unchanged; Data Explorer unchanged; code 2 lines more; tests 2 cases more, one theory widened.
+### 2027-01-01 · Build 1.2027.101.443 · Memory: Quality Cop, Drawn
+
+Queue item q-a344e6f88c. What Silver turns down, Bronze stops remembering, and now it can be seen. A drawing called Quality Cop opens beside Silver's rules, from the i on Silver Chunk and on Silver Node and from both Creation tabs: a joke, one for the moment, one worth nothing, a guess, one with a fact missing and a word that was no thing, each turned down with why; then one refused and written again right, and one a kept memory stands on, which both stay.
+Chunk Creation strikes a Bronze line through where Silver turned it down, with the reason beneath it, and Node Creation a word it called no thing. get_transcript_turn gives the lines as turnedDown, read from the row kept of each, so what is struck is what was written down; one cut again in other words is not struck. Statistics says on Silver Chunk how much of Bronze was turned down, counted from the first line that was.
+The Recall Rule Set has a line from each Silver back to its Bronze, "turns down": solid for nodes, where it is in force, and dashed for memories, where it waits for a switch. README.md has a section, Quality Cop.
+Neither switch is touched. The list of what Silver turned down is read, and is on the item for eve to settle.
+Not here: a badge on Raw, and the Recall Rule Set's words for Bronze Chunk, which change with the switch.
+Diagram check: Silver Chunk, TurnedDownLines, agrees with its dashed line while both switches are off; Silver Node, NodeJudging, agrees with its solid one; Bronze Chunk and Bronze Node are otherwise unchanged.
+Substrate: Azure unchanged; Data Explorer unchanged but for one query more and one fuller; code about 41 lines more; tests 2 cases more, and two fuller.
+
+### 2027-01-01 · Build 1.2027.101.416 · Interface: Raw, Plain Search
+
+Queue item q-e964e50c9f. Raw is one search box over everything ever said. What is found is listed as text, newest first, fifty at a time with how many were found: when it was said, the prompt, what was pasted and the answer, two lines each, with the words looked for marked. Words are found in any order and all of them must be there; words in quotation marks are found as they stand; a day such as December 22, 12/22 or 2026-12-22 is that day where the person is, and the foot says which day it took. One found only by a memory made from it says which memory. Pressed, it opens whole, with Copy, and opens on Prompt-Response, Chunk Creation or Node Creation by its id.
+get_transcripts has a query of its own, TranscriptSearch: one read, the person's own alone, where it ran the whole turn's page query and threw most of it away. It takes a time zone, and answers how many were found, the words and the day it read, each transcript's id and place, and a piece of what was pasted; all of that comes when a transcript is read by its id. A search by more than twenty words is refused in words.
+Gone with the card: its Corrected, Chunked, Parsed, Matched, Pulled and Packed rows, the Transcripts, Bronze, Silver and Gold pills with their tables, the Sources and Why popovers, and the code and styles only they used. Adding a corrected word to the dictionary moved to Prompt-Response, on the word itself. get_chunks stays as a tool, and no page calls it now.
+A try asks the real cluster for made-up transcripts, each named for why it is found or not.
+Not seen: the page signed in, and its time over the real transcripts.
+Diagram check: no box draws what Raw shows, so none was touched.
+Substrate: Azure unchanged but for one field of a tool; Data Explorer unchanged but for one query; code about 136 lines fewer; tests 16 cases more and 15 gone with what they tested.
 
 ### 2027-01-01 · Build 1.2027.101.310 · Interface: Every Prompt Shown
 

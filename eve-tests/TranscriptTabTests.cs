@@ -108,6 +108,47 @@ public sealed class TranscriptTabTests
         Assert.DoesNotContain("UserId in", maas.Data.TranscriptPageQuery.Build("Transcripts", 0, 25), StringComparison.Ordinal);
     }
 
+    // What is typed to find a transcript becomes the words it must hold and the day it was said; a day with no year is the last one there was.
+    [Theory]
+    [InlineData("  boat  shed, boat", "boat|shed", null)] // several words, each once, in the order typed
+    [InlineData("\u201cgreen shed\u201d boat", "green shed|boat", null)] // a phone's quotation marks keep words together
+    [InlineData("say \"green", "say|green", null)] // a mark never closed is only a mark
+    [InlineData("December 22", "", "2026-12-22")] // a day alone, last year's since this year's is still to come
+    [InlineData("boat dec. 22nd, 2025 shed", "boat|shed", "2025-12-22")] // a day among words, with its year
+    [InlineData("1/1 boat", "boat", "2027-01-01")] // today, in numbers
+    [InlineData("2026-02-28", "", "2026-02-28")] // a day as Logs writes one
+    [InlineData("February 29", "", "2024-02-29")] // the last leap day
+    [InlineData("February 30", "February|30", null)] // no calendar holds it, so it is two words
+    [InlineData("24/7 on-call", "24/7|on-call", null)] // numbers that are no day
+    [InlineData("\"December 22\"", "December 22", null)] // a day in marks is found as it stands
+    [InlineData("maybe 5", "maybe|5", null)] // a month's letters inside another word
+    public void WhatIsTypedIsReadIntoWordsAndADay(string typed, string words, string? day)
+    {
+        var search = maas.Data.TranscriptSearch.Read(typed, new DateOnly(2027, 1, 1));
+
+        Assert.Equal((words, day), (string.Join("|", search.Words), search.Day?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)));
+    }
+
+    // Every search is the person's own alone and one read a page; a word is quoted, a day is the person's own midnight to midnight, and an id reads all that was pasted.
+    [Fact]
+    public void ASearchReadsOnlyThePersonsOwnAndKeepsItsWordsQuoted()
+    {
+        var zone = TimeZoneInfo.FindSystemTimeZoneById("America/Chicago");
+        string Query(string typed, int page = 0) => maas.Data.TranscriptSearch.Read(typed, new DateOnly(2027, 1, 1)).Query("ash", page, zone);
+
+        string found = Query("don\u2019t a\"|take", 2);
+        Assert.Contains("(UserId == \"ash\" or (isempty(UserId) and tostring(Payload.UserId) == \"ash\"))", found, StringComparison.Ordinal);
+        Assert.Contains("Prompt contains \"don\u2019t\" or Prompt contains \"don't\"", found, StringComparison.Ordinal);
+        Assert.Contains("contains \"a\\\"|take\"", found, StringComparison.Ordinal);
+        Assert.Contains("| where Row > 100\n| take 51", found, StringComparison.Ordinal);
+        Assert.Equal(2, found.Split("where UserId == \"ash\" and (Chunk contains").Length - 1);
+        Assert.Contains("Timestamp >= datetime(2026-07-04T05:00:00Z) and Timestamp < datetime(2026-07-05T05:00:00Z)", Query("July 4"), StringComparison.Ordinal);
+        string all = Query(""), one = Query("0123456789abcdef0123456789abcdef");
+        Assert.DoesNotContain("Memories", all, StringComparison.Ordinal);
+        Assert.Contains("| where TurnId == \"0123456789abcdef0123456789abcdef\"", one, StringComparison.Ordinal);
+        Assert.Contains("Pasted = Pasted\n", one, StringComparison.Ordinal);
+    }
+
     // Markdown is stripped for display and nowhere else, because the stored response is evidence and a corpus tidied on the way in cannot answer what the model actually returned.
     [Theory]
     [InlineData("**Robin** and **Sam**", "Robin and Sam")] // asterisk bold

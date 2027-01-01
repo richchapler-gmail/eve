@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading;
@@ -112,10 +113,11 @@ public sealed class OperationalTools
         {
             var memories = _query(TurnMade.MemoriesQuery(userId, turnId), cancellationToken);
             var steps = StepsOfAsync(userId, turnId, cancellationToken);
+            var turnedDown = _query(TurnedDownLines.OfTurnQuery(userId, turnId), cancellationToken);
             var silver = (await _query(NodeMaking.SilverQuery(userId, [], [turnId], []), cancellationToken).ConfigureAwait(false)).Select(NodeMaking.Silver).ToList();
             var gold = silver.Count == 0 ? [] : (await _query(NodeMaking.GoldQuery(userId, [], silver.Select(node => node.SilverNodeId).ToList(), []), cancellationToken).ConfigureAwait(false)).Select(NodeMaking.Gold).ToList();
             var standing = await steps.ConfigureAwait(false) is { } kept ? PromptSteps.Standing(kept) : null;
-            return (TurnMade.Of(await memories.ConfigureAwait(false), silver, gold, standing, turnId), standing);
+            return (TurnMade.Of(await memories.ConfigureAwait(false), silver, gold, standing, turnId, await turnedDown.ConfigureAwait(false)), standing);
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
@@ -950,8 +952,17 @@ public sealed class OperationalTools
         string? userId = body[NameAskingUser.UserIdField] is JsonValue user && user.TryGetValue(out string? id) && !string.IsNullOrWhiteSpace(id) ? id : null;
         if (userId is null)
             return new JsonObject { ["message"] = "No person was named, so no transcripts are read." };
-        return OperationalAnswer.Rows(await _query(OperationalAnswer.TranscriptsQuery(userId, body), cancellationToken).ConfigureAwait(false),
-            OperationalAnswer.Page(body), OperationalAnswer.TranscriptColumns, ["Timestamp"]);
+        var zone = DisplayTimeZoneSettings.ResolveZone(JsonKinds.StringOrNull(body["timeZone"])) ?? TimeZoneInfo.Utc;
+        var search = TranscriptSearch.Read(OperationalAnswer.Search(body), DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(_now(), zone).DateTime));
+        if (search.Words.Count > TranscriptSearch.MostWords)
+            return new JsonObject { ["message"] = TranscriptSearch.TooManyWords };
+        int page = OperationalAnswer.Page(body);
+        var rows = await _query(search.Query(userId, page, zone), cancellationToken).ConfigureAwait(false);
+        var answer = OperationalAnswer.Rows(rows, page, OperationalAnswer.TranscriptColumns, ["Timestamp"]);
+        answer["total"] = rows.Count == 0 ? 0 : rows[0].Int("Total");
+        answer["words"] = new JsonArray(search.Words.Select(word => (JsonNode?)JsonValue.Create(word)).ToArray());
+        answer["day"] = search.Day?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        return answer;
     }
 
     // With sourceKeys, sourceSilverIds or sourceTurnIds, a row's sources instead of a page: the Bronze and Silver it names and the person asking's turns behind it.

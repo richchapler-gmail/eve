@@ -597,6 +597,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\AssistantNames.cs" Link="Graph\AssistantNames.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\TextCache.cs" Link="Graph\TextCache.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\OperationalAnswer.cs" Link="Graph\OperationalAnswer.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\TranscriptSearch.cs" Link="Graph\TranscriptSearch.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\NightlyRuns.cs" Link="Graph\NightlyRuns.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ChunkDistilling.cs" Link="Graph\ChunkDistilling.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ChunkRechunking.cs" Link="Graph\ChunkRechunking.cs" />

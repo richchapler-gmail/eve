@@ -26,7 +26,7 @@ public static class TurnMade
     // A Bronze memory's key without its turn, the side that said it and its place there, since every one drawn is of the same turn.
     public static string Key(string author, int place) => $"{author}|{place.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
 
-    public static JsonObject Of(IReadOnlyList<KustoRow> memories, IReadOnlyList<NodeTiers.SilverNode> silver, IReadOnlyList<NodeTiers.GoldNode> gold, IReadOnlyList<PromptSteps.Step>? steps, string turnId)
+    public static JsonObject Of(IReadOnlyList<KustoRow> memories, IReadOnlyList<NodeTiers.SilverNode> silver, IReadOnlyList<NodeTiers.GoldNode> gold, IReadOnlyList<PromptSteps.Step>? steps, string turnId, IReadOnlyList<KustoRow>? turnedDown = null)
         => new()
         {
             ["memories"] = Each(memories, row => new JsonObject
@@ -38,6 +38,7 @@ public static class TurnMade
                 silver.Select(node => new JsonObject { ["tier"] = ChunkTiers.Silver, ["id"] = node.SilverNodeId, ["node"] = node.Words, ["from"] = Each(node.Forms, form => JsonValue.Create(form)) })
                     .Concat(gold.Select(node => new JsonObject { ["tier"] = ChunkTiers.Gold, ["id"] = node.GoldNodeId, ["node"] = node.Words, ["from"] = Each(node.SilverNodeIds, id => JsonValue.Create(id)) })),
                 node => node),
+            ["turnedDown"] = Each(turnedDown ?? [], row => new JsonObject { ["key"] = (row.Text("Key") ?? string.Empty)[(turnId.Length + 1)..], ["chunk"] = row.Text("Chunk"), ["why"] = TurnedDownLines.Why(row.Text("Reason") ?? string.Empty) }),
             ["steps"] = Each(steps ?? [], step => PromptSteps.Json(step, turnId)),
             ["stepsUnread"] = steps is null,
             ["stepsMessage"] = steps is null ? "What each prompt did could not be read." : steps.Count > 0 ? string.Empty
