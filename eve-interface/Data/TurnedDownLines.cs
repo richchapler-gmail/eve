@@ -40,6 +40,16 @@ public static class TurnedDownLines
     public static string BeforeQuery(string userId, IReadOnlyList<string> turns)
         => $"{Newest(userId)} | where Reason != '{Stands}' and tostring(split(Key, '|')[0]) in ({string.Join(", ", turns.Distinct(StringComparer.Ordinal).Select(KustoText.Quote))}) | distinct Key";
 
+    // One turn's lines turned down and not let back since, each with its words and why, for the page that draws the turn.
+    public static string OfTurnQuery(string userId, string turnId)
+        => $"{Newest(userId)} | where Reason != '{Stands}' and Key startswith_cs {KustoText.Quote(turnId + "|")} | project Key, Chunk = ChunkText, Reason | order by Key asc";
+
+    // What the prompt said, without how the row opens, which is for the switches to tell apart.
+    public static string Why(string reason) => reason.IndexOf(": ", StringComparison.Ordinal) is var at and >= 0 ? reason[(at + 2)..] : string.Empty;
+
+    // Each line read, by key, and whether its newest reading turned it down.
+    public static string ReadingsOf(string userId) => $"{Newest(userId)} | project Rechunked, Key, Down = Reason != '{Stands}'";
+
     private static string Newest(string userId)
         => $"{EveTables.SilverQuarantine} | where {(userId.Length == 0 ? string.Empty : $"UserId == {KustoText.Quote(userId)} and ")}{Ours}"
             + " | summarize arg_max(Rechunked, Reason) by Key = tostring(BronzeKeys[0]), ChunkText = Chunk";

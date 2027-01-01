@@ -19,6 +19,16 @@ Found with it: the Chunks page and its counts kept the tail of an older making w
 ⚠️ Big change, a column on a table. To back it out, revert the rest and leave the column, which nothing else reads.
 Diagram check: Bronze Chunk and Pull Associated keep their names and what they do; the drawing names no column of Chunks, and is unchanged.
 Substrate: Azure unchanged; Data Explorer one column more on Chunks; code about 15 lines more; tests 1 more and three widened, and the try's made-up turn has an answer that lands five hours after its prompt and a line written over.
+### 2027-01-01 · Build 1.2027.101.443 · Memory: Quality Cop, Drawn
+
+Queue item q-a344e6f88c. What Silver turns down, Bronze stops remembering, and now it can be seen. A drawing called Quality Cop opens beside Silver's rules, from the i on Silver Chunk and on Silver Node and from both Creation tabs: a joke, one for the moment, one worth nothing, a guess, one with a fact missing and a word that was no thing, each turned down with why; then one refused and written again right, and one a kept memory stands on, which both stay.
+Chunk Creation strikes a Bronze line through where Silver turned it down, with the reason beneath it, and Node Creation a word it called no thing. get_transcript_turn gives the lines as turnedDown, read from the row kept of each, so what is struck is what was written down; one cut again in other words is not struck. Statistics says on Silver Chunk how much of Bronze was turned down, counted from the first line that was.
+The Recall Rule Set has a line from each Silver back to its Bronze, "turns down": solid for nodes, where it is in force, and dashed for memories, where it waits for a switch. README.md has a section, Quality Cop.
+Neither switch is touched. The list of what Silver turned down is read, and is on the item for eve to settle.
+Not here: a badge on Raw, and the Recall Rule Set's words for Bronze Chunk, which change with the switch.
+Diagram check: Silver Chunk, TurnedDownLines, agrees with its dashed line while both switches are off; Silver Node, NodeJudging, agrees with its solid one; Bronze Chunk and Bronze Node are otherwise unchanged.
+Substrate: Azure unchanged; Data Explorer unchanged but for one query more and one fuller; code about 41 lines more; tests 2 cases more, and two fuller.
+
 ### 2027-01-01 · Build 1.2027.101.416 · Interface: Raw, Plain Search
 
 Queue item q-e964e50c9f. Raw is one search box over everything ever said. What is found is listed as text, newest first, fifty at a time with how many were found: when it was said, the prompt, what was pasted and the answer, two lines each, with the words looked for marked. Words are found in any order and all of them must be there; words in quotation marks are found as they stand; a day such as December 22, 12/22 or 2026-12-22 is that day where the person is, and the foot says which day it took. One found only by a memory made from it says which memory. Pressed, it opens whole, with Copy, and opens on Prompt-Response, Chunk Creation or Node Creation by its id.

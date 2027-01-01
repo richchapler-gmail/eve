@@ -113,10 +113,11 @@ public sealed class OperationalTools
         {
             var memories = _query(TurnMade.MemoriesQuery(userId, turnId), cancellationToken);
             var steps = StepsOfAsync(userId, turnId, cancellationToken);
+            var turnedDown = _query(TurnedDownLines.OfTurnQuery(userId, turnId), cancellationToken);
             var silver = (await _query(NodeMaking.SilverQuery(userId, [], [turnId], []), cancellationToken).ConfigureAwait(false)).Select(NodeMaking.Silver).ToList();
             var gold = silver.Count == 0 ? [] : (await _query(NodeMaking.GoldQuery(userId, [], silver.Select(node => node.SilverNodeId).ToList(), []), cancellationToken).ConfigureAwait(false)).Select(NodeMaking.Gold).ToList();
             var standing = await steps.ConfigureAwait(false) is { } kept ? PromptSteps.Standing(kept) : null;
-            return (TurnMade.Of(await memories.ConfigureAwait(false), silver, gold, standing, turnId), standing);
+            return (TurnMade.Of(await memories.ConfigureAwait(false), silver, gold, standing, turnId, await turnedDown.ConfigureAwait(false)), standing);
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {

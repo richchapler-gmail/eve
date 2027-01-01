@@ -674,7 +674,7 @@ public static class TestInstanceUse
     public static (Outcome Outcome, string Detail) JudgeAveragesOfToday(IReadOnlyList<KustoRow> rows) => JudgeAverages(TurnAverages.Of(rows), TurnAverages.Names.Where(name => !name.StartsWith("gold", StringComparison.Ordinal) && !NotOnACopy.Contains(name, StringComparer.Ordinal)));
 
     // Kept only where recall goes through nodes and the lexicons are there to spell by, and a copy has neither, so these are read from two made-up turns: one of two questions with everything in it, one of nothing.
-    private static readonly string[] NotOnACopy = ["corrected", "match", "matchGold", "matchSilver", "matchBronze", "pull"];
+    private static readonly string[] NotOnACopy = ["corrected", "match", "matchGold", "matchSilver", "matchBronze", "pull", TurnAverages.BronzeTurnedDown];
     private const string PretendUser = "somebody-made-up";
 
     public static string PretendAveragesQuery(DateTimeOffset now)
@@ -698,19 +698,24 @@ public static class TestInstanceUse
         rows += $"let {EveTables.PromptSteps} = datatable(UserId:string, Made:datetime, Tier:string, Step:int, Prompt:string, Outcome:string, AskedAt:datetime, Milliseconds:int, Words:dynamic, MemoryId:string, After:string) ["
             + string.Join(", ", steps.Select(step => $"{KustoText.Quote(PretendUser)}, {KustoText.Time(now)}, {KustoText.Quote(step.Tier)}, {KustoText.Int(step.Step)}, {KustoText.Quote(step.Prompt)}, {KustoText.Quote(step.Outcome)}, "
                 + $"{(step.Milliseconds is null ? "datetime(null)" : KustoText.Time(now))}, {(step.Milliseconds is { } took ? KustoText.Int(took) : "int(null)")}, dynamic({step.Words}), '', ''")) + "];\n";
-        string query = TurnAverages.Query(PretendUser, now.AddDays(1), null);
+        // Four lines of one turn: one turned down, one turned down and then let back, and two nobody spoke of. Made-up rows were never taken in, so when they were said stands in for it.
+        string line(int place) => $"{KustoText.Quote(PretendUser)}, 't1', '{TranscriptLanes.UserSummaryAuthor}', {KustoText.Int(place)}, 'line {place}', {KustoText.Time(now)}";
+        string read(int place, string reason, int minute) => $"{KustoText.Quote(PretendUser)}, dynamic(['t1|{TranscriptLanes.UserSummaryAuthor}|{place}']), 'line {place}', '{reason}', {KustoText.Time(now.AddMinutes(minute))}";
+        rows += $"let {EveTables.Chunks} = datatable(UserId:string, TranscriptId:string, Author:string, Position:int, Chunk:string, Created:datetime) [{string.Join(", ", Enumerable.Range(0, 4).Select(line))}];\n"
+            + $"let {EveTables.SilverQuarantine} = datatable(UserId:string, BronzeKeys:dynamic, Chunk:string, Reason:string, Rechunked:datetime) [{read(0, TurnedDownLines.Dropped, 1)}, {read(1, TurnedDownLines.Dropped, 1)}, {read(1, TurnedDownLines.Stands, 2)}];\n";
+        string query = TurnAverages.Query(PretendUser, now.AddDays(1), null).Replace("extend Written = ingestion_time()", "extend Written = Created", StringComparison.Ordinal);
         return query.Insert(query.IndexOf('\n', StringComparison.Ordinal) + 1, rows);
     }
 
     // What the two come to, by hand; Silver's times are left out, since a line in Logs names no person and so is everybody's.
     public const string PretendAverages = "Bronze Chunk|First|Ms 2000, Bronze Chunk|First|changed 0, Bronze Chunk|First|leftOut 0, Bronze Chunk|First|made 2, "
         + "Bronze Chunk|Second|Ms 500, Bronze Chunk|Second|changed 50, Bronze Chunk|Second|leftOut 0, Bronze Chunk|Second|made 0, Gold Node|Join|Ms 900, Gold Node|Join|changed 100, Gold Node|Join|leftOut 0, Gold Node|Join|made 0, "
-        + "Silver Node|Judge|changed 0, Silver Node|Judge|leftOut 50, Silver Node|Judge|made 0, closest 0.8, corrected 50, instructions 1, kept 1, match 2, matchBronze 1, matchGold 0, matchSilver 1, memories 1.5, missed 0.5, parse 1.5, passed 0.7, pull 10, queryMs 350, scored 0.6, split 1.5";
+        + "Silver Node|Judge|changed 0, Silver Node|Judge|leftOut 50, Silver Node|Judge|made 0, bronzeChunks 4, bronzeTurnedDown 25, closest 0.8, corrected 50, instructions 1, kept 1, match 2, matchBronze 1, matchGold 0, matchSilver 1, memories 1.5, missed 0.5, parse 1.5, passed 0.7, pull 10, queryMs 350, scored 0.6, split 1.5";
 
     public static (Outcome Outcome, string Detail) JudgePretendAverages(IReadOnlyList<KustoRow> rows)
     {
         string read = Said((TurnAverages.Of(rows)["averages"] as JsonObject ?? []).Where(each => each.Key != TurnAverages.TimeOf(BoxTimes.SilverChunk) && each.Key != TurnAverages.TimeOf(BoxTimes.SilverNode)));
-        return read == PretendAverages ? (Outcome.Answered, "two made-up turns, and four prompts' steps, come to what they hold") : (Outcome.Failed, $"two made-up turns came to {read} and not {PretendAverages}");
+        return read == PretendAverages ? (Outcome.Answered, "two made-up turns, four prompts' steps, and four lines with one turned down, come to what they hold") : (Outcome.Failed, $"two made-up turns came to {read} and not {PretendAverages}");
     }
 
     private static string Said(IEnumerable<KeyValuePair<string, JsonNode?>> averages) => string.Join(", ", averages.Select(each => $"{each.Key} {each.Value?["average"]}"));

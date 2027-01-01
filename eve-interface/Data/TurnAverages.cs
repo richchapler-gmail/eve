@@ -19,8 +19,9 @@ public static class TurnAverages
     // The names the answer uses, each a number a turn, a memory or a day has one of.
     public const string Prompts = "prompts";
     public const string KeptOfFound = "silverKept";
+    public const string BronzeTurnedDown = "bronzeTurnedDown";
     public static readonly IReadOnlyList<string> Names = ["corrected", "split", "parse", "match", "matchGold", "matchSilver", "matchBronze", "pull", "closest", "scored", "passed", "kept", "missed", "memories", "instructions",
-        Prompts, "confidence", "bronzeChunks", "silverChunks", KeptOfFound, "goldChunks", "bronzeNodes", "silverNodes", "goldNodes", .. BoxTimes.Names.Select(TimeOf)];
+        Prompts, "confidence", "bronzeChunks", "silverChunks", KeptOfFound, BronzeTurnedDown, "goldChunks", "bronzeNodes", "silverNodes", "goldNodes", .. BoxTimes.Names.Select(TimeOf)];
 
     public static string TimeOf(string box) => box + "Ms";
 
@@ -72,6 +73,7 @@ public static class TurnAverages
             // Each step once, however often the hub delivered it, and none of the words it holds.
             $"let Steps = materialize({EveTables.PromptSteps} | where {Within("Made")} and UserId == {user} | project Made, Tier, Step, Prompt, Outcome, AskedAt, Milliseconds, Words",
             "  | summarize take_any(Prompt, Outcome, AskedAt, Milliseconds, Words) by Made, Tier, Step | extend Named = strcat(Tier, '|', Prompt, '|'));",
+            $"let Readings = materialize({TurnedDownLines.ReadingsOf(userId)});",
             "union",
             "  Packed,",
             $"  (Turns | where Prompted == 1 | summarize Value = todouble(count()) by At = startofday(datetime_utc_to_local(At, {KustoText.Quote(zone)})) | project At = datetime_local_to_utc(At, {KustoText.Quote(zone)}), Name = '{Prompts}', Value),",
@@ -88,6 +90,10 @@ public static class TurnAverages
             // Each memory a turn's prompts found, by where the last of them left it.
             $"  ({EveTables.PromptSteps} | where {Within("Made")} and UserId == {user} and Tier == '{PromptTable.SilverChunk.Name}' and isnotempty(MemoryId) | summarize arg_max(Step, After, Outcome) by Made, MemoryId",
             $"    | project At = Made, Name = '{KeptOfFound}', Value = iff(isnotempty(After) and Outcome != '{PromptSteps.Refused}', 100.0, 0.0)),",
+            // Each Bronze line and whether Silver turned it down, from the first one that was: a turn's Silver is made minutes after its Bronze, and nothing older was written down.
+            $"  ({EveTables.Chunks} | where {Within("Created")} and UserId == {user} and Author in ('{TranscriptLanes.UserSummaryAuthor}', '{TranscriptLanes.EveSummaryAuthor}') and isnotempty(Chunk) and Created >= toscalar(Readings | summarize min(Rechunked)) - 10m",
+            "    | summarize At = min(Created) by Key = strcat(TranscriptId, '|', Author, '|', tostring(Position)) | join kind=leftouter (Readings | where Down | distinct Key, Down) on Key",
+            $"    | project At, Name = '{BronzeTurnedDown}', Value = iff(Down == true, 100.0, 0.0)),",
             // One answer leaves many steps and took its time once.
             $"  (Steps | where isnotnull(Milliseconds) | summarize Value = todouble(take_any(Milliseconds)) by Named, AskedAt | project At = AskedAt, Name = strcat(Named, '{TimeOf(string.Empty)}'), Value),",
             $"  (Steps | summarize Value = todouble(countif(Outcome {In(Makes)})) by Named, Made | project At = Made, Name = strcat(Named, '{PromptMade}'), Value),",
