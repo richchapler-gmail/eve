@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2027-01-01 · Build 1.2027.101.1340 · Memory: Thumb Spares True Lines
+### 2027-01-01 · Build 1.2027.101.1333 · Memory: Thumb Spares True Lines
 
 Queue item q-980d255039, a mend to 1.2027.101.1307 found by putting the first thumb down again. It took the memory and the Bronze line that says it, and with them a true thought that stood at the place the Silver names, though that line was written before the Silver was made. So the time alone doesn't tell: that Silver was made from another writing of its turn, one place off.
 The one line a Silver stands on alone goes with it, however it is worded, only when no line of that turn says the same. Where one does, that one is its line and the other stays. The rule of time stands beside it.
