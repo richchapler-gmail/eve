@@ -25,11 +25,12 @@ public static class EnrichPrompt
     // The reads enrich_prompt makes before choosing, each its own step so each says when it ran and how long it took.
     public const string StepParse = "parse prompt";
     public const string StepEmbedWords = "embed words";
+    public const string StepMatchNodes = "match nodes";
     public const string StepQueryChunks = "query chunks";
     public const string StepSaid = "read turns";
     public const string StepSettings = "read settings";
     public const string StepInstructions = "read instructions";
-    public static readonly IReadOnlyList<string> Steps = [StepEmbed, StepQuery, StepEnrich, StepParse, StepEmbedWords, StepSaid, StepSettings, StepInstructions, StepQueryChunks];
+    public static readonly IReadOnlyList<string> Steps = [StepEmbed, StepQuery, StepEnrich, StepParse, StepEmbedWords, StepSaid, StepSettings, StepInstructions, StepMatchNodes, StepQueryChunks];
 
     // Without a user there is no memory to read, and reading everyone's would leak one user's turns into another's prompt.
     public const string NoUserMessage = "No user was named, so there is no memory to recall.";
@@ -269,10 +270,17 @@ public static class EnrichPrompt
         IReadOnlyList<IReadOnlyList<double>> promptVectors, string userId, string currentTurnId, QueryRows kusto, EnrichClock clock, CancellationToken cancellationToken,
         IReadOnlyList<maas.Data.RecallRule>? rules = null, maas.Data.NodeRecall.Asked? through = null)
     {
-        long started = clock.Start(StepQueryChunks);
+        // The nodes' read is timed apart from the memories', so the slow one of the two is found.
+        string reading = through is null ? StepQueryChunks : StepMatchNodes;
+        long started = clock.Start(reading);
         try
         {
             var matches = through is null ? null : new maas.Data.NodeRecall.Matches(through, await kusto(maas.Data.NodeRecall.MatchedQuery(through, userId), cancellationToken).ConfigureAwait(false));
+            if (matches is not null)
+            {
+                clock.Mark(reading, started, new JsonObject { ["nodes"] = matches.Nodes.Count });
+                started = clock.Start(reading = StepQueryChunks);
+            }
             // Words close to no node lead to no memory, so none is read for.
             var rows = matches is { Nodes.Count: 0 } ? [] : await kusto(maas.Data.ChunkRecall.Pile(promptVectors, userId, currentTurnId, rules, matches), cancellationToken).ConfigureAwait(false);
             var (chunks, spreads, path) = matches is null ? (maas.Data.ChunkRecall.ReadPile(rows), maas.Data.ChunkRecall.ReadSpreads(rows), null)
@@ -285,9 +293,9 @@ public static class EnrichPrompt
             // The cluster's own words are the reason; "answered 400" alone says nothing a round can act on.
             // Every read's failure is made under the words' step, so this one is named for the read it was.
             string reason = exception is EnrichFailure failure
-                ? $"{StepQueryChunks}: {failure.FailureMessage} {JsonKinds.Truncate(failure.Detail ?? string.Empty, 300)}".TrimEnd()
+                ? $"{reading}: {failure.FailureMessage} {JsonKinds.Truncate(failure.Detail ?? string.Empty, 300)}".TrimEnd()
                 : ExceptionText.Of(exception);
-            clock.Mark(StepQueryChunks, started, new JsonObject { ["chunks"] = 0, ["error"] = reason });
+            clock.Mark(reading, started, new JsonObject { ["chunks"] = 0, ["error"] = reason });
             return ([], [], null, reason);
         }
     }
@@ -534,7 +542,12 @@ public static class EnrichPrompt
         string Text(JsonObject row, string name) => JsonKinds.PythonText(row[name]).Trim();
 
         var settingsRead = Read(StepSettings, maas.Data.RecallQueries.Settings(overrides), "Reading the recall settings", rows => new JsonObject { ["rows"] = rows.Count });
-        var saidRead = Read(StepSaid, maas.Data.RecallQueries.SaidAgain(userId, currentTurnId), "Reading the prompts said twice", rows => new JsonObject { ["turns"] = rows.Count });
+        // Answers taken back are no rule of recall through nodes, so there no turn is read for them; a try sets both roads side by side and reads them for the other.
+        // decision-recall-goes-through-nodes-to-chunks
+        async Task<IReadOnlyList<JsonObject>> SaidAgainAsync()
+            => throughNodes is not null && Number((await settingsRead.ConfigureAwait(false)).FirstOrDefault() ?? new JsonObject(), "ThroughNodes") >= 1 ? []
+                : await Read(StepSaid, maas.Data.RecallQueries.SaidAgain(userId, currentTurnId), "Reading the prompts said twice", rows => new JsonObject { ["turns"] = rows.Count }).ConfigureAwait(false);
+        var saidRead = SaidAgainAsync();
         // Said as soon as it is read, since the chunks wait on it alone when recall scores every memory.
         if (throughNodes is not null)
             _ = settingsRead.ContinueWith(read => throughNodes.TrySetResult(read.IsCompletedSuccessfully && Number(read.Result.FirstOrDefault() ?? new JsonObject(), "ThroughNodes") >= 1), TaskScheduler.Default);

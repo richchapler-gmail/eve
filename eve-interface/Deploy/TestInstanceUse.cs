@@ -692,7 +692,7 @@ public static class TestInstanceUse
         if (verdict.Outcome != Outcome.Answered)
             return verdict;
         var averages = (OutputOf(body) as JsonObject)?[BoxTimes.AverageField] as JsonObject;
-        var missing = BoxTimes.Names.Where(name => averages?[name] is null).ToList();
+        var missing = BoxTimes.Names.Where(name => name != BoxTimes.Match && averages?[name] is null).ToList();
         string told = $"the average times of a drawn turn, {averages?.ToJsonString() ?? "none"}";
         return missing.Count > 0 ? (Outcome.Failed, $"{told}, without {string.Join(", ", missing)}")
             : averages![BoxTimes.BronzeChunk]!.GetValue<long>() > 120_000 ? (Outcome.Failed, $"{told}, with Bronze longer than any turn waits")
@@ -716,7 +716,7 @@ public static class TestInstanceUse
     public static (Outcome Outcome, string Detail) JudgeAveragesOfToday(IReadOnlyList<KustoRow> rows) => JudgeAverages(TurnAverages.Of(rows), TurnAverages.Names.Where(name => !name.StartsWith("gold", StringComparison.Ordinal) && !NotOnACopy.Contains(name, StringComparer.Ordinal)));
 
     // Kept only where recall goes through nodes and the lexicons are there to spell by, and a copy has neither, so these are read from two made-up turns: one of two questions with everything in it, one of nothing.
-    private static readonly string[] NotOnACopy = ["corrected", "match", "matchGold", "matchSilver", "matchBronze", "pull", TurnAverages.BronzeTurnedDown];
+    private static readonly string[] NotOnACopy = ["corrected", "match", "matchGold", "matchSilver", "matchBronze", "pull", TurnAverages.TimeOf(BoxTimes.Match), TurnAverages.BronzeTurnedDown];
     private const string PretendUser = "somebody-made-up";
 
     public static string PretendAveragesQuery(DateTimeOffset now)
@@ -725,7 +725,7 @@ public static class TestInstanceUse
             [new PathPull("shed", ChunkTiers.Silver, [new PathChunk("k1", ChunkTiers.Silver, "The \"shed\" is green", 0.8)], 9), new PathPull("barn", ChunkTiers.Bronze, [], 1)]);
         string whole = string.Join("\n", $"{PackedInstructions.Label}Be brief.{PackedInstructions.Separator}Say why.", "Prompt Chunk 1: Is the shed green?", "Prompt Chunk 2: Is the barn?",
             "Memory 1, a saved statement: score 0.8000, from its meaning", "Memory 2, a saved statement: score 0.6000, from its words", "Memory 3, a past conversation: score 0.5000, from its words",
-            "Not packed, the next 1:", "  0.4000, a saved statement from December 1: \"The barn is red\"; meaning 0.4000; under the 0.5 bar", "Took 900 ms", "• query chunks: 600 ms (1–601)",
+            "Not packed, the next 1:", "  0.4000, a saved statement from December 1: \"The barn is red\"; meaning 0.4000; under the 0.5 bar", "Took 900 ms", "• match nodes: 200 ms (1–201)", "• query chunks: 600 ms (201–801)",
             $"• {PromptCorrection.CorrectedLabel}: Is the shed green? Is the barn?", $"• {PromptCorrection.WordsLabel}: teh{PromptCorrection.Arrow}the", $"• {RecallPath.Label}: {path.Line()}", "• nouns: shed | barn", "• locations: oslo (city)");
         string nothing = string.Join("\n", "Hello", "Took 200 ms", "• query chunks: 100 ms (1–101)", $"• {PromptCorrection.CorrectedLabel}: {PromptCorrection.NoChanges}");
         string rows = $"let {EveTables.PackedPrompts} = datatable(UserId:string, Prompt:string, PackedPrompt:string, Created:datetime) [{string.Join(", ", new[] { whole, nothing }.Select(text => $"{KustoText.Quote(PretendUser)}, '', {KustoText.Quote(text)}, {KustoText.Time(now)}"))}];\n";
@@ -752,7 +752,7 @@ public static class TestInstanceUse
     // What the two come to, by hand; Silver's times are left out, since a line in Logs names no person and so is everybody's.
     public const string PretendAverages = "Bronze Chunk|First|Ms 2000, Bronze Chunk|First|changed 0, Bronze Chunk|First|leftOut 0, Bronze Chunk|First|made 2, "
         + "Bronze Chunk|Second|Ms 500, Bronze Chunk|Second|changed 50, Bronze Chunk|Second|leftOut 0, Bronze Chunk|Second|made 0, Gold Node|Join|Ms 900, Gold Node|Join|changed 100, Gold Node|Join|leftOut 0, Gold Node|Join|made 0, "
-        + "Silver Node|Judge|changed 0, Silver Node|Judge|leftOut 50, Silver Node|Judge|made 0, bronzeChunks 4, bronzeTurnedDown 25, closest 0.8, corrected 50, instructions 1, kept 1, match 2, matchBronze 1, matchGold 0, matchSilver 1, memories 1.5, missed 0.5, parse 1.5, passed 0.7, pull 10, queryMs 350, scored 0.6, split 1.5";
+        + "Silver Node|Judge|changed 0, Silver Node|Judge|leftOut 50, Silver Node|Judge|made 0, bronzeChunks 4, bronzeTurnedDown 25, closest 0.8, corrected 50, instructions 1, kept 1, match 2, matchBronze 1, matchGold 0, matchMs 200, matchSilver 1, memories 1.5, missed 0.5, parse 1.5, passed 0.7, pull 10, queryMs 350, scored 0.6, split 1.5";
 
     public static (Outcome Outcome, string Detail) JudgePretendAverages(IReadOnlyList<KustoRow> rows)
     {
