@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2027-01-01 · Build 1.2027.101.744 · Memory: No Transcripts In Recall
+### 2027-01-01 · Build 1.2027.101.749 · Memory: No Transcripts In Recall
 
 Queue item q-fc7877fac8, the last of it. Answering a prompt reads no transcript any more, and a test fails if any read of it names the table. Two reads were left, and a third that nobody had listed.
 The prompts said twice were read on every prompt, every turn of the person's with its words, to find answers taken back. That is no rule of recall through nodes, so what it found was thrown away, and when that one read failed the whole prompt was packed with nothing. It is read now only where recall goes over every memory, which the live eve does not do, and in a try that sets both roads side by side.
