@@ -2,6 +2,13 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2027-01-01 · Build 1.2027.101.1403 · Memory: Names Outlive An Erase
+
+Queue item q-8f204782c3, found while reading 1.2027.101.1329. An erase for one person leaves the vector of every thing somebody else has named.
+A name the Bronze Node prompt gives is kept as it was written, such as "Alex", and its vector stands under the same name in lowercase, "alex". The erase asked only for the name as written, so it took that vector and recall could not have found the thing until it was named again. It asks for both now. Nothing was lost by it: no switch that reads these names has been on.
+The try asks the erase's own question over made-up rows, one text for each thing that can hold one and one that nothing holds, and fails if it would take any but the last. Before, no test ran that question at all.
+Diagram check: no box is touched; no drawing shows what an erase spares.
+Substrate: Azure and Data Explorer unchanged; code about 35 lines more, all but one of them the made-up rows the try reads; tests 3 cases more.
 ### 2027-01-01 · Build 1.2027.101.1333 · Memory: Thumb Spares True Lines
 
 Queue item q-980d255039, a mend to 1.2027.101.1307 found by putting the first thumb down again. It took the memory and the Bronze line that says it, and with them a true thought that stood at the place the Silver names, though that line was written before the Silver was made. So the time alone doesn't tell: that Silver was made from another writing of its turn, one place off.

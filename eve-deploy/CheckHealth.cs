@@ -167,6 +167,8 @@ public static class CheckHealth
                     TestInstanceUse.JudgePretendNamed(await Task.WhenAll(TestInstanceUse.PretendNamedQueries.Select(read))));
                 failed += await AskOfPretendRowsAsync(credential, context, "Thumbs Down", "what goes with a memory turned down by hand", async read =>
                     TestInstanceUse.JudgePretendThumbs(await Task.WhenAll(TestInstanceUse.PretendThumbs.Select(each => TestInstanceUse.PretendThumbTakesAsync(each.Memory, read)))));
+                failed += await AskOfPretendRowsAsync(credential, context, "Erased Texts", "which texts an erase for one person takes", async read =>
+                    TestInstanceUse.JudgePretendUnheld(await read(TestInstanceUse.PretendUnheldQuery)));
                 failed += await AskOfPretendRowsAsync(credential, context, "Queue", "when each item last changed", async read =>
                     TestInstanceUse.JudgePretendQueue(await read(TestInstanceUse.PretendQueueQuery)));
                 failed += await AskOfPretendRowsAsync(credential, context, "Search", "to find a transcript", async read =>

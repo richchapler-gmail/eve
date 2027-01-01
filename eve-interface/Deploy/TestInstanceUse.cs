@@ -668,6 +668,33 @@ public static class TestInstanceUse
             : (Outcome.Failed, $"a thumb took the wrong memories: {string.Join(" / ", wrong)}");
     }
 
+    // What an erase for one person takes from the texts kept for speed, over made-up rows left after that person's own are gone, each text named for what still holds it.
+    private const string HeldByNothing = "held by nothing";
+    private static IReadOnlyList<string> PretendTexts { get; } = [HeldByNothing, "a word in a turn", "a silver memory", "a gold memory", "alex", "a silver node", "a gold node"];
+
+    public static string PretendUnheldQuery { get; } = $"""
+        let EntityVectors = datatable(Entity:string)[{string.Join(", ", PretendTexts.Select(text => $"'{text}'"))}];
+        let TranscriptEntities = datatable(Entity:string)['a word in a turn'];
+        let SilverChunks = datatable(UserId:string, SilverId:string, Subject:string, Chunk:string, Kind:string, BronzeKeys:dynamic, TranscriptIds:dynamic, ValidFrom:datetime, ValidTo:datetime, IsCurrent:bool, Rechunked:datetime)[
+            'u2', 's1', '', 'a silver memory', 'fact', dynamic([]), dynamic(['t1']), datetime(2026-12-01), datetime(null), true, datetime(2026-12-02)];
+        let GoldChunks = datatable(UserId:string, Subject:string, Chunk:string, Kind:string, FirstSaid:datetime, LastSaid:datetime, TranscriptIds:dynamic, ChunkKeys:dynamic, Distilled:datetime, SilverIds:dynamic, GoldId:string, GoldIds:dynamic, IsCurrent:bool, Topic:string)[
+            'u2', '', 'a gold memory', 'fact', datetime(2026-12-01), datetime(2026-12-01), dynamic(['t1']), dynamic([]), datetime(2026-12-04), dynamic(['s1']), 'g1', dynamic([]), true, ''];
+        let BronzeNodes = datatable(NodeId:string, Words:string)['alex', 'Alex', '', ''];
+        let SilverNodes = datatable(Words:string)['a silver node'];
+        let GoldNodes = datatable(Words:string)['a gold node'];
+
+        """ + maas.Purge.PurgeRecordedData.UnheldTextsQuery;
+
+    public static string HashOf(string text) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text))).ToLowerInvariant();
+
+    public static (Outcome Outcome, string Detail) JudgePretendUnheld(IReadOnlyList<KustoRow> rows)
+    {
+        var named = PretendTexts.ToDictionary(HashOf, StringComparer.Ordinal);
+        string taken = string.Join(", ", rows.Select(row => row.Text("Id") ?? string.Empty).Select(id => named.GetValueOrDefault(id, id)).Order(StringComparer.Ordinal));
+        return taken == HeldByNothing ? (Outcome.Answered, "the text nothing holds alone, and every name, word and memory somebody else still has stays")
+            : (Outcome.Failed, $"an erase for one person would take: {(taken.Length == 0 ? "nothing" : taken)}");
+    }
+
     public static (Outcome Outcome, string Detail) JudgePretendQueue(IReadOnlyList<KustoRow> rows)
     {
         var changed = QueueTable.Changed(rows);

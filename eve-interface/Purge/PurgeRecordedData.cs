@@ -233,10 +233,10 @@ public static class PurgeRecordedData
     }
 
     // The cached texts no turn's nouns or places and no Silver or Gold memory or node hold, as their hashes, so no command and no Logs row carries the words: every sentence and piece
-    // of one, whoever typed it, since a piece is kept with its spelling corrected and so cannot be found by the prompt it came from.
+    // of one, whoever typed it, since a piece is kept with its spelling corrected and so cannot be found by the prompt it came from. A Bronze node's vector stands under its lowercase name.
     // decision-an-erase-empties-the-cache-of-every-text-the-graph-does-not-hold
     public static string UnheldTextsQuery =>
-        $"{EveTables.EntityVectors} | distinct Entity | join kind=leftanti (union ({EveTables.TranscriptEntities} | project Entity), ({maas.Data.MemoryVectors.TextsQuery} | project Entity), ({EveTables.BronzeNodes} | project Entity = Words), ({EveTables.SilverNodes} | project Entity = Words), ({EveTables.GoldNodes} | project Entity = Words) | distinct Entity) on Entity | project Id = hash_sha256(Entity)";
+        $"{EveTables.EntityVectors} | distinct Entity | join kind=leftanti (union ({EveTables.TranscriptEntities} | project Entity), ({maas.Data.MemoryVectors.TextsQuery} | project Entity), ({EveTables.BronzeNodes} | project Entity = Words), ({EveTables.BronzeNodes} | project Entity = NodeId), ({EveTables.SilverNodes} | project Entity = Words), ({EveTables.GoldNodes} | project Entity = Words) | distinct Entity) on Entity | project Id = hash_sha256(Entity)";
 
     // The landing table's copies go whole, since each was routed as it landed.
     public static IReadOnlyList<(string Description, string Command)> UnheldTextCommands(IReadOnlyList<string> hashes)
