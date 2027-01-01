@@ -2,6 +2,15 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2027-01-01 · Build 1.2027.101.505 · Memory: Her Words Kept Once
+
+Queue item q-d7bc679315, its second step. When Bronze cuts eve's answer into memories it is shown the turn before, only to tell what "she" or "it" was. It was shown 600 characters of her own last answer, and kept lines of that answer a second time, as if just said. It is shown 200 now (ChunkQuestions.MostOwnWordsBefore). The person's side still sees all it did, since a "yes" may be to her last words.
+Measured on ten real turns before it was built: at 600, about twelve such lines on one turn, in five runs of five; at 200, none on that turn in three runs, and the names held; with none of it shown, a name was lost in three runs of three. Nine turns it was not tuned on lost nothing that could be found.
+compare_chunking_models falls back to the same 200, so what it says a live turn is shown stays true, and it may still be asked for up to 600.
+Not here: two turns whose leak is on the person's side, which this can't reach. One more line in Real-Time Chunk mends most of that, and its words are the owner's to approve.
+Diagram check: Bronze Chunk says "padding: 1 prior turn", and it still reads one; the drawing is unchanged.
+Substrate: Azure unchanged; Data Explorer unchanged; code 2 lines more; tests 2 cases more, one theory widened.
+
 ### 2027-01-01 · Build 1.2027.101.310 · Interface: Every Prompt Shown
 
 Queue item q-df2aa2fc00. Chunk Creation and Node Creation list every prompt of every metal, in the order they run, a line each: its name, how long it took on this message, and each outcome counted, "9.1 s, 4 added, 2 dropped". The prompts come from the Prompts rows, so one that did not run is there too, quiet, with why: off, nothing was refused, nothing was left for it, not made yet, or not kept. What a prompt turned down is told on its line with why, the first three of them. A press opens one to its words and what it did, and closes the one that was open. A memory or a node pressed tells its road: each prompt it went through, what was said of it, and its words before and after where they changed.
