@@ -437,7 +437,8 @@ public static class Program
             silver: provider.GetRequiredService<SilverTools>(),
             prompts: provider.GetRequiredService<PromptTools>().InForceAsync,
             judgePrompt: token => provider.GetRequiredService<PromptTools>().KeptAsync(NodeJudging.Instruction, token),
-            byPrompt: SwitchOn(provider, RecallRankSetting.BronzeNodesFromPrompt)));
+            byPrompt: SwitchOn(provider, RecallRankSetting.BronzeNodesFromPrompt),
+            types: provider.GetRequiredService<NodeTypeReader>().ReadAsync));
     }
 
     // A model call through fnGenerate, so it writes its own Costs row under its Caller, such as distill-chunks.

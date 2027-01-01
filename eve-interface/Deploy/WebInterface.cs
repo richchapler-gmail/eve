@@ -617,6 +617,8 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .graph-kinds { flex: none; display: flex; flex-direction: column; gap: var(--gap-small); }
   .graph-kinds label.checkbox { font-size: var(--font-label); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
   .graph-kinds .tier-line { padding-left: calc(1.6em + var(--gap-small)); }
+  /* As small as the names on the chart beneath them. */
+  .graph-kinds .tier-line .pill { font-size: var(--font-fine-print); line-height: 1.3; padding: 0 var(--gap-small); }
   .graph-kinds .count { margin-left: auto; font-variant-numeric: tabular-nums; } .graph-kinds img { width: 1.6em; height: 1.6em; }
   .graph-rule { height: 1px; background: rgba(255, 255, 255, .2); margin: var(--gap-small) 0; }
   .graph-selection .heading { font-weight: 400; color: #fff; margin: var(--gap-medium) 0 2px; overflow-wrap: anywhere; }
@@ -4784,8 +4786,8 @@ function flowOf(turn) {
     const id = add("goldChunk", memory.chunk, { words: memory.chunk, badge: memory.kind }), through = silver.filter(each => each.from.some(key => memory.from.includes(key)));
     if (through.length) through.forEach(each => link(`silverChunk:${each.chunk}`, id)); else memory.from.forEach(key => link(bronze[key], id));
   });
-  made.nodes.filter(node => node.tier === "Silver").forEach(node => { const id = add("silverNode", node.id, { words: node.node, forms: node.from }); node.from.forEach(form => link(`bronzeNode:prompt|${flowWord(form)}`, id)); });
-  made.nodes.filter(node => node.tier === "Gold").forEach(node => { const id = add("goldNode", node.id, { words: node.node, forms: made.nodes.filter(each => node.from.includes(each.id)).flatMap(each => [each.node, ...each.from]) }); node.from.forEach(from => link(`silverNode:${from}`, id)); });
+  made.nodes.filter(node => node.tier === "Silver").forEach(node => { const id = add("silverNode", node.id, { words: node.node, badge: node.type, forms: node.from }); node.from.forEach(form => link(`bronzeNode:prompt|${flowWord(form)}`, id)); });
+  made.nodes.filter(node => node.tier === "Gold").forEach(node => { const id = add("goldNode", node.id, { words: node.node, badge: node.type, forms: made.nodes.filter(each => node.from.includes(each.id)).flatMap(each => [each.node, ...each.from]) }); node.from.forEach(from => link(`silverNode:${from}`, id)); });
 
   // One left out is kept cut short, so its words and tier are taken from where it was pulled.
   const path = turn.path, pulled = path.pulled.flatMap(pull => pull.chunks);
@@ -4806,7 +4808,7 @@ function flowOf(turn) {
   path.matched.forEach(word => word.nodes.forEach(node => { const at = `${node.tier}|${node.node}`, score = Number(node.score) || 0; if (!closest.has(at) || score > closest.get(at).score) closest.set(at, { ...node, score, under: flowWord(word.word) }); }));
   new Set([...path.matched.map(word => flowWord(word.word)), ...kinds.keys()]).forEach(word => { const entity = kinds.get(word); const near = path.matched.find(each => flowWord(each.word) === word);
     link(`prompt:${word}`, add("nodes", `said|${word}`, { words: entity ? entity.entity : word, badge: entity && entity.kind, word, elsewhere: [...new Set((near ? near.nodes : []).map(node => closest.get(`${node.tier}|${node.node}`).under))] })); });
-  [...closest].sort(([, a], [, b]) => b.score - a.score || purest.indexOf(a.tier) - purest.indexOf(b.tier)).forEach(([at, node]) => add("nodes", at, { words: node.node, score: node.score, line: path.line, tier: node.tier, under: node.under, behind: node.behind || [], silver: node.silver || [] }));
+  [...closest].sort(([, a], [, b]) => b.score - a.score || purest.indexOf(a.tier) - purest.indexOf(b.tier)).forEach(([at, node]) => add("nodes", at, { words: node.node, badge: node.type, score: node.score, line: path.line, tier: node.tier, under: node.under, behind: node.behind || [], silver: node.silver || [] }));
   path.matched.forEach(word => word.nodes.forEach(node => { const at = `${node.tier}|${node.node}`, said = flowWord(word.word); link(`nodes:said|${said}`, `nodes:${at}`, false, closest.get(at).under === said ? "together" : "apart"); }));
 
   // Every memory scored, closest first, and a line to each from every node that led to it; without nodes the whole prompt is what finds them.

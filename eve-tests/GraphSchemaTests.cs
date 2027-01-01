@@ -4319,7 +4319,28 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal("""{"tier":"Silver","chunk":"Rex is a husky.","kind":"statement","from":["UserSummary|2"]}""", made["memories"]![0]!.ToJsonString());
         Assert.Equal(["dog", "dogs"], made["nodes"]![0]!["from"]!.AsArray().Select(form => form!.GetValue<string>()));
         Assert.Equal("s-1", made["nodes"]![1]!["from"]![0]!.GetValue<string>());
+        Assert.Equal(["animal", "animal"], made["nodes"]!.AsArray().Select(node => node!["type"]!.GetValue<string>()));
         Assert.Equal("UserSummary|2", TurnMade.Key(TranscriptLanes.UserSummaryAuthor, 2));
+    }
+
+    // On Prompt-Response a Silver or Gold node wears its type, in Nodes and in its own box; the word he said and a Bronze node keep what they wore.
+    [Fact]
+    public async Task ANodeWearsItsTypeWhereTheTurnIsDrawn()
+    {
+        const string rows = """{"Tables":[{"TableName":"Table_0","Columns":[{"ColumnName":"Tier"},{"ColumnName":"Words"},{"ColumnName":"Type"},{"ColumnName":"InGold"},{"ColumnName":"Nodes"},{"ColumnName":"Newest"}],"Rows":[["Gold","Rex","animal",false,1,"2026-10-10T00:00:00Z"]]}]}""";
+        var types = NodeTypeBadges.Read(KustoTable.Read(rows), KnownNodeTypes.BuiltWith);
+        string packed = PackedPromptReport.SentBanner + " =====\nWhere is Rex?\n" + PackedPromptReport.NotSentBanner + "\nNothing was packed.\n" + PackedPromptReport.SectionRule + "\n• recall path: "
+            + new RecallPath([new PathWord("rex", [new PathNode("rex", ChunkTiers.Gold, 0.9, 1), new PathNode("rex", ChunkTiers.Bronze, 0.8, 1)])], []).Line();
+        var turn = TranscriptTurnView.Of(new TranscriptExchange(DateTimeOffset.UnixEpoch, "c-1", "x-1", "t-1", "Where is Rex?", packed, "In the yard.", "v1", packed.Length, "", "", "a-model"), DateTimeOffset.UnixEpoch.AddHours(1), null,
+            made: TurnMade.Of([], [new NodeTiers.SilverNode("u", "s-1", "rex", ["rex"], NodeMaking.OtherType, [], [], ["t-1"], true, "", DateTime.UnixEpoch)],
+                [new NodeTiers.GoldNode("u", "g-1", "rex", ["rex"], "animal", ["s-1"], [], [], ["t-1"], true, "", DateTime.UnixEpoch)], [], "t-1", types: types), types: types);
+
+        string drawn = await RunWebInterfaceAsync($$"""
+            (() => { const { boxes } = flowOf({{turn.ToJsonString()}});
+              return ["nodes", "silverNode", "goldNode"].map(box => box + ": " + boxes[box].filter(each => each.tier || box !== "nodes").map(each => each.badge || "none").join(",")).join(" | "); })()
+            """);
+
+        Assert.Equal("nodes: animal,none | silverNode: none | goldNode: animal", drawn.Trim('"'));
     }
 
     // Struck through with why: a line Silver turned down, unless it was cut again in other words, and the person's own word it called no thing, never the answer's.

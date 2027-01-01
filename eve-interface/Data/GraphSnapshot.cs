@@ -104,6 +104,9 @@ public sealed record GraphSnapshot(
     // Each node's kind where it was read, by its id; null draws no icon, so a kind that could not be read is never shown as a guess.
     public IReadOnlyDictionary<string, string>? Kinds { get; init; }
 
+    // What each node is, where a Silver or Gold node has a type; one left out wears its kind's word.
+    public NodeTypeBadges Types { get; init; } = NodeTypeBadges.None;
+
     // Ready and Empty are decided here rather than by the caller, so "succeeded with nothing" can
     // never be constructed as Ready with an empty list and then rendered as a blank Ready canvas.
     public static GraphSnapshot FromRead(
@@ -176,6 +179,8 @@ public static class GraphSnapshotJson
     {
         long mostWalkedNode = snapshot.Nodes.Count == 0 ? 1 : snapshot.Nodes.Max(NodeCount);
         string KindOf(GraphSnapshotNode node) => node.Kind.Length > 0 ? node.Kind : snapshot.Kinds is { } read ? GraphKinds.Of(node.Id, read) : string.Empty;
+        // The person's own node and what a photo made keep their own word.
+        string BadgeOf(GraphSnapshotNode node) => node.Tier.Length > 0 && KindOf(node) != GraphKinds.You ? snapshot.Types.Of(node.Tier, node.Id) : string.Empty;
         var drawnKinds = snapshot.Nodes.Select(KindOf).ToHashSet(StringComparer.Ordinal);
         var kinds = GraphKinds.All.Where(kind => drawnKinds.Contains(kind.Name)).ToArray();
         var metals = TierMetals.All.Where(metal => snapshot.Nodes.Any(node => node.Tier == metal.Tier)).ToArray();
@@ -236,6 +241,7 @@ public static class GraphSnapshotJson
                 saidAs = node.SaidAs,
                 type = node.NodeType,
                 kind = KindOf(node),
+                badge = BadgeOf(node),
                 tier = node.Tier,
                 occurrenceCount = node.OccurrenceCount,
                 turns = node.Turns,

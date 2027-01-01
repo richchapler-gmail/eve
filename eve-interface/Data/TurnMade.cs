@@ -26,7 +26,7 @@ public static class TurnMade
     // A Bronze memory's key without its turn, the side that said it and its place there, since every one drawn is of the same turn.
     public static string Key(string author, int place) => $"{author}|{place.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
 
-    public static JsonObject Of(IReadOnlyList<KustoRow> memories, IReadOnlyList<NodeTiers.SilverNode> silver, IReadOnlyList<NodeTiers.GoldNode> gold, IReadOnlyList<PromptSteps.Step>? steps, string turnId, IReadOnlyList<KustoRow>? turnedDown = null)
+    public static JsonObject Of(IReadOnlyList<KustoRow> memories, IReadOnlyList<NodeTiers.SilverNode> silver, IReadOnlyList<NodeTiers.GoldNode> gold, IReadOnlyList<PromptSteps.Step>? steps, string turnId, IReadOnlyList<KustoRow>? turnedDown = null, NodeTypeBadges? types = null)
         => new()
         {
             ["memories"] = Each(memories, row => new JsonObject
@@ -35,8 +35,8 @@ public static class TurnMade
                 ["from"] = Each(row.Strings("Keys").Where(key => key.StartsWith(turnId + "|", StringComparison.Ordinal)), key => JsonValue.Create(key[(turnId.Length + 1)..]))
             }),
             ["nodes"] = Each(
-                silver.Select(node => new JsonObject { ["tier"] = ChunkTiers.Silver, ["id"] = node.SilverNodeId, ["node"] = node.Words, ["from"] = Each(node.Forms, form => JsonValue.Create(form)) })
-                    .Concat(gold.Select(node => new JsonObject { ["tier"] = ChunkTiers.Gold, ["id"] = node.GoldNodeId, ["node"] = node.Words, ["from"] = Each(node.SilverNodeIds, id => JsonValue.Create(id)) })),
+                silver.Select(node => new JsonObject { ["tier"] = ChunkTiers.Silver, ["id"] = node.SilverNodeId, ["node"] = node.Words, ["type"] = (types ?? NodeTypeBadges.None).Named(node.Type), ["from"] = Each(node.Forms, form => JsonValue.Create(form)) })
+                    .Concat(gold.Select(node => new JsonObject { ["tier"] = ChunkTiers.Gold, ["id"] = node.GoldNodeId, ["node"] = node.Words, ["type"] = (types ?? NodeTypeBadges.None).Named(node.Type), ["from"] = Each(node.SilverNodeIds, id => JsonValue.Create(id)) })),
                 node => node),
             ["turnedDown"] = Each(turnedDown ?? [], row => new JsonObject { ["key"] = (row.Text("Key") ?? string.Empty)[(turnId.Length + 1)..], ["chunk"] = row.Text("Chunk"), ["why"] = TurnedDownLines.Why(row.Text("Reason") ?? string.Empty) }),
             ["steps"] = Each(steps ?? [], step => PromptSteps.Json(step, turnId)),

@@ -14,7 +14,7 @@
     var snapshot = { nodes: [], links: [] };
     var authorLegend = [];
 
-    // Each kind of node the snapshot holds, by name: its words, its badge's word, and its icon as one material every node of that kind shares.
+    // Each kind of node the snapshot holds, by name: its words, the word on its badge, and its icon as one material every node of that kind shares.
     var kinds = Object.create(null);
     var portraits = Object.create(null);
 
@@ -219,7 +219,14 @@
         texture.colorSpace = THREE.SRGBColorSpace;
         var material = new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false, depthWrite: false });
         material.userData.aspect = canvas.width / canvas.height;
+        material.userData.word = word;
         return material;
+    }
+
+    // One picture for each word, shared by every node that wears it, and kept from one reading of the graph to the next.
+    var badges = Object.create(null);
+    function badgeOf(word) {
+        return badges[word] || (badges[word] = badgeMaterial(word));
     }
 
     function makeLabel(node) {
@@ -258,7 +265,7 @@
         (list || []).forEach(function (kind) {
             var faces = Object.create(null);
             if (kind.onMetal) Object.keys(kind.metals || {}).forEach(function (tier) { faces[tier] = pictureMaterials(kind.metals[tier], STRENGTH_STEPS); });
-            read[kind.name] = { words: kind.words, counted: kind.counted !== false, material: pictureMaterials(kind.svg, 1)[0], faces: faces, badge: kind.badge ? badgeMaterial(kind.badge) : null };
+            read[kind.name] = { words: kind.words, counted: kind.counted !== false, material: pictureMaterials(kind.svg, 1)[0], faces: faces, badge: kind.badge };
         });
         return read;
     }
@@ -347,8 +354,9 @@
         var portrait = portraits[node.id];
         if (!kind && !portrait) return label;
 
-        // What it is; the tier it stands in is said by its metal, which the side bar names.
-        var badge = kind && kind.badge ? new THREE.Sprite(kind.badge) : null;
+        // What it is, its type where it has one; the tier it stands in is said by its metal, which the side bar names.
+        var word = kind && (node.badge || kind.badge);
+        var badge = word ? new THREE.Sprite(badgeOf(word)) : null;
         if (badge) {
             badge.renderOrder = label.renderOrder;
             badge.visible = false;

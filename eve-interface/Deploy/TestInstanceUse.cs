@@ -466,6 +466,23 @@ public static class TestInstanceUse
         return (rows > 0 && found.EndsWith(": recipe, spot, other. A spot is kept as place, an event as other, and recipe and other may be joined", StringComparison.Ordinal) ? Outcome.Answered : Outcome.Failed, $"{found}; {rows} types in the table here");
     }
 
+    // Made-up nodes said as one word that don't agree on a type: most of them, the newest on a tie, one in a Gold node, one nobody could type, one taken apart and another person's.
+    public static string PretendBadgesQuery { get; } = """
+        let SilverNodes = datatable(UserId:string, SilverNodeId:string, Words:string, Type:string, IsCurrent:bool, Made:datetime)['u1', 's1', 'Sam', 'person', true, datetime(2026-12-01), 'u1', 's2', 'sam', 'person', true, datetime(2026-12-01), 'u1', 's3', 'sam', 'object', true, datetime(2026-12-04),
+            'u1', 's4', 'lake', 'organization', true, datetime(2026-12-01), 'u1', 's5', 'lake', 'place', true, datetime(2026-12-02), 'u1', 's6', 'pup', 'animal', true, datetime(2026-12-02), 'u1', 's7', 'pup', 'animal', true, datetime(2026-12-02), 'u1', 's8', 'pup', 'idea', true, datetime(2026-12-01),
+            'u1', 's9', 'news', 'other', true, datetime(2026-12-01), 'u1', 's10', 'boat', 'object', true, datetime(2026-12-01), 'u1', 's10', 'boat', 'object', false, datetime(2026-12-02), 'u2', 's11', 'boat', 'object', true, datetime(2026-12-01)];
+        let GoldNodes = datatable(UserId:string, GoldNodeId:string, Words:string, Type:string, SilverNodeIds:dynamic, IsCurrent:bool, Made:datetime)['u1', 'g1', 'pup', 'animal', dynamic(['s6', 's7']), true, datetime(2026-12-05)];
+
+        """ + NodeTypeBadges.Query("u1");
+
+    // Read with the made-up types, where place is called spot now.
+    public static (Outcome Outcome, string Detail) JudgeBadges(IReadOnlyList<KustoRow> nodes, IReadOnlyList<KustoRow> types)
+    {
+        var badges = NodeTypeBadges.Read(nodes, new KnownNodeTypes(NodeTypeTable.Read(types)));
+        string found = string.Join(", ", new[] { "Silver sam", "Silver lake", "Silver pup", "Gold pup", "Silver news", "Silver boat", "Bronze sam" }.Select(node => $"{node} {(badges.Of(node.Split(' ')[0], node.Split(' ')[1]) is { Length: > 0 } type ? type : "as it was")}"));
+        return (found == "Silver sam person, Silver lake spot, Silver pup idea, Gold pup animal, Silver news as it was, Silver boat as it was, Bronze sam as it was" ? Outcome.Answered : Outcome.Failed, found);
+    }
+
     // Recall's read of the nodes over the same made-up graph, with a vector for each word: a knob and a fall are close to a button.
     private static readonly NodeRecall.Asked PretendAsked = NodeRecall.Asked.Of([new PromptWord("button", "noun", new JsonArray(1.0, 0.0), string.Empty), new PromptWord("coat", "noun", new JsonArray(0.0, 1.0), string.Empty)], 0.7);
 

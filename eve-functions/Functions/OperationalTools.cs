@@ -35,6 +35,7 @@ public sealed class OperationalTools
     private readonly Func<CancellationToken, Task<ModelPrompt>> _judgePrompt;
     // Whether the graph is drawn from what the Bronze Node prompt named.
     private readonly Func<CancellationToken, Task<bool>> _byPrompt;
+    private readonly Func<CancellationToken, Task<KnownNodeTypes>> _types;
     // The field a failed Re-Chunk names its reason in.
     private const string RechunkFailure = "failure";
     private readonly Func<string, string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>> _compare;
@@ -55,8 +56,9 @@ public sealed class OperationalTools
         Func<string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>>? judgeNodes = null,
         Func<IReadOnlyList<byte[]>, CancellationToken, Task<bool>>? sendWhole = null, SilverTools? silver = null, Func<CancellationToken, Task<IReadOnlyList<PromptTable.Version>>>? prompts = null,
         Func<CancellationToken, Task<ModelPrompt>>? judgePrompt = null,
-        Func<CancellationToken, Task<bool>>? byPrompt = null)
+        Func<CancellationToken, Task<bool>>? byPrompt = null, Func<CancellationToken, Task<KnownNodeTypes>>? types = null)
     {
+        _types = types ?? (static _ => Task.FromResult(KnownNodeTypes.BuiltWith));
         _byPrompt = byPrompt ?? (static _ => Task.FromResult(false));
         _prompts = prompts ?? (static _ => Task.FromResult<IReadOnlyList<PromptTable.Version>>([]));
         _judgePrompt = judgePrompt ?? (static _ => Task.FromResult(NodeJudging.Instruction));
@@ -93,10 +95,11 @@ public sealed class OperationalTools
         var shown = exchanges.Take(1).ToArray();
         bool made = body[TurnMade.Asked] is JsonValue asked && asked.TryGetValue(out bool wanted) && wanted;
         var averages = made ? AverageTimesAsync(userId, cancellationToken) : Task.FromResult<JsonObject?>(null);
-        var (became, steps) = made && shown.Length > 0 ? await MadeOfAsync(userId, shown[0].TurnId, cancellationToken).ConfigureAwait(false) : (null, null);
+        var types = made && shown.Length > 0 ? ReadTypesAsync(userId, cancellationToken) : Task.FromResult<Func<IReadOnlyDictionary<string, string>?, NodeTypeBadges>>(static _ => NodeTypeBadges.None);
+        var (became, steps) = made && shown.Length > 0 ? await MadeOfAsync(userId, shown[0].TurnId, types, cancellationToken).ConfigureAwait(false) : (null, null);
         return new JsonObject
         {
-            ["turn"] = shown.Length == 0 ? null : TranscriptTurnView.Of(shown[0], _now(), TranscriptExchange.UsualSummarizing(shown), await instructions.ConfigureAwait(false), became, steps),
+            ["turn"] = shown.Length == 0 ? null : TranscriptTurnView.Of(shown[0], _now(), TranscriptExchange.UsualSummarizing(shown), await instructions.ConfigureAwait(false), became, steps, (await types.ConfigureAwait(false))(null)),
             [BoxTimes.AverageField] = await averages.ConfigureAwait(false),
             ["page"] = page,
             ["more"] = exchanges.Count > 1
@@ -109,7 +112,7 @@ public sealed class OperationalTools
             : new JsonObject { ["message"] = "No person was named, so no turns are read." };
 
     // What the turn became, and what each prompt did on the way; a read that fails leaves the turn drawn without it, and says so.
-    private async Task<(JsonObject? Made, IReadOnlyList<PromptSteps.Step>? Steps)> MadeOfAsync(string userId, string turnId, CancellationToken cancellationToken)
+    private async Task<(JsonObject? Made, IReadOnlyList<PromptSteps.Step>? Steps)> MadeOfAsync(string userId, string turnId, Task<Func<IReadOnlyDictionary<string, string>?, NodeTypeBadges>> types, CancellationToken cancellationToken)
     {
         if (turnId.Length == 0)
             return (null, null);
@@ -121,7 +124,7 @@ public sealed class OperationalTools
             var silver = (await _query(NodeMaking.SilverQuery(userId, [], [turnId], []), cancellationToken).ConfigureAwait(false)).Select(NodeMaking.Silver).ToList();
             var gold = silver.Count == 0 ? [] : (await _query(NodeMaking.GoldQuery(userId, [], silver.Select(node => node.SilverNodeId).ToList(), []), cancellationToken).ConfigureAwait(false)).Select(NodeMaking.Gold).ToList();
             var standing = await steps.ConfigureAwait(false) is { } kept ? PromptSteps.Standing(kept) : null;
-            return (TurnMade.Of(await memories.ConfigureAwait(false), silver, gold, standing, turnId, await turnedDown.ConfigureAwait(false)), standing);
+            return (TurnMade.Of(await memories.ConfigureAwait(false), silver, gold, standing, turnId, await turnedDown.ConfigureAwait(false), (await types.ConfigureAwait(false))(null)), standing);
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
@@ -177,12 +180,13 @@ public sealed class OperationalTools
             return new JsonObject { ["message"] = "No person was named, so no graph is read." };
         var portraits = ReadPortraitsAsync(userId, cancellationToken);
         var photos = ReadPhotosAsync(userId, cancellationToken);
+        var types = ReadTypesAsync(userId, cancellationToken);
         var (kinds, person) = await ReadKindsAsync(userId, cancellationToken).ConfigureAwait(false);
         var joined = PluralForms.Joined(kinds);
         var (nodes, trails) = await ReadGraphAsync(userId, joined, cancellationToken).ConfigureAwait(false);
         var (newest, held) = await photos.ConfigureAwait(false);
         var under = nodes.DrawnUnder();
-        var snapshot = GraphPhotos.Add(nodes.ToGraphSnapshot(trails) with { Kinds = GraphKinds.DrawnUnder(under, kinds), Portraits = GraphPortraits.Under(under, await portraits.ConfigureAwait(false)) }, newest, held, person, under);
+        var snapshot = GraphPhotos.Add(nodes.ToGraphSnapshot(trails) with { Kinds = GraphKinds.DrawnUnder(under, kinds), Types = (await types.ConfigureAwait(false))(joined), Portraits = GraphPortraits.Under(under, await portraits.ConfigureAwait(false)) }, newest, held, person, under);
         return GraphDrawing.Answer(snapshot, GraphDrawing.Text(body, "search"), GraphDrawing.Hops(body));
     }
 
@@ -197,6 +201,20 @@ public sealed class OperationalTools
             return (GraphKinds.WithPerson(read, person), person);
         }
         catch (Exception exception) when (exception is InvalidOperationException or TimeoutException) { return (null, await name.ConfigureAwait(false)); }
+    }
+
+    // What each Silver and Gold node is, told once the plurals drawn under their singulars are known; unread, each wears its kind's word.
+    private async Task<Func<IReadOnlyDictionary<string, string>?, NodeTypeBadges>> ReadTypesAsync(string userId, CancellationToken cancellationToken)
+    {
+        var known = _types(cancellationToken);
+        IReadOnlyList<KustoRow> rows = [];
+        try { rows = await _query(NodeTypeBadges.Query(userId), cancellationToken).ConfigureAwait(false); }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            AnswerInvoke.FailureLog?.Error($"Nodes were drawn without their types, which could not be read: {ExceptionText.Of(exception)}", LogTypes.Function);
+        }
+        var types = await known.ConfigureAwait(false);
+        return joined => NodeTypeBadges.Read(rows, types, joined);
     }
 
     // The person's own newest photos and how many they hold; unread, the graph is drawn without them.
