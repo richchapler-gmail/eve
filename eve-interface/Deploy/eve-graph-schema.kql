@@ -109,6 +109,7 @@
 )
 
 // Each fact of each speaker's summary, a row each with its own vector, so recall can match one fact rather than a whole summary.
+// Write numbers each writing of a turn, the highest its current one; empty on a row kept before rows had it.
 .create-merge table Chunks (
 	TranscriptId: string,
 	UserId: string,
@@ -117,7 +118,8 @@
 	Chunk: string,
 	Embedding: dynamic,
 	Created: datetime,
-	Kind: string
+	Kind: string,
+	Write: long
 )
 
 // Silver, Re-Chunk: each Bronze chunk rechunk_chunks made to stand alone, appended through the Event Hub, a SilverId's newest Rechunked its current

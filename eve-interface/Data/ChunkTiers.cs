@@ -29,14 +29,14 @@ public static class ChunkTiers
             + $" | join kind=leftanti ({ChunkRechunking.BorneOutRows} | project UserId, Key, ChunkText) on UserId, Key, ChunkText"
             + $" | join kind=leftanti ({ChunkRechunking.CurrentRows} | project UserId, Subject, Chunk) on UserId, Subject, Chunk";
 
-    // Each chunk's latest write beside its Silver and Gold. Who is whose words it reads, the person, eve or both, never whose memory it is: Silver and
+    // Each turn's last writing beside its Silver and Gold. Who is whose words it reads, the person, eve or both, never whose memory it is: Silver and
     // Gold read it from the authors in the keys they stand on. Sources are the Bronze and turns behind a row, FirstTurn to LastTurn their range.
     // One person's alone, so a benchmark's made-up history, kept under a user of its own, is neither listed nor counted; everyone's when none is named.
     private static string Of(string userId) => userId.Length == 0 ? string.Empty : $" | where UserId == {KustoText.Quote(userId)}";
 
     private static string Union(string userId) => string.Join("\n",
         "union isfuzzy=true",
-        $"({EveTables.Chunks}{Of(userId)} | where isnotempty(Chunk) | extend Written = ingestion_time()",
+        $"({Chunks.LatestWrite($"{EveTables.Chunks}{Of(userId)} | where isnotempty(Chunk) | project TranscriptId, UserId, Author, Position, Chunk, Kind, Created, Write, Written = ingestion_time()")}",
         "  | summarize arg_max(Written, Chunk, Kind, Created, UserId) by TranscriptId, Author, Position",
         $"  | extend Who = {BronzeWho}",
         $"  | project Tier = '{Bronze}', Who, Kind, Chunk, SourceBronze = tolong(0), SourceTurns = tolong(1), FirstTurn = Created, LastTurn = Created, SourceKeys = dynamic([]), SourceTurnIds = pack_array(TranscriptId), Reason = ''),",

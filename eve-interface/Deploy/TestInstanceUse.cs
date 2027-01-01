@@ -479,7 +479,7 @@ public static class TestInstanceUse
 
     private static readonly IReadOnlyList<string> ReallyChanged = ["came back", "set back", "spoken of"];
 
-    // One made-up turn whose lines silver judged every way, each word named for what should become of it, read by the graph's own queries and by recall's two roads while a switch is on or neither is.
+    // One made-up turn whose lines silver judged every way, and whose answer landed hours after its prompt in the same writing, each word named for what should become of it, read by the graph's own queries and by recall's two roads while a switch is on or neither is.
     private static string PretendTurnedDown(string on) => $"""
         let Transcripts = datatable(UserId:string, Payload:dynamic, TranscriptId:string, Role:string, Answered:bool)['u1', dynamic(null), 't1', 'Exchange', true];
         let Nodes = datatable(NodeId:string, TranscriptId:string, Author:string, Created:datetime)['jest', 't1', 'User', datetime(2026-12-01), 'boat', 't1', 'User', datetime(2026-12-01), 'plan', 't1', 'User', datetime(2026-12-01),
@@ -491,8 +491,9 @@ public static class TestInstanceUse
         let SilverChunks = datatable(UserId:string, SilverId:string, Subject:string, Chunk:string, Kind:string, BronzeKeys:dynamic, TranscriptIds:dynamic, ValidFrom:datetime, ValidTo:datetime, IsCurrent:bool, Rechunked:datetime)[];
         let GoldChunks = datatable(UserId:string, Subject:string, Chunk:string, Kind:string, FirstSaid:datetime, LastSaid:datetime, TranscriptIds:dynamic, ChunkKeys:dynamic, Distilled:datetime, SilverIds:dynamic, GoldId:string, GoldIds:dynamic, IsCurrent:bool, Topic:string)[];
         let EntityVectors = datatable(Entity:string, Embedding:dynamic, Created:datetime)[];
-        let Chunks = datatable(UserId:string, TranscriptId:string, Author:string, Position:int, Kind:string, Chunk:string, Created:datetime)['u1', 't1', 'UserSummary', 0, 'fact', 'dropped: a jest about a boat', datetime(2026-12-01), 'u1', 't1', 'UserSummary', 1, 'fact', 'stands: a boat', datetime(2026-12-01),
-            'u1', 't1', 'UserSummary', 2, 'fact', 'refused: a plan', datetime(2026-12-01), 'u1', 't1', 'UserSummary', 3, 'fact', 'let back: a lake', datetime(2026-12-01), 'u1', 't1', 'UserSummary', 4, 'fact', 'chunked again: a kite', datetime(2026-12-01)] | extend Embedding = dynamic([1.0, 0.0]);
+        let Chunks = datatable(UserId:string, TranscriptId:string, Author:string, Position:int, Kind:string, Chunk:string, Created:datetime, Write:long)['u1', 't1', 'UserSummary', 0, 'fact', 'dropped: a jest about a boat', datetime(2026-12-01), 2, 'u1', 't1', 'UserSummary', 1, 'fact', 'stands: a boat', datetime(2026-12-01), 2,
+            'u1', 't1', 'UserSummary', 2, 'fact', 'refused: a plan', datetime(2026-12-01), 2, 'u1', 't1', 'UserSummary', 3, 'fact', 'let back: a lake', datetime(2026-12-01), 2, 'u1', 't1', 'UserSummary', 4, 'fact', 'chunked again: a kite', datetime(2026-12-01), 2,
+            'u1', 't1', 'UserSummary', 5, 'fact', 'written over: a boat', datetime(2026-12-01), 1, 'u1', 't1', 'EveSummary', 1, 'fact', 'hours later: a boat', datetime(2026-12-01T05:00:00), 2] | extend Embedding = dynamic([1.0, 0.0]);
         let SilverQuarantine = datatable(UserId:string, BronzeKeys:dynamic, Chunk:string, Reason:string, Rechunked:datetime)['u1', dynamic(['t1|UserSummary|0']), 'dropped: a jest about a boat', '{TurnedDownLines.Dropped}: joke', datetime(2026-12-02),
             'u1', dynamic(['t1|UserSummary|2']), 'refused: a plan', '{TurnedDownLines.Refused}: no day', datetime(2026-12-02), 'u1', dynamic(['t1|UserSummary|3']), 'let back: a lake', '{TurnedDownLines.Dropped}: joke', datetime(2026-12-02),
             'u1', dynamic(['t1|UserSummary|3']), 'let back: a lake', '{TurnedDownLines.Stands}', datetime(2026-12-03), 'u1', dynamic(['t1|UserSummary|4']), 'its older words: a kite', '{TurnedDownLines.Dropped}: joke', datetime(2026-12-02)];
@@ -525,9 +526,11 @@ public static class TestInstanceUse
     public static (Outcome Outcome, string Detail) JudgeTurnedDown(IReadOnlyList<string> lines, IReadOnlyList<KustoRow> here)
     {
         const string rest = "chunked again+dropped+let back+refused+stands", dropped = "chunked again+let back+refused+stands", refused = "chunked again+dropped+let back+stands";
-        string[] right = [$"{RecallRankSetting.DroppedLeftOut.HeuristicId}: boat+kite+lake+plan+unsaid, boat>lake+boat>plan, {dropped}, {dropped}",
-            $"{RecallRankSetting.RefusedLeftOut.HeuristicId}: boat+jest+kite+lake+unsaid, boat>lake+jest>boat, {refused}, {refused}", $"neither: boat+jest+kite+lake+plan+unsaid, boat>lake+boat>plan+jest>boat, {rest}, {rest}"];
-        return lines.SequenceEqual(right) ? (Outcome.Answered, "a line silver dropped and one it refused left out of recall and the graph, each by its own switch and with the words nothing else says; one let back, one chunked again and the rest stay. " + (here.Count == 0 ? "No line of the copy's own turns is turned down yet" : $"Of the copy's own turns: {string.Join(", ", here.Select(row => $"{row.Text("How")} {row.Text("Lines")}"))}"))
+        // An answer is none of the person's words, so the graph leads to none of it and recall over every memory holds it.
+        static string Later(string lines) => string.Join("+", lines.Split('+').Append("hours later").Order(StringComparer.Ordinal));
+        string[] right = [$"{RecallRankSetting.DroppedLeftOut.HeuristicId}: boat+kite+lake+plan+unsaid, boat>lake+boat>plan, {dropped}, {Later(dropped)}",
+            $"{RecallRankSetting.RefusedLeftOut.HeuristicId}: boat+jest+kite+lake+unsaid, boat>lake+jest>boat, {refused}, {Later(refused)}", $"neither: boat+jest+kite+lake+plan+unsaid, boat>lake+boat>plan+jest>boat, {rest}, {Later(rest)}"];
+        return lines.SequenceEqual(right) ? (Outcome.Answered, "a line silver dropped and one it refused left out of recall and the graph, each by its own switch and with the words nothing else says; one let back, one chunked again, an answer that landed hours after its prompt and the rest stay, and a writing written over is gone. " + (here.Count == 0 ? "No line of the copy's own turns is turned down yet" : $"Of the copy's own turns: {string.Join(", ", here.Select(row => $"{row.Text("How")} {row.Text("Lines")}"))}"))
             : (Outcome.Failed, $"what silver turned down was left out wrong: {string.Join(" / ", lines.Except(right))}");
     }
 
