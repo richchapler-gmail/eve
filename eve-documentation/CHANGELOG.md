@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2027-01-01 · Build 1.2027.101.1308 · Memory: Thumb Takes Right Line
+### 2027-01-01 · Build 1.2027.101.1307 · Memory: Thumb Takes Right Line
 
 Queue item q-980d255039, the mend to 1.2027.101.804's thumb before any page shows one. The first thumb a person put on a memory took that memory and a Bronze line that said something else, and missed the one that said it. A Silver knows its Bronze by its place in the turn, and the turn had been chunked again since, so another thought stood in that place.
 A thumb reads every line of the turns behind the memory now, as each was last written, and takes those that say the same wherever they stand. The one line a Silver stands on alone still goes with it however it is worded, but only where it was written before that Silver was made. A Gold takes its places from its Silver, so the Silver's time is the one asked, and a Gold pressed takes its Silver's line by the same rule.
