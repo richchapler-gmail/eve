@@ -107,7 +107,7 @@ public static class TranscriptTurnView
             ["matched"] = new JsonArray((path?.Words ?? []).Select(word => (JsonNode?)new JsonObject
             {
                 ["word"] = word.Word,
-                ["nodes"] = new JsonArray(word.Nodes.OrderByDescending(node => node.Score).Select(node => (JsonNode?)new JsonObject { ["node"] = node.Node, ["tier"] = node.Tier, ["score"] = Two(node.Score), ["said"] = node.Said, ["behind"] = new JsonArray((node.Behind ?? []).Select(from => (JsonNode?)JsonValue.Create(from)).ToArray()) }).ToArray())
+                ["nodes"] = new JsonArray(word.Nodes.OrderByDescending(node => node.Score).Select(node => (JsonNode?)new JsonObject { ["node"] = node.Node, ["tier"] = node.Tier, ["score"] = Two(node.Score), ["said"] = node.Said, ["behind"] = new JsonArray((node.Behind ?? []).Select(from => (JsonNode?)JsonValue.Create(from)).ToArray()), ["silver"] = RecallPath.Json(node.Silver) }).ToArray())
             }).ToArray()),
             ["pulled"] = new JsonArray((path?.Pulled ?? []).Select(pull => (JsonNode?)new JsonObject
             {

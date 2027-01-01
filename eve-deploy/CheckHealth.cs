@@ -157,7 +157,7 @@ public static class CheckHealth
                 failed += await AskOfPretendRowsAsync(credential, context, "Gold Nodes", "to draw a Gold node and find what is new", async read =>
                     TestInstanceUse.JudgeGoldNodes(await read(TestInstanceUse.GoldTieredNodesQuery), await read(TestInstanceUse.GoldTieredEdgesQuery), await read(TestInstanceUse.PretendDueNodesQuery), await read(TestInstanceUse.PretendNearNodesQuery)));
                 failed += await AskOfPretendRowsAsync(credential, context, "Matched Nodes", "which nodes a prompt's words match", async read =>
-                    TestInstanceUse.JudgeMatchedNodes(await read(TestInstanceUse.MatchedNodesQuery)));
+                    TestInstanceUse.JudgeMatchedNodes(await read(TestInstanceUse.MatchedNodesQuery), await read(TestInstanceUse.GoldMatchedNodesQuery)));
                 failed += await AskOfPretendRowsAsync(credential, context, "Turned Down", "what silver turned down", async read =>
                     TestInstanceUse.JudgeTurnedDown(await Task.WhenAll(TestInstanceUse.PretendTurnedDownQueries.Select(async each => TestInstanceUse.TurnedDownLine(each.On, await Task.WhenAll(each.Queries.Select(read))))), await read(TestInstanceUse.TurnedDownHereQuery)));
                 failed += await AskOfPretendRowsAsync(credential, context, "Queue", "when each item last changed", async read =>

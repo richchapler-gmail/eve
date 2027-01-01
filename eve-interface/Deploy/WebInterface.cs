@@ -550,7 +550,8 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .flow [data-box=prompt] .flow-half { flex: none; overflow: visible; }
   /* A better node and what it was made from: a line down from it with a branch to each. */
   .flow-family { flex: 0 0 100%; min-width: 0; display: flex; align-items: flex-start; } .flow-behind { min-width: 0; display: flex; flex-direction: column; gap: var(--gap-small); padding-left: var(--gap-medium); } .flow .flow-behind .words { overflow-wrap: normal; }
-  .flow-behind > .tpill { position: relative; overflow: visible; } .flow-behind > .tpill::before { content: ""; position: absolute; right: 100%; top: 50%; width: var(--gap-medium); border-top: 1px solid var(--flow-ink); } .flow-behind > .tpill + .tpill::after { content: ""; position: absolute; right: calc(100% + var(--gap-small)); bottom: 50%; height: calc(100% + var(--gap-small)); border-left: 1px solid var(--flow-ink); }
+  .flow-behind > :is(.tpill, .flow-family), .flow-behind > .flow-family > .tpill { position: relative; overflow: visible; } .flow-behind > .tpill::before, .flow-behind > .flow-family > .tpill::before { content: ""; position: absolute; right: 100%; top: 50%; width: var(--gap-medium); border-top: 1px solid var(--flow-ink); } .flow-behind > .tpill + .tpill::after { content: ""; position: absolute; right: calc(100% + var(--gap-small)); bottom: 50%; height: calc(100% + var(--gap-small)); border-left: 1px solid var(--flow-ink); }
+  .flow-behind > .flow-family { flex: none; } .flow-behind > .flow-family:not(:last-child)::after { content: ""; position: absolute; right: calc(100% + var(--gap-small)); top: 1em; height: calc(100% + var(--gap-small)); border-left: 1px solid var(--flow-ink); }
   .flow.following .flow-family:has(.lit) .tpill { opacity: 1; }
   .flow-trend { flex: none; width: 100%; height: 26px; margin-top: auto; color: var(--flow-trend); }
   .flow-half-name { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
@@ -4743,7 +4744,7 @@ function flowOf(turn) {
   // The closest first, and one that was not included struck through with what kept it out.
   [...scored].sort((a, b) => (b.score || 0) - (a.score || 0)).forEach(memory => addMemory("score", memory, { score: memory.score, line: lineOf(memory), struck: memory.packed ? "" : flowWhy(memory.why), leftOut: memory.packed ? flowTiers(behind(memory).leftOut) : "" }));
 
-  path.matched.forEach(word => word.nodes.forEach(node => link(`parse:${flowWord(word.word)}`, add("match", `${node.tier}|${node.node}`, { words: node.node, badge: node.score, tier: node.tier, said: node.said || 0, behind: node.behind || [] }))));
+  path.matched.forEach(word => word.nodes.forEach(node => link(`parse:${flowWord(word.word)}`, add("match", `${node.tier}|${node.node}`, { words: node.node, badge: node.score, tier: node.tier, said: node.said || 0, behind: node.behind || [], silver: node.silver || [] }))));
   // Each memory the nodes led to once, closest first, a few of each tier and any that went on to be matched, with a line from every node that led to it.
   const led = new Map(), listed = {};
   // What led to it is a node a word was close to, so it says which and how close.
@@ -4916,12 +4917,15 @@ function flowRoad(turn, thing) {
   return `<div class="flow-road">${road.join("") || "What each prompt did with it was not kept"}</div>`;
 }
 
-// What was matched: each better node with a line to every Bronze word it was made from, struck through since the better one is matched in their place, then the
-// Bronze ones said where no better one was made. A turn kept before that was known has the pills alone.
+// What was matched: each better node with a line to what it was made from, struck through since the better one is matched in their place: a Gold one's Silver, each
+// with its Bronze, and a Silver one's Bronze. Then the Bronze ones said where no better one was made. A turn kept before that was known has the pills alone.
 function flowMatched(things) {
   const better = things.filter(thing => thing.tier !== "Bronze"), bronze = things.filter(thing => thing.tier === "Bronze"), known = things.some(thing => thing.said || thing.behind.length);
-  const behind = word => `<span class="pill pill-fit tpill kind struck" title="Left to the better node made from it"><span class="words">${escapeText(word)}</span>${tierBadge("Bronze")}</span>`;
-  return better.map(thing => `<div class="flow-family">${flowThing(thing)}${thing.behind.length ? `<div class="flow-behind">${thing.behind.map(behind).join("")}</div>` : ""}</div>`).join("")
+  const behind = (word, tier = "Bronze") => `<span class="pill pill-fit tpill kind struck" title="Left to the better node made from it"><span class="words">${escapeText(word)}</span>${tierBadge(tier)}</span>`;
+  const family = (head, under) => `<div class="flow-family">${head}${under.length ? `<div class="flow-behind">${under.join("")}</div>` : ""}</div>`;
+  // A Bronze word no Silver of a Gold one names stands right behind the Gold.
+  const under = thing => { const named = new Set(thing.silver.flatMap(silver => silver.behind)); return [...thing.silver.map(silver => family(behind(silver.word, "Silver"), silver.behind.map(word => behind(word)))), ...thing.behind.filter(word => !named.has(word)).map(word => behind(word))]; };
+  return better.map(thing => family(flowThing(thing), under(thing))).join("")
     + (known && bronze.length ? `<div class="flow-side">Said where no Silver was made yet</div>` : "") + bronze.map(flowThing).join("");
 }
 
