@@ -12,6 +12,12 @@ Each name the prompt gives gets its vector as it lands, whether or not anything 
 Left: recall still takes a prompt's own words from the dictionaries before it looks for nodes; matching them to the names there are, and the twenty prompts set side by side, are step 4's last part. The badge on the graph is the type's with the page, change 5. A join said as a question is drawn as any other, as it is today.
 Diagram check: the Medallion lane's Nodes box says who reads the prompt's names and when; Bronze Node, Silver Node and the matching of nodes on the Recall Rule Set do what they did while the switch is off.
 Substrate: Azure unchanged, one field more on a tool; Data Explorer unchanged; code about 250 lines more, which buy one place that says where nodes come from and a way back by a switch; tests 11 cases more, and the try reads made-up turns and one of its own by the prompt's names.
+### 2027-01-01 · Build 1.2027.101.1250 · Testing: Wait For Lines
+
+Queue item q-14811ed904. TheSpikeLeadsAWordThroughToTheAnswer, the page test that reads the recall drawing, found 7 links and 6 lines three times today on GitHub's machine, and held a finished change that touches no page. The page draws its lines again a frame after a closed part is opened, and the test counted them after a fixed 120 milliseconds.
+It waits now until every line is there, five seconds at most, and each of its other waits on that drawing ends on a frame, so a redraw asked for before is done. Holding the page's redraw back by 200 milliseconds made the old wait fail the same way, 7 and 6, and the new one pass; with four at a time on a busy machine it passed 25 of 25.
+Diagram check: no box is touched.
+Substrate: Azure unchanged; Data Explorer unchanged; code unchanged; tests the same number, two lines more.
 
 ### 2027-01-01 · Build 1.2027.101.1116 · Memory: Bronze Nodes When On
 
