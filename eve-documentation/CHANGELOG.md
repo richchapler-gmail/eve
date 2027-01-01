@@ -2,6 +2,13 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2027-01-01 · Build 1.2027.101.606 · Testing: Order Read As Time
+
+Queue item q-a55d5dabd6. Main's build of 1.2027.101.541 failed one test of 5,427, the one for a prompt kept before its answer, which had passed on its own branch. The code it tests is right. The test found the newest making by sorting times as text, and JSON drops a time's trailing zeros, so 05.9Z stood after 05.93Z and the older making was taken for the newest. It reads them as times now, and waits for the next millisecond before the answer, since a writing is numbered by its millisecond.
+Measured here: one run in 25 failed before, none in 60 after.
+Diagram check: no box touched; a test alone.
+Substrate: Azure, Data Explorer and code unchanged; tests the same number, 3 lines more.
+
 ### 2027-01-01 · Build 1.2027.101.529 · Memory: Prompt Kept At Once
 
 Queue item q-2824e91dee, the second of its two changes. What is said starts becoming a memory as it is said. enrich_prompt gives the prompt the id its turn will have and puts it on the hub beside its Packed Prompt, and embed_turn makes its Bronze Chunks; its nouns and places are found from PackedPrompts as that row lands. send_event then takes the same id, and only the answer's side is made. A prompt nobody answers stays Bronze. It is behind a switch on Settings, Prompt Kept At Once, off until it is turned on.
