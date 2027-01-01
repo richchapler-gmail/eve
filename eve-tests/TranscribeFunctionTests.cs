@@ -1650,4 +1650,44 @@ public sealed class TranscribeFunctionTests
         Assert.All(asked, prompt => Assert.Contains("\n  Eve: It is still green.\n", prompt, StringComparison.Ordinal));
         Assert.Equal(maas.Data.ChunkingComparison.Variants(EvaluationTools.EmbeddedCatalog()).Select(variant => variant.Name), answer!["turns"]![0]!["models"]!.AsArray().Select(model => model!["model"]!.GetValue<string>()));
     }
+
+    // A change to how a turn is chunked is tried here before it is live: words not saved are the ones asked, and eve's own last answer is cut from her side
+    // alone, since the person's "yes" has nothing to point to without it.
+    [Theory]
+    [InlineData(null, true)] // left out: as a live turn is asked
+    [InlineData(0, false)] // none of her own last answer
+    public async Task Compare_chunking_models_tries_words_not_saved_and_less_of_her_own_last_answer(int? ownWordsBefore, bool herSideSeesIt)
+    {
+        static IReadOnlyList<maas.Data.KustoRow> Rows(string columns, params string[] row) => maas.Data.KustoTable.Read(RoutedKustoScript.Frames(columns.Split(' '), [row.Select(cell => (JsonNode?)cell).ToArray()]));
+        var asked = new List<(string Instruction, string Prompt)>();
+        var tools = new maas.Functions.OperationalTools(
+            (query, _) => Task.FromResult(query.Contains("Place <= Count", StringComparison.Ordinal)
+                ? Rows("Timestamp Prompt Response", "2026-12-22T10:00:00Z", "What about the shed?", "It is still green.")
+                : query.Contains("ExchangeId", StringComparison.Ordinal)
+                    ? Rows("TranscriptId Timestamp Person Prompt Pasted Response ConversationId", "t-1", "2026-12-22T10:05:00Z", "Sam", "Is anything left out of the shed?", "", "Nope.", "c-1")
+                    : []),
+            compare: (_, _, instruction, prompt, _) =>
+            {
+                lock (asked) asked.Add((instruction, prompt));
+                return Task.FromResult(("NONE", string.Empty, 1L, 1L));
+            });
+        string words = maas.Data.TurnSummary.Instruction.Words + "\nA line being tried.";
+        JsonObject Body(string name) => new() { ["userId"] = "person-1", ["ownWordsBefore"] = ownWordsBefore, ["unsaved"] = new JsonObject { [name] = words }.ToJsonString() };
+
+        var refused = await tools.CompareChunkingModelsAsync(Body("Select Memories"), CancellationToken.None);
+        Assert.Empty(asked);
+        Assert.StartsWith("Not tried: Select Memories", refused!["message"]!.GetValue<string>(), StringComparison.Ordinal);
+
+        var answer = await tools.CompareChunkingModelsAsync(Body("Real-Time Chunk"), CancellationToken.None);
+
+        Assert.Contains("in words not saved", answer!["message"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.All(asked, each => Assert.Contains("A line being tried.", each.Instruction, StringComparison.Ordinal));
+        var hers = asked.Where(each => each.Prompt.Contains("Speaking: Eve", StringComparison.Ordinal)).ToList();
+        var theirs = asked.Except(hers).ToList();
+        Assert.NotEmpty(hers);
+        Assert.NotEmpty(theirs);
+        Assert.All(theirs, each => Assert.Contains("  Eve: It is still green.", each.Prompt, StringComparison.Ordinal));
+        Assert.All(hers, each => Assert.Equal(herSideSeesIt, each.Prompt.Contains("  Eve: It is still green.", StringComparison.Ordinal)));
+        Assert.All(hers, each => Assert.Contains("  Sam: What about the shed?", each.Prompt, StringComparison.Ordinal));
+    }
 }

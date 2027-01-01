@@ -18,6 +18,8 @@ on_its_way_seconds=2700
 # How long GitHub has to start the deploy of a merge before the line does, and how long the line's own start has to show before it is an error.
 merge_unpublished_seconds=180
 start_must_show_seconds=600
+# How long a build or a deploy of main that was asked for has to show on main's own commit before it is asked for once more.
+asked_must_show_seconds=${ASKED_MUST_SHOW_SECONDS:-180}
 # How long main's own build and deploy are watched: each takes about four minutes, and one that failed is run again once.
 see_through_seconds=1500
 # The commit status on main that says so.
@@ -42,8 +44,11 @@ look_at_main() {
   fi
 }
 
-# Starts main's build and its deploy, and marks its commit so no later look starts them again.
+# Starts main's build and its deploy, and marks its commit so no later look starts them again. Asked only once GitHub's own answers give the commit as
+# main's, or a run asked for at once is made of the commit before it; past a minute it is asked for all the same, and see_main_through looks for it.
 start_main() {
+  local looks=0
+  until [ "$(gh api "repos/$repository/commits/main" --jq .sha || true)" = "$1" ] || [ "$looks" -ge 12 ]; do looks=$((looks + 1)); sleep "${LOOK_AT_MAIN_SECONDS:-5}"; done
   gh api -X POST "repos/$repository/actions/workflows/build-and-test.yml/dispatches" -f ref=main
   gh api -X POST "repos/$repository/actions/workflows/deploy-eve.yml/dispatches" -f ref=main
   gh api -X POST "repos/$repository/statuses/$1" -f state=success -f context="$started_by_the_line" -f description="main's build and deploy, started by level branches" --silent
@@ -53,14 +58,28 @@ start_main() {
 # nothing when a run its own token started ends, so rerun failed on main, this workflow and pull requests to logs would all sleep through it:
 # platform-github-wakes-no-workflow-for-a-run-its-own-token-started
 see_main_through() {
-  local commit="$1" began workflow id status conclusion attempt going asked=""
+  local commit="$1" began workflow answer id status conclusion attempt going asked="" started="" left=""
   began=$(date +%s)
   while :; do
     sleep "${LOOK_AT_MAIN_SECONDS:-20}"
     going=""
     for workflow in deploy-eve build-and-test; do
-      read -r id status conclusion attempt <<< "$(gh api "repos/$repository/actions/workflows/$workflow.yml/runs?branch=main&head_sha=$commit&per_page=1" \
-        --jq '.workflow_runs[0] | select(. != null) | "\(.id) \(.status) \(.conclusion // "none") \(.run_attempt)"' || true)"
+      [[ " $left " == *" $workflow "* ]] && continue
+      answer=$(gh api "repos/$repository/actions/workflows/$workflow.yml/runs?branch=main&head_sha=$commit&per_page=1" \
+        --jq '.workflow_runs[0] | select(. != null) | "\(.id) \(.status) \(.conclusion // "none") \(.run_attempt)"') || answer="unread unread"
+      read -r id status conclusion attempt <<< "$answer"
+      # None at all: what was asked for ran on the commit before, and nothing else will start it. Asked for once more, then left, so the line waits for no run that isn't coming.
+      if [ -z "$id" ]; then
+        if [[ " $started " == *" $workflow "* ]]; then
+          if [ $(( $(date +%s) - began )) -lt $(( asked_must_show_seconds * 2 )) ]; then going="$going $workflow"; continue; fi
+          echo "::warning::main's $workflow was asked for twice and GitHub shows none of ${commit:0:8}: no longer waited for"; left="$left $workflow"; continue
+        fi
+        if [ $(( $(date +%s) - began )) -lt "$asked_must_show_seconds" ]; then going="$going $workflow"; continue; fi
+        git fetch --quiet origin
+        if [ "$(git rev-parse origin/main)" != "$commit" ]; then echo "main has no $workflow of ${commit:0:8}, and has moved past it: left alone"; left="$left $workflow"; continue; fi
+        if ! gh api -X POST "repos/$repository/actions/workflows/$workflow.yml/dispatches" -f ref=main; then echo "::warning::main has no $workflow of ${commit:0:8}, and GitHub would not start one"; left="$left $workflow"; continue; fi
+        echo "::warning::main had no $workflow of ${commit:0:8}, so it is asked for once more"; started="$started $workflow"; going="$going $workflow"; continue
+      fi
       if [ "$status" != completed ]; then going="$going $workflow"; continue; fi
       [ "$conclusion" = failure ] && [ "$attempt" = 1 ] || continue
       # Asked for once: GitHub's list may still show the first attempt a while, and it refuses a second ask.
@@ -143,7 +162,7 @@ start_try() {
 # Levels one branch and sets outcome: leveled, level when it is on its way, or left for its own run. Not its exit code, since a caller that tests one
 # turns off set -e inside.
 level() {
-  local number="$1" branch="$2" stage conflicts build title marks
+  local number="$1" branch="$2" stage conflicts build title marks said
   git checkout --quiet -B "$branch" "origin/$branch"
   # A branch already holding main makes no merge; one its worker pushed so has had no try, since a push starts none, and only a try leaves a mark.
   if git merge-base --is-ancestor origin/main HEAD; then
@@ -171,7 +190,12 @@ level() {
   git add "$manifest"
   join_changelog origin/main HEAD
   git commit --quiet -m "Merge main into $branch, build $build"
-  if ! git push --quiet origin "$branch"; then
+  if ! said=$(git push --quiet origin "$branch" 2>&1); then
+    # A merge that makes a new version of a workflow is one the line's own token may not write, and waiting changes nothing.
+    if grep -qi 'without .workflows. permission' <<< "$said"; then
+      send_back "$number" "$(git rev-parse "origin/$branch")" "main must be brought in by a worker, since GitHub won't let the line change a workflow"; outcome=left; return
+    fi
+    echo "$said"
     echo "::warning::#$number $branch: the push was refused, the branch moved meanwhile; left for its run"; outcome=left; return
   fi
   title=$(gh api "repos/$repository/pulls/$number" --jq .title | sed -E "s/\(build 1\.[0-9.]+\)/(build $build)/")

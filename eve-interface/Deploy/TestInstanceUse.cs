@@ -74,22 +74,21 @@ public static class TestInstanceUse
         return $"{packed}; {(failed is not null ? OneLine(failed) : left.Count == 0 ? "nothing else was scored" : "left out, closest first: " + string.Join(" | ", left))}";
     }
 
-    // Counts the chunks that hold the fact, which stands in Bronze alone until the learning run reads it.
-    public static string LandedQuery(string ship) => LandedQuery(ship, Newcomer(ship));
+    // What the copy wrote down of what somebody was told, in Bronze alone until the learning run reads it; two minutes are allowed for clocks that differ.
+    public static string WrittenQuery(string person, DateTimeOffset said)
+        => $"{EveTables.Chunks} | where UserId == {KustoText.Quote(person)} and Created >= datetime({said.UtcDateTime.AddMinutes(-2):yyyy-MM-ddTHH:mm:ssZ}) | order by Created asc, Position asc | project Chunk";
 
-    public static string LandedQuery(string ship, string person)
-        => $"{EveTables.Chunks} | where UserId == {KustoText.Quote(person)} and Chunk contains {KustoText.Quote(ship)} | count";
+    // One line that holds both the ship and its lamp. A fact cut in two can't answer the question, so what counts as written down is what counts as remembered.
+    public static bool HoldsFact(string line, string ship) => NamesShip(line, ship) && line.Contains(ShipLamp, StringComparison.OrdinalIgnoreCase);
 
-    // What the copy wrote down in place of the fact, read when it never landed, so a failed try says whether it was reworded, left out or lost.
-    public static string WrittenQuery(string ship, DateTimeOffset said)
-        => $"{EveTables.Chunks} | where UserId == {KustoText.Quote(Newcomer(ship))} and Created >= datetime({said.UtcDateTime:yyyy-MM-ddTHH:mm:ssZ}) | order by Created asc, Position asc | project Chunk";
+    public static bool NamesShip(string line, string ship) => line.Contains(ship, StringComparison.OrdinalIgnoreCase);
 
     // Kept in Logs, since a telling that passes on the second time would else hide how often the first is lost, on the live eve too.
     public static string ToldAgainLine(string prefix, string ship, bool landed, IEnumerable<string> written)
-        => $"{prefix} was told of the {ship} once more, since no chunk held it: "
+        => $"{prefix} was told of the {ship} once more, since no chunk held both the ship and its lamp: "
             + (landed ? "then it was written down" : "still not written down") + $"; its chunks since: {OneLine(string.Join(" | ", written))}";
 
-    // A chunk is a model's wording and now and then leaves the ship's name out, so a fact not landed by TellAgainAfter is told once more before the wait
+    // A chunk is a model's wording and now and then leaves the ship's name out or cuts the fact in two, so a fact not landed by TellAgainAfter is told once more before the wait
     // runs out. A recall that forgets still fails, since then the fact has landed. decision-a-try-asks-for-the-fact-it-told
     public static readonly TimeSpan FactWait = TimeSpan.FromMinutes(3);
     public static readonly TimeSpan TellAgainAfter = TimeSpan.FromSeconds(75);
@@ -190,19 +189,26 @@ public static class TestInstanceUse
                 : (Outcome.Answered, "the questions a call was asked, each with what stood before it");
     }
 
-    // Read in the memories alone, since an instruction may name a colour too.
-    public static (Outcome Outcome, string Detail) JudgeRemembered(int status, string body, string ship, bool writtenDown = true)
+    // Read in the memories alone, since an instruction may name a colour too. A failure says where to look: at how chunks are made, or at recall. Null is a read that failed.
+    public static (Outcome Outcome, string Detail) JudgeRemembered(int status, string body, string ship, IReadOnlyList<string>? written)
     {
         var verdict = Judge(status, body);
         if (verdict.Outcome != Outcome.Answered)
             return verdict;
 
         var memories = PackedMemories.Read(OutputOf(body)?.ToString());
-        return memories.Any(memory => memory.Lines.Any(line => line.Contains(ship, StringComparison.OrdinalIgnoreCase) && line.Contains(ShipLamp, StringComparison.OrdinalIgnoreCase)))
-            ? (Outcome.Answered, $"remembered that the lamp of the {ship} is {ShipLamp}, {memories.Count} memories")
-            : !writtenDown ? (Outcome.Failed, $"200, and what it was told was never written down: no chunk holds the {ship}, so look at how chunks are made and not at recall")
-            : (Outcome.Failed, $"200, without remembering what it was told: the {ship}'s {ShipLamp} lamp is in none of the {memories.Count} memories brought back");
+        if (memories.Any(memory => memory.Lines.Any(line => HoldsFact(line, ship))))
+            return (Outcome.Answered, $"remembered that the lamp of the {ship} is {ShipLamp}, {memories.Count} memories");
+
+        string why = written is null ? "and what was written down could not be read"
+            : written.Any(line => HoldsFact(line, ship)) ? "though it was written down whole, so look at recall"
+            : written.Any(line => NamesShip(line, ship)) ? "since it was cut in two: no one chunk holds both the ship and its lamp, so look at how chunks are made and not at recall"
+            : "since it was never written down: no chunk holds the ship, so look at how chunks are made and not at recall";
+        return (Outcome.Failed, $"200, without remembering what it was told: the {ship}'s {ShipLamp} lamp is in none of the {memories.Count} memories brought back, {why}; "
+            + $"brought back: {Listed(memories.SelectMany(memory => memory.Lines))}; written down: {Listed(written ?? [])}");
     }
+
+    private static string Listed(IEnumerable<string> lines) => OneLine(string.Join(" | ", lines)) is { Length: > 0 } listed ? listed : "nothing";
 
     // A turn of an earlier try says the same words, so it is told apart by its time, two minutes allowed for clocks that differ.
     public static (Outcome Outcome, string Detail) JudgeReadBack(int status, string body, DateTimeOffset said)

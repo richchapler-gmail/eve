@@ -20,10 +20,12 @@ case "$2" in
   */deploy-eve.yml/runs\?branch=20*|*/deploy-eve.yml/runs\?branch=*-branch*) file=tries ;;
   # A later answer, deploy.next, takes the first one's place once that is given, as GitHub's list fills in.
   # Main's own runs of one commit, the later answer taking the first one's place once that is given.
-  */runs\?branch=main\&head_sha=*) file=main.$(basename "$(dirname "$2")" .yml); if [ -e "$ANSWERS/$file.next" ]; then jq -r "$4" "$ANSWERS/$file.json"; mv "$ANSWERS/$file.next" "$ANSWERS/$file.json"; if [ -e "$ANSWERS/$file.last" ]; then mv "$ANSWERS/$file.last" "$ANSWERS/$file.next"; fi; exit; fi ;;
+  */runs\?branch=main\&head_sha=*) file=main.$(basename "$(dirname "$2")" .yml); if [ -e "$ANSWERS/$file.next" ]; then answered=0; jq -r "$4" "$ANSWERS/$file.json" || answered=$?; mv "$ANSWERS/$file.next" "$ANSWERS/$file.json"; if [ -e "$ANSWERS/$file.last" ]; then mv "$ANSWERS/$file.last" "$ANSWERS/$file.next"; fi; exit "$answered"; fi ;;
   */deploy-eve.yml/*) file=deploy; if [ -e "$ANSWERS/deploy.next" ]; then jq -r "$4" "$ANSWERS/deploy.json"; mv "$ANSWERS/deploy.next" "$ANSWERS/deploy.json"; exit; fi ;;
   */check-runs*) file=checks.$(basename "$(dirname "$2")") ;;
   */status) file=status.$(basename "$(dirname "$2")") ;;
+  # main as GitHub gives it, which is the commit before as often as main.behind says.
+  */commits/main) echo . >> "$ANSWERS/main.looks"; if [ "$(wc -l < "$ANSWERS/main.looks")" -le "$(cat "$ANSWERS/main.behind" 2>/dev/null || echo 0)" ]; then echo before; else git -C "$ANSWERS/../origin" rev-parse main; fi; exit ;;
   */pulls\?*) file=pulls ;;
   */pulls/*) file=pull.$(basename "$2") ;;
 esac
@@ -94,7 +96,7 @@ check() {
   local said leveled="" branch
   rm -rf "$work/clone"; git clone --quiet "$work/origin" "$work/clone"
   git -C "$work/origin" for-each-ref --format='%(refname:short) %(objectname)' refs/heads > "$work/before"
-  said=$(cd "$work/clone" && ANSWERS="$work/answers" PATH="$work/bin:$PATH" LOOK_AT_MERGEABLE_SECONDS=0 LOOK_AT_MAIN_SECONDS=0.2 LOOK_AT_RULE_SECONDS=0 bash tools/level-branches.sh owner/repository "${4:-}" "${5:-}" 2>&1) || said="$said (failed)"
+  said=$(cd "$work/clone" && ANSWERS="$work/answers" PATH="$work/bin:$PATH" LOOK_AT_MERGEABLE_SECONDS=0 LOOK_AT_MAIN_SECONDS=0.2 LOOK_AT_RULE_SECONDS=0 ASKED_MUST_SHOW_SECONDS=1 bash tools/level-branches.sh owner/repository "${4:-}" "${5:-}" 2>&1) || said="$said (failed)"
   while read -r branch commit; do [ "$(tip "$branch")" = "$commit" ] || leveled="$leveled${leveled:+ }$branch"; done < "$work/before"
   if [[ "$said" == *"$2"* && ("$said" == *"(failed)" && -n "${6:-}" || "$said" != *"(failed)" && -z "${6:-}") && "$leveled" == "$3" ]]; then echo "passed: $1"; else echo "FAILED: $1: leveled \"$leveled\", said: $said"; failures=$((failures + 1)); fi
 }
@@ -198,6 +200,20 @@ goes_live; mains deploy-eve completed failure 1; mains deploy-eve completed succ
 goes_live; mains build-and-test completed failure 2; check "one that fails again is left, for the line to stop on" "#12: live with" main; expect "and not run a third time" "$(reruns)" 0
 goes_live; mains deploy-eve completed failure 1; mains deploy-eve completed failure 1 next; mains deploy-eve completed success 2 last; check "a list slow to show the second attempt" "#12: live with" main; expect "does not have it asked for twice" "$(reruns)" 1
 goes_live; mains deploy-eve completed failure 1; echo rerun-failed-jobs > "$work/answers/refused"; check "a second attempt GitHub refuses is said" "GitHub would not run it again" main; expect "and the line is still looked at again" "$(grep -c 'level-branches.yml/dispatches -f ref=main' "$work/answers/changed")" 1
+
+# GitHub asked for main's build before it had moved main makes the run of the commit before, so none of the new one ever shows.
+none() { echo '{"workflow_runs": []}' > "$work/answers/main.$1.${2:-json}"; }
+builds() { grep -c 'build-and-test.yml/dispatches -f ref=main' "$work/answers/changed" || true; }
+goes_live; echo 3 > "$work/answers/main.behind"; check "main's build and deploy wait until GitHub gives the new commit" "#12: live with" main; expect "looked for until it does" "$(wc -l < "$work/answers/main.looks")" 4; expect "and each is asked for once" "$(builds)" 1
+goes_live; none build-and-test; check "a build of main that never shows is asked for once more and then left" "was asked for twice and GitHub shows none" main; expect "twice in all" "$(builds)" 2; expect "the deploy that showed is not" "$(grep -c 'deploy-eve.yml/dispatches -f ref=main' "$work/answers/changed")" 1; expect "and the line goes on" "$(grep -c 'level-branches.yml/dispatches -f ref=main' "$work/answers/changed")" 1
+goes_live; rm "$work/answers/main.build-and-test.json"; mains build-and-test completed success 1 next; check "a list that can't be read is no missing run" "#12: live with" main; expect "so nothing more is asked for" "$(builds)" 1
+goes_live; none build-and-test; mains build-and-test completed success 1 next; check "a run slow to show is waited for" "#12: live with" main; expect "and not asked for again" "$(builds)" 1
+
+# refuses <words>: GitHub turns the push of the first branch away with them.
+refuses() { printf '#!/bin/sh\ncat | grep -q refs/heads/first-branch || exit 0\necho "%s" >&2; exit 1\n' "$1" > "$work/origin/hooks/pre-receive"; chmod +x "$work/origin/hooks/pre-receive"; }
+sent_back() { grep -c "statuses/$(tip first-branch) .*context=back-to-its-worker" "$work/answers/changed" 2>/dev/null || true; }
+answers; workflow; refuses "refusing to allow a GitHub App to create or update workflow .github/workflows/a.yml without 'workflows' permission"; check "a workflow the line may not write goes back to its worker" "main must be brought in by a worker" ""; expect "and is marked" "$(sent_back)" 1
+answers; workflow; refuses "fetch first"; check "a branch that moved meanwhile is left for its run" "the branch moved meanwhile" ""; expect "and is not marked" "$(sent_back)" 0
 
 both; check "two are joined, for main to refuse" "2 changes joined" ""; marked "$(tip "$(joined)")" build-and-test tried-on-test
 printf '#!/bin/sh\ncat | grep -q refs/heads/main && exit 1; exit 0\n' > "$work/origin/hooks/pre-receive"; chmod +x "$work/origin/hooks/pre-receive"

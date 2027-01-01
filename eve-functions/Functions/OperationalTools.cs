@@ -29,8 +29,8 @@ public sealed class OperationalTools
     // Sends records in one batch or not at all; false when one batch can't hold them.
     private readonly Func<IReadOnlyList<byte[]>, CancellationToken, Task<bool>> _sendWhole;
     private readonly SilverTools? _silver;
-    // The chunk prompt in force, so a comparison asks what a live turn is asked.
-    private readonly Func<CancellationToken, Task<ModelPrompt>> _chunkPrompt;
+    // The prompts in force, so a comparison asks what a live turn is asked.
+    private readonly Func<CancellationToken, Task<IReadOnlyList<PromptTable.Version>>> _prompts;
     private readonly Func<CancellationToken, Task<ModelPrompt>> _judgePrompt;
     // The field a failed Re-Chunk names its reason in.
     private const string RechunkFailure = "failure";
@@ -50,10 +50,10 @@ public sealed class OperationalTools
         Func<string, CancellationToken, Task<IReadOnlyDictionary<string, string>>>? readPortraits = null,
         Func<CancellationToken, Task<(IReadOnlyList<JobRun> Runs, string? Error)>>? readRuns = null,
         Func<string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>>? judgeNodes = null,
-        Func<IReadOnlyList<byte[]>, CancellationToken, Task<bool>>? sendWhole = null, SilverTools? silver = null, Func<CancellationToken, Task<ModelPrompt>>? chunkPrompt = null,
+        Func<IReadOnlyList<byte[]>, CancellationToken, Task<bool>>? sendWhole = null, SilverTools? silver = null, Func<CancellationToken, Task<IReadOnlyList<PromptTable.Version>>>? prompts = null,
         Func<CancellationToken, Task<ModelPrompt>>? judgePrompt = null)
     {
-        _chunkPrompt = chunkPrompt ?? (static _ => Task.FromResult(TurnSummary.Instruction));
+        _prompts = prompts ?? (static _ => Task.FromResult<IReadOnlyList<PromptTable.Version>>([]));
         _judgePrompt = judgePrompt ?? (static _ => Task.FromResult(NodeJudging.Instruction));
         _silver = silver;
         _judgeNodes = judgeNodes ?? ((_, _, _, _) => Task.FromResult((string.Empty, "no model is known to the function app", 0L, 0L)));
@@ -829,12 +829,23 @@ public sealed class OperationalTools
     }
 
     // MCP tool: the person asking's recent turns, or the ones named, chunked again by each of ChunkingComparison.Variants as a live turn is
-    // chunked, with each model's chunks, kinds, NONE answers, tokens, seconds and cost; nothing is written but each call's Costs row.
+    // chunked, with each model's chunks, kinds, NONE answers, tokens, seconds and cost; nothing is written but each call's Costs row. Words not saved, or less of eve's own last answer, are tried only here.
     public async Task<JsonNode?> CompareChunkingModelsAsync(JsonObject body, CancellationToken cancellationToken)
     {
         if (Person(body) is not { } userId)
             return new JsonObject { ["message"] = "No person was named, so no transcripts are read." };
-        int asked = ChunkingComparison.TurnsAsked(body[ChunkingComparison.TurnsField] is JsonValue count && count.TryGetValue(out int number) ? number : null);
+        int? Number(string field) => body[field] is JsonValue given && given.TryGetValue(out int number) ? number : null;
+        int asked = ChunkingComparison.TurnsAsked(Number(ChunkingComparison.TurnsField));
+        int? ownWordsBefore = Number(ChunkingComparison.OwnWordsBeforeField);
+        // The first prompt alone is asked here, so another's words are refused rather than tried by nothing.
+        var saved = await _prompts(cancellationToken).ConfigureAwait(false);
+        var chunker = PromptTable.Standing(saved).FirstOrDefault(kept => kept.Tier == PromptTable.BronzeChunk && kept.InUse);
+        if (chunker is null)
+            return new JsonObject { ["message"] = PromptTable.NoneInUse(PromptTable.BronzeChunk) };
+        var (unsaved, refusal) = PromptTrial.Unsaved(JsonKinds.StringOrNull(body[PromptTrial.UnsavedField]), saved, [chunker], asBuilt: true);
+        if (refusal is not null)
+            return new JsonObject { ["message"] = refusal };
+        string instruction = PromptTable.InForce(chunker.Prompt, [.. unsaved, .. saved]);
         var ids = OperationalAnswer.Strings(body, ChunkingComparison.TranscriptIdsField);
         var rows = _query(ChunkingComparison.TurnsQuery(userId, asked, ids), cancellationToken);
         var ratesRead = _query(CostQuery.BuildRates(EveTables.Rates), cancellationToken);
@@ -848,7 +859,6 @@ public sealed class OperationalTools
         var rates = CostRateTable.FromRateRows(await ratesRead.ConfigureAwait(false));
         string person = turns.Select(turn => turn.Person.Trim()).LastOrDefault(name => name.Length > 0) ?? string.Empty;
 
-        string instruction = await _chunkPrompt(cancellationToken).ConfigureAwait(false);
         using var gate = new SemaphoreSlim(ChunkingComparison.MostCallsAtOnce);
         var variants = ChunkingComparison.Variants(EvaluationTools.EmbeddedCatalog());
         async Task<IReadOnlyList<ChunkRechunking.PriorTurn>> Before(ChunkingComparison.Turn turn)
@@ -868,7 +878,7 @@ public sealed class OperationalTools
         async Task<ChunkingComparison.Outcome> Chunk(ChunkingComparison.Variant variant, ChunkingComparison.Turn turn, IReadOnlyList<ChunkRechunking.PriorTurn> before)
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            var replies = await Task.WhenAll(ChunkingComparison.Questions(turn, person, before, instruction).Select(question => Ask(variant, question))).ConfigureAwait(false);
+            var replies = await Task.WhenAll(ChunkingComparison.Questions(turn, person, before, instruction, ownWordsBefore).Select(question => Ask(variant, question))).ConfigureAwait(false);
             return ChunkingComparison.Tally(replies, clock.ElapsedMilliseconds);
         }
         var outcomes = await Task.WhenAll(turns.Select(async turn =>
@@ -899,7 +909,7 @@ public sealed class OperationalTools
         }).ToArray();
         return new JsonObject
         {
-            ["message"] = $"Compared {turns.Count} transcripts on {variants.Count} models; nothing was written to Chunks",
+            ["message"] = $"Compared {turns.Count} transcripts on {variants.Count} models{(unsaved.Count > 0 ? $", with {chunker.Prompt.Name} in words not saved" : string.Empty)}; nothing was written to Chunks",
             ["models"] = new JsonArray(totals),
             ["turns"] = new JsonArray(outcomes.Select(outcome => (JsonNode)new JsonObject
             {
