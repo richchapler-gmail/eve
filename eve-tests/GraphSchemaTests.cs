@@ -4199,6 +4199,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(1, spike.GetProperty("inside").GetInt32());
         Assert.Equal(["shed", "sheds", "The boat is by the dock"], Texts(spike.GetProperty("struck")));
         Assert.Contains("#1, The shed has a green door", spike.GetProperty("whole").GetString(), StringComparison.Ordinal);
+        Assert.Equal("fob1.00Gold (shedSilver struck (shedBronze struck, shedsBronze struck))", spike.GetProperty("family").GetString());
         Assert.Equal(["shed", "boat", "Oslo"], Texts(spike.GetProperty("marked")));
         Assert.Equal(["shed", "shed", "boat", "The shed has a green door", "The boat is by the dock", "The shed has a green door"], Texts(spike.GetProperty("lit")));
         Assert.Equal(["shed", "shed", "the shed"], Texts(node.GetProperty("lit")));

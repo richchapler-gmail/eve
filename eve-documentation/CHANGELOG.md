@@ -2,6 +2,15 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2027-01-01 · Build 1.2027.101.734 · Memory: Gold Takes Silver
+
+Queue item q-64f17080c0. Table, chunks, nodes and bronze were each matched twice for one prompt, once as Gold and once as the Silver that Gold was made from. Where Gold holds a Silver node, the Gold alone is matched now, and is as close as the closest word it goes by, its Silver's among them: a Gold named otherwise is found by what it was called before. Silver no Gold holds is matched as it was.
+On Prompt-Response a matched Gold is drawn with its Silver crossed out behind it, and each Silver with its Bronze crossed out behind that, one line joining the three. A turn kept before this is drawn as it was.
+A memory led to by a Gold is no longer hung on its Silver's word as well, so what each node pulled is counted once. Every memory pulled before is still pulled: Gold holds every saying and chunk of its Silver, and nothing is added to a Silver node once it is kept, so there is nothing more behind one to follow.
+A node is now led from in the tier it was matched in, since one word can be close as Gold and not as Bronze.
+Not here: the crossed-out Silver on the Recall Rule Set, which is eve's to draw.
+Diagram check: Match Nodes says 1st Gold, 2nd Silver, 3rd Bronze and no Bronze with a Silver made from it; the code now does the same for a Silver with a Gold made from it, which the drawing does not say yet. Pull Associated is as drawn.
+Substrate: Azure unchanged; Data Explorer unchanged, the read that matches nodes 84 steps once unfolded where its limit was 75, and the memories' read as it was; code about 60 lines more; tests 1 more and four widened, and the try asks a real cluster to match a Gold node by its Silver's word.
 ### 2027-01-01 · Build 1.2027.101.732 · Interface: Eight Boxes To Five
 
 Queue items q-373a0d4b7a and q-96ba82595a, asked for by the owner over Prompt-Response. An answer is drawn in five boxes where there were eight: User Prompt, Nodes, Chunks, Pack and Response.

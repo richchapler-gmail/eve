@@ -1082,7 +1082,7 @@ public sealed class EnrichFunctionTests
     // The nodes those words matched: each named with a Silver and a Bronze node of its own word, which comes close to that word alone.
     private static maas.Data.NodeRecall.Matches Matched(maas.Data.NodeRecall.Asked asked)
         => new(asked, asked.Words.SelectMany((word, at) => new[] { 1, 2 }.Select(tier => new JsonObject { [maas.Data.NodeRecall.PathColumn] = new JsonArray(
-            [JsonValue.Create("node"), JsonValue.Create(word.Word), JsonValue.Create(tier), JsonValue.Create(tier == 2 ? 3 : 0), new JsonArray(tier == 2 ? [] : [JsonValue.Create(word.Word + "s")]), .. asked.Words.Select((_, other) => (JsonNode?)JsonValue.Create(other == at ? 1.0 : 0.1))]) })).ToList());
+            [JsonValue.Create("node"), JsonValue.Create(word.Word), JsonValue.Create(tier), JsonValue.Create(tier == 2 ? 3 : 0), new JsonArray(tier == 2 ? [] : [JsonValue.Create("|" + word.Word + "s")]), .. asked.Words.Select((_, other) => (JsonNode?)JsonValue.Create(other == at ? 1.0 : 0.1))]) })).ToList());
 
     // Through nodes, only what stands on a chunk of a matched node is scored, the mean and deviation with it, and no rule the page does not draw takes part.
     [Fact]
@@ -1091,11 +1091,11 @@ public sealed class EnrichFunctionTests
         var asked = Asked(0.7, "dogs", "lake", "dogs");
         string nodes = maas.Data.NodeRecall.MatchedQuery(asked, "ash"), query = maas.Data.ChunkRecall.Pile([[0.1, -0.2]], "ash", "current", maas.Data.NodeRecall.PageRules, Matched(asked));
 
-        Assert.Contains("Near | where W1 >= 0.7 or W2 >= 0.7\n", nodes, StringComparison.Ordinal);
+        Assert.Contains("by Words = Home, NodeTier | where (W1 >= 0.7 or W2 >= 0.7)\n", nodes, StringComparison.Ordinal);
         Assert.DoesNotContain("WordVector3", nodes, StringComparison.Ordinal);
         // A Bronze node with a better one made from it that matched too is left to it, where the nodes are matched and where they lead; so is a Bronze memory.
-        Assert.Contains("| sort by Key asc, NodeTier asc | where not(NodeTier == 2 and Theirs and Key == prev(Key))", nodes, StringComparison.Ordinal);
-        Assert.Contains("| summarize Takes = countif(Taken) by Words, NodeTier, TranscriptId, Theirs, Key | where Takes == 0", query, StringComparison.Ordinal);
+        Assert.Contains("| sort by Key asc, NodeTier asc | where not(NodeTier == 2 and Key == prev(Key))", nodes, StringComparison.Ordinal);
+        Assert.Contains("| summarize Takes = countif(Taken) by Words, NodeTier, TranscriptId, Theirs, Key | where Takes == 0 and strcat(NodeTier, \"|\", Words) in (\"1|dogs\", \"2|dogs\", \"1|lake\", \"2|lake\")", query, StringComparison.Ordinal);
         // A saying silver called no thing leads to no memory.
         Assert.Contains($"| where NodeTier == 2 {maas.Data.NodeJudging.LeaveOutSaid("Words")})", query, StringComparison.Ordinal);
         Assert.Contains("| extend Best = row_rank_dense(Tier, Key != prev(Key)) | where Tier < 2 or Best == 1", query, StringComparison.Ordinal);
@@ -1129,7 +1129,7 @@ public sealed class EnrichFunctionTests
 
         // Both were three times this while each part of the answer named the memories, or the matched nodes, again.
         Assert.InRange(Unfolded(query), 1, 450);
-        Assert.InRange(Unfolded(maas.Data.NodeRecall.MatchedQuery(asked, "ash")), 1, 75);
+        Assert.InRange(Unfolded(maas.Data.NodeRecall.MatchedQuery(asked, "ash")), 1, 90);
     }
 
     private static int Unfolded(string query)
@@ -1174,7 +1174,7 @@ public sealed class EnrichFunctionTests
 
         string query = maas.Data.ChunkRecall.Pile([[0.1, -0.2], [0.3, 0.1]], "ash", "current", maas.Data.NodeRecall.PageRules, Matched(asked));
 
-        Assert.Contains("datatable(Words: string, C1: long, C2: long)[\"dogs\", 1, 0, \"lake\", 0, 1, \"oslo\", 1, 1]", query, StringComparison.Ordinal);
+        Assert.Contains("datatable(Words: string, NodeTier: int, C1: long, C2: long)[\"dogs\", 1, 1, 0, \"dogs\", 2, 1, 0, \"lake\", 1, 0, 1, \"lake\", 2, 0, 1, \"oslo\", 1, 1, 1, \"oslo\", 2, 1, 1]", query, StringComparison.Ordinal);
         Assert.EndsWith("P2 = iff(Tier == 2, P2, NearP2), C1, C2", query, StringComparison.Ordinal);
         Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(query));
         Assert.DoesNotContain("\n\n", query, StringComparison.Ordinal);
@@ -1209,6 +1209,23 @@ public sealed class EnrichFunctionTests
             path.Pulled.Select(pull => $"{pull.Node} {pull.Tier} {pull.Count}: {string.Join(", ", pull.Chunks.Select(chunk => $"{chunk.Key} {chunk.Score}"))}"));
         Assert.Equal([new(0, 3), new(2, 2)], path.Pulled[0].Chunks.Select(chunk => chunk.InPlaceOf));
         Assert.Empty(maas.Data.NodeRecall.ReadPulled(matches, [], 2, closestAlone: true).Spreads);
+    }
+
+    // A Gold node keeps its Silver behind it with the Bronze of each, and is matched in their place; a memory it led to is not hung on that Silver's word as well, but one only an unheld Silver of the word led to is.
+    [Fact]
+    public void A_gold_node_stands_for_its_silver()
+    {
+        JsonObject Node(string word, int tier, int said, params string[] behind) => new() { [maas.Data.NodeRecall.PathColumn] = new JsonArray("node", word, tier, said, new JsonArray(behind.Select(pair => (JsonNode?)JsonValue.Create(pair)).ToArray()), 1.0) };
+        var matches = new maas.Data.NodeRecall.Matches(Asked(0.7, "tab"), [Node("tab", 0, 0, "|tab", "|tabs", "tab|tab", "tab|tabs"), Node("tab", 1, 0, "|tab")]);
+
+        var other = PulledRow(1, "A tab was paid.", 1, [0.6], ["1|tab"]);
+        other["MemoryId"] = 8;
+
+        var path = maas.Data.NodeRecall.ReadPulled(matches, [PulledRow(1, "The tab is blue.", 1, [0.9], ["0|tab", "1|tab"]), other], 1, closestAlone: true).Path;
+        var read = maas.Data.RecallPath.Read("• recall path: " + path.Line(), packed: true).Path!;
+
+        Assert.Equal(["tab Gold, tab: tab tabs / tab tabs", "tab Silver, : / tab"], read.Words[0].Nodes.Select(node => $"{node.Node} {node.Tier}, {string.Join("; ", node.Silver!.Select(silver => $"{silver.Word}: {string.Join(" ", silver.Behind)}"))}{(node.Silver!.Count == 0 ? ":" : string.Empty)} / {string.Join(" ", node.Behind!)}"));
+        Assert.Equal(["tab Gold: The tab is blue.", "tab Silver: A tab was paid."], read.Pulled.Select(pull => $"{pull.Node} {pull.Tier}: {string.Join(" ", pull.Chunks.Select(chunk => chunk.Words))}"));
     }
 
     // The try gives each road's own answer for one prompt, and says so when the prompt names nothing a node could be matched by.

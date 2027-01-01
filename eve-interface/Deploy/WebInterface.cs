@@ -550,7 +550,8 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .flow [data-box=prompt] .flow-half { flex: none; overflow: visible; }
   /* A better node and what it was made from: a line down from it with a branch to each. */
   .flow-family { min-width: 0; max-width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-small); } .flow-behind { min-width: 0; max-width: 100%; box-sizing: border-box; display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-small); padding-left: var(--gap-large); }
-  .flow-behind > .tpill { position: relative; overflow: visible; } .flow-behind > .tpill::before, .flow-behind > .tpill::after { content: ""; position: absolute; right: 100%; width: var(--gap-small); bottom: 50%; } .flow-behind > .tpill::before { border-top: 1px solid var(--flow-ink); } .flow-behind > .tpill::after { height: calc(100% + var(--gap-small)); border-left: 1px solid var(--flow-ink); } .flow-behind > .tpill:first-child::after { height: calc(50% + var(--gap-small)); }
+  .flow-behind > .flow-family { position: relative; } .flow-behind > .flow-family:not(:last-child)::after { content: ""; position: absolute; right: calc(100% - 1px); width: var(--gap-small); top: 0; bottom: 0; border-left: 1px solid var(--flow-ink); }
+  .flow-behind > .tpill, .flow-behind > .flow-family > .tpill { position: relative; overflow: visible; } :is(.flow-behind > .tpill, .flow-behind > .flow-family > .tpill)::before, :is(.flow-behind > .tpill, .flow-behind > .flow-family > .tpill)::after { content: ""; position: absolute; right: 100%; width: var(--gap-small); bottom: 50%; } :is(.flow-behind > .tpill, .flow-behind > .flow-family > .tpill)::before { border-top: 1px solid var(--flow-ink); } :is(.flow-behind > .tpill, .flow-behind > .flow-family > .tpill)::after { height: calc(100% + var(--gap-small)); border-left: 1px solid var(--flow-ink); } .flow-behind > .tpill:first-child::after, .flow-behind > .flow-family:first-child > .tpill::after { height: calc(50% + var(--gap-small)); }
   .flow.following .flow-family:has(.lit) .tpill { opacity: 1; }
   .flow-trend { flex: none; width: 100%; height: 26px; margin-top: auto; color: var(--flow-trend); }
   .flow-half-name { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
@@ -4805,7 +4806,7 @@ function flowOf(turn) {
   path.matched.forEach(word => word.nodes.forEach(node => { const at = `${node.tier}|${node.node}`, score = Number(node.score) || 0; if (!closest.has(at) || score > closest.get(at).score) closest.set(at, { ...node, score, under: flowWord(word.word) }); }));
   new Set([...path.matched.map(word => flowWord(word.word)), ...kinds.keys()]).forEach(word => { const entity = kinds.get(word); const near = path.matched.find(each => flowWord(each.word) === word);
     link(`prompt:${word}`, add("nodes", `said|${word}`, { words: entity ? entity.entity : word, badge: entity && entity.kind, word, elsewhere: [...new Set((near ? near.nodes : []).map(node => closest.get(`${node.tier}|${node.node}`).under))] })); });
-  [...closest].sort(([, a], [, b]) => b.score - a.score || purest.indexOf(a.tier) - purest.indexOf(b.tier)).forEach(([at, node]) => add("nodes", at, { words: node.node, score: node.score, line: path.line, tier: node.tier, under: node.under, behind: node.behind || [] }));
+  [...closest].sort(([, a], [, b]) => b.score - a.score || purest.indexOf(a.tier) - purest.indexOf(b.tier)).forEach(([at, node]) => add("nodes", at, { words: node.node, score: node.score, line: path.line, tier: node.tier, under: node.under, behind: node.behind || [], silver: node.silver || [] }));
   path.matched.forEach(word => word.nodes.forEach(node => { const at = `${node.tier}|${node.node}`, said = flowWord(word.word); link(`nodes:said|${said}`, `nodes:${at}`, false, closest.get(at).under === said ? "together" : "apart"); }));
 
   // Every memory scored, closest first, and a line to each from every node that led to it; without nodes the whole prompt is what finds them.
@@ -4964,10 +4965,12 @@ function flowRoad(turn, thing) {
   return `<div class="flow-road">${road.join("") || "What each prompt did with it was not kept"}</div>`;
 }
 
-// Nodes: each word with what it matched beneath it, and beneath a better node the Bronze words it was made from, struck through since it is matched in their place.
+// Nodes: each word with what it matched beneath it, and beneath a better node what it was made from, struck through since it is matched in their place: a Gold one's Silver, each with its Bronze, and a Silver one's Bronze.
 function flowNodes(things, state) {
-  const behind = word => `<span class="pill pill-fit tpill kind struck" title="Left to the better node made from it"><span class="words">${escapeText(word)}</span>${tierBadge("Bronze")}</span>`;
-  const family = thing => thing.behind.length ? `<div class="flow-family">${flowThing(thing)}<div class="flow-behind">${thing.behind.map(behind).join("")}</div></div>` : flowThing(thing);
+  const behind = (word, tier = "Bronze") => `<span class="pill pill-fit tpill kind struck" title="Left to the better node made from it"><span class="words">${escapeText(word)}</span>${tierBadge(tier)}</span>`;
+  const standing = (head, under) => under.length ? `<div class="flow-family">${head}<div class="flow-behind">${under.join("")}</div></div>` : head;
+  // A Bronze word no Silver of a Gold one names stands right behind the Gold.
+  const family = thing => { const named = new Set(thing.silver.flatMap(silver => silver.behind)); return standing(flowThing(thing), [...thing.silver.map(silver => standing(behind(silver.word, "Silver"), silver.behind.map(word => behind(word)))), ...thing.behind.filter(word => !named.has(word)).map(word => behind(word))]); };
   // One whose every node came closer to another word names that word, and one that led to none says so.
   const elsewhere = word => (word.elsewhere || []).map(other => `with “${other}”`).join(", ");
   return (state ? `<div class="flow-says">${escapeText(state)}</div>` : "") + things.filter(thing => thing.word).map(word => { const own = things.filter(thing => thing.under === word.word);
