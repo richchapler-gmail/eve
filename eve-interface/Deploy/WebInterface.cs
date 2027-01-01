@@ -3514,7 +3514,7 @@ const tierSteps = tier => promptSteps.filter(prompt => prompt.tier === tier);
 // The one line a prompt is until it is pressed: its place, its name, what it does, its switch, its size and what a call costs, with the last day's on hover. On To Review, whose order is
 // by when and not by what runs first, it says whether it is new and its tier in place of a number.
 const promptLine = (prompt, state, at) => `<div class="prompt-line"><span class="prompt-place${prompt.changeable && !reviewing() ? " runs" : ""}">${prompt.changeable && !reviewing() ? at + 1 : ""}</span><span class="prompt-name">${escapeText(prompt.name)}</span><span class="prompt-does">${reviewing() ? `<b>${escapeText(prompt.review)}</b> | ${escapeText(prompt.tier)}<br>` : ""}${escapeText(prompt.does)}${prompt.sizeSays ? `<br>${escapeText(prompt.sizeSays)}` : ""}</span>`
-  + `<span class="prompt-state">${prompt.movable ? switchPrimitive({ aria: `${prompt.name} in use`, on: prompt.inUse, busy: state.busy, data: { press: "use" } }) : prompt.changeable ? (prompt.inUse === false ? "Off" : "On") : ""}</span><span class="prompt-size">${sizeControl(prompt, state.busy)}</span>`
+  + `<span class="prompt-state">${prompt.movable || prompt.switched ? switchPrimitive({ aria: `${prompt.name} in use`, on: prompt.inUse, busy: state.busy, data: { press: "use" } }) : prompt.changeable ? (prompt.inUse === false ? "Off" : "On") : ""}</span><span class="prompt-size">${sizeControl(prompt, state.busy)}</span>`
   + `<span class="prompt-cost" title="${escapeText(prompt.cost ? prompt.cost.says : "")}">${escapeText(prompt.cost ? prompt.cost.call : "")}</span>`
   + buttonPrimitive({ drawn: state.open ? "collapse" : "expand", title: "Press to expand or collapse", label: `The words of ${prompt.name}`, expanded: !!state.open, data: { open: "" } }) + `</div>`;
 
@@ -3718,7 +3718,7 @@ const STEP_PRESSES = {
     const state = stepState(prompt.key);
     // The only one left does all its tier's work, so that takes a second press, made while the warning still stands there.
     const warning = escapeText(`This is the only ${prompt.tier} prompt in use. With it off, nothing is remembered. Press the switch again to do it.`);
-    if (state.says !== warning && tierSteps(prompt.tier).every(each => each === prompt || !each.inUse)) {
+    if (prompt.movable && state.says !== warning && tierSteps(prompt.tier).every(each => each === prompt || !each.inUse)) {
       state.says = warning;
       return drawStep(prompt.key);
     }

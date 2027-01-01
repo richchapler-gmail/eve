@@ -59,6 +59,9 @@ public static class PromptTable
         // Whether any code asks for its prompts yet; those of one that none does are kept to be read over, and stay off.
         public bool Runs { get; init; } = true;
 
+        // Whether a tier whose rows are not its list still has its one prompt turned on and off there.
+        public bool Switched { get; init; }
+
         // What its prompts may be handed, and what the code adds beneath one by that, where the two go together.
         public IReadOnlyList<string> Reads { get; init; } = [EveryMemory, RefusedMemories];
         public Func<string, string>? AddsBy { get; init; }
@@ -68,8 +71,8 @@ public static class PromptTable
         { Does = "Breaks each thing said into short memories, and says what kind each one is." };
     public static Tier TinNode { get; } = new("Tin Node", "Tin Node", ThingPrompts.TinNode.Job, string.Empty, string.Empty, string.Empty, false, Iterated: false)
         { Does = "Will name the things in what you ask while you wait, and nothing runs it yet.", Tried = false, Runs = false };
-    public static Tier BronzeNode { get; } = new(NodeTiers.BronzeNodeTier, NodeTiers.BronzeNodeTier, ThingPrompts.BronzeNode.Job, string.Empty, string.Empty, string.Empty, false, Iterated: false)
-        { Does = "Will find the things in what you said once it is answered, and nothing runs it yet.", Tried = false, Runs = false };
+    public static Tier BronzeNode { get; } = new(NodeTiers.BronzeNodeTier, NodeTiers.BronzeNodeTier, ThingPrompts.BronzeNode.Job, BronzeNodeMaking.Caller, "embed_turn", string.Empty, false, Iterated: false)
+        { Does = "Finds the things in what you said and how they join, once answered, and nothing reads them yet.", Tried = false, Switched = true };
     public static Tier SilverChunk { get; } = new("Silver Chunk", "Silver", JobModels.WholeSilver, SilverMaking.Caller, ChunkRefining.FunctionName, SilverMaking.Adds, true)
         { Does = "Writes one memory of each matter that stands alone, and checks it against what was said." };
 
@@ -262,14 +265,16 @@ public static class PromptTable
     // What only a tier whose rows are its list can change of a prompt.
     private static bool GivesSettings(JsonObject body) => new[] { PositionField, ReadsField, SizeField, InUseField }.Any(name => body[name] is not null);
 
+    private static bool OnlySwitched(JsonObject body) => new[] { PositionField, ReadsField, SizeField }.All(name => body[name] is null);
+
     // The settings given, each on the version, with what was changed in words; or why one of them can't be.
     private static (Version Version, string Did, string? Refusal) WithSettings(JsonObject body, Tier tier, Version version, Kept? was, IReadOnlyList<Version> versions)
     {
         var did = new List<string>();
         if (!tier.Runs && GivesSettings(body))
             return (version, string.Empty, $"Not saved: nothing runs {tier.Name} yet, so it stays off and only its words and its name can be changed.");
-        if (!tier.Iterated && GivesSettings(body))
-            return (version, string.Empty, $"Not saved: {tier.Name}'s prompts each have one place in eve's code, so only their words and their names can be changed.");
+        if (!tier.Iterated && GivesSettings(body) && !(tier.Switched && OnlySwitched(body)))
+            return (version, string.Empty, $"Not saved: {tier.Name}'s prompts each have one place in eve's code, so only their words{(tier.Switched ? ", their names and whether they are in use" : " and their names")} can be changed.");
         if (TextOf(body, NewNameField) is { } called && called != version.Name)
         {
             if (NameRefusal(called, version.PromptId, versions) is { } taken)

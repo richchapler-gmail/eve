@@ -10,9 +10,10 @@ namespace maas.Functions;
 public sealed class NodeTypeReader(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, Func<DateTimeOffset>? now = null, Action<string>? warn = null)
 {
     private readonly Func<DateTimeOffset> _now = now ?? (() => DateTimeOffset.UtcNow);
-    private volatile Last _last = new(KnownNodeTypes.BuiltWith, DateTimeOffset.MinValue);
+    private volatile Last _last = new(KnownNodeTypes.BuiltWith, DateTimeOffset.MinValue, false);
 
-    private sealed record Last(KnownNodeTypes Types, DateTimeOffset At);
+    // Read is whether the types came from the rows, so a second failed read never calls the built ones the last read.
+    private sealed record Last(KnownNodeTypes Types, DateTimeOffset At, bool Read);
 
     public async Task<KnownNodeTypes> ReadAsync(CancellationToken cancellationToken)
     {
@@ -23,11 +24,11 @@ public sealed class NodeTypeReader(Func<string, CancellationToken, Task<IReadOnl
         {
             var types = NodeTypeTable.Read(await query(NodeTypeTable.Query, cancellationToken).ConfigureAwait(false));
             // No rows at all is a table not seeded yet, never a person's wish to have no types.
-            _last = new Last(types.Count > 0 ? new KnownNodeTypes(types) : KnownNodeTypes.BuiltWith, _now());
+            _last = new Last(types.Count > 0 ? new KnownNodeTypes(types) : KnownNodeTypes.BuiltWith, _now(), types.Count > 0);
         }
         catch (Exception error) when (error is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
-            warn?.Invoke($"The types a node can be could not be read, so {(last.At == DateTimeOffset.MinValue ? "those eve was built with" : "the last ones read")} are used: {ExceptionText.Of(error)}");
+            warn?.Invoke($"The types a node can be could not be read, so {(last.Read ? "the last ones read" : "those eve was built with")} are used: {ExceptionText.Of(error)}");
             _last = last with { At = _now() };
         }
         return _last.Types;

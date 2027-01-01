@@ -660,6 +660,36 @@ public static class TestInstanceUse
             : Held("turns") == 1 && Held("writings") == 1 && Held($"times {TranscriptLanes.UserAuthor}") == 1 ? (Outcome.Answered, $"its answer joined it: {told}") : (Outcome.Failed, $"a prompt and its answer are not one turn: {told}");
     }
 
+    // Bronze Node on the copy, in use for the one turn that is followed and off again, since it is off until the owner turns it on.
+    public static Call NameThings(bool on) => new(PromptTable.SetFunctionName, new JsonObject { [PromptTable.NameField] = ThingPrompts.BronzeNode.Name, [PromptTable.InUseField] = on }, SignedInFrom(OwnerPress.FromPage));
+
+    public const string NamedThing = "biscuit";
+
+    // What that prompt made of the turn, from the tables themselves, since a row whose fields missed its columns lands empty and says nothing.
+    public static string NamedQuery(DateTimeOffset since)
+    {
+        string mine = $"where UserId == {KustoText.Quote(UserId)} and Created >= {KustoText.Time(since)}";
+        return string.Join("\n",
+            $"union ({EveTables.BronzeNodes} | {mine} | project What = 'node', Author, Source = NodeId, Verb = TypeId, Target = '', Model, Write),",
+            $"  ({EveTables.BronzeEdges} | {mine} | project What = 'edge', Author, Source = SourceId, Verb = strcat(Kind, iff(Denied, ' not ', ' '), Type), Target = TargetId, Model, Write),",
+            $"  ({EveTables.PromptSteps} | where UserId == {KustoText.Quote(UserId)} and Made >= {KustoText.Time(since)} and Tier == '{PromptTable.BronzeNode.Name}' | project What = 'step', Author = '', Source = Outcome, Verb = tostring(array_length(Words)), Target = '', Model = '', Write = tolong(Milliseconds))",
+            "| order by What asc, Source asc");
+    }
+
+    // Null while a node or the prompt's step is still to land. The person's side alone is read, and both ends of every join are nodes of it.
+    public static (Outcome Outcome, string Detail)? JudgeNamed(IReadOnlyList<KustoRow> rows)
+    {
+        List<KustoRow> Of(string what) => rows.Where(row => row.Text("What") == what).ToList();
+        var (nodes, edges, steps) = (Of("node"), Of("edge"), Of("step"));
+        if (nodes.Count == 0 || steps.Count == 0)
+            return steps.Any(step => step.Text("Source") == PromptSteps.Unread) ? (Outcome.Failed, "the Bronze Node prompt's reply was not read") : null;
+        var ids = nodes.Select(node => node.Text("Source") ?? string.Empty).ToHashSet(StringComparer.Ordinal);
+        bool whole = nodes.Concat(edges).All(row => row.Text("Author") == TranscriptLanes.UserAuthor && row.Text("Verb") is { Length: > 0 } && row.Text("Model") is { Length: > 0 } && row.Number("Write") > 0)
+            && ids.Any(id => id.Contains(NamedThing, StringComparison.Ordinal)) && edges.All(edge => ids.Contains(edge.Text("Source") ?? string.Empty) && ids.Contains(edge.Text("Target") ?? string.Empty));
+        return (whole ? Outcome.Answered : Outcome.Failed, $"named by the Bronze Node prompt in {string.Join(", ", steps.Select(step => $"{step.Number("Write"):0} ms"))}: {string.Join(", ", nodes.Select(node => $"{node.Text("Source")} {node.Text("Verb")}"))}; joined: "
+            + string.Join(", ", edges.Select(edge => $"{edge.Text("Source")} {edge.Text("Verb")} {edge.Text("Target")}").DefaultIfEmpty("none")));
+    }
+
     // What the clock kept since: the look backs, and each Gold node by its name.
     public static string ClockedQuery(DateTimeOffset since)
         => $"union ({EveTables.GoldComparisons} | where UserId == {KustoText.Quote(UserId)} and Compared >= {KustoText.Time(since)} | summarize Looks = count()),\n  ({EveTables.GoldNodes} | where UserId == {KustoText.Quote(UserId)} and Made >= {KustoText.Time(since)} | distinct Node = Words)";
@@ -796,7 +826,7 @@ public static class TestInstanceUse
     }
 
     // What follow_bronze runs, by file.
-    private static readonly string[] FollowingFiles = ["BronzeSteps.cs", "SilverFunctions.cs", "SilverTools.cs", "SilverMaking.cs", "NodeTools.cs", "NodeMaking.cs", "NodeJudging.cs", "TurnClaims.cs", "TurnsSaid.cs", "PromptsKept.cs", "TranscribeEntryPoints.cs", "KeptList.cs", "PromptSteps.cs", "BoxTimes.cs", "TurnAverages.cs"];
+    private static readonly string[] FollowingFiles = ["BronzeSteps.cs", "BronzeNodeMaking.cs", "MakeBronzeNodes.cs", "ThingPrompts.cs", "SilverFunctions.cs", "SilverTools.cs", "SilverMaking.cs", "NodeTools.cs", "NodeMaking.cs", "NodeJudging.cs", "TurnClaims.cs", "TurnsSaid.cs", "PromptsKept.cs", "TranscribeEntryPoints.cs", "KeptList.cs", "PromptSteps.cs", "BoxTimes.cs", "TurnAverages.cs"];
 
     // Made-up memories again: of those written since the clock was given Gold to make, only the ones in no Gold, not looked back from since, or once in vain while a Gold wanted two, and not let go, one that has failed behind the rest.
     public static string PretendDueQuery => PretendMemories + GoldMaking.DueQuery("u1", new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero), new GoldMaking.Failed(["s3"], ["s5"], []));

@@ -744,6 +744,11 @@ public static class CheckHealth
                 : throw new InvalidOperationException("no database was found");
             var (status, body) = await CallAsync(context, TestInstanceUse.FollowBronze(on: true), token);
             detail = $"the switch answered {status}: {OneLine(body)}";
+            if (status == 200)
+            {
+                (status, body) = await CallAsync(context, TestInstanceUse.NameThings(on: true), token);
+                detail = $"Bronze Node's switch answered {status}: {OneLine(body)}";
+            }
             await Task.Delay(SwitchWait);
             var said = DateTimeOffset.UtcNow.AddSeconds(-5);
             string keptFirst = string.Empty;
@@ -784,6 +789,17 @@ public static class CheckHealth
             {
                 string keptWhole = await KeptAsync(true) ?? throw new InvalidOperationException($"{keptFirst}; its answer never joined it");
                 detail = $"{keptFirst}; {keptWhole}; {detail}";
+                (outcome, string followed) = (TestInstanceUse.Outcome.Failed, detail);
+                detail = $"{followed}; nothing the Bronze Node prompt named landed";
+                for (var since = watch.Elapsed; watch.Elapsed - since < BronzeWait;)
+                {
+                    if (TestInstanceUse.JudgeNamed(maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.NamedQuery(said), CancellationToken.None))) is { } named)
+                    {
+                        (outcome, detail) = (named.Outcome, $"{followed}; {named.Detail}");
+                        break;
+                    }
+                    await Task.Delay(TimeSpan.FromSeconds(5));
+                }
             }
             if (clocked && outcome == TestInstanceUse.Outcome.Answered)
             {
@@ -805,6 +821,7 @@ public static class CheckHealth
             (outcome, detail) = (TestInstanceUse.Outcome.Failed, OneLine(ex.Message));
         }
         await CallAsync(context, TestInstanceUse.FollowBronze(on: false), token);
+        await CallAsync(context, TestInstanceUse.NameThings(on: false), token);
         bool answered = outcome == TestInstanceUse.Outcome.Answered;
         Console.WriteLine($"{(answered ? "Healthy: " : "::error title=Follow Bronze::")}{context.PermanentPrefix}, told a turn: {detail}, {watch.Elapsed.TotalSeconds:0}s");
         return answered ? 0 : 1;

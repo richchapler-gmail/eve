@@ -4939,6 +4939,18 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.All(keys, key => Assert.Contains(PromptTable.All, kept => kept.Prompt.Key == key));
     }
 
+    // A prompt that can be turned on and off has its switch, whether or not it can be moved; any other only says which it is.
+    [Theory]
+    [InlineData("movable: true", true, "one in a tier of several")]
+    [InlineData("movable: false, switched: true", true, "the one prompt of a tier with a switch")]
+    [InlineData("movable: false", false, "a step the code names")]
+    public async Task APromptThatCanBeTurnedOffHasItsSwitch(string can, bool switched, string equivalenceClass)
+    {
+        string drawn = JsonSerializer.Deserialize<string>(await RunWebInterfaceAsync($"promptLine({{ name: 'Find', key: 'Find', tier: 'T', does: 'Finds.', changeable: true, inUse: false, size: 'Small', {can} }}, {{}}, 0)"))!;
+
+        Assert.True(switched == drawn.Contains("data-press=\"use\"", StringComparison.Ordinal), $"{equivalenceClass}: {drawn}");
+    }
+
     // A tier's box lists the prompts in use as they are read, so one added, renamed or turned off changes the drawing with nothing rewritten.
     [Theory]
     [InlineData("Silver Chunk", "[{ name: 'Find', tier: 'Silver Chunk', inUse: true }, { name: 'Off', tier: 'Silver Chunk', inUse: false }, { name: '<b>', tier: 'Silver Chunk', inUse: true }, { name: 'Paused', group: 'Silver', paused: true }]", "1. Find|2. <b>", "in their order, one turned off left out, a name's marks as they are")]

@@ -2,6 +2,17 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2027-01-01 · Build 1.2027.101.1100 · Memory: Bronze Nodes When On
+
+Queue item q-9c598e00ef, step 3, the third of five changes. The Bronze Node prompt can be run now, and it is off. Turned on by its switch under Prompts, it is asked about what somebody said as the turn lands, beside Real-Time Chunk, and the things it names and how they join are kept in BronzeNodes and BronzeEdges, with what the prompt did in PromptSteps. Nothing reads those rows yet: the graph, recall, Silver and Gold go by the dictionaries' words as before.
+The person's side alone is read. A new switch under Settings, Packing, Bronze Node Reads Eve, has eve's read too, at about twice the cost, and is off. A benchmark's turns are not read.
+The reply is read a line at a time. Each thing is kept once, a join whose end is no thing it gave is dropped and told of, and a side where nothing was found leaves one row saying so. A side whose reply could not be read keeps nothing and says so in Logs, so the dictionary's words stand for it, and the turn and its memories are kept all the same.
+How a node finds its memories is one rule, BronzeNodeMaking.ChunksOf: those that say its name, or else those that say the most of its words. It counts in Logs the things no memory holds. Silver and recall are not moved to it here, since that would change what is remembered today; they take it up with the change that reads the new rows.
+Found: a failed read of the node types called the built ones the last read, the second time it failed; it no longer does. Bronze Node leaves To Review while it is off, as any prompt that is off does.
+Left: nothing gives the new names a vector yet, which recall will need. On Statistics the prompt would say how many of its answers named something and not how many things; that is the page's change.
+Diagram check: Bronze Node on the Recall Rule Set names its prompt now, which embed_turn runs through MakeBronzeNodes; its padding still says 0, which is so of the dictionary, and the prompt reads one turn before, so it changes the day the prompt is on. The Medallion lane says the prompt stands beside the dictionary.
+Substrate: Azure unchanged, one field more on a tool; Data Explorer unchanged; code about 330 lines more, which buy names read from the sentence and a way back by a switch; tests 34 cases more, and the try turns the prompt on for one turn and reads its rows back.
+
 ### 2027-01-01 · Build 1.2027.101.1010 · Memory: Types From Their Rows
 
 Queue item q-9c598e00ef, step 3, the second of five changes. The types a node can be, such as person and place, are rows of NodeTypes since 1.2027.101.907, and nothing read them. Silver, Gold, the Prompts page and a try on it read them now, through one reader that keeps them a minute, so a type added, renamed or retired in the table is in use within a minute and with no deploy. Nothing a person sees differs while the rows are the nine eve was built with.

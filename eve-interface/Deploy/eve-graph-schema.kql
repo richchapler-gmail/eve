@@ -42,7 +42,7 @@
 	Judged: datetime
 )
 
-// Each thing the Bronze Node prompt names on one side of a turn, a row each, and nothing writes one yet. The highest Write of a side counts, as in Chunks, and a
+// Each thing the Bronze Node prompt names on one side of a turn, a row each, written by embed_turn while that prompt is in use. The highest Write of a side counts, as in Chunks, and a
 // side where nothing was found keeps one row at Position -1, or it would look unread. decision-bronze-nodes-stand-beside-the-dictionaries-rows
 .create-merge table BronzeNodes (
 	UserId: string,

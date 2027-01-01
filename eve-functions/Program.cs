@@ -171,8 +171,12 @@ public static class Program
                 sendWhole: sender.SendWholeAsync,
                 turnsSaid: provider.GetRequiredService<TurnsSaid>(),
                 chunkPrompts: token => provider.GetRequiredService<PromptTools>().InUseAsync(PromptTable.BronzeChunk, token),
-                modelFor: (instruction, token) => SummaryModelAsync(provider, instruction, token));
+                modelFor: (instruction, token) => SummaryModelAsync(provider, instruction, token),
+                bronzeNodes: new MakeBronzeNodes(token => provider.GetRequiredService<PromptTools>().InUseAsync(PromptTable.BronzeNode, token), SwitchOn(provider, RecallRankSetting.BronzeNodeReadsEve),
+                    provider.GetRequiredService<NodeTypeReader>().ReadAsync, NamingModel,
+                    (prompt, turnId, text, token) => AskThrough(provider, prompt, turnId, text, NamingModel(prompt), NodeMaking.MaxTokens, prompt.Caller, token)));
         });
+        static string NamingModel(ModelPrompt prompt) => JobModels.HeldModel(prompt.Job, EvaluationTools.EmbeddedCatalog()) ?? throw new InvalidOperationException($"No model is behind {prompt.Job.Name}, so nothing is named.");
         // Whether a switch such as Silver Follows Bronze is on, read once a minute, so a history load costs a read a minute; one that can't be read is off, as it is until the owner turns it on.
         static Func<CancellationToken, Task<bool>> SwitchOn(IServiceProvider provider, RecallRankSetting setting)
         {
@@ -204,6 +208,12 @@ public static class Program
                 ? Task.FromResult(provider.GetRequiredService<FunctionSettings>().SummaryModelFor(instruction))
                 : provider.GetRequiredService<JobModelTools>().ForAsync(JobModels.Chunk, token);
 
+        // A prompt asked about one side of a turn, again where its failure says a later ask may be answered.
+        static Task<(string Summary, string Error)> AskThrough(IServiceProvider provider, string instruction, string turnId, string text, string model, int maxTokens, string caller, CancellationToken token)
+            => AskForSummary.RunAsync(provider.GetRequiredService<GenerateEntryPoints>().GenerateAsync, new GenerateArguments(
+                Prompt: text, Interpretation: string.Empty, Context: string.Empty, Model: model, MaxTokens: maxTokens, Instruction: instruction, Caller: caller, Channel: CostChannels.Automated, TurnId: turnId,
+                Thinking: ModelThinking.Low), token);
+
         // A speaker's words cut into chunks on the job's model with its own Costs row, at the lowest effort: it files wishes, plans and jokes as
         // such where thinking off called nearly all of them fact. decision-every-summary-job-runs-on-haiku
         static Func<string, string, string, CancellationToken, Task<(string Summary, string Error)>> SummarizeThrough(IServiceProvider provider)
@@ -211,10 +221,7 @@ public static class Program
             {
                 try
                 {
-                    return await AskForSummary.RunAsync(provider.GetRequiredService<GenerateEntryPoints>().GenerateAsync, new GenerateArguments(
-                        Prompt: text, Interpretation: string.Empty, Context: string.Empty, Model: await SummaryModelAsync(provider, instruction, token).ConfigureAwait(false),
-                        MaxTokens: TurnSummary.MaxTokens, Instruction: instruction, Caller: TurnSummary.CallerFor(instruction), Channel: CostChannels.Automated, TurnId: turnId,
-                        Thinking: ModelThinking.Low), token).ConfigureAwait(false);
+                    return await AskThrough(provider, instruction, turnId, text, await SummaryModelAsync(provider, instruction, token).ConfigureAwait(false), TurnSummary.MaxTokens, TurnSummary.CallerFor(instruction), token).ConfigureAwait(false);
                 }
                 catch (Exception error) when (error is not OperationCanceledException || !token.IsCancellationRequested)
                 {

@@ -244,6 +244,10 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                 type: 'integer'
                 description: 'Prompt Kept At Once: 1 starts making what the person says into memory as they say it, and keeps it even if no answer comes, 0 waits for the answer.'
               }
+              bronzeNodeReadsEve: {
+                type: 'integer'
+                description: 'Bronze Node Reads Eve: 1 has the Bronze Node prompt, while it is in use, name the things in what eve answers too, 0 only in what the person says.'
+              }
             }
           }
         }
