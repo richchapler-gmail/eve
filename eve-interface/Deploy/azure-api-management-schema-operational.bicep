@@ -202,6 +202,14 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                 }
                 description: 'The turns to chunk again, as an earlier comparison named them, so a comparison can be run again on the same turns; up to ten.'
               }
+              unsaved: {
+                type: 'string'
+                description: 'Words not saved yet, to try in place of the ones in use: a JSON object of the Bronze Chunk prompt\'s name and its whole words.'
+              }
+              ownWordsBefore: {
+                type: 'integer'
+                description: 'How many characters of eve\'s own last answer her side is shown before the new one, 0 for none; as a live turn is shown it when left out.'
+              }
             }
           }
           DistillChunksRequest: {

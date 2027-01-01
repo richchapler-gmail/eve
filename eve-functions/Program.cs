@@ -421,7 +421,7 @@ public static class Program
             readPortraits: provider.GetRequiredService<Photos>().ReadPortraitsAsync,
             readRuns: token => EvaluationTools.ReadJobRunsAsync(http, credential, settings.DataExplorerClusterId, DateTimeOffset.UtcNow, token),
             silver: provider.GetRequiredService<SilverTools>(),
-            chunkPrompt: async token => (await provider.GetRequiredService<PromptTools>().InUseAsync(PromptTable.BronzeChunk, token).ConfigureAwait(false)).FirstOrDefault() ?? TurnSummary.Instruction,
+            prompts: provider.GetRequiredService<PromptTools>().InForceAsync,
             judgePrompt: token => provider.GetRequiredService<PromptTools>().KeptAsync(NodeJudging.Instruction, token)));
     }
 

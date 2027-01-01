@@ -13,6 +13,7 @@ public static class ChunkingComparison
     public const string Caller = "compare-chunking";
     public const string TurnsField = "turns";
     public const string TranscriptIdsField = "transcriptIds";
+    public const string OwnWordsBeforeField = "ownWordsBefore";
     public const int DefaultTurns = 5;
     public const int MostTurns = 10;
     // Calls in flight at once, so ten turns on three models finish inside the gateway's wait without a burst the API refuses.
@@ -46,9 +47,12 @@ public static class ChunkingComparison
             "| project TranscriptId, Timestamp, Person, Prompt, Pasted, Response, ConversationId");
 
     // Each question the live turn is asked, with the exchanges read before it, both sides.
-    public static IReadOnlyList<ChunkQuestion> Questions(Turn turn, string person, IReadOnlyList<ChunkRechunking.PriorTurn> before, string? instruction = null)
+    public static IReadOnlyList<ChunkQuestion> Questions(Turn turn, string person, IReadOnlyList<ChunkRechunking.PriorTurn> before, string? instruction = null, int? ownWordsBefore = null)
     {
-        var asked = new ChunkQuestions.Turn(person, TranscriptPlaceholders.Prompt(turn.Prompt, turn.Pasted), turn.Response, before) { Instruction = instruction ?? TurnSummary.Instruction };
+        var asked = new ChunkQuestions.Turn(person, TranscriptPlaceholders.Prompt(turn.Prompt, turn.Pasted), turn.Response, before) 
+        {
+            Instruction = instruction ?? TurnSummary.Instruction, OwnWordsBefore = Math.Clamp(ownWordsBefore ?? ChunkRechunking.MostCharactersPerTurn, 0, ChunkRechunking.MostCharactersPerTurn),
+        };
         return ChunkQuestions.OfPerson(asked).Concat(ChunkQuestions.OfAnswer(asked)).ToArray();
     }
 

@@ -2,6 +2,16 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-31 · Build 1.2026.1231.1904 · Memory: Mends Tried Before Live
+
+Queue item q-d7bc679315, the first step of mending Bronze Padding. Since Bronze reads the turn before, a short answer of eve's that follows a long one sometimes has the long one's lines kept as if she said them again. One turn does it every time it is asked, and nothing could try a mend on it: try_prompts hears words alone, and compare_chunking_models, which shows the turn before, took no words of its own.
+compare_chunking_models takes two things more. unsaved holds the Bronze Chunk prompt in words not saved yet, by the rule make_silver_chunks goes by, and another prompt's words are refused by name. ownWordsBefore says how many characters of her own earlier answers eve's side is shown, none at 0. The person's side always sees them whole, since a "yes" points to what she said. Left out, both are as a live turn has them, so nothing live changes with this.
+With no Bronze Chunk prompt in use it now says so, as a live turn does, where it went on with the words eve was built with.
+It stands on build 1.2026.1231.1809, Lamp And Ship Together, and carries it in: that one was approved and could not go in by itself, and no build passes without its mend of the two page tests.
+Not seen on a try: the two new fields, since a test copy never writes the gateway. They show on main's deploy.
+Diagram check: the Recall Rule Set's Bronze Chunk box says "padding: 1 prior turn", which ChunkPadding still does; no box draws the comparison.
+Substrate: Azure unchanged; Data Explorer unchanged; code 25 lines more; tests 2 cases more.
+
 ### 2026-12-31 · Build 1.2026.1231.1809 · Testing: Lamp And Ship Together
 
 Queue item q-edbef7d3c9, with q-0b3f37afea's three points. Every try tells a test copy that the lamp aboard a made-up ship is amber and later asks for its color. The model that writes a memory sometimes cuts that into two, one with the ship and one with the lamp, and neither answers the question. Finished changes that touched neither memories nor recall were turned back by it seven times.

@@ -19,6 +19,9 @@ public static class ChunkQuestions
     {
         // The chunk prompt's words in force, read once a turn, so both its sides are asked by the same ones.
         public string Instruction { get; init; } = TurnSummary.Instruction;
+
+        // How much of her own earlier answers eve's side is shown. The person's side always sees them whole, since his yes is to what she said.
+        public int OwnWordsBefore { get; init; } = ChunkRechunking.MostCharactersPerTurn;
     }
 
     // What the person said, a piece at a time; none when it says nothing worth a model call.
@@ -46,15 +49,15 @@ public static class ChunkQuestions
     private static string Before(Turn turn, bool answering)
     {
         var lines = new StringBuilder();
-        void Line(string speaker, string words)
+        void Line(string speaker, string words, int most = ChunkRechunking.MostCharactersPerTurn)
         {
-            if (words.Trim().Length > 0)
-                lines.Append("  ").Append(speaker).Append(": ").Append(ChunkRechunking.Cut(words)).Append('\n');
+            if (most > 0 && words.Trim().Length > 0)
+                lines.Append("  ").Append(speaker).Append(": ").Append(ChunkRechunking.Cut(words, most)).Append('\n');
         }
         foreach (var said in turn.Before.OrderBy(said => said.Said))
         {
             Line(Name(turn), said.Prompt);
-            Line(Eve, said.Response);
+            Line(Eve, said.Response, answering ? turn.OwnWordsBefore : ChunkRechunking.MostCharactersPerTurn);
         }
         if (answering)
             Line(Name(turn), turn.Said);
