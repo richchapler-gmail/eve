@@ -166,6 +166,7 @@ public static class CheckHealth
                 failed += await AskOfPretendRowsAsync(credential, context, "Offered Nodes", "which nodes are nearest a whole prompt", async read =>
                     TestInstanceUse.JudgeOffered(await read(TestInstanceUse.PretendOfferedQuery)));
                 failed += await AskBackAsync(context, TestInstanceUse.TryThings(ship, TestInstanceUse.Newcomer(ship)), (status, body) => TestInstanceUse.JudgeTryThings(status, body, ship), token);
+                failed += await AskBackAsync(context, TestInstanceUse.TryTurnByNames(ship, TestInstanceUse.Newcomer(ship)), (status, body) => TestInstanceUse.JudgeTurnByNames(status, body, ship), token);
                 failed += await AskOfPretendRowsAsync(credential, context, "Turned Down", "what silver turned down", async read =>
                     TestInstanceUse.JudgeTurnedDown(await Task.WhenAll(TestInstanceUse.PretendTurnedDownQueries.Select(async each => TestInstanceUse.TurnedDownLine(each.On, await Task.WhenAll(each.Queries.Select(read))))), await read(TestInstanceUse.TurnedDownHereQuery)));
                 failed += await AskOfPretendRowsAsync(credential, context, "Prompted Nodes", "what the Bronze Node prompt named", async read =>

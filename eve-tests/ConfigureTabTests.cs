@@ -885,7 +885,7 @@ public sealed class InstructionsTabTests
             Assert.Equal((2, SilverMaking.SelectMemories.Words, 2), (answer["prompts"]![0]!["saved"]!["version"]!.GetValue<int>(), answer["prompts"]![0]!["words"]!.GetValue<string>(), answer["history"]!.AsArray().Count));
     }
 
-    // A prompt waits on To Review from the version that was not looked at, one in use or one nothing runs yet, and never for what was gone over before marks were kept.
+    // A prompt waits on To Review from the version that was not looked at, one in use or one not drawn yet, and never for what was gone over before marks were kept.
     [Theory]
     [InlineData("Find", 2, "2026-12-31T12:00:00Z", false, null, "", "one gone over before marks were kept")]
     [InlineData("Find", 3, "2027-01-01T05:00:00Z", false, null, "Changed", "one changed since")]
@@ -893,9 +893,9 @@ public sealed class InstructionsTabTests
     [InlineData("Find", 4, "2027-01-01T05:00:00Z", false, 3, "Changed", "one changed after it was looked at")]
     [InlineData("Find", 4, "2027-01-01T05:00:00Z", true, 3, "", "one turned off")]
     [InlineData("Say Less", 1, "2027-01-01T05:00:00Z", false, null, "New", "one just added")]
-    [InlineData("Tin Node", 1, "2027-01-01T13:00:00Z", true, null, "New", "one nothing runs yet")]
-    [InlineData("Tin Node", 2, "2027-01-02T13:00:00Z", true, null, "New", "one nothing runs yet, its words changed before it was ever looked at")]
-    [InlineData("Tin Node", 2, "2027-01-02T13:00:00Z", true, 1, "Changed", "one nothing runs yet, changed after")]
+    [InlineData("Tin Node", 1, "2027-01-01T13:00:00Z", true, null, "New", "one not drawn yet")]
+    [InlineData("Tin Node", 2, "2027-01-02T13:00:00Z", true, null, "New", "one not drawn yet, its words changed before it was ever looked at")]
+    [InlineData("Tin Node", 2, "2027-01-02T13:00:00Z", true, 1, "Changed", "one not drawn yet, changed after")]
     public void A_prompt_waits_until_it_is_looked_at(string name, int version, string savedAt, bool off, int? lookedAt, string expected, string equivalenceClass)
     {
         var saved = new PromptTable.Version(PromptTable.IdOf(name), version, System.DateTimeOffset.Parse(savedAt, System.Globalization.CultureInfo.InvariantCulture), "eve", "", "Words") { Name = name == "Find" ? "" : name, Tier = name == "Say Less" ? "Silver Chunk" : "", Off = off };
@@ -1063,6 +1063,7 @@ public sealed class InstructionsTabTests
     [InlineData("#9\nRex", "Rex")] // a number nothing was offered by
     [InlineData("401\n401", "401")] // a thing called by a number, said twice
     [InlineData("NONE", "")] // nothing to name
+    [InlineData("Rex is a dog's name here, so it is one thing to look for: the dog.\nRex", "Rex")] // a model talking first
     public void A_reply_is_read_as_names_and_picked_nodes(string reply, string named)
         => Assert.Equal(named, string.Join(", ", TinNaming.Read(reply, TinOffered).Select(each => each.Name + (each.Picked is null ? "" : "*"))));
 
@@ -1095,6 +1096,12 @@ public sealed class InstructionsTabTests
         Assert.Equal(4, asked.Count);
         Assert.All(asked, call => Assert.Equal((call.Given.Contains("Maybes:", System.StringComparison.Ordinal), call.Given.Contains("Talked about before:", System.StringComparison.Ordinal)),
             (call.Words.Contains("\"Maybes\"", System.StringComparison.Ordinal), call.Words.Contains("\"Talked about before\"", System.StringComparison.Ordinal))));
+        // As a turn is given them it is asked once, shown nothing beside the words.
+        var (names, _) = await trier.NamesAsync(new() { ["userId"] = "a1b2" }, default);
+        Assert.Equal(["Marigold"], (await names!(said, "", default))!.Names);
+        Assert.Equal($"Said now: \"{said}\"", asked[^1].Given);
+        Assert.NotNull((await trier.NamesAsync(new() { ["unsaved"] = """{"Find":"words"}""" }, default)).Refused);
+        asked.RemoveAt(asked.Count - 1);
         // Words that can't be read back are refused before any model is paid.
         Assert.True((await trier.RunAsync(new() { ["userId"] = "a1b2", ["prompt"] = said, ["unsaved"] = """{"Find":"words"}""" }, default))["refused"]!.GetValue<bool>());
         Assert.Equal(4, asked.Count);

@@ -2,6 +2,17 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2027-01-01 · Build 1.2027.101.1650 · Memory: Tin Node In Turns
+
+Queue item q-9add56424d, its step 8 counted and its step 1 built, switched off. enrich_prompt can name the things in what somebody just said by the Tin Node prompt as they wait, and find nodes by those names in place of the dictionaries' words.
+The count came first. Twenty prompts, half by voice, were run twice through the six ways of 1.2027.101.1544: the prompt alone found 53 of 64 things with 13 wrong in 0.68 seconds, where the dictionaries found 38 with 52 wrong. Showing it their words found no more and was slower, and showing it the person's own nodes did worse. So it is asked alone, and no longer told who is speaking, since it then named them as things that were said.
+It is asked beside the spelling and the parse. Where it fails or takes longer than 1.5 seconds the dictionaries' words stand and the kept turn says why; the chat is not told. Each call has its own name in Costs, Name Prompt Things. A line too long to be a name is a model talking, and is dropped.
+No turn runs it. The prompt is off, and can't be turned on until the Recall Rule Set draws it, by decision-recall-uses-only-what-the-recall-rule-set-shows. Until then try_recall, with things and turn both true, packs a turn by it, so the two can be set side by side.
+Found: of the 53 it got right, 13 lead to no node, since the graph is made of the dictionaries' single words. It belongs with Bronze Nodes From The Prompt, and is not to be turned on before it.
+The try packs the made-up ship's question by the names a real model gives.
+Diagram check: the enrichment page's first step is what runs, and stays so while this is off; Tin Node's own box is still to be drawn, and is on the item.
+Substrate: Azure and Data Explorer unchanged; code about 100 lines more, one class, which buy a prompt's things named in a turn; tests 6 cases more.
+
 ### 2027-01-01 · Build 1.2027.101.1611 · Memory: Thumb Holds Either Way
 
 Queue item q-980d255039, a mend to 1.2027.101.804. A Silver or Gold memory turned down by hand is left out whichever way memory is searched.

@@ -349,11 +349,11 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
               things: {
                 type: 'boolean'
-                description: 'True to name the things in the words six ways side by side, in place of what comes back: by the dictionaries, by the Tin Node prompt alone, and by it with their words, the person\'s own nodes or both to go by; each with the nodes its names match, its cost and its wait. nodeScore is how close a match must be; turn and timed are not read.'
+                description: 'True to name the things in the words six ways side by side, in place of what comes back: by the dictionaries, by the Tin Node prompt alone, and by it with their words, the person\'s own nodes or both to go by; each with the nodes its names match, its cost and its wait. nodeScore is how close a match must be, and timed is not read. With turn, the turn is packed by what the Tin Node prompt names, though it is off.'
               }
               unsaved: {
                 type: 'string'
-                description: 'With things, words not saved yet to try in place of Tin Node\'s own: a JSON object such as {"Tin Node": "..."}.'
+                description: 'With things, with turn or without, words not saved yet to try in place of Tin Node\'s own: a JSON object such as {"Tin Node": "..."}.'
               }
               timeZone: {
                 type: 'string'

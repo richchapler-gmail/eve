@@ -678,6 +678,7 @@ public static class EnrichSteps
     public const string ReadInstructions = "read instructions";
     public const string MatchNodes = "match nodes";
     public const string QueryChunks = "query chunks";
+    public const string NameThings = "name things";
 }
 
 public sealed record EnrichStep(

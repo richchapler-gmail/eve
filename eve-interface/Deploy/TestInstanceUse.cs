@@ -497,7 +497,7 @@ public static class TestInstanceUse
 
     public static (Outcome Outcome, string Detail) JudgeOffered(IReadOnlyList<KustoRow> rows)
     {
-        string found = TinNaming.Given("Ash", "The boat is out.", [], TinNaming.ReadNearest(rows, KnownNodeTypes.BuiltWith)).Split("\n\n")[0].ReplaceLineEndings(" / ");
+        string found = TinNaming.Given("The boat is out.", [], TinNaming.ReadNearest(rows, KnownNodeTypes.BuiltWith)).Split("\n\n")[0].ReplaceLineEndings(" / ");
         return (found == "Talked about before: / #1 Marigold (also skiff), object / #2 dock (also docks), place" ? Outcome.Answered : Outcome.Failed, found);
     }
 
@@ -516,6 +516,21 @@ public static class TestInstanceUse
         string told = string.Join("; ", each.Select(way => $"{way.Way} {way.Wait} ms: {(way.Error.Length > 0 ? way.Error : string.Join(", ", way.Names))}"));
         return each.Count == TinNaming.Ways.Count && each.All(way => way.Error.Length == 0) && each.Any(way => way.Way == TinNaming.Ways[1].Name && way.Names.Any(name => name.Contains(ship, StringComparison.OrdinalIgnoreCase)))
             ? (Outcome.Answered, told) : (Outcome.Failed, $"200, without the {ship} named by the model alone: {told}");
+    }
+
+    // The same question packed as a turn by the names the prompt gives, though it is off. The dictionaries have no such ship and would give its name in pieces, so the whole of it is the prompt's.
+    public static Call TryTurnByNames(string ship, string person) => new(NodeRecall.FunctionName, new JsonObject { ["userId"] = person, [NodeRecall.PromptField] = Question(ship), [TinNaming.ThingsField] = true, [NodeRecall.TurnField] = true });
+
+    public static (Outcome Outcome, string Detail) JudgeTurnByNames(int status, string body, string ship)
+    {
+        var verdict = Judge(status, body);
+        if (verdict.Outcome != Outcome.Answered)
+            return verdict;
+        if ((OutputOf(body) as JsonObject)?[NodeRecall.TurnField]?["prompt"]?["entities"] is not JsonArray entities)
+            return (Outcome.Failed, $"200, without a turn: {OneLine(OutputOf(body)?.ToString())}");
+        var names = entities.Select(entity => entity?["entity"]?.ToString() ?? string.Empty).ToList();
+        string told = $"a turn packed by {(names.Count == 0 ? "no name" : string.Join(", ", names))}";
+        return names.Any(name => name.Contains(ship, StringComparison.OrdinalIgnoreCase)) ? (Outcome.Answered, told) : (Outcome.Failed, $"200, without the {ship} named whole: {told}");
     }
 
     public static string MatchedNodesQuery { get; } = PretendGraph + """

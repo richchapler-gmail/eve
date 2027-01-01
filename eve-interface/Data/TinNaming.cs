@@ -6,11 +6,14 @@ using System.Text.RegularExpressions;
 
 namespace maas.Data;
 
-// Tin Node: what the prompt that names the things in somebody's words is handed beside them, and how its reply is read. Nothing but a try asks it yet.
+// Tin Node: what the prompt that names the things in somebody's words is handed beside them, and how its reply is read. enrich_prompt asks it alone, with nothing beside the words, while it is in use, and a try asks it every way.
 public static class TinNaming
 {
     // try_recall's field for a try of it: each way of helping it, side by side, in place of what recall brings back.
     public const string ThingsField = "things";
+
+    // What its calls for a turn are called in Costs, apart from a try's.
+    public const string Caller = "name-prompt-things";
 
     // More of a person's own nodes than this is a list to read and no longer a help.
     public const int MostOffered = 40;
@@ -20,6 +23,9 @@ public static class TinNaming
 
     // Names alone need little room, and a reply that runs on is a wait.
     public const int MaxTokens = 400;
+
+    // A longer line is a model talking, and not a name.
+    public const int MostCharacters = 60;
 
     // A node already on the person's graph, by the number it is offered under.
     public sealed record Offered(int Number, string Node, string Tier, string Type, IReadOnlyList<string> Names);
@@ -54,12 +60,12 @@ public static class TinNaming
     public static ModelPrompt Told(ModelPrompt prompt, bool words, bool nodes)
         => Guidance(words, nodes) is { Length: > 0 } guidance ? prompt with { Adds = prompt.Adds.Length == 0 ? guidance : $"{prompt.Adds}\n\n{guidance}" } : prompt;
 
-    // What the prompt is asked about: the lists first, so the words themselves are the last thing read.
-    public static string Given(string person, string said, IReadOnlyList<string> words, IReadOnlyList<Offered> nodes)
+    // What the prompt is asked about: the lists first, so the words themselves are the last thing read. Nobody is named, since it then named them as things said.
+    public static string Given(string said, IReadOnlyList<string> words, IReadOnlyList<Offered> nodes)
         => string.Concat(
             nodes.Count == 0 ? string.Empty : $"{OfferedHeading}\n{string.Join("\n", nodes.Select(Line))}\n\n",
             words.Count == 0 ? string.Empty : $"{MaybesHeading} {string.Join(", ", words)}\n\n",
-            $"Speaking: {(person.Trim() is { Length: > 0 } name ? name : "The person")}. Speaking to: {ChunkQuestions.Eve}.\nSaid now: \"{said}\"");
+            $"Said now: \"{said}\"");
 
     private static string Line(Offered node)
         => $"#{node.Number.ToString(CultureInfo.InvariantCulture)} {node.Node}{(node.Names.Count == 0 ? string.Empty : $" (also {string.Join(", ", node.Names)})")}{(node.Type.Length == 0 ? string.Empty : $", {node.Type}")}";
@@ -68,7 +74,7 @@ public static class TinNaming
     public static IReadOnlyList<Named> Read(string reply, IReadOnlyList<Offered> offered)
     {
         var named = new List<Named>();
-        foreach (string line in reply.Split('\n').Select(line => line.Trim().TrimStart('-', '*').Trim().Trim('"').TrimEnd('.').Trim()).Where(line => line.Length > 0 && !string.Equals(line, TurnSummary.NoFacts, StringComparison.OrdinalIgnoreCase)))
+        foreach (string line in reply.Split('\n').Select(line => line.Trim().TrimStart('-', '*').Trim().Trim('"').TrimEnd('.').Trim()).Where(line => line.Length is > 0 and <= MostCharacters && !string.Equals(line, TurnSummary.NoFacts, StringComparison.OrdinalIgnoreCase)))
         {
             var number = Regex.Match(line, @"^#(\d{1,4})\b", RegexOptions.CultureInvariant);
             var picked = number.Success ? offered.FirstOrDefault(node => node.Number == int.Parse(number.Groups[1].Value, CultureInfo.InvariantCulture)) : null;
