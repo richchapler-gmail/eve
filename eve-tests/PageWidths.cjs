@@ -326,7 +326,7 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
                 sent.push([tool, given]);
                 if (tool === 'set_prompt') { const { name, newName, ...more } = given, row = one(name); if (newName === 'Listen') return { saved: false, message: 'Another prompt is named Listen' }; Object.assign(row, more, newName ? { name: newName } : {}); return { saved: true, message: 'Saved', prompts: [{ ...row }] }; }
                 if (tool === 'set_model') { rows.filter(each => each.job === given.job).forEach(each => each.size = given.size); return { message: 'Saved' }; }
-                if (tool === 'get_prompts') return { prompts: rows };
+                if (tool === 'get_prompts') return { prompts: rows, changed: given.name === 'Find' ? { since: 2, out: ['Old <b>line</b>'], in: ['New line'] } : { since: null, out: [], in: [] } };
                 const unsaved = JSON.parse(given.unsaved).Write;
                 return { done: true, message: 'One', silver: [], graph: { nodes: [], wrong: [], unread: [], message: '' }, prompts: [], calls: ['Listen', 'Write'].map(name => ({ key: name + (name === 'Write' && unsaved || ''), prompt: name, given: 'given', gave: 'gave', error: '', cost: 0.001, milliseconds: 1000,
                     chunks: name === 'Write' ? [{ kind: 'plan', words: unsaved || 'A <b>shed</b>' }] : [], rest: name === 'Write' ? '' : 'missing key fact' })) };
@@ -380,6 +380,21 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
             answer.list = [list.querySelectorAll('.prompt-line').length, list.textContent.includes('Gone'), seen(list.querySelector('.prompt-box')), !list.querySelector('[data-press=edit]')];
             const [left, right] = ['words', 'answer'].map(name => box(side(name))); answer.beside = left.top === right.top && left.height === right.height; answer.beneath = right.top > left.bottom;
             answer.past = [...page.querySelectorAll('button, select, input, textarea')].filter(each => !each.closest('.tabs') && box(each).right > innerWidth + 1).length;
+            // What is new or changed comes first and opens the page, newest first whatever its tier, one nothing runs yet among them; each says what changed over its words, and is gone once it is looked at.
+            const tab = () => { const own = document.querySelector('#promptTabs [data-tab=Review]'); return own.hidden ? 'gone' : own.textContent; }, before = tab(), old = one('Find'), clipboard = navigator.clipboard.writeText, copied = [];
+            navigator.clipboard.writeText = async text => { copied.push(text); };
+            Object.assign(old, { review: 'Changed', adds: 'JSON alone', saved: { version: 3, savedAt: '2027-01-01T05:00:00.93Z', savedBy: 'eve', because: 'Clearer' } });
+            rows.push(prompt('Tin Node', 'Tin Node', 10, { words: 'Use \x60\x60\x60 here', review: 'New', inUse: false, movable: false, tried: false, saved: { version: 1, savedAt: '2027-01-01T05:00:00.9Z', savedBy: 'deploy', because: '' } }));
+            Object.keys(stepStates).forEach(name => delete stepStates[name]); promptTabChosen = false; drawPrompts(rows.map(each => ({ ...each })));
+            const names = () => [...page.querySelectorAll('.prompt-name')].map(name => name.textContent).join(), inReview = name => stepElement(name), key = async (name, which) => { inReview(name).querySelector('[data-press=' + which + ']').click(); await wait(); };
+            answer.review = { before, tab: tab(), names: names(), says: inReview('Tin Node').querySelector('.prompt-does').textContent, state: inReview('Tin Node').querySelector('.prompt-state').textContent };
+            inReview('Find').querySelector('.prompt-name').click(); inReview('Tin Node').querySelector('.prompt-name').click(); await wait();
+            answer.review.changed = ['Find', 'Tin Node'].map(name => inReview(name).querySelector('.prompt-changed').textContent); answer.review.moves = inReview('Find').querySelectorAll('[data-press=up]').length;
+            await key('Find', 'copy'); page.querySelector('[data-press=copyAll]').click(); await wait(); answer.review.copied = copied;
+            answer.review.past = [...page.querySelectorAll('button')].filter(each => !each.closest('.tabs') && box(each).right > innerWidth + 1).length;
+            one('Find').review = ''; await key('Find', 'looked'); answer.review.sent = sent.at(-1)[1]; answer.review.left = [tab(), names()];
+            one('Tin Node').review = ''; await key('Tin Node', 'looked'); answer.review.done = [tab(), names()];
+            navigator.clipboard.writeText = clipboard;
             callTool = kept; page.hidden = true; home.appendChild(page); host.remove();
             return answer;
         })()`);

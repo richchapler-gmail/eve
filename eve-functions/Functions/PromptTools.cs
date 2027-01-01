@@ -19,6 +19,7 @@ public sealed class PromptTools
     private readonly Func<DateTimeOffset> _now;
     private readonly Action<string>? _warn;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
+    private readonly PromptsLookedAt? _lookedAt;
     private volatile LastRead _lastRead = new([], DateTimeOffset.MinValue);
 
     // Kept for the prompt every turn is chunked by, so a loaded history costs a read a minute and not one a turn; a change is in use within it.
@@ -27,8 +28,9 @@ public sealed class PromptTools
     private sealed record LastRead(IReadOnlyList<PromptTable.Version> Versions, DateTimeOffset At);
 
     public PromptTools(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, Func<string, CancellationToken, Task> command,
-        Func<CancellationToken, Task<Func<ModelJob, (string Size, string? Model)>>> runsOn, Func<DateTimeOffset>? now = null, Action<string>? warn = null, Func<CancellationToken, Task<CostRateTable>>? rates = null, Func<TimeSpan, CancellationToken, Task>? delay = null)
+        Func<CancellationToken, Task<Func<ModelJob, (string Size, string? Model)>>> runsOn, Func<DateTimeOffset>? now = null, Action<string>? warn = null, Func<CancellationToken, Task<CostRateTable>>? rates = null, Func<TimeSpan, CancellationToken, Task>? delay = null, PromptsLookedAt? lookedAt = null)
     {
+        _lookedAt = lookedAt;
         _query = query;
         _command = command;
         _runsOn = runsOn;
@@ -81,16 +83,39 @@ public sealed class PromptTools
         }
     }
 
+    // Null where no list is kept. One that can't be read shows a prompt to be looked at again, and never hides one.
+    private async Task<IReadOnlyDictionary<string, int>?> LookedAtAsync(CancellationToken cancellationToken)
+    {
+        if (_lookedAt is null)
+            return null;
+        try
+        {
+            return await _lookedAt.ReadAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception error) when (error is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            _warn?.Invoke($"Which prompts were looked at could not be read, so more may stand on To Review than should: {ExceptionText.Of(error)}");
+            return new Dictionary<string, int>();
+        }
+    }
+
     // A failed read fails here, since the page would otherwise show words that may not be the ones in force.
     public async Task<JsonNode?> GetAsync(JsonObject body, CancellationToken cancellationToken)
     {
         string name = (JsonKinds.StringOrNull(body[PromptTable.NameField]) ?? string.Empty).Trim();
         var read = _query(PromptTable.InForceQuery, cancellationToken);
+        var marks = LookedAtAsync(cancellationToken);
         var runsOn = await _runsOn(cancellationToken).ConfigureAwait(false);
         var versions = PromptTable.Read(await read.ConfigureAwait(false));
-        var answer = ModelPrompts.Answer(name, runsOn, versions, await CostsAsync(runsOn, versions, cancellationToken).ConfigureAwait(false));
+        var lookedAt = await marks.ConfigureAwait(false);
+        var answer = ModelPrompts.Answer(name, runsOn, versions, await CostsAsync(runsOn, versions, cancellationToken).ConfigureAwait(false), lookedAt);
         if (body[PromptTable.HistoryField] is JsonValue flag && flag.TryGetValue(out bool history) && history && PromptTable.Named(name, versions) is { } kept)
-            answer["history"] = PromptTable.History(await HistoryAsync(kept, cancellationToken).ConfigureAwait(false));
+        {
+            var all = await HistoryAsync(kept, cancellationToken).ConfigureAwait(false);
+            answer["history"] = PromptTable.History(all);
+            if (lookedAt is not null)
+                answer["changed"] = PromptTable.SinceLookedAt(all, PromptsLookedAt.Of(lookedAt, PromptTable.IdOf(kept.Prompt)));
+        }
         return answer;
     }
 
@@ -110,6 +135,8 @@ public sealed class PromptTools
         // The press that let it through was asked to add one, and not to change this.
         if (JsonKinds.StringOrNull(body[PromptTable.TierField]) is { Length: > 0 })
             return Refused($"Not saved: eve already has a prompt named {kept.Prompt.Name}. Leave {PromptTable.TierField} out to change it, or give the new one a name of its own.");
+        if (body[PromptTable.LookedAtField] is not null)
+            return await MarkAsync(body, kept, all, cancellationToken).ConfigureAwait(false);
         string newName = (JsonKinds.StringOrNull(body[PromptTable.NewNameField]) ?? string.Empty).Trim();
         if (ModelPrompts.Listed(all).Any(each => each.Kept is null && string.Equals(each.Prompt.Name, newName, StringComparison.OrdinalIgnoreCase)))
             return Refused($"Not saved: another prompt is named {newName}.");
@@ -125,7 +152,41 @@ public sealed class PromptTools
         var (version, refusal) = PromptTable.Change(body, kept, versions, _now(), all);
         if (version is null)
             return Refused(refusal!);
-        return await SaveAsync(version, versions, all, cancellationToken).ConfigureAwait(false);
+        var saved = await SaveAsync(version, versions, all, cancellationToken).ConfigureAwait(false);
+        // Moved, renamed or turned on, its words are the ones already looked at.
+        if (version.Words == versions[0].Words && _lookedAt is not null && await LookedAtAsync(cancellationToken).ConfigureAwait(false) is { } marks && PromptTable.LookedAt(versions[0], PromptsLookedAt.Of(marks, version.PromptId)))
+            await KeepLookedAtAsync(version, saved, cancellationToken).ConfigureAwait(false);
+        return saved;
+    }
+
+    // The save stands whether or not this does, so a failure here is said in Logs alone.
+    private async Task KeepLookedAtAsync(PromptTable.Version version, JsonObject saved, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _lookedAt!.MarkAsync(version.PromptId, version.Number, cancellationToken).ConfigureAwait(false);
+            saved["prompts"]![0]!["review"] = string.Empty;
+        }
+        catch (Exception error) when (error is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            _warn?.Invoke($"{version.Name} was saved, and could not be marked as looked at: {ExceptionText.Of(error)}");
+        }
+    }
+
+    // Looked At, pressed: the version the person had before them, which is refused where a newer one has been saved since. Nothing of the prompt changes.
+    private async Task<JsonNode?> MarkAsync(JsonObject body, PromptTable.Kept kept, IReadOnlyList<PromptTable.Version> all, CancellationToken cancellationToken)
+    {
+        string name = kept.Prompt.Name;
+        if (_lookedAt is null || kept.Prompt.Version is not { } newest || body[PromptTable.LookedAtField] is not JsonValue given || !given.TryGetValue(out int looked))
+            return Refused($"Not marked: {PromptTable.LookedAtField} is the number of the version of {name} that was looked at.");
+        if (looked != newest)
+            return Refused($"Not marked: {name} was changed since you read it, and is at version {newest} now. Read it again first.");
+        await _lookedAt.MarkAsync(PromptTable.IdOf(kept.Prompt), newest, cancellationToken).ConfigureAwait(false);
+        var runsOn = await _runsOn(cancellationToken).ConfigureAwait(false);
+        var answer = ModelPrompts.Answer(name, runsOn, all, await CostsAsync(runsOn, all, cancellationToken).ConfigureAwait(false), await LookedAtAsync(cancellationToken).ConfigureAwait(false));
+        answer["saved"] = true;
+        answer["message"] = $"{name} looked at, version {newest}";
+        return answer;
     }
 
     // A yes takes some seconds to reach the table it is looked for in, and an older one like it may stand there meanwhile, so whatever is found wanting is looked for again.
@@ -162,6 +223,9 @@ public sealed class PromptTools
     // What a chat gets: its words saved where the person said yes to them, or an ask that waits for their press.
     public async Task<JsonNode?> SetFromChatAsync(OwnerPress press, JsonObject body, CancellationToken cancellationToken)
     {
+        // Only the person knows whether they have read one.
+        if (body[PromptTable.LookedAtField] is not null)
+            return Refused("Not marked: a prompt is marked as looked at by the person, with Looked At on Settings, Prompts, To Review.");
         var (saved, why) = await SetApprovedAsync(body, cancellationToken).ConfigureAwait(false);
         if (saved is not null)
         {
@@ -180,13 +244,13 @@ public sealed class PromptTools
         return asked;
     }
 
-    private async Task<JsonNode?> SaveAsync(PromptTable.Version version, IReadOnlyList<PromptTable.Version> versions, IReadOnlyList<PromptTable.Version> all, CancellationToken cancellationToken)
+    private async Task<JsonObject> SaveAsync(PromptTable.Version version, IReadOnlyList<PromptTable.Version> versions, IReadOnlyList<PromptTable.Version> all, CancellationToken cancellationToken)
     {
         await _command(PromptTable.AppendCommand(version), cancellationToken).ConfigureAwait(false);
         _lastRead = _lastRead with { At = DateTimeOffset.MinValue };
         var runsOn = await _runsOn(cancellationToken).ConfigureAwait(false);
         IReadOnlyList<PromptTable.Version> now = [version, .. all.Where(each => each.PromptId != version.PromptId)];
-        var answer = ModelPrompts.Answer(version.Name, runsOn, now, await CostsAsync(runsOn, now, cancellationToken).ConfigureAwait(false));
+        var answer = ModelPrompts.Answer(version.Name, runsOn, now, await CostsAsync(runsOn, now, cancellationToken).ConfigureAwait(false), await LookedAtAsync(cancellationToken).ConfigureAwait(false));
         answer["history"] = PromptTable.History([version, .. versions]);
         answer["saved"] = true;
         answer["message"] = $"Saved as version {version.Number}. In use within a minute.";
