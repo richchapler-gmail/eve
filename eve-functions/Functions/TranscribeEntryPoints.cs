@@ -665,7 +665,6 @@ public sealed class TranscribeEntryPoints
         var clock = Stopwatch.StartNew();
         string turnId = JsonKinds.StringOrNull(row["TranscriptId"]) ?? string.Empty;
         string userId = JsonKinds.StringOrNull(row["UserId"]) ?? string.Empty;
-        long write = Chunks.WriteAt(DateTimeOffset.UtcNow);
         // A chunk is dated when it was said, not when it was summarized, so a chunk's history reads in the order it was told.
         var said = SaidAt(row);
         // A saying of a call reaches here after later turns may have been refined, and Re-Chunk reads on from the newest date it has read, so its chunks
