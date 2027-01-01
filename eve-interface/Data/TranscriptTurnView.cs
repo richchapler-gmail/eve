@@ -14,7 +14,7 @@ public static class TranscriptTurnView
 
     private const int PulledLength = 60;
 
-    public static JsonObject Of(TranscriptExchange exchange, DateTimeOffset now, TimeSpan? usual, IReadOnlyList<Instruction>? instructions = null, JsonObject? made = null)
+    public static JsonObject Of(TranscriptExchange exchange, DateTimeOffset now, TimeSpan? usual, IReadOnlyList<Instruction>? instructions = null, JsonObject? made = null, IReadOnlyList<PromptSteps.Step>? steps = null)
     {
         ArgumentNullException.ThrowIfNull(exchange);
         var vectors = exchange.Vectors;
@@ -26,7 +26,7 @@ public static class TranscriptTurnView
         bool hasPacked = exchange.PackedPrompt.Length > 0;
         var (sent, notSent) = PackedPromptReport.Halves(PackedPromptReport.WithoutHeading(exchange.PackedPrompt));
         var memories = PackedMemories.Read(sent);
-        var timeline = TurnTimingAnalysis.Timeline(exchange.Timing, exchange.Timestamp, exchange.SummarizedAt, exchange.PackedPromptAt);
+        var timeline = TurnTimingAnalysis.WithPrompts(TurnTimingAnalysis.Timeline(exchange.Timing, exchange.Timestamp, exchange.SummarizedAt, exchange.PackedPromptAt), steps ?? []);
         var scoreLines = RecallScoreLines.Read(notSent);
         var scores = scoreLines.Select(line => (Place: Place(line), Score: Score(line, memories))).ToList();
 

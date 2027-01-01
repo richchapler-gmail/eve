@@ -88,10 +88,10 @@ public sealed class OperationalTools
         var shown = exchanges.Take(1).ToArray();
         bool made = body[TurnMade.Asked] is JsonValue asked && asked.TryGetValue(out bool wanted) && wanted;
         var averages = made ? AverageTimesAsync(userId, cancellationToken) : Task.FromResult<JsonObject?>(null);
+        var (became, steps) = made && shown.Length > 0 ? await MadeOfAsync(userId, shown[0].TurnId, cancellationToken).ConfigureAwait(false) : (null, null);
         return new JsonObject
         {
-            ["turn"] = shown.Length == 0 ? null : TranscriptTurnView.Of(shown[0], _now(), TranscriptExchange.UsualSummarizing(shown), await instructions.ConfigureAwait(false),
-                made ? await MadeOfAsync(userId, shown[0].TurnId, cancellationToken).ConfigureAwait(false) : null),
+            ["turn"] = shown.Length == 0 ? null : TranscriptTurnView.Of(shown[0], _now(), TranscriptExchange.UsualSummarizing(shown), await instructions.ConfigureAwait(false), became, steps),
             [BoxTimes.AverageField] = await averages.ConfigureAwait(false),
             ["page"] = page,
             ["more"] = exchanges.Count > 1
@@ -103,22 +103,23 @@ public sealed class OperationalTools
         => Person(body) is { } userId ? TurnAverages.Of(await _query(TurnAverages.Query(userId, _now(), JsonKinds.StringOrNull(body["timeZone"])), cancellationToken).ConfigureAwait(false))
             : new JsonObject { ["message"] = "No person was named, so no turns are read." };
 
-    // What the turn became; a read that fails leaves the turn drawn without it, and says so.
-    private async Task<JsonObject?> MadeOfAsync(string userId, string turnId, CancellationToken cancellationToken)
+    // What the turn became, and what each prompt did on the way; a read that fails leaves the turn drawn without it, and says so.
+    private async Task<(JsonObject? Made, IReadOnlyList<PromptSteps.Step>? Steps)> MadeOfAsync(string userId, string turnId, CancellationToken cancellationToken)
     {
         if (turnId.Length == 0)
-            return null;
+            return (null, null);
         try
         {
             var memories = _query(TurnMade.MemoriesQuery(userId, turnId), cancellationToken);
             var steps = StepsOfAsync(userId, turnId, cancellationToken);
             var silver = (await _query(NodeMaking.SilverQuery(userId, [], [turnId], []), cancellationToken).ConfigureAwait(false)).Select(NodeMaking.Silver).ToList();
             var gold = silver.Count == 0 ? [] : (await _query(NodeMaking.GoldQuery(userId, [], silver.Select(node => node.SilverNodeId).ToList(), []), cancellationToken).ConfigureAwait(false)).Select(NodeMaking.Gold).ToList();
-            return TurnMade.Of(await memories.ConfigureAwait(false), silver, gold, await steps.ConfigureAwait(false), turnId);
+            var standing = await steps.ConfigureAwait(false) is { } kept ? PromptSteps.Standing(kept) : null;
+            return (TurnMade.Of(await memories.ConfigureAwait(false), silver, gold, standing, turnId), standing);
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
-            return TurnMade.Unread(exception);
+            return (TurnMade.Unread(exception), null);
         }
     }
 

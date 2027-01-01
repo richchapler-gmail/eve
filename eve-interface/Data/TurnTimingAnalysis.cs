@@ -134,6 +134,29 @@ public static class TurnTimingAnalysis
         ]);
     }
 
+    // The lanes beneath Async: each metal the prompts were asked for after it, its chunks and then its nodes. Calls asked side by side are one stretch of work.
+    private static readonly IReadOnlyList<(string Metal, IReadOnlyList<string> Tiers)> Metals = [(ChunkTiers.Silver, [PromptTable.SilverChunk.Name, PromptTable.SilverNode.Name]), (ChunkTiers.Gold, [PromptTable.GoldChunk.Name, PromptTable.GoldNode.Name])];
+
+    public static TurnTimeline WithPrompts(TurnTimeline timeline, IReadOnlyList<PromptSteps.Step> steps)
+    {
+        var lanes = Metals.Select(metal => (metal.Metal, Steps: metal.Tiers.SelectMany(tier => AtWork(timeline.Start, tier, steps.Where(step => step.Tier == tier))).OrderBy(step => step.StartMs).ToList()));
+        return timeline with { Rows = [.. timeline.Rows, .. lanes.Where(lane => lane.Steps.Count > 0).Select(lane => new TimelineRow($"{lane.Metal}: {Seconds(lane.Steps.Sum(step => step.Ms))}", lane.Steps))] };
+    }
+
+    private static List<TimelineStep> AtWork(DateTimeOffset start, string tier, IEnumerable<PromptSteps.Step> steps)
+    {
+        var work = new List<TimelineStep>();
+        foreach (var call in steps.Select(step => step.Asked).OfType<PromptSteps.Call>().Distinct().OrderBy(call => call.AskedAt))
+        {
+            long from = Math.Max(0, (long)(new DateTimeOffset(DateTime.SpecifyKind(call.AskedAt, DateTimeKind.Utc)) - start).TotalMilliseconds), to = from + call.Milliseconds;
+            if (work.Count > 0 && from <= work[^1].StartMs + work[^1].Ms)
+                work[^1] = work[^1] with { Ms = Math.Max(work[^1].Ms, to - work[^1].StartMs) };
+            else
+                work.Add(new TimelineStep(tier, from, call.Milliseconds));
+        }
+        return work;
+    }
+
     private static long Took(DateTimeOffset said, DateTimeOffset done) => (long)Math.Max(0, (done - said).TotalMilliseconds);
 
     // What a reader sees a stage called: the recorded name is the verb the code and diagram use, and the screen says "Analysis".
@@ -227,18 +250,28 @@ public static class TurnTimingAnalysis
 // A turn's time on one clock: where its axis starts, and its rows, Real time then Async.
 public sealed record TurnTimeline(DateTimeOffset Start, IReadOnlyList<TimelineRow> Rows)
 {
-    // The stretches of the clock the chart draws: where Real-Time ends before Asynchronous Processing begins, each row its own stretch at its own
-    // scale with the gap between them cut out, so a 0.2 s step is seen beside a 600 s one; otherwise one stretch from the start to the last step.
+    private const long CutPastMs = 60_000;
+
+    // The stretches of the clock the chart draws, each at its own scale with the gap before it cut out, so a 0.2 s step is seen beside a 600 s one: one where Real-Time
+    // ends before what follows begins, and after that one wherever nothing ran for a minute.
     public IReadOnlyList<TimelineStretch> Stretches()
     {
-        var withSteps = Rows.Where(row => row.Steps.Count > 0).ToArray();
-        if (withSteps.Length == 0)
-            return [];
-        static long End(TimelineRow row) => row.Steps.Max(step => step.StartMs + step.Ms);
-        static long Begin(TimelineRow row) => row.Steps.Min(step => step.StartMs);
-        if (withSteps.Length == 2 && Begin(withSteps[1]) > End(withSteps[0]))
-            return [new(0, End(withSteps[0])), new(Begin(withSteps[1]), End(withSteps[1]))];
-        return [new(0, withSteps.Max(End))];
+        var stretches = new List<TimelineStretch>();
+        if (Rows[0].Steps.Count > 0)
+            stretches.Add(new(0, Rows[0].Steps.Max(step => step.StartMs + step.Ms)));
+        bool realAlone = stretches.Count > 0;
+        foreach (var step in Rows.Skip(1).SelectMany(row => row.Steps).OrderBy(step => step.StartMs))
+        {
+            long end = step.StartMs + step.Ms;
+            if (stretches.Count == 0)
+                stretches.Add(new(0, end));
+            else if (step.StartMs - stretches[^1].ToMs is var gap && (realAlone ? gap > 0 : gap >= CutPastMs))
+                stretches.Add(new(step.StartMs, end));
+            else
+                stretches[^1] = stretches[^1] with { ToMs = Math.Max(stretches[^1].ToMs, end) };
+            realAlone = false;
+        }
+        return stretches;
     }
 }
 

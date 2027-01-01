@@ -4259,9 +4259,9 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         var trial = spike.GetProperty("trial");
         Assert.Equal(["Prompt-Response", "Bronze Chunk", "Silver Chunk", "Gold Chunk"], Texts(trial.GetProperty("boxes")));
-        Assert.Equal(["1. Listen: 900 ms"], Texts(trial.GetProperty("inBronze"))); // each prompt inside its tier's box, in the order they run
-        Assert.Equal(["1. Find: 900 ms", "2. Write: 900 ms"], Texts(trial.GetProperty("inSilver")));
-        Assert.Equal(["1. Judge"], Texts(trial.GetProperty("inNodes")));
+        Assert.Equal(["1. Listen: 900 ms, 2 made"], Texts(trial.GetProperty("inBronze"))); // each prompt inside its tier's box, in the order they run
+        Assert.Equal(["1. Find: 900 ms, nothing made", "2. Write: 900 ms, 1 made"], Texts(trial.GetProperty("inSilver")));
+        Assert.Equal(["1. Judge: Not asked"], Texts(trial.GetProperty("inNodes")));
         Assert.Equal(["Prompt-Response", "Bronze Node", "Silver Node", "Gold Node"], Texts(trial.GetProperty("nodes")));
         Assert.Equal(["turn: none", "bronzeChunk: 900 ms", "silverChunk: 1.8 s", "goldChunk: not timed"], Texts(trial.GetProperty("stepFeet")));
         Assert.All(["pull: 3.6 s < >", "prompt: 300 ms"], foot => Assert.Contains(foot, Texts(trial.GetProperty("feet"))));
@@ -4275,8 +4275,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         var kept = trial.GetProperty("kept");
         Assert.Equal(["Prompt-Response", "Bronze Chunk", "Silver Chunk", "Gold Chunk"], Texts(kept.GetProperty("boxes")));
         Assert.Equal(["Prompt-Response", "Bronze Node", "Silver Node", "Gold Node"], Texts(kept.GetProperty("nodes")));
-        Assert.Equal(["1. Find: 1.2 s", "2. Check: 3.0 s"], Texts(kept.GetProperty("inside"))); // one answer's steps are one call, and what was asked side by side one stretch
-        Assert.Equal(["1. Judge", "2. Group"], Texts(kept.GetProperty("insideNodes"))); // made before calls were timed, so nothing is said of a time
+        Assert.Equal(["1. Find: 1.2 s, 1 added, 1 dropped", "2. Check: 3.0 s, 1 passed, 1 rewritten, 1 refused"], Texts(kept.GetProperty("inside"))); // one answer's steps are one call, and what was asked side by side one stretch
+        Assert.Equal(["1. Judge: 1 thing, 1 no thing", "2. Group: 1 joined, 1 passed"], Texts(kept.GetProperty("insideNodes"))); // made before calls were timed, so nothing is said of a time
         Assert.Equal("[true,0]", kept.GetProperty("crossed").GetRawText()); // a line to what the prompts made is never drawn through them, where a heading would look crossed out
         // Its words, what it was given, what it answered and what came of that.
         string[] found = ["Prompt", "Find <b>what</b> matters.", "ran on version 1; these are version 2's words", "Response: the M1: Result: Worth remembering, so it goes on to be written", "Response: the M2\nmomentary: Result: Left out, it goes no further"];
@@ -4287,8 +4287,15 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(["Given: shed, sheds: Response: shed (place): Result: One node in place of these", "Kept as it was", "oslo (place)"], Texts(kept.GetProperty("group")));
         Assert.Equal(["2 made", "Given: Rex is a fish: Result: Left out, it goes no further", "1 found right and passed on as it was"], Texts(kept.GetProperty("cut")));
         Assert.Equal([.. found, "$0.0012"], Texts(kept.GetProperty("tried"))); // a try tells it the same way
-        // Drawn as they run: one under another with an arrow between, a prompt's memories side by side, and what they made beside them, in sight.
-        Assert.Equal(["1. Find", "↓", "2. Check", "2 memories, side by side", "True", "True"], kept.GetProperty("runs").EnumerateArray().Select(each => each.ToString()));
+        // What they made stands beside them in sight, and every line of them is seen without scrolling.
+        Assert.Equal("[true,true,true]", kept.GetProperty("beside").GetRawText());
+        Assert.Equal(["momentary: the M2", "which shed: It is <b>green</b>."], Texts(kept.GetProperty("down")));
+        // One that did not run says why: its tier's work on this message was not kept, or it is off, or nothing was made yet.
+        Assert.Equal(["1. Cut: not kept", "1. Keep: off", "2. Marry: not kept"], Texts(kept.GetProperty("idle")));
+        Assert.Equal(["Silver Chunk|find", "Silver Chunk|check", ""], Texts(kept.GetProperty("opened"))); // one open at a time
+        Assert.Equal(["Find: added", "Check: refusedWhywhich shed", "Check: rewrittenBeforeIt is green.AfterThe shed is green.", "Write: rewrittenBeforeIt is green.AfterThe shed is green", "0"], Texts(kept.GetProperty("road")));
+        Assert.Equal("[true,true]", kept.GetProperty("every").GetRawText());
+        Assert.False(kept.GetProperty("makings").GetBoolean());
         Assert.Equal("[true,true,true]", kept.GetProperty("whole").GetRawText()); // a prompt pressed is read whole, and leads nowhere; Enter makes it short again
         Assert.Equal("[true]", kept.GetProperty("twice").GetRawText()); // a statement said twice hides no other statement's line
         Assert.Equal(["Alex asked about the shed", "The shed is green", "The shed stays green"], Texts(kept.GetProperty("word"))); // a word leads to the statements that hold it
@@ -4374,6 +4381,18 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal((says, turn == "kept" ? 1 : 0, equivalenceClass), (made["stepsMessage"]!.GetValue<string>(), made["steps"]!.AsArray().Count, equivalenceClass));
         if (turn == "kept")
             Assert.Equal("""{"tier":"Silver Chunk","prompt":"Write Memory","key":"Write","place":20,"version":3,"outcome":"Written","why":"","memoryId":"M1","about":"","before":"","after":"Rex swam.","kind":"statement","from":["UserSummary|2"]}""", made["steps"]![0]!.ToJsonString());
+    }
+
+    // A turn chunked again is drawn as it stands now, and a Gold made of it twice keeps both, since each is of another subject.
+    [Fact]
+    public void ATurnMadeAgainCountsItsNewestMakingAlone()
+    {
+        PromptSteps.Step Made(string tier, int day, string id) => new(tier, "Write", 10, 1, PromptSteps.Added, ["t-1"]) { MemoryId = id, Made = new DateTime(2026, 12, day, 0, 0, 0, DateTimeKind.Utc) };
+
+        var standing = PromptSteps.Standing([Made("Bronze Chunk", 30, "old"), Made("Bronze Chunk", 31, "new"), Made("Silver Chunk", 30, "silver"), Made("Gold Chunk", 30, "one"), Made("Gold Chunk", 31, "two")]);
+
+        Assert.Equal(["new", "silver", "one", "two"], standing.Select(step => step.MemoryId));
+        Assert.Contains("\"made\":\"2026-12-31T00:00:00.0000000Z\"", PromptSteps.Json(standing[0], "t-1").ToJsonString(), StringComparison.Ordinal);
     }
 
     // One walk through the pages in a real browser, which each test of what a person sees there reads.

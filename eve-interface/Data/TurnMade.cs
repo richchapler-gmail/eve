@@ -39,6 +39,7 @@ public static class TurnMade
                     .Concat(gold.Select(node => new JsonObject { ["tier"] = ChunkTiers.Gold, ["id"] = node.GoldNodeId, ["node"] = node.Words, ["from"] = Each(node.SilverNodeIds, id => JsonValue.Create(id)) })),
                 node => node),
             ["steps"] = Each(steps ?? [], step => PromptSteps.Json(step, turnId)),
+            ["stepsUnread"] = steps is null,
             ["stepsMessage"] = steps is null ? "What each prompt did could not be read." : steps.Count > 0 ? string.Empty
                 : memories.Count + silver.Count > 0 ? "What each prompt did was not kept when this turn was made." : "No prompt's work on this turn is kept, and nothing was made from it.",
         };

@@ -51,6 +51,9 @@ public static class PromptSteps
 
         // The call whose answer this is, the same on every step of one answer; null on a row made before calls were timed.
         public Call? Asked { get; init; }
+
+        // When the making it was part of was written; null for one not kept, as a try's is not.
+        public DateTime? Made { get; init; }
     }
 
     // A step as the table keeps it; the names are its columns.
@@ -173,7 +176,17 @@ public static class PromptSteps
             MemoryId = row.Text("MemoryId") ?? string.Empty, About = row.Text("About") ?? string.Empty, Before = row.Text("Before") ?? string.Empty, After = row.Text("After") ?? string.Empty,
             Kind = row.Text("Kind") ?? string.Empty, Why = row.Text("Why") ?? string.Empty, BronzeKeys = row.Strings("BronzeKeys"), Words = WordsIn(row.Raw("Words")),
             Asked = row.Time("AskedAt") is { } asked && row.Number("Milliseconds") is { } took ? new Call(asked.UtcDateTime, (int)took) : null,
+            Made = row.Time("Made")?.UtcDateTime,
         };
+
+    // The tiers made of a turn whole, so its newest making stands in place of any before it; Gold is made of a subject, and one turn can be in several.
+    private static readonly IReadOnlyList<string> MadeOfATurn = [PromptTable.BronzeChunk.Name, PromptTable.SilverChunk.Name, PromptTable.SilverNode.Name];
+
+    public static IReadOnlyList<Step> Standing(IReadOnlyList<Step> steps)
+    {
+        var newest = steps.GroupBy(step => step.Tier, StringComparer.Ordinal).ToDictionary(tier => tier.Key, tier => tier.Max(step => step.Made), StringComparer.Ordinal);
+        return steps.Where(step => !MadeOfATurn.Contains(step.Tier, StringComparer.Ordinal) || step.Made == newest[step.Tier]).ToList();
+    }
 
     private static IReadOnlyList<Word> WordsIn(string json) => json.Length > 0 && json[0] == '[' ? JsonSerializer.Deserialize<List<Word>>(json) ?? [] : [];
 
@@ -188,6 +201,8 @@ public static class PromptSteps
         else
             (told["memoryId"], told["about"], told["before"], told["after"], told["kind"], told["from"]) = (step.MemoryId, step.About, step.Before, step.After, step.Kind.Length == 0 ? string.Empty : ChunkKinds.Shown(step.Kind),
                 Lines(step.BronzeKeys.Where(key => key.StartsWith(turnId + "|", StringComparison.Ordinal)).Select(key => key[(turnId.Length + 1)..])));
+        if (step.Made is { } made)
+            told["made"] = made.ToString("O", System.Globalization.CultureInfo.InvariantCulture);
         if (step.Asked is { } call)
             (told["askedAt"], told["milliseconds"]) = (call.AskedAt.ToString("O", System.Globalization.CultureInfo.InvariantCulture), call.Milliseconds);
         return told;
