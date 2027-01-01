@@ -1053,6 +1053,19 @@ public class DeploySurfaceTests
         Assert.All(TestInstanceUse.PretendNamedQueries, query => Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(query)));
     }
 
+    // The try erases one person's texts from made-up rows: one that takes a name somebody else gave, or leaves what nothing holds, fails it.
+    [Theory]
+    [InlineData("held by nothing", TestInstanceUse.Outcome.Answered)]      // what nothing holds, alone
+    [InlineData("held by nothing,alex", TestInstanceUse.Outcome.Failed)]   // a name somebody else gave as Alex
+    [InlineData("", TestInstanceUse.Outcome.Failed)]                       // what nothing holds was left
+    public void ATryFailsWhenAnEraseTakesWhatSomebodyElseNamed(string taken, TestInstanceUse.Outcome expected)
+    {
+        var rows = maas.Data.KustoTable.Read(RoutedKustoScript.Frames(["Id"], taken.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(text => new System.Text.Json.Nodes.JsonNode?[] { TestInstanceUse.HashOf(text) }).ToArray()));
+
+        Assert.Equal(expected, TestInstanceUse.JudgePretendUnheld(rows).Outcome);
+        Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(TestInstanceUse.PretendUnheldQuery));
+    }
+
     // The try puts a thumb on made-up memories: one that takes another thought, or misses its own line, fails it.
     [Theory]
     [InlineData("the same, one place on", TestInstanceUse.Outcome.Answered)]       // its own line
