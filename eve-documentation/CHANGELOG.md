@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2027-01-01 · Build 1.2027.101.805 · Memory: Gold Takes Older Silver
+### 2027-01-01 · Build 1.2027.101.809 · Memory: Gold Takes Older Silver
 
 Queue item q-64f17080c0, its last piece. Since 1.2027.101.734 a matched Gold node stands alone, with its Silver behind it, but Silver made before Gold Nodes went on its clock is in no Gold, so table, chunk and node were still listed twice.
 When a common word is said again, its Gold now takes in the older Silver of that word, in any of its forms, as the clock makes the new saying's Gold. No model is asked. It goes by the rule 1.2027.101.717 joins by: an object, an idea or an amount, and a saying whose type could not be told. A person, an animal, a place, an organization, an event and a name are left as they are, and so is an older node that went by several words. At most 50 are taken at a time, a word's oldest first, and what is left waits until the word is said again. Nothing is deleted, and a Silver node is in one Gold node and never two.
