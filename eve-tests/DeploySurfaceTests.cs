@@ -745,8 +745,8 @@ public class DeploySurfaceTests
     [InlineData("pull 30", TestInstanceUse.Outcome.Failed)]                                    // a number counted twice
     public void ATryHoldsTheAveragesToTwoMadeUpTurns(string beside, TestInstanceUse.Outcome expected)
         => Assert.Equal(expected, TestInstanceUse.JudgePretendAverages(maas.Data.KustoTable.Read(RoutedKustoScript.Frames(["Name", "Day", "Total", "Count"],
-            $"{TestInstanceUse.PretendAverages.Replace(", ", ",", StringComparison.Ordinal)},{beside}".Split(',').Select(each => each.Split(' '))
-                .Select(each => new System.Text.Json.Nodes.JsonNode?[] { each[0], "2026-12-30T00:00:00Z", double.Parse(each[1], System.Globalization.CultureInfo.InvariantCulture), 1 }).ToArray()))).Outcome);
+            $"{TestInstanceUse.PretendAverages.Replace(", ", ",", StringComparison.Ordinal)},{beside}".Split(',').Select(each => (Name: each[..each.LastIndexOf(' ')], Value: each[(each.LastIndexOf(' ') + 1)..]))
+                .Select(each => new System.Text.Json.Nodes.JsonNode?[] { each.Name, "2026-12-30T00:00:00Z", double.Parse(each.Value, System.Globalization.CultureInfo.InvariantCulture), 1 }).ToArray()))).Outcome);
 
     // In Flight says whether the test copy is up and what it last tried from this line alone, so a try that failed anywhere never reads as passed.
     [Theory]
@@ -860,15 +860,16 @@ public class DeploySurfaceTests
     public void ATryFollowsATurnOnlyForAChangeToWhatFollows(string changedFiles, bool follows)
         => Assert.Equal(follows, TestInstanceUse.Follows(changedFiles));
 
-    // Followed is a line in Logs, a node with its Bronze behind it and both tiers' steps; while any is to land the try waits, and an error said of the turn ends it.
+    // Followed is a line in Logs, a node with its Bronze behind it and each tier's steps; while any is to land the try waits, and an error said of the turn ends it.
     [Theory]
-    [InlineData("INFO", "[\"t1|User|biscuit\"]", "Silver Chunk,Silver Node", TestInstanceUse.Outcome.Answered)] // made, and it leads back
-    [InlineData("INFO", "[]", "Silver Chunk,Silver Node", TestInstanceUse.Outcome.Failed)] // a node with nothing behind it
-    [InlineData("INFO", null, "Silver Chunk,Silver Node", null)] // no node yet
-    [InlineData(null, "[\"t1|User|biscuit\"]", "Silver Chunk,Silver Node", null)] // no line yet
-    [InlineData("INFO", "[\"t1|User|biscuit\"]", "Silver Chunk", null)] // the node prompts' steps not there yet
-    [InlineData("INFO", "[\"t1|User|biscuit\"]", "Silver Chunk,Silver Node,", TestInstanceUse.Outcome.Failed)] // a step that landed with an empty tier
-    [InlineData("INFO", "[\"t1|User|biscuit\"]", "Silver Chunk,Silver Node?", TestInstanceUse.Outcome.Failed)] // a step that landed without its time
+    [InlineData("INFO", "[\"t1|User|biscuit\"]", "Bronze Chunk,Silver Chunk,Silver Node", TestInstanceUse.Outcome.Answered)] // made, and it leads back
+    [InlineData("INFO", "[]", "Bronze Chunk,Silver Chunk,Silver Node", TestInstanceUse.Outcome.Failed)] // a node with nothing behind it
+    [InlineData("INFO", null, "Bronze Chunk,Silver Chunk,Silver Node", null)] // no node yet
+    [InlineData(null, "[\"t1|User|biscuit\"]", "Bronze Chunk,Silver Chunk,Silver Node", null)] // no line yet
+    [InlineData("INFO", "[\"t1|User|biscuit\"]", "Silver Chunk,Silver Node", null)] // Bronze's not there yet
+    [InlineData("INFO", "[\"t1|User|biscuit\"]", "Bronze Chunk,Silver Chunk", null)] // the node prompts' steps not there yet
+    [InlineData("INFO", "[\"t1|User|biscuit\"]", "Bronze Chunk,Silver Chunk,Silver Node,", TestInstanceUse.Outcome.Failed)] // a step that landed with an empty tier
+    [InlineData("INFO", "[\"t1|User|biscuit\"]", "Bronze Chunk,Silver Chunk,Silver Node?", TestInstanceUse.Outcome.Failed)] // a step that landed without its time
     [InlineData("ERROR", null, "", TestInstanceUse.Outcome.Failed)] // given up on
     public void ATryFailsWhenATurnIsNotFollowed(string? level, string? bronze, string tiers, TestInstanceUse.Outcome? expected)
     {

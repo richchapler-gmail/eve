@@ -2559,6 +2559,27 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Equal(["Rex swam", "Rex swam\n\n<memories>\nfact: Rex swam\n</memories>"], given);
     }
 
+    // What each Bronze prompt did, told by comparing what it was handed with what it gave back, each memory under one id to the key it is kept by.
+    [Theory]
+    [InlineData("fact: Rex swam\nfigurative: Rex is a fish", "Passed U1 U|1, Changed U2 U|2", "a kind alone put right")]
+    [InlineData("figurative: Rex is a fish\nfact: Rex swam far", "Changed U2 U|1, Rewritten U1 U|2", "one reworded and the order turned round")]
+    [InlineData("fact: Rex swam", "Passed U1 U|1, Dropped U2 -", "one taken out")]
+    [InlineData("fact: Rex swam\nopinion: Rex is a fish\nfact: Rex is wet", "Passed U1 U|1, Passed U2 U|2, Added U3 U|3", "one added")]
+    [InlineData("NONE", "Dropped U1 -, Dropped U2 -", "nothing left")]
+    [InlineData("", "Unread  -", "a reply that could not be read")]
+    public async Task ABronzePromptsStepsSayWhatItDid(string reply, string expected, string equivalenceClass)
+    {
+        ModelPrompt second = new("Second", "", JobModels.Chunk, "Words") { Key = "second-first", Place = 20, Version = 3 };
+        var side = new BronzeSteps.Side("t-1", TranscriptLanes.UserSummaryAuthor, []);
+
+        var made = await BronzeSteps.RunAsync((prompt, _, _) => Task.FromResult((prompt == second ? reply : "fact: Rex swam\nopinion: Rex is a fish", "")), [TurnSummary.Instruction, second], "said", CancellationToken.None, side);
+
+        var steps = BronzeSteps.Keyed(side, made.Chunks);
+        Assert.Equal(["Added U1", "Added U2"], steps.Take(2).Select(step => $"{step.Outcome} {step.MemoryId}"));
+        Assert.Equal((expected, equivalenceClass), (string.Join(", ", steps.Skip(2).Select(step => $"{step.Outcome} {step.MemoryId} {(step.BronzeKeys.Count == 0 ? "-" : step.BronzeKeys[0].Replace("t-1|UserSummary", "U", StringComparison.Ordinal))}")), equivalenceClass));
+        Assert.All(steps.Skip(2), step => Assert.Equal(("Bronze Chunk", "second-first", 20, 3, "t-1", true), (step.Tier, step.Prompt, step.Place, step.Version, step.TranscriptIds.Single(), step.Asked is not null)));
+    }
+
     // A prompt added from the page or a chat goes last in its tier unless it is given a place, and one that names a size runs on that size.
     [Theory]
     [InlineData("""{"name":"Say Less","tier":"silver chunk","words":"Shorter."}""", "60 Every Memory in use", "nothing said of where")]

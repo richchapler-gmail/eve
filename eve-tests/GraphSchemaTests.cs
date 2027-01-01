@@ -4203,16 +4203,18 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(["1,214 memories each", "Closest 0.71, average 0.42", "0.61 for what is included", "6 included, 8 just missed", "6 memories, each once", "7 memories, 9 instructions", "94% sure", "2 statements each", "61% of what was found is kept", "None yet", "under 1 node each"],
             new[] { "pull", "score", "merge", "pack", "response", "silverChunk", "goldChunk", "bronzeNode" }.SelectMany(box => Texts(says.GetProperty(box))));
         Assert.Equal("""{"prompt":[2,2],"pull":[2],"match":[]}""", all.GetProperty("trends").GetRawText());
+        // A tier's prompts in use, each found by what its steps are kept by and called what it is called now.
+        Assert.Equal("""{"bronzeChunk":["1. Real-Time Chunk: ~2.4s, 8 made","2. Ignore <b>Figurative</b>: ~900ms, 12% left out, under 1% changed"],"silverChunk":["1. Find: changed nothing","2. Check Claims: not run yet"],"goldChunk":[],"goldNode":["1. Join: 40% changed of its runs"]}""", all.GetProperty("ran").GetRawText());
         Assert.StartsWith("Dec 27: Closest 0.70, average 0.40\nDec 29: Closest 0.71", all.GetProperty("hover").GetString(), StringComparison.Ordinal);
         Assert.Equal(0, all.GetProperty("spilling").GetInt32());
         Assert.Equal("[true,true,true,true,true,true]", all.GetProperty("hung").GetRawText());
         Assert.Equal(["rgb(255, 255, 255) rgb(27, 39, 56)", "rgb(19, 38, 58) rgb(255, 255, 255)"], Texts(all.GetProperty("looks")));
         Assert.Equal(["rgb(255, 255, 255) 1"], Texts(all.GetProperty("drawnIn"))); // every line plain white, none see-through
-        var overview = spike.GetProperty("overview");
-        Assert.Equal(["get_turn_averages"], Texts(overview.GetProperty("asked")));
-        Assert.Equal(("An average turn, drawn by day: Dec 27 to Dec 30", 14), (overview.GetProperty("status").GetString(), overview.GetProperty("boxes").GetInt32()));
-        Assert.Equal(["overviewView"], Texts(overview.GetProperty("shows")));
-        Assert.Equal(["spikeView", "spikeTimes", "spikeSaying", "spikePager"], Texts(overview.GetProperty("recall")));
+        var statistics = spike.GetProperty("statistics");
+        Assert.Equal(["get_turn_averages", "get_prompts"], Texts(statistics.GetProperty("asked")));
+        Assert.Equal(("An average turn, drawn by day: Dec 27 to Dec 30 | Silver Chunk prompts: since Dec 29 | Bronze Chunk, Gold Node prompts: since Dec 30", 14), (statistics.GetProperty("status").GetString(), statistics.GetProperty("boxes").GetInt32()));
+        Assert.Equal(["statisticsView"], Texts(statistics.GetProperty("shows")));
+        Assert.Equal(["spikeView", "spikeTimes", "spikeSaying", "spikePager"], Texts(statistics.GetProperty("recall")));
         Assert.Equal(recall, Texts(spike.GetProperty("boxes")));
         Assert.Equal(["Prompt-Response", "Bronze Chunk", "Silver Chunk", "Gold Chunk"], Texts(chunk.GetProperty("boxes")));
         Assert.Equal(["Prompt-Response", "Bronze Node", "Silver Node", "Gold Node"], Texts(node.GetProperty("boxes")));
@@ -4283,6 +4285,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             "Given: It is green.: Response: The shed is green.: Result: These are the memory's words now, in place of the old", "1 found right and passed on as it was"], Texts(kept.GetProperty("check")));
         Assert.Equal(["Given: my: Response: a pointer: Result: Not a node, since it names no thing", "one word had no verdict", "Thing", "shed"], Texts(kept.GetProperty("judge")));
         Assert.Equal(["Given: shed, sheds: Response: shed (place): Result: One node in place of these", "Kept as it was", "oslo (place)"], Texts(kept.GetProperty("group")));
+        Assert.Equal(["2 made", "Given: Rex is a fish: Result: Left out, it goes no further", "1 found right and passed on as it was"], Texts(kept.GetProperty("cut")));
         Assert.Equal([.. found, "$0.0012"], Texts(kept.GetProperty("tried"))); // a try tells it the same way
         // Drawn as they run: one under another with an arrow between, a prompt's memories side by side, and what they made beside them, in sight.
         Assert.Equal(["1. Find", "↓", "2. Check", "2 memories, side by side", "True", "True"], kept.GetProperty("runs").EnumerateArray().Select(each => each.ToString()));

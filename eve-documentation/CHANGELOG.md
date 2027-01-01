@@ -2,6 +2,15 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-31 · Build 1.2026.1231.2000 · Interface: Statistics By Prompt
+
+Queue item q-e20b8ef17f. Overview in Conversations is named Statistics, and an old link still lands on it. Each tier's box there lists its prompts in the order they run, read from the rows in use: how long a call of each takes, how many it made, and the percent of what it was given that it left out or changed. Its price stands on hover. The line beneath says since when each tier's prompts are counted, until a month is there. Bronze takes two columns, Silver two and Gold three, and all of it fits 1322 by 793 with no scrolling.
+Bronze kept nothing of what each of its prompts did. A Bronze prompt gives its memories back as lines and says nothing of what it changed, so the code compares what it was handed with what it gave back, and embed_turn sends a step a row to PromptSteps once the chunks are sent. Steps the hub refuses cost the turn nothing and are said in Logs. A benchmark's history keeps none. Chunk Creation draws them as it draws Silver's, with what Bronze cut out of what was said only counted, since it is listed beside them.
+The item asks for each call's cost: Bronze's two prompts share one name in Costs, so theirs is an average of both, and telling them apart is left to q-8aa7df58ff. A Gold Node prompt's percents are of its runs, and say so, since it keeps a step a run.
+Not seen: the page with real numbers, which begin the day this is live. A try reads Bronze's steps back, and made-up steps through the query.
+Diagram check: the Bronze Chunk box draws what the prompts are asked, which is unchanged; no box draws the steps kept or the Statistics page.
+Substrate: Azure unchanged; Data Explorer unchanged, no column and no table; code about 147 lines more; tests 9 cases more.
+
 ### 2026-12-31 · Build 1.2026.1231.1941 · Testing: Slow Runner, Same Answer
 
 Queue item q-e6a326a08b, a mend of build 1.2026.1231.1924, which was live minutes before. One of its new checks of the line failed on GitHub and passed where it was written: a run that is slow to show was taken for one that never comes, since every case gave it one second and GitHub's machine was slower than that. The line steps over a change with a failed check, so it would have turned finished work away at random.

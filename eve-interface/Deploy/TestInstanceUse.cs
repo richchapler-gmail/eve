@@ -522,14 +522,14 @@ public static class TestInstanceUse
     public static string FollowedStepsQuery(DateTimeOffset since)
         => $"{EveTables.PromptSteps} | where UserId == {KustoText.Quote(UserId)} and Made >= {KustoText.Time(since)}{PromptSteps.InOrder}";
 
-    // Null while the line, a node or either tier's steps are still to land.
+    // Null while the line, a node or any tier's steps are still to land.
     public static (Outcome Outcome, string Detail)? JudgeFollowed(IReadOnlyList<KustoRow> lines, IReadOnlyList<KustoRow> nodes, IReadOnlyList<KustoRow> stepRows)
     {
         string said = OneLine(string.Join(" / ", lines.Select(row => row.Text("Message"))));
         if (lines.Any(row => row.Text("Level") == LogLevels.Error))
             return (Outcome.Failed, $"a turn was not followed whole: {said}");
         var steps = stepRows.Select(PromptSteps.Read).ToList();
-        if (lines.Count == 0 || nodes.Count == 0 || new[] { PromptTable.SilverChunk, PromptTable.SilverNode }.Any(tier => steps.All(step => step.Tier != tier.Name)))
+        if (lines.Count == 0 || nodes.Count == 0 || new[] { PromptTable.BronzeChunk, PromptTable.SilverChunk, PromptTable.SilverNode }.Any(tier => steps.All(step => step.Tier != tier.Name)))
             return null;
         string did = string.Join(", ", steps.Select(step => $"{step.Prompt} {step.Outcome}{(step.Outcome == PromptSteps.Dropped && step.Tier == PromptTable.SilverChunk.Name ? $" with {step.BronzeKeys.Count} Bronze" : string.Empty)}{(step.Words.Count > 0 ? $" [{string.Join(", ", step.Words.Select(word => $"{word.Text} {word.Outcome}"))}]" : string.Empty)}"));
         bool whole = steps.All(step => step.Outcome.Length > 0 && step.Asked is { Milliseconds: > 0 } && step.Place > 0 && step.TranscriptIds.Count > 0 && (step.Tier != PromptTable.SilverNode.Name || step.Words.All(word => word.Text.Length > 0 && word.Outcome.Length > 0) && step.Words.Count > 0));
@@ -554,7 +554,7 @@ public static class TestInstanceUse
             : (Outcome.Answered, told);
     }
 
-    // What the Overview draws, which nothing else on a try runs. A copy's own earlier days are what it reads, and one just made has none.
+    // What Statistics draws, which nothing else on a try runs. A copy's own earlier days are what it reads, and one just made has none.
     public static Call AverageTurns() => new(TurnAverages.FunctionName, new JsonObject { ["userId"] = UserId });
 
     public static (Outcome Outcome, string Detail) JudgeAverages(int status, string body)
@@ -584,17 +584,30 @@ public static class TestInstanceUse
             $"• {PromptCorrection.CorrectedLabel}: Is the shed green? Is the barn?", $"• {PromptCorrection.WordsLabel}: teh{PromptCorrection.Arrow}the", $"• {RecallPath.Label}: {path.Line()}", "• nouns: shed | barn", "• locations: oslo (city)");
         string nothing = string.Join("\n", "Hello", "Took 200 ms", "• query chunks: 100 ms (1–101)", $"• {PromptCorrection.CorrectedLabel}: {PromptCorrection.NoChanges}");
         string rows = $"let {EveTables.PackedPrompts} = datatable(UserId:string, Prompt:string, PackedPrompt:string, Created:datetime) [{string.Join(", ", new[] { whole, nothing }.Select(text => $"{KustoText.Quote(PretendUser)}, '', {KustoText.Quote(text)}, {KustoText.Time(now)}"))}];\n";
+        // One making of each: a prompt whose one answer made two, its second step delivered twice, one that changed one of two, one that left out a word of two with no clock kept, and one told by its runs.
+        const string words = """[{"Outcome":"No Thing"},{"Outcome":"Thing"}]""", joined = """[{"Outcome":"Passed"},{"Outcome":"Joined"}]""";
+        var steps = new (string Tier, int Step, string Prompt, string Outcome, int? Milliseconds, string Words)[]
+        {
+            (PromptTable.BronzeChunk.Name, 1, "First", PromptSteps.Added, 2000, "[]"), (PromptTable.BronzeChunk.Name, 2, "First", PromptSteps.Added, 2000, "[]"), (PromptTable.BronzeChunk.Name, 2, "First", PromptSteps.Added, 2000, "[]"),
+            (PromptTable.BronzeChunk.Name, 3, "Second", PromptSteps.Passed, 500, "[]"), (PromptTable.BronzeChunk.Name, 4, "Second", PromptSteps.Changed, 500, "[]"),
+            (PromptTable.SilverNode.Name, 1, "Judge", PromptSteps.Dropped, null, words), (PromptTable.GoldNode.Name, 1, "Join", PromptSteps.Joined, 900, joined),
+        };
+        rows += $"let {EveTables.PromptSteps} = datatable(UserId:string, Made:datetime, Tier:string, Step:int, Prompt:string, Outcome:string, AskedAt:datetime, Milliseconds:int, Words:dynamic, MemoryId:string, After:string) ["
+            + string.Join(", ", steps.Select(step => $"{KustoText.Quote(PretendUser)}, {KustoText.Time(now)}, {KustoText.Quote(step.Tier)}, {KustoText.Int(step.Step)}, {KustoText.Quote(step.Prompt)}, {KustoText.Quote(step.Outcome)}, "
+                + $"{(step.Milliseconds is null ? "datetime(null)" : KustoText.Time(now))}, {(step.Milliseconds is { } took ? KustoText.Int(took) : "int(null)")}, dynamic({step.Words}), '', ''")) + "];\n";
         string query = TurnAverages.Query(PretendUser, now.AddDays(1), null);
         return query.Insert(query.IndexOf('\n', StringComparison.Ordinal) + 1, rows);
     }
 
     // What the two come to, by hand; Silver's times are left out, since a line in Logs names no person and so is everybody's.
-    public const string PretendAverages = "closest 0.8, corrected 50, instructions 1, kept 1, match 2, matchBronze 1, matchGold 0, matchSilver 1, memories 1.5, missed 0.5, parse 1.5, passed 0.7, pull 10, queryMs 350, scored 0.6, split 1.5";
+    public const string PretendAverages = "Bronze Chunk|First|Ms 2000, Bronze Chunk|First|changed 0, Bronze Chunk|First|leftOut 0, Bronze Chunk|First|made 2, "
+        + "Bronze Chunk|Second|Ms 500, Bronze Chunk|Second|changed 50, Bronze Chunk|Second|leftOut 0, Bronze Chunk|Second|made 0, Gold Node|Join|Ms 900, Gold Node|Join|changed 100, Gold Node|Join|leftOut 0, Gold Node|Join|made 0, "
+        + "Silver Node|Judge|changed 0, Silver Node|Judge|leftOut 50, Silver Node|Judge|made 0, closest 0.8, corrected 50, instructions 1, kept 1, match 2, matchBronze 1, matchGold 0, matchSilver 1, memories 1.5, missed 0.5, parse 1.5, passed 0.7, pull 10, queryMs 350, scored 0.6, split 1.5";
 
     public static (Outcome Outcome, string Detail) JudgePretendAverages(IReadOnlyList<KustoRow> rows)
     {
         string read = Said((TurnAverages.Of(rows)["averages"] as JsonObject ?? []).Where(each => each.Key != TurnAverages.TimeOf(BoxTimes.SilverChunk) && each.Key != TurnAverages.TimeOf(BoxTimes.SilverNode)));
-        return read == PretendAverages ? (Outcome.Answered, "two made-up turns come to what they hold") : (Outcome.Failed, $"two made-up turns came to {read} and not {PretendAverages}");
+        return read == PretendAverages ? (Outcome.Answered, "two made-up turns, and four prompts' steps, come to what they hold") : (Outcome.Failed, $"two made-up turns came to {read} and not {PretendAverages}");
     }
 
     private static string Said(IEnumerable<KeyValuePair<string, JsonNode?>> averages) => string.Join(", ", averages.Select(each => $"{each.Key} {each.Value?["average"]}"));
@@ -611,7 +624,7 @@ public static class TestInstanceUse
     }
 
     // What follow_bronze runs, by file.
-    private static readonly string[] FollowingFiles = ["SilverFunctions.cs", "SilverTools.cs", "SilverMaking.cs", "NodeTools.cs", "NodeMaking.cs", "NodeJudging.cs", "TurnClaims.cs", "TurnsSaid.cs", "KeptList.cs", "PromptSteps.cs", "BoxTimes.cs", "TurnAverages.cs"];
+    private static readonly string[] FollowingFiles = ["BronzeSteps.cs", "SilverFunctions.cs", "SilverTools.cs", "SilverMaking.cs", "NodeTools.cs", "NodeMaking.cs", "NodeJudging.cs", "TurnClaims.cs", "TurnsSaid.cs", "KeptList.cs", "PromptSteps.cs", "BoxTimes.cs", "TurnAverages.cs"];
 
     // Made-up memories again: of those written since the clock was given Gold to make, only the ones in no Gold, not looked back from since, or once in vain while a Gold wanted two, and not let go, one that has failed behind the rest.
     public static string PretendDueQuery => PretendMemories + GoldMaking.DueQuery("u1", new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero), new GoldMaking.Failed(["s3"], ["s5"], []));

@@ -6,7 +6,7 @@ using System.Text.Json.Nodes;
 
 namespace maas.Data;
 
-// What each step of the Recall Rule Set comes to on an average turn, and how that number has moved, for the page's Overview. Read from rows every turn already keeps.
+// What each step of the Recall Rule Set comes to on an average turn, and how that number has moved, for the page's Statistics. Read from rows every turn already keeps.
 // decision-overview-is-read-from-what-turns-keep
 public static class TurnAverages
 {
@@ -23,6 +23,12 @@ public static class TurnAverages
         Prompts, "confidence", "bronzeChunks", "silverChunks", KeptOfFound, "goldChunks", "bronzeNodes", "silverNodes", "goldNodes", .. BoxTimes.Names.Select(TimeOf)];
 
     public static string TimeOf(string box) => box + "Ms";
+
+    // What is counted of each prompt, by its tier, the name its steps are kept by and one of these: how many it made a turn, how long a call of it takes, and the percent of what it was given that it left
+    // out and that it changed. A Gold Node prompt looks at many things and keeps a step a run, so its percents are of its runs.
+    public const string PromptMade = "made", PromptLeftOut = "leftOut", PromptChanged = "changed";
+    public static string OfPrompt(string tier, string key, string what) => $"{tier}|{key}|{what}";
+    private static readonly IReadOnlyList<string> Makes = [PromptSteps.Added, PromptSteps.Written], LeavesOut = [PromptSteps.Refused, PromptSteps.Dropped, PromptSteps.NoThing], Changes = [PromptSteps.Rewritten, PromptSteps.Changed, PromptSteps.Joined];
 
     // Whole days alone, through the last midnight where the person is, so the words stay the same till the next one and Data Explorer keeps the answer until then.
     public static string Query(string userId, DateTimeOffset now, string? timeZone)
@@ -50,6 +56,7 @@ public static class TurnAverages
         // A turn's rows in one of the tables of what was made, however many turns a row names.
         string Made(string table, string made, string id, string name, string which)
             => $"  ({table} | where {Within(made)} and UserId == {user} and {which} | mv-expand Turn = TranscriptIds to typeof(string) | summarize At = min({made}), Value = todouble(count_distinctif({id}, {id} !startswith '{ChunkRechunking.ReadThroughPrefix}')) by Turn | project At, Name = '{name}', Value)";
+        static string In(IReadOnlyList<string> outcomes) => $"in ({string.Join(", ", outcomes.Select(KustoText.Quote))})";
         return string.Join("\n",
         [
             "set query_results_cache_max_age = time(1d);",
@@ -62,6 +69,9 @@ public static class TurnAverages
             "  | extend Scored = array_concat(Passed, Missed)",
             $"  | project At = Created, Each = bag_pack({string.Join(", ", numbers)})",
             "  | mv-expand Each | extend Name = tostring(bag_keys(Each)[0]) | project At, Name, Value = todouble(Each[Name]);",
+            // Each step once, however often the hub delivered it, and none of the words it holds.
+            $"let Steps = materialize({EveTables.PromptSteps} | where {Within("Made")} and UserId == {user} | project Made, Tier, Step, Prompt, Outcome, AskedAt, Milliseconds, Words",
+            "  | summarize take_any(Prompt, Outcome, AskedAt, Milliseconds, Words) by Made, Tier, Step | extend Named = strcat(Tier, '|', Prompt, '|'));",
             "union",
             "  Packed,",
             $"  (Turns | where Prompted == 1 | summarize Value = todouble(count()) by At = startofday(datetime_utc_to_local(At, {KustoText.Quote(zone)})) | project At = datetime_local_to_utc(At, {KustoText.Quote(zone)}), Name = '{Prompts}', Value),",
@@ -78,6 +88,13 @@ public static class TurnAverages
             // Each memory a turn's prompts found, by where the last of them left it.
             $"  ({EveTables.PromptSteps} | where {Within("Made")} and UserId == {user} and Tier == '{PromptTable.SilverChunk.Name}' and isnotempty(MemoryId) | summarize arg_max(Step, After, Outcome) by Made, MemoryId",
             $"    | project At = Made, Name = '{KeptOfFound}', Value = iff(isnotempty(After) and Outcome != '{PromptSteps.Refused}', 100.0, 0.0)),",
+            // One answer leaves many steps and took its time once.
+            $"  (Steps | where isnotnull(Milliseconds) | summarize Value = todouble(take_any(Milliseconds)) by Named, AskedAt | project At = AskedAt, Name = strcat(Named, '{TimeOf(string.Empty)}'), Value),",
+            $"  (Steps | summarize Value = todouble(countif(Outcome {In(Makes)})) by Named, Made | project At = Made, Name = strcat(Named, '{PromptMade}'), Value),",
+            $"  (Steps | where Outcome !in ('{PromptSteps.FoundNothing}', '{PromptSteps.Unread}') | mv-expand Word = iff(Tier != '{PromptTable.GoldNode.Name}' and array_length(Words) > 0, Words, dynamic([{{}}]))",
+            "    | extend Did = iff(isempty(Word.Outcome), Outcome, tostring(Word.Outcome))",
+            $"    | mv-expand What = dynamic(['{PromptLeftOut}', '{PromptChanged}']) to typeof(string)",
+            $"    | project At = Made, Name = strcat(Named, What), Value = iff(Did {In(LeavesOut)} and What == '{PromptLeftOut}' or Did {In(Changes)} and What == '{PromptChanged}', 100.0, 0.0)),",
             $"  ({EveTables.Logs} | where {Within("Timestamp")} and Message startswith \"{SilverMaking.FollowFunctionName}: turn\" and Message has \"Silver written\"",
             $"    | project At = Timestamp, Each = bag_pack('{TimeOf(BoxTimes.SilverChunk)}', {BoxTimes.SilverChunkMilliseconds}, '{TimeOf(BoxTimes.SilverNode)}', {BoxTimes.SilverNodeMilliseconds}) | mv-expand Each | extend Name = tostring(bag_keys(Each)[0]) | project At, Name, Value = todouble(Each[Name]))",
             "| where isfinite(Value)",
