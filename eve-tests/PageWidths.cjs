@@ -38,6 +38,12 @@ const server = http.createServer((request, response) => {
 // Signed in, and the charts, grids and tables borrowed from other sites answered for by something that takes any call; and what the page has asked for
 // and not been answered yet is counted, so a step waits for its answers however slow the machine.
 const before = `
+    // The pages say a date's year only when it isn't this year's, and the stand-ins are of 2026, so the page's clock starts on that year's last day.
+    const RealDate = Date, behind = RealDate.UTC(2026, 11, 31, 12) - RealDate.now();
+    window.Date = class extends RealDate {
+        constructor(...given) { super(...(given.length ? given : [RealDate.now() + behind])); }
+        static now() { return RealDate.now() + behind; }
+    };
     const claims = btoa(JSON.stringify({ name: 'Alex', email: 'alex@example.com', signed_in_from: 'page' }));
     localStorage.setItem('maas.token', 'x.' + claims + '.x');
     const anything = new Proxy(function () {}, { get: (target, name) => name === Symbol.toPrimitive ? () => '' : name === Symbol.iterator ? [][Symbol.iterator].bind([]) : name === 'then' ? undefined : anything,
