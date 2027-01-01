@@ -96,7 +96,7 @@ check() {
   local said leveled="" branch
   rm -rf "$work/clone"; git clone --quiet "$work/origin" "$work/clone"
   git -C "$work/origin" for-each-ref --format='%(refname:short) %(objectname)' refs/heads > "$work/before"
-  said=$(cd "$work/clone" && ANSWERS="$work/answers" PATH="$work/bin:$PATH" LOOK_AT_MERGEABLE_SECONDS=0 LOOK_AT_MAIN_SECONDS=0.2 LOOK_AT_RULE_SECONDS=0 ASKED_MUST_SHOW_SECONDS=1 bash tools/level-branches.sh owner/repository "${4:-}" "${5:-}" 2>&1) || said="$said (failed)"
+  said=$(cd "$work/clone" && ANSWERS="$work/answers" PATH="$work/bin:$PATH" LOOK_AT_MERGEABLE_SECONDS=0 LOOK_AT_MAIN_SECONDS=0.2 LOOK_AT_RULE_SECONDS=0 ASKED_MUST_SHOW_SECONDS="${shows_within:-600}" bash tools/level-branches.sh owner/repository "${4:-}" "${5:-}" 2>&1) || said="$said (failed)"
   while read -r branch commit; do [ "$(tip "$branch")" = "$commit" ] || leveled="$leveled${leveled:+ }$branch"; done < "$work/before"
   if [[ "$said" == *"$2"* && ("$said" == *"(failed)" && -n "${6:-}" || "$said" != *"(failed)" && -z "${6:-}") && "$leveled" == "$3" ]]; then echo "passed: $1"; else echo "FAILED: $1: leveled \"$leveled\", said: $said"; failures=$((failures + 1)); fi
 }
@@ -205,7 +205,8 @@ goes_live; mains deploy-eve completed failure 1; echo rerun-failed-jobs > "$work
 none() { echo '{"workflow_runs": []}' > "$work/answers/main.$1.${2:-json}"; }
 builds() { grep -c 'build-and-test.yml/dispatches -f ref=main' "$work/answers/changed" || true; }
 goes_live; echo 3 > "$work/answers/main.behind"; check "main's build and deploy wait until GitHub gives the new commit" "#12: live with" main; expect "looked for until it does" "$(wc -l < "$work/answers/main.looks")" 4; expect "and each is asked for once" "$(builds)" 1
-goes_live; none build-and-test; check "a build of main that never shows is asked for once more and then left" "was asked for twice and GitHub shows none" main; expect "twice in all" "$(builds)" 2; expect "the deploy that showed is not" "$(grep -c 'deploy-eve.yml/dispatches -f ref=main' "$work/answers/changed")" 1; expect "and the line goes on" "$(grep -c 'level-branches.yml/dispatches -f ref=main' "$work/answers/changed")" 1
+# One second here alone, where the run never comes; a slow machine would pass it in the cases where it does.
+goes_live; none build-and-test; shows_within=1; check "a build of main that never shows is asked for once more and then left" "was asked for twice and GitHub shows none" main; expect "twice in all" "$(builds)" 2; expect "the deploy that showed is not" "$(grep -c 'deploy-eve.yml/dispatches -f ref=main' "$work/answers/changed")" 1; expect "and the line goes on" "$(grep -c 'level-branches.yml/dispatches -f ref=main' "$work/answers/changed")" 1; shows_within=""
 goes_live; rm "$work/answers/main.build-and-test.json"; mains build-and-test completed success 1 next; check "a list that can't be read is no missing run" "#12: live with" main; expect "so nothing more is asked for" "$(builds)" 1
 goes_live; none build-and-test; mains build-and-test completed success 1 next; check "a run slow to show is waited for" "#12: live with" main; expect "and not asked for again" "$(builds)" 1
 
