@@ -393,6 +393,10 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                 }
                 description: 'In place of nodes, turns by transcript id, at most ten, to try Gold from Silver that is only tried; never with write.'
               }
+              split: {
+                type: 'boolean'
+                description: 'In place of nodes and turns, true to look over the Gold nodes that go by the same word, at most 150 of them, and put those that are one thing together; with write it is kept, and every version before stays.'
+              }
               write: {
                 type: 'boolean'
                 description: 'True to keep what is made; left out, it is only returned.'

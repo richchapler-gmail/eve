@@ -10,6 +10,15 @@ Left out from about half a minute later: recall through nodes, in every tier; th
 Not here: the thumb on each memory, the list called Butterflies, a thumb on a node, and handing the cases to the prompts that made them. Recall over every memory, which the live eve does not use, leaves out the Bronze alone. A line that was hidden behind a Silver now turned down, and says something else, comes back only when Silver is made of it again.
 Diagram check: no box touched; the Recall Rule Set does not draw what a person turns down.
 Substrate: Azure one tool and its operation; Data Explorer unchanged, no table and no column; code about 190 lines more, which buys the owner's own say over a memory; tests 6 cases more, and the try's made-up turn has a line turned down by hand, one let back, and a Silver that Gold must not take.
+### 2027-01-01 · Build 1.2027.101.717 · Memory: One Thing, One Node
+
+Queue item q-4750a6a50f. Node stood as twelve Gold nodes by this morning, work as ten and book as six, each made from one saying by another tick of the clock: Join Names is told to leave a common word apart unless the sentences show it is the very same, so nearly every saying became a thing of its own.
+A common word is now one node, in any of its forms, by code and with no model asked. It goes by the lexicons and by what Silver said the thing is: an object, an idea or an amount, and a saying whose type could not be told follows one that could. A word for a person, an animal, a place, an organization or an event may mean another one each time, as two kids do, so those are still Join Names' to say, and so is a name. Nodes of the word that stood apart already become one as it is next said: the one on the most turns takes the rest in, and theirs get a last row saying they are no longer current. Nothing is deleted.
+A name is told better too. Join Names was given the known things and the new ones in two lists that both counted from 1, and a small model mixed them, which lost the right join. They are numbered in one run now. The saved words are untouched; only the numbers in the example beneath them changed.
+make_gold_nodes takes split, to look over every Gold node that shares a word and put together, by the same rule and then by Join Names, those that are one thing. Without write it only shows what it would do. It has not been run over the owner's memory.
+Left: events and people said by a common word still split, since only a change to Join Names' own words would turn that round, and those are the owner's. Forms of one word alone no longer ask Improve Names which is best.
+Diagram check: Gold Node now says a common word is one node with no model asked; GoldAsync, JoinCommon and JoinSplitAsync do as it reads. The clock's box is as drawn.
+Substrate: Azure one field more on one tool; Data Explorer unchanged, two more reads from the function app; code about 180 lines more, which buys one node where there were twelve; tests 13 cases more, and the try asks a real cluster which made-up nodes share a word.
 
 ### 2027-01-01 · Build 1.2027.101.734 · Memory: Gold Takes Silver
 
