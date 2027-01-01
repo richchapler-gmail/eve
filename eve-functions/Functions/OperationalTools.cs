@@ -832,7 +832,7 @@ public sealed class OperationalTools
         };
     }
 
-    // MCP tool: the person asking's recent turns, or the ones named, chunked again by each of ChunkingComparison.Variants as a live turn is
+    // MCP tool: the person asking's recent turns, or the ones named, chunked again by the live turn's own model or each of ChunkingComparison.Variants, as a live turn is
     // chunked, with each model's chunks, kinds, NONE answers, tokens, seconds and cost; nothing is written but each call's Costs row. Words not saved, or less of eve's own last answer, are tried only here.
     public async Task<JsonNode?> CompareChunkingModelsAsync(JsonObject body, CancellationToken cancellationToken)
     {
@@ -850,6 +850,11 @@ public sealed class OperationalTools
         if (refusal is not null)
             return new JsonObject { ["message"] = refusal };
         string instruction = PromptTable.InForce(chunker.Prompt, [.. unsaved, .. saved]);
+        if (ChunkingComparison.AsksAll(JsonKinds.StringOrNull(body[ChunkingComparison.ModelsField]), unsaved.Count > 0 || ownWordsBefore is not null) is not { } all)
+            return new JsonObject { ["message"] = $"Not compared: {ChunkingComparison.ModelsField} is {ChunkingComparison.LiveModel}, for the model a live turn runs on, or {ChunkingComparison.AllModels}." };
+        DateTimeOffset now = _now();
+        // Read before a model is asked, so this comparison's own calls are never in it.
+        var earlier = _query(PromptCosts.SpentQuery(ChunkingComparison.Caller, new DateTimeOffset(now.UtcDateTime.Date, TimeSpan.Zero)), cancellationToken);
         var ids = OperationalAnswer.Strings(body, ChunkingComparison.TranscriptIdsField);
         var rows = _query(ChunkingComparison.TurnsQuery(userId, asked, ids), cancellationToken);
         var ratesRead = _query(CostQuery.BuildRates(EveTables.Rates), cancellationToken);
@@ -861,10 +866,12 @@ public sealed class OperationalTools
         if (turns.Count == 0)
             return new JsonObject { ["message"] = "No transcript of the person asking was found, so nothing was chunked." };
         var rates = CostRateTable.FromRateRows(await ratesRead.ConfigureAwait(false));
+        var earlierInDay = PromptCosts.Spent(await earlier.ConfigureAwait(false), rates, now);
         string person = turns.Select(turn => turn.Person.Trim()).LastOrDefault(name => name.Length > 0) ?? string.Empty;
 
         using var gate = new SemaphoreSlim(ChunkingComparison.MostCallsAtOnce);
-        var variants = ChunkingComparison.Variants(EvaluationTools.EmbeddedCatalog());
+        var catalog = EvaluationTools.EmbeddedCatalog();
+        var variants = all ? ChunkingComparison.Variants(catalog) : [ChunkingComparison.Live(catalog, await _modelFor(JobModels.Chunk, cancellationToken).ConfigureAwait(false))];
         async Task<IReadOnlyList<ChunkRechunking.PriorTurn>> Before(ChunkingComparison.Turn turn)
             => (await _query(ChunkPadding.BronzeQuery(userId, turn.ConversationId, turn.TranscriptId, new DateTimeOffset(DateTime.SpecifyKind(turn.Said, DateTimeKind.Utc))), cancellationToken).ConfigureAwait(false))
                 .Select(row => new ChunkRechunking.PriorTurn(row.Text("Prompt") ?? string.Empty, row.Text("Response") ?? string.Empty, (row.Time("Timestamp") ?? DateTimeOffset.MinValue).UtcDateTime))
@@ -891,29 +898,33 @@ public sealed class OperationalTools
             return (Turn: turn, ByVariant: await Task.WhenAll(variants.Select(variant => Chunk(variant, turn, before))).ConfigureAwait(false));
         })).ConfigureAwait(false);
 
-        DateTimeOffset now = _now();
         JsonNode? Money(decimal? cost) => cost is { } priced ? JsonValue.Create(Math.Round(priced, 6)) : null;
+        decimal? spent = 0m;
         var totals = variants.Select((variant, index) =>
         {
-            var all = outcomes.Select(outcome => outcome.ByVariant[index]).ToList();
-            long input = all.Sum(one => one.InputTokens), output = all.Sum(one => one.OutputTokens);
+            var byTurn = outcomes.Select(outcome => outcome.ByVariant[index]).ToList();
+            long input = byTurn.Sum(one => one.InputTokens), output = byTurn.Sum(one => one.OutputTokens);
             var cost = ChunkingComparison.Cost(rates, variant.Model, now, input, output);
+            spent += cost;
             return (JsonNode)new JsonObject
             {
                 ["model"] = variant.Name,
-                ["chunks"] = all.Sum(one => one.Chunks.Count),
-                ["noneAnswers"] = all.Sum(one => one.NoneAnswers),
-                ["kinds"] = Kinds(all.SelectMany(one => one.Chunks)),
-                ["failed"] = all.Count(one => one.Error.Length > 0),
+                ["chunks"] = byTurn.Sum(one => one.Chunks.Count),
+                ["noneAnswers"] = byTurn.Sum(one => one.NoneAnswers),
+                ["kinds"] = Kinds(byTurn.SelectMany(one => one.Chunks)),
+                ["failed"] = byTurn.Count(one => one.Error.Length > 0),
                 ["inputTokens"] = input,
                 ["outputTokens"] = output,
-                ["costPerTurn"] = Money(cost is { } priced ? (decimal?)(priced / all.Count) : null),
-                ["secondsPerTurn"] = Math.Round(all.Average(one => one.Milliseconds) / 1000.0, 1),
+                ["costPerTurn"] = Money(cost is { } priced ? (decimal?)(priced / byTurn.Count) : null),
+                ["secondsPerTurn"] = Math.Round(byTurn.Average(one => one.Milliseconds) / 1000.0, 1),
             };
         }).ToArray();
+        var (day, says) = ChunkingComparison.Spent(spent, earlierInDay);
         return new JsonObject
         {
-            ["message"] = $"Compared {turns.Count} transcripts on {variants.Count} models{(unsaved.Count > 0 ? $", with {chunker.Prompt.Name} in words not saved" : string.Empty)}; nothing was written to Chunks",
+            ["message"] = $"Compared {turns.Count} transcripts on {(all ? $"{variants.Count} models" : "the live turn's own model")}{(unsaved.Count > 0 ? $", with {chunker.Prompt.Name} in words not saved" : string.Empty)}; nothing was written to Chunks. {says}",
+            ["spent"] = Money(spent),
+            ["spentInDay"] = Money(day),
             ["models"] = new JsonArray(totals),
             ["turns"] = new JsonArray(outcomes.Select(outcome => (JsonNode)new JsonObject
             {

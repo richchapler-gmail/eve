@@ -214,6 +214,14 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                 type: 'integer'
                 description: 'How many characters of eve\'s own last answer her side is shown before the new one, 0 for none; as a live turn is shown it when left out.'
               }
+              models: {
+                type: 'string'
+                enum: [
+                  'Live'
+                  'All'
+                ]
+                description: 'Live for the model a live turn runs on alone, about a tenth of the cost, or All for the three worth comparing; when left out, Live with unsaved or ownWordsBefore, otherwise All.'
+              }
             }
           }
           DistillChunksRequest: {
