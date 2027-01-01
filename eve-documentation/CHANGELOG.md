@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2027-01-01 · Build 1.2027.101.830 · Memory: Known Number Among New
+### 2027-01-01 · Build 1.2027.101.812 · Memory: Known Number Among New
 
 Queue item q-4750a6a50f, a mend to 1.2027.101.746 found by measuring it live. With one run of numbers Join Names gives the right number with the right name, but a small model writes the known thing's number among the new ones, "3 vigil and 14 vigil", and not as the known one beside them. That was built to join nothing, so names joined to the node they have 9 times of 12, where the two lists that both counted from 1 had given 10.
 No number stands for two things any more, so what such a reply means is plain, and it is read so: the new one is that known thing. Given two known things, it is the first. Two groups that are each the same known thing are one group, where the whole reply was thrown away.
