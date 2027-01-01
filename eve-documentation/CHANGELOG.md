@@ -2,6 +2,15 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2027-01-01 · Build 1.2027.101.907 · Memory: Tables For Bronze Nodes
+
+Queue item q-9c598e00ef, step 3, the first of five changes. The Bronze Node prompt will name the things in what somebody said, and how they join, in place of a dictionary; this makes the tables its rows go to, and nothing else. BronzeNodes holds a row for each thing one side named in one turn, and BronzeEdges a row for each join between two of them; both are fed from the Event Hub by a routing function of their own. Nothing writes to either yet, and nothing reads them but the purge.
+NodeTypes holds the types a node can be, each with what it means, which prompts are offered it, and whether one common word of it is the same thing each time, which is what lets Gold join it with no model asked. A deploy gives the table the nine types it lacks and never writes over a row. Those nine were two lists in the code, and are one now: Silver and Gold still go by the code's, word for word the same, until the next change reads the rows.
+An erase takes a person's rows from both new tables by turn, for one person, for everyone else or for everyone, as do a copy restored from the backup and the scheduled runs' own purge. NodeTypes is kept by a purge, as the prompts are. All three are backed up.
+Found: the item asked for a node's Type by name; the row keeps the TypeId, as eve ruled, so a type can be renamed without older rows losing theirs.
+Left: an erase of a word's vector now asks BronzeNodes too, so in the minutes of this deploy before the tables are made, that one step of an erase would say it failed.
+Diagram check: no box touched. Bronze Node's own box on the Recall Rule Set comes with the change that runs the prompt.
+Substrate: Azure unchanged; Data Explorer three tables, two functions and two update policies more, which buy a side by side look with today's rows and a way back by a switch; code about 90 lines more; tests 1 case more.
 ### 2027-01-01 · Build 1.2027.101.828 · Memory: Known Number Among New
 
 Queue item q-4750a6a50f, a mend to 1.2027.101.746 found by measuring it live. With one run of numbers Join Names gives the right number with the right name, but a small model writes the known thing's number among the new ones, "3 vigil and 14 vigil", and not as the known one beside them. That was built to join nothing, so names joined to the node they have 9 times of 12, where the two lists that both counted from 1 had given 10.

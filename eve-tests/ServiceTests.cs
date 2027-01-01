@@ -2845,6 +2845,8 @@ public sealed class ServiceTests
         Assert.Equal(["ItemId"], Ids("QueueItems"));
         Assert.Empty(Ids("ExcludedWords"));
         Assert.Equal(["TranscriptId"], Ids("Chunks"));
+        Assert.Equal(["TranscriptId"], Ids("BronzeNodes"));
+        Assert.Equal(["TranscriptId"], Ids("BronzeEdges"));
         // Most packed prompts name no turn, so that table is named as out of an erase's reach beside the one that never does.
         Assert.Equal(["TranscriptId"], Ids("PackedPrompts"));
         Assert.Equal(["EntityVectors", "PackedPrompts"], maas.DeployFromGitHub.LoadBackupCopy.TablesNoEraseIsKnownIn);

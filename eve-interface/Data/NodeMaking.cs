@@ -38,10 +38,10 @@ public static class NodeMaking
     // The type of a thing given none that eve knows.
     public const string OtherType = "other";
 
-    public static readonly IReadOnlyList<string> Types = ["person", "animal", "place", "organization", "object", "event", "idea", "amount", OtherType];
+    public static readonly IReadOnlyList<string> Types = NodeTypeTable.First.Select(type => type.Name).ToArray();
 
     // The types that are not one of many of their kind, so the same common word is the same thing each time. Whether two kids or two meetings are one is Join Names' to say.
-    private static readonly HashSet<string> KindsOfThing = new(StringComparer.Ordinal) { "object", "idea", "amount" };
+    private static readonly HashSet<string> KindsOfThing = NodeTypeTable.First.Where(type => type.SameWordSameThing).Select(type => type.Name).ToHashSet(StringComparer.Ordinal);
 
     // Silver's second prompt, asked of the words Judge Words left: only forms of one word are put together, since joining two names of one thing is Gold's.
     public static ModelPrompt GroupWords { get; } = ModelPrompt.Opening("Group Words", "Groups the words that mean the same one thing.", JobModels.SilverNodes,

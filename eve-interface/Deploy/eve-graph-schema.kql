@@ -42,6 +42,51 @@
 	Judged: datetime
 )
 
+// Each thing the Bronze Node prompt names on one side of a turn, a row each, and nothing writes one yet. The highest Write of a side counts, as in Chunks, and a
+// side where nothing was found keeps one row at Position -1, or it would look unread. decision-bronze-nodes-stand-beside-the-dictionaries-rows
+.create-merge table BronzeNodes (
+	UserId: string,
+	TranscriptId: string,
+	Author: string,
+	Position: int,
+	NodeId: string,
+	Words: string,
+	TypeId: string,
+	Model: string,
+	Created: datetime,
+	Write: long
+)
+
+// Each join between two of them, both ends of the same side and Write. Type is the verb without its "not", which is Denied, so "owns" finds both.
+.create-merge table BronzeEdges (
+	UserId: string,
+	TranscriptId: string,
+	Author: string,
+	Position: int,
+	SourceId: string,
+	Type: string,
+	TargetId: string,
+	Kind: string,
+	Denied: bool,
+	Model: string,
+	Created: datetime,
+	Write: long
+)
+
+// The types a node can be. A change is a new row and a TypeId's newest SavedAt counts; rows elsewhere keep the TypeId, so a type can be renamed.
+.create-merge table NodeTypes (
+	TypeId: string,
+	Name: string,
+	Means: string,
+	SameWordSameThing: bool,
+	OfferedTo: dynamic,
+	Position: int,
+	Retired: bool,
+	SavedAt: datetime,
+	SavedBy: string,
+	Because: string
+)
+
 // Silver nodes: one thing, its word's forms together, said in one turn, or in the few make_silver_nodes was given, with all behind it; a SilverNodeId's newest Made is its current version. Its vector is
 // EntityVectors' for its Words. Written by follow_bronze, or by hand: decision-silver-and-gold-nodes-are-versions-with-their-whole-lineage
 .create-merge table SilverNodes (
@@ -1024,6 +1069,9 @@ Heuristics
 // What each table is for, in the words the Tables tab on Documentation shows; a table made without one fails a test.
 .alter table Nodes docstring "One row per noun or place occurrence, linked to its turn and speaker."
 .alter table NodeVerdicts docstring "Silver's verdicts: whether each word read where it was said was a thing there, and why not."
+.alter table BronzeNodes docstring "Bronze nodes: each thing a prompt named on one side of a turn, a row each, the highest Write of that side current."
+.alter table BronzeEdges docstring "Bronze edges: each join a prompt found between two of a turn's Bronze nodes, as it was said, a row each."
+.alter table NodeTypes docstring "The types a node can be and what each means, a row per save, the newest in force."
 .alter table SilverNodes docstring "Silver nodes: one thing said in one turn, or in a few taken together by hand, the forms of its word together, a version a row, the newest current."
 .alter table GoldNodes docstring "Gold nodes: the thing itself, every name for it joined, made from Silver nodes, a version a row, the newest current."
 .alter table PromptSteps docstring "What each prompt did to a turn's memories and words, a step a row in the order they ran."
