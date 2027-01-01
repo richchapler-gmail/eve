@@ -2,6 +2,17 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-31 · Build 1.2026.1231.1922 · Deploy: Line Waits For Nothing
+
+Queue items q-e6a326a08b and q-a04c5f93ca, both in the line that puts finished changes live. On December 30 it stood 25 minutes behind a build of main that was never coming: it had asked for the build a moment before GitHub moved main, so the build ran on the commit before and none of the new one existed.
+The line now asks for main's build and deploy once GitHub itself gives the new commit as main's. Should one still show no run of that commit after three minutes, it is asked for once more, and after three more it is said and no longer waited for. An answer that can't be read is not taken for a missing run, and nothing is asked for once main has moved on.
+The item named the ten minutes the line gives a deploy it started by hand. Three is what it gives GitHub to start one, and a run that was asked for shows within seconds, so three is used.
+The second: when GitHub turns a push away because merging main would make a new version of a workflow, which the line may not write, the line said the branch had moved and nobody was told. It now says main must be brought in by a worker and marks the change back to its worker, as it marks a conflict. The line's own rights are as they were.
+It stands on builds 1.2026.1231.1904 and 1.2026.1231.1809, each finished before it could be read or put in line, and carries both in.
+Not seen: either one on the real line. tools/check-level-branches.sh plays both, six cases more.
+Diagram check: no box draws the line, so none was touched.
+Substrate: Azure unchanged; Data Explorer unchanged; code 40 lines more, 16 of them checks; tests unchanged, and the line's own checks 6 cases more.
+
 ### 2026-12-31 · Build 1.2026.1231.1904 · Memory: Mends Tried Before Live
 
 Queue item q-d7bc679315, the first step of mending Bronze Padding. Since Bronze reads the turn before, a short answer of eve's that follows a long one sometimes has the long one's lines kept as if she said them again. One turn does it every time it is asked, and nothing could try a mend on it: try_prompts hears words alone, and compare_chunking_models, which shows the turn before, took no words of its own.
