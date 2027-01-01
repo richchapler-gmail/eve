@@ -2,6 +2,17 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2027-01-01 · Build 1.2027.101.1203 · Memory: Silver Reads Prompt's Names
+
+Queue item q-9c598e00ef, step 3, the fourth of five changes. What the Bronze Node prompt names in a turn can be read now, and it is off. A new switch under Settings, Packing, Bronze Nodes From The Prompt, has Silver, recall, the graph and the lists made from it go by those names for each side of a turn the prompt has read, and by the dictionaries' words for every other. Off, every query is sent as it was, but for one more setting read with recall's others.
+Where nodes are read from is one rule, BronzeRows, which everyone who reads Nodes or Edges asks. A side's highest writing counts, a side where the prompt found nothing has no words at all, and what was denied is drawn as it was said, so "not owns" is never "owns".
+A node finds its memories by the one rule written with the change before, BronzeNodeMaking.ChunksOf, in Silver, in a node's history and in recall's query alike: those that say its name, or else those that say the most of its words. The sentence shown behind a node is found the same way, and is all that was said where nothing says a word of it.
+Silver waits for the prompt's names before it is made, and for the dictionaries' words if they never land. Judge Words is not asked about a name the prompt gave, since the prompt read the sentence already.
+Each name the prompt gives gets its vector as it lands, whether or not anything reads it, so what is named before the switch is on is found once it is.
+Left: recall still takes a prompt's own words from the dictionaries before it looks for nodes; matching them to the names there are, and the twenty prompts set side by side, are step 4's last part. The badge on the graph is the type's with the page, change 5. A join said as a question is drawn as any other, as it is today.
+Diagram check: the Medallion lane's Nodes box says who reads the prompt's names and when; Bronze Node, Silver Node and the matching of nodes on the Recall Rule Set do what they did while the switch is off.
+Substrate: Azure unchanged, one field more on a tool; Data Explorer unchanged; code about 250 lines more, which buy one place that says where nodes come from and a way back by a switch; tests 11 cases more, and the try reads made-up turns and one of its own by the prompt's names.
+
 ### 2027-01-01 · Build 1.2027.101.1116 · Memory: Bronze Nodes When On
 
 Queue item q-9c598e00ef, step 3, the third of five changes. The Bronze Node prompt can be run now, and it is off. Turned on by its switch under Prompts, it is asked about what somebody said as the turn lands, beside Real-Time Chunk, and the things it names and how they join are kept in BronzeNodes and BronzeEdges, with what the prompt did in PromptSteps. Nothing reads those rows yet: the graph, recall, Silver and Gold go by the dictionaries' words as before.

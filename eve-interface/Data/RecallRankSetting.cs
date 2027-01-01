@@ -34,6 +34,11 @@ public sealed class RecallRankSetting
         "bronzeNodeReadsEve", "Bronze Node reading eve", 0.0, 0.0, 1.0,
         "One has the Bronze Node prompt, while it is in use, name the things in what eve answered as well as in what was said to her; zero leaves hers to the dictionary.", HeuristicStages.Chunk, whole: true);
 
+    // Whether everyone who reads Bronze nodes reads the prompt's where it has any. decision-bronze-nodes-stand-beside-the-dictionaries-rows
+    public static RecallRankSetting BronzeNodesFromPrompt { get; } = new(
+        "bronzeNodesFromPrompt", "Bronze nodes from the prompt", 0.0, 0.0, 1.0,
+        "One has recall, the graph and Silver go by the things the Bronze Node prompt named, in every turn it has read, and by the dictionary's words in the rest; zero goes by the dictionary's alone.", whole: true);
+
     // Whether what is said is kept before it is answered: a row like the others, so turning it off is no deploy. decision-a-prompt-is-kept-the-moment-it-is-said
     public static RecallRankSetting PromptKept { get; } = new(
         "promptKeptAtOnce", "keeping a prompt at once", 0.0, 0.0, 1.0,

@@ -22,7 +22,7 @@ public static class NodeJudging
     // A word the tagged corpora use as another part at least once in this many times is read; below it, as with dog the verb, it passes unread.
     public const int OtherOnceIn = 20;
     private const int LongestSaying = 240;
-    private const int MostSayings = 3;
+    public const int MostSayings = 3;
 
     // Why a word was no thing, the only reasons a verdict may give, so nothing a turn says can write one of its own.
     public static readonly IReadOnlyList<string> Reasons = ["action", "description", "filler", "part"];
@@ -92,11 +92,13 @@ public static class NodeJudging
 
     private static string Quoted(IReadOnlyList<string> values) => string.Join(", ", values.Select(KustoText.Quote));
 
+    public static IReadOnlyList<string> Sentences(string text) => Regex.Split(text, @"(?<=[.!?])\s+|[\r\n]+").Select(sentence => sentence.Trim()).Where(sentence => sentence.Length > 0).ToList();
+
     // The sentences of a turn that hold the word, a long one cut to the words around it; empty where the turn does not hold it as written.
     public static string Saying(string text, string word)
     {
         var whole = new Regex($@"(?<![\p{{L}}\p{{N}}]){Regex.Escape(word)}(?![\p{{L}}\p{{N}}])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        return string.Join(" / ", Regex.Split(text, @"(?<=[.!?])\s+|[\r\n]+").Select(sentence => (Sentence: sentence.Trim(), Found: whole.Match(sentence.Trim()))).Where(each => each.Found.Success)
+        return string.Join(" / ", Sentences(text).Select(sentence => (Sentence: sentence, Found: whole.Match(sentence))).Where(each => each.Found.Success)
             .Select(each =>
             {
                 int start = Math.Max(0, Math.Min(each.Found.Index - LongestSaying / 2, each.Sentence.Length - LongestSaying));

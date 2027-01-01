@@ -1135,6 +1135,22 @@ public sealed class EnrichFunctionTests
         Assert.InRange(Unfolded(maas.Data.NodeRecall.MatchedQuery(asked, "ash")), 1, 90);
     }
 
+    // With the prompt's names read, both reads go by them, a node no memory names is looked for by its own words, and the search is still short once unfolded. Off, neither read knows of them.
+    [Fact]
+    public void The_search_goes_by_the_prompts_names_once_they_are_read()
+    {
+        var off = Asked(0.7, "hand pictures", "lake");
+        var on = off with { Rows = new maas.Data.BronzeRows(true, "ash", "Alex Lee") };
+        string Search(maas.Data.NodeRecall.Asked asked) => maas.Data.ChunkRecall.Pile([[0.1, -0.2]], "ash", "current", maas.Data.NodeRecall.PageRules, Matched(asked));
+
+        Assert.All([maas.Data.NodeRecall.MatchedQuery(off, "ash"), Search(off)], query => { Assert.DoesNotContain("BronzeNodes", query.Replace("BronzeNodeIds", "", StringComparison.Ordinal), StringComparison.Ordinal); Assert.DoesNotContain("OwnWords", query, StringComparison.Ordinal); });
+        Assert.All([maas.Data.NodeRecall.MatchedQuery(on, "ash"), Search(on)], query => { Assert.Contains("(BronzeNodes | where UserId == \"ash\"", query, StringComparison.Ordinal); Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(query)); });
+        Assert.Contains("\"hand pictures\", 0, \"hand\", \"hand pictures\", 0, \"hands\"", Search(on), StringComparison.Ordinal);
+        Assert.Contains("\"hand pictures\", 1, \"picture\"", Search(on), StringComparison.Ordinal);
+        Assert.InRange(Unfolded(Search(on)), 1, 600);
+        Assert.InRange(Unfolded(maas.Data.NodeRecall.MatchedQuery(on, "ash")), 1, 120);
+    }
+
     private static int Unfolded(string query)
     {
         var sizes = new Dictionary<string, int>(StringComparer.Ordinal);

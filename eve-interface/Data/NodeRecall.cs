@@ -49,6 +49,9 @@ public static class NodeRecall
         // The words of each child a prompt was split into, by their places in Words; none for a prompt that is its own only child.
         public IReadOnlyList<IReadOnlyList<int>> Children { get; init; } = [];
 
+        // Where the Bronze nodes are read from.
+        public BronzeRows Rows { get; init; } = BronzeRows.Dictionaries;
+
         // Each word goes to every child that says it; one no child says, as a word mended after the split may be, goes to them all, so none is lost.
         public Asked Split(IReadOnlyList<string> children)
         {
@@ -86,7 +89,7 @@ public static class NodeRecall
         [
             string.Join("\n", asked.Words.Select((word, index) => $"let WordVector{index + 1} = dynamic({word.Vector});")),
             $"let OwnTurns = materialize({OwnTurns(userId)});",
-            $"let BronzeNodes = materialize({EveTables.Nodes} | where TranscriptId in (OwnTurns){NodeJudging.StandingWords}",
+            $"let SaidNodes = materialize({asked.Rows.Nodes(theirs: "TranscriptId in (OwnTurns)")}{NodeJudging.StandingWords}",
             $"{InOneTurn});",
             $"let GoldNow = materialize({EveTables.GoldNodes} | where UserId == {KustoText.Quote(userId)} | summarize arg_max(Made, IsCurrent, Words, BronzeNodeIds, SilverNodeIds) by GoldNodeId | where IsCurrent);",
             // A Silver node a Gold one holds is that Gold's own: it goes by the Gold's name, in Home, and brings it the word it was said by, in Behind. Gold holds all its Silver does, since nothing is added to a kept Silver node.
@@ -94,7 +97,7 @@ public static class NodeRecall
             $"  ({EveTables.SilverNodes} | where UserId == {KustoText.Quote(userId)} | summarize arg_max(Made, IsCurrent, Words, BronzeNodeIds) by SilverNodeId | where IsCurrent",
             "  | lookup kind=leftouter (GoldNow | mv-expand SilverNodeId = SilverNodeIds to typeof(string) | summarize Held = take_any(Words) by SilverNodeId) on SilverNodeId",
             "  | project Tier = iff(isempty(Held), 1, 0), Home = iff(isempty(Held), Words, Held), Behind = iff(isempty(Held), \"\", Words), Words, BronzeNodeIds));",
-            "let NodeWords = materialize(union (BronzeNodes | distinct Words), (BetterNodes | distinct Words) | distinct Words);",
+            "let NodeWords = materialize(union (SaidNodes | distinct Words), (BetterNodes | distinct Words) | distinct Words);",
             $"let Near = materialize({EveTables.EntityVectors} | where Entity in (NodeWords)",
             $"| project Entity, {string.Join(", ", Numbers(asked).Select(at => $"W{at} = round(coalesce(series_cosine_similarity(Embedding, WordVector{at}), 0.0), 4)"))}",
             $"| summarize {string.Join(", ", Numbers(asked).Select(at => $"W{at} = max(W{at})"))} by Entity);",
@@ -109,7 +112,7 @@ public static class NodeRecall
             [
                 .. NodeLets(asked, userId),
                 // Each node with the sayings it stands on, in one read since the closeness is worked out again wherever it is named. What eve said is keyed by her side, which no better node is made from.
-                $"union (BronzeNodes | project Words, Home = Words, NodeTier = 2, Behind = \"\", Keys = pack_array(strcat(TranscriptId, iff(Theirs, \"|{TranscriptLanes.UserAuthor}|\", \"|{TranscriptLanes.EveAuthor}|\"), Words))),",
+                $"union (SaidNodes | project Words, Home = Words, NodeTier = 2, Behind = \"\", Keys = pack_array(strcat(TranscriptId, iff(Theirs, \"|{TranscriptLanes.UserAuthor}|\", \"|{TranscriptLanes.EveAuthor}|\"), Words))),",
                 "  (BetterNodes | project Words, Home, NodeTier = Tier, Behind, Keys = BronzeNodeIds)",
                 $"| lookup kind=leftouter Near on $left.Words == $right.Entity | where NodeTier < 2 or {close} | mv-expand Key = Keys to typeof(string)",
                 // A better node is as close as the closest word it goes by, its Silver's among them, so one renamed is still found by what it was called.
@@ -152,9 +155,10 @@ public static class NodeRecall
         bool children = matches.Asked.Children.Count > 0;
         return
         [
+            .. matches.Asked.Rows.ByPrompt ? [OwnWordsLet(names.Where(name => name.Rank == 2).Select(name => name.Node), matches.Asked.Rows.Person)] : (string[])[],
             .. children ? [$"let Matched = datatable(Words: string, NodeTier: int{string.Concat(matches.Asked.Children.Select((_, child) => $", C{child + 1}: long"))})[{string.Join(", ", names.Select(name => $"{KustoText.Quote(name.Node)}, {name.Rank.ToString(CultureInfo.InvariantCulture)}{string.Concat(name.Children.Select(close => close ? ", 1" : ", 0"))}"))}];"] : (string[])[],
             // In one read: a better node's row for each chunk it leads to, and one for each saying it was made from, which cancels the Bronze row of that saying.
-            $"let {LedNodes} = materialize(union ({EveTables.Nodes} | where NodeId in ({named}) and TranscriptId in (({OwnTurns(userId)})){ExcludedWordsTable.LeaveOut("NodeId")}",
+            $"let {LedNodes} = materialize(union ({matches.Asked.Rows.Nodes(which: $"NodeId in ({named})", theirs: $"TranscriptId in (({OwnTurns(userId)}))")}{ExcludedWordsTable.LeaveOut("NodeId")}",
             $"  | project Words = NodeId, NodeTier = 2, TranscriptId, {TheirSide}, Key = \"\", Taken = false),",
             $"  (union {Current(EveTables.GoldNodes, "GoldNodeId", 0, userId, $" and Words in ({named})")}, {Current(EveTables.SilverNodes, "SilverNodeId", 1, userId, $" and Words in ({named})")}",
             "  | mv-expand Key = array_concat(ChunkIds, BronzeNodeIds) to typeof(string)",
@@ -162,6 +166,25 @@ public static class NodeRecall
             $"  | summarize Takes = countif(Taken) by Words, NodeTier, TranscriptId, Theirs, Key | where Takes == 0 and strcat(NodeTier, \"|\", Words) in ({tiered}){(children ? " | join kind=inner Matched on Words, NodeTier" : string.Empty)});",
         ];
     }
+
+    // The words each matched Bronze node is looked for by where no memory of its turn says its name, in every form, by BronzeNodeMaking's rule.
+    private static string OwnWordsLet(IEnumerable<string> nodes, string person)
+        => $"let OwnWords = datatable(Words: string, Place: int, Form: string)[{string.Join(", ", nodes.Distinct(StringComparer.Ordinal).SelectMany(node => BronzeNodeMaking.OwnWords(node, person).SelectMany((forms, place) => forms.Select(form => $"{KustoText.Quote(node)}, {place.ToString(CultureInfo.InvariantCulture)}, {KustoText.Quote(form)}"))))}];";
+
+    // Which memories of its turn a Bronze node leads to: those that say its name, and while the prompt's names are read, where none does, those that say the most of its own words, as BronzeNodeMaking.ChunksOf has it.
+    private static string[] SayingIt(Asked asked)
+        => !asked.Rows.ByPrompt ? [$" | where Chunk has Words | project Words, NodeTier, Key{Flags(asked)}),"]
+            :
+            [
+                string.Empty,
+                "    | lookup kind=leftouter OwnWords on Words",
+                $"    | summarize Named = countif(Chunk has Words), Held = count_distinctif(Place, isnotempty(Form) and Chunk has Form) by Words, NodeTier, TranscriptId, Theirs, Key{Flags(asked)}",
+                $"    | extend Held = iff(Named > 0, {NamedWhole}, Held) | where Held > 0 | sort by Words asc, TranscriptId asc, Theirs asc, Held desc",
+                $"    | extend Nearest = row_rank_dense(Held, Words != prev(Words) or TranscriptId != prev(TranscriptId) or Theirs != prev(Theirs)) | where Nearest == 1 | project Words, NodeTier, Key{Flags(asked)}),",
+            ];
+
+    // More words than any name has, so a memory that says the name whole comes before one that says its words.
+    private const string NamedWhole = "1000";
 
     private static string Bar(Asked asked) => asked.Bar.ToString("0.####", CultureInfo.InvariantCulture);
 
@@ -186,7 +209,7 @@ public static class NodeRecall
         [
             // What silver called no thing leads nowhere, and is left out here since the nodes led to are planned again at each of their dozen uses.
             $"let Leads = materialize(union (Bronze | project Key = tostring(Evidence[0]), TranscriptId = tostring(TurnIds[0]), Chunk | extend Theirs = tostring(split(Key, \"|\")[1]) == \"{TranscriptLanes.UserSummaryAuthor}\"",
-            $"    | join kind=inner ({LedNodes} | where NodeTier == 2 {NodeJudging.LeaveOutSaid("Words")}) on TranscriptId, Theirs | where Chunk has Words | project Words, NodeTier, Key{Flags(asked)}),",
+            string.Join("\n", SayingIt(asked).Select((line, at) => at == 0 ? $"    | join kind=inner ({LedNodes} | where NodeTier == 2 {NodeJudging.LeaveOutSaid("Words")}) on TranscriptId, Theirs{line}" : line)),
             $"  ({LedNodes} | where NodeTier < 2 | project Words, NodeTier, Key{Flags(asked)}) | distinct Words, NodeTier, Key{Flags(asked)});",
             // By its place in the read too, since two memories can be alike to the letter and both were scored.
             $"let {Led} = materialize(union Bronze, Refined | serialize Place = row_number()",
@@ -283,7 +306,7 @@ public static class NodeRecall
         => string.Join("\n",
             [
                 .. NodeLets(asked, userId),
-                "let AllNodes = materialize(union (BronzeNodes | distinct Words | extend Home = Words, Tier = 2), (BetterNodes | distinct Words, Home, Tier) | join kind=inner Near on $left.Words == $right.Entity",
+                "let AllNodes = materialize(union (SaidNodes | distinct Words | extend Home = Words, Tier = 2), (BetterNodes | distinct Words, Home, Tier) | join kind=inner Near on $left.Words == $right.Entity",
                 $"| summarize {string.Join(", ", Numbers(asked).Select(at => $"W{at} = max(W{at})"))} by Words = Home, Tier);",
                 "union",
                 string.Join(",\n", Numbers(asked).Select(at =>

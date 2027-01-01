@@ -34,7 +34,11 @@ public static class SilverMaking
     public static readonly TimeSpan LongestByHand = TimeSpan.FromSeconds(150);
 
     // A turn whose Bronze was just kept, as embed_turn hands it on.
-    public sealed record Landed(string UserId, string TranscriptId, string ConversationId, DateTimeOffset Said, string Prompt, string Response, IReadOnlyList<Bronze> Bronze);
+    public sealed record Landed(string UserId, string TranscriptId, string ConversationId, DateTimeOffset Said, string Prompt, string Response, IReadOnlyList<Bronze> Bronze)
+    {
+        // Whether the Bronze Node prompt read the person's side, so its names are waited for.
+        public bool Named { get; init; }
+    }
 
     // The record for a turn, null when it kept no Bronze that Silver reads: what was not meant word for word is kept and never remembered.
     public static Landed? LandedOf(string userId, string transcriptId, string conversationId, DateTimeOffset said, string prompt, string response, IReadOnlyList<ChunkRecord> chunks)

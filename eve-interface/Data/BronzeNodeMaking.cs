@@ -14,7 +14,10 @@ public static class BronzeNodeMaking
     // The Position of the one row a side leaves when nothing was found in it, or it would look unread.
     public const int NothingFound = -1;
 
-    private const string NodeWord = "node", EdgeWord = "edge", NotWord = "not ";
+    // What stands before a verb that was denied.
+    public const string NotWord = "not ";
+
+    private const string NodeWord = "node", EdgeWord = "edge";
     private const int ShortestWord = 4;
     private const int LongestShown = 200;
 
@@ -119,9 +122,24 @@ public static class BronzeNodeMaking
         var said = Enumerable.Range(0, chunks.Count).Where(at => NodeJudging.Saying(chunks[at], name).Length > 0).ToList();
         if (said.Count > 0)
             return said;
-        var own = WordsIn(name).Where(word => word.Length >= ShortestWord).Except(Talking(person), StringComparer.Ordinal).ToList();
-        var held = chunks.Select(WordsIn).Select(words => own.Count(word => words.Any(each => PluralForms.Same(each, word)))).ToList();
+        var own = OwnWords(name, person);
+        var held = chunks.Select(chunk => WordsIn(chunk).ToHashSet(StringComparer.Ordinal)).Select(words => own.Count(forms => forms.Any(words.Contains))).ToList();
         int most = held.DefaultIfEmpty(0).Max();
         return most == 0 ? [] : Enumerable.Range(0, chunks.Count).Where(at => held[at] == most).ToList();
+    }
+
+    // The words of its own a thing is looked for by when nothing says its name, each in every form it may be said in; recall's query goes by these same ones.
+    public static IReadOnlyList<IReadOnlyList<string>> OwnWords(string name, string person)
+        => WordsIn(name).Where(word => word.Length >= ShortestWord).Except(Talking(person), StringComparer.Ordinal)
+            .Select(word => (IReadOnlyList<string>)PluralForms.SingularsOf(word).Concat(PluralForms.PluralsOf(word)).Prepend(word).Distinct(StringComparer.Ordinal).ToList()).ToList();
+
+    // Where a thing was said, found as its memories are; where nothing says even a word of it, all that was said.
+    public static string SayingOf(string name, string text, string person)
+    {
+        if (NodeJudging.Saying(text, name) is { Length: > 0 } said)
+            return said;
+        var sentences = NodeJudging.Sentences(text);
+        var found = ChunksOf(name, sentences, person).Take(NodeJudging.MostSayings).Select(at => Short(sentences[at])).ToList();
+        return found.Count > 0 ? string.Join(" / ", found) : Short(text);
     }
 }

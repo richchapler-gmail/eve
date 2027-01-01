@@ -33,6 +33,8 @@ public sealed class OperationalTools
     // The prompts in force, so a comparison asks what a live turn is asked.
     private readonly Func<CancellationToken, Task<IReadOnlyList<PromptTable.Version>>> _prompts;
     private readonly Func<CancellationToken, Task<ModelPrompt>> _judgePrompt;
+    // Whether the graph is drawn from what the Bronze Node prompt named.
+    private readonly Func<CancellationToken, Task<bool>> _byPrompt;
     // The field a failed Re-Chunk names its reason in.
     private const string RechunkFailure = "failure";
     private readonly Func<string, string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>> _compare;
@@ -52,8 +54,10 @@ public sealed class OperationalTools
         Func<CancellationToken, Task<(IReadOnlyList<JobRun> Runs, string? Error)>>? readRuns = null,
         Func<string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>>? judgeNodes = null,
         Func<IReadOnlyList<byte[]>, CancellationToken, Task<bool>>? sendWhole = null, SilverTools? silver = null, Func<CancellationToken, Task<IReadOnlyList<PromptTable.Version>>>? prompts = null,
-        Func<CancellationToken, Task<ModelPrompt>>? judgePrompt = null)
+        Func<CancellationToken, Task<ModelPrompt>>? judgePrompt = null,
+        Func<CancellationToken, Task<bool>>? byPrompt = null)
     {
+        _byPrompt = byPrompt ?? (static _ => Task.FromResult(false));
         _prompts = prompts ?? (static _ => Task.FromResult<IReadOnlyList<PromptTable.Version>>([]));
         _judgePrompt = judgePrompt ?? (static _ => Task.FromResult(NodeJudging.Instruction));
         _silver = silver;
@@ -188,7 +192,7 @@ public sealed class OperationalTools
         var name = ReadPersonNameAsync(userId, cancellationToken);
         try
         {
-            var read = GraphKinds.Read(await _query(GraphKinds.Query(userId), cancellationToken).ConfigureAwait(false));
+            var read = GraphKinds.Read(await _query(GraphKinds.Query(userId, await BronzeAsync(userId, cancellationToken).ConfigureAwait(false)), cancellationToken).ConfigureAwait(false));
             string? person = await name.ConfigureAwait(false);
             return (GraphKinds.WithPerson(read, person), person);
         }
@@ -238,6 +242,7 @@ public sealed class OperationalTools
         var photos = ReadPhotosAsync(userId, cancellationToken);
         var (kinds, person) = await ReadKindsAsync(userId, cancellationToken).ConfigureAwait(false);
         var joined = PluralForms.Joined(kinds);
+        var bronze = await BronzeAsync(userId, cancellationToken).ConfigureAwait(false);
         var (nodes, trails) = await ReadGraphAsync(userId, joined, cancellationToken).ConfigureAwait(false);
         var snapshot = nodes.ToGraphSnapshot(trails);
         var (newest, held) = await photos.ConfigureAwait(false);
@@ -253,28 +258,31 @@ public sealed class OperationalTools
                 summary = new GraphNodeSummary(endpoint.Id, endpoint.Turns, endpoint.Occurrences, endpoint.FirstSeen, endpoint.LastSeen, endpoint.Provenance.Author) { Tier = endpoint.Tier };
             if (summary is null)
                 return new JsonObject { ["message"] = "That node is no longer in the last snapshot. Refresh to read again." };
-            var turns = await new GraphNodesReader(_text, userIds: [userId], joined: joined).ReadNodeTurnsAsync(summary.Name, nodes.WordsOf(summary.Name), cancellationToken).ConfigureAwait(false);
+            var turns = await new GraphNodesReader(_text, nodesTable: bronze.Nodes(), userIds: [userId], joined: joined).ReadNodeTurnsAsync(summary.Name, nodes.WordsOf(summary.Name), cancellationToken).ConfigureAwait(false);
             var detail = GraphNodeDetails.ForNode(summary, turns, GraphDrawing.Time, snapshot.Edges);
-            detail = await WithOriginsAsync(detail, MemoryOriginReader.ForNodeQuery(nodes.WordsOf(summary.Name)), cancellationToken).ConfigureAwait(false);
+            detail = await WithOriginsAsync(detail, MemoryOriginReader.ForNodeQuery(nodes.WordsOf(summary.Name), bronze.Nodes()), cancellationToken).ConfigureAwait(false);
             return GraphDrawing.Detail(detail with { Rows = [.. detail.Rows, .. GraphPhotos.Showing(drawn, summary.Name)] });
         }
         if (snapshot.Edges.FirstOrDefault(candidate => string.Equals(candidate.Id, edge, StringComparison.Ordinal)) is not { } found)
             return new JsonObject { ["message"] = "That edge is no longer in the last snapshot. Refresh to read again." };
         var (sourceWords, targetWords) = (nodes.WordsOf(found.SourceNodeId), nodes.WordsOf(found.TargetNodeId));
-        var occurrences = await new GraphTrailsReader(_text, transcriptsTable: EveTables.Transcripts, userIds: [userId], joined: joined)
+        var occurrences = await new GraphTrailsReader(_text, bronze.Edges(), EveTables.Transcripts, [userId], joined)
             .ReadTrailOccurrencesAsync(found.SourceNodeId, found.TargetNodeId, sourceWords, targetWords, cancellationToken).ConfigureAwait(false);
         var authors = string.Equals(found.Provenance.Author, GraphNodeAuthors.Both, StringComparison.Ordinal)
             ? new[] { GraphNodeAuthors.User, GraphNodeAuthors.Eve }
             : new[] { GraphNodeAuthors.Normalize(found.Provenance.Author) };
         var trail = new GraphTrailSummary(found.SourceNodeId, found.TargetNodeId, found.EdgeType, found.Weight, authors, [], found.LastSeen);
         return GraphDrawing.Detail(await WithOriginsAsync(GraphTrailDetails.ForTrail(trail, occurrences),
-            MemoryOriginReader.ForEdgeQuery(sourceWords, targetWords), cancellationToken).ConfigureAwait(false));
+            MemoryOriginReader.ForEdgeQuery(sourceWords, targetWords, bronze.Edges()), cancellationToken).ConfigureAwait(false));
     }
+
+    private async Task<BronzeRows> BronzeAsync(string userId, CancellationToken cancellationToken) => new(await _byPrompt(cancellationToken).ConfigureAwait(false), userId);
 
     private async Task<(GraphNodesSnapshot Nodes, GraphEdgesSnapshot Trails)> ReadGraphAsync(string userId, IReadOnlyDictionary<string, string> joined, CancellationToken cancellationToken)
     {
-        var nodes = new GraphNodesReader(_text, userIds: [userId], joined: joined).ReadSnapshotAsync(cancellationToken);
-        var trails = new GraphTrailsReader(_text, transcriptsTable: EveTables.Transcripts, userIds: [userId], joined: joined).ReadSnapshotAsync(cancellationToken);
+        var bronze = await BronzeAsync(userId, cancellationToken).ConfigureAwait(false);
+        var nodes = new GraphNodesReader(_text, nodesTable: bronze.Nodes(), userIds: [userId], joined: joined).ReadSnapshotAsync(cancellationToken);
+        var trails = new GraphTrailsReader(_text, bronze.Edges(), EveTables.Transcripts, [userId], joined).ReadSnapshotAsync(cancellationToken);
         return (await nodes.ConfigureAwait(false), await trails.ConfigureAwait(false));
     }
 
@@ -1077,9 +1085,10 @@ public sealed class OperationalTools
 
     public async Task<JsonNode?> GetGraphAsync(JsonObject body, CancellationToken cancellationToken)
     {
-        var answer = OperationalAnswer.Rows(await _query(OperationalAnswer.NodesQuery(body), cancellationToken).ConfigureAwait(false),
+        var bronze = await BronzeAsync(string.Empty, cancellationToken).ConfigureAwait(false);
+        var answer = OperationalAnswer.Rows(await _query(OperationalAnswer.NodesQuery(body, bronze), cancellationToken).ConfigureAwait(false),
             OperationalAnswer.Page(body), OperationalAnswer.NodeColumns, ["Last"]);
-        string? edges = OperationalAnswer.EdgesQuery(body);
+        string? edges = OperationalAnswer.EdgesQuery(body, bronze);
         if (edges is not null)
             answer["edges"] = OperationalAnswer.Rows(await _query(edges, cancellationToken).ConfigureAwait(false), 0, OperationalAnswer.EdgeColumns, [])["rows"]!.DeepClone();
         return answer;
