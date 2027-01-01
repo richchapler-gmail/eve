@@ -467,8 +467,10 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
         const host = document.createElement('div');
         host.className = 'flow-view'; host.style.cssText = 'position: fixed; inset: 0; height: 600px';
         document.body.appendChild(host);
-        const open = () => { host.querySelectorAll('.flow-dropped').forEach(each => { each.open = true; }); return new Promise(resolve => setTimeout(resolve, 120)); };
-        const lines = () => flowShown.links.filter(link => !link.inside).map(link => link.from + ' > ' + link.to), settled = () => new Promise(resolve => setTimeout(resolve, 60));
+        // The page draws its lines again a frame after what it hears, so each wait ends on a frame, and an opening one only once every line is there: a fixed time was too short on a slow machine.
+        const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+        const open = async () => { host.querySelectorAll('.flow-dropped').forEach(each => { each.open = true; }); for (const until = performance.now() + 5000; drawn() !== lines().length && performance.now() < until;) await frame(); };
+        const lines = () => flowShown.links.filter(link => !link.inside).map(link => link.from + ' > ' + link.to), settled = () => new Promise(resolve => setTimeout(resolve, 60)).then(frame);
         const names = () => [...host.querySelectorAll('.flow-name')].map(name => name.textContent), drawn = () => host.querySelectorAll('.flow-line:not(.tail)').length, pills = () => [...host.querySelectorAll('.tpill.lit .words')].map(words => words.textContent);
         const wrong = () => [...host.querySelectorAll('.flow-line')].filter(line => /NaN|undefined/.test(line.getAttribute('d'))).length;
         const feet = () => [...host.querySelectorAll('.flow-box')].map(box => { const foot = box.querySelector('.flow-foot'); return box.dataset.box + ': ' + (!foot ? 'none' : foot.textContent + (foot.classList.contains('joined') ? ' <' : '') + (foot.classList.contains('joins') ? ' >' : '')); });

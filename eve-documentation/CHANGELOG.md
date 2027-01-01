@@ -10,6 +10,12 @@ Words that only an older writing of a turn held are no memory any more, so a thu
 Found: of 48 Silver drawn from eight pages across the whole list, the places named still hold the right line in 47, and one could not be told. So it is rare, and it is a count of a sample, since no tool tells when each line was written.
 Diagram check: no box touched; the thumb has none yet.
 Substrate: Azure and Data Explorer unchanged; code about 70 lines more, most of them the made-up memories the try puts a thumb on; tests 8 cases more.
+### 2027-01-01 · Build 1.2027.101.1250 · Testing: Wait For Lines
+
+Queue item q-14811ed904. TheSpikeLeadsAWordThroughToTheAnswer, the page test that reads the recall drawing, found 7 links and 6 lines three times today on GitHub's machine, and held a finished change that touches no page. The page draws its lines again a frame after a closed part is opened, and the test counted them after a fixed 120 milliseconds.
+It waits now until every line is there, five seconds at most, and each of its other waits on that drawing ends on a frame, so a redraw asked for before is done. Holding the page's redraw back by 200 milliseconds made the old wait fail the same way, 7 and 6, and the new one pass; with four at a time on a busy machine it passed 25 of 25.
+Diagram check: no box is touched.
+Substrate: Azure unchanged; Data Explorer unchanged; code unchanged; tests the same number, two lines more.
 
 ### 2027-01-01 · Build 1.2027.101.1116 · Memory: Bronze Nodes When On
 
