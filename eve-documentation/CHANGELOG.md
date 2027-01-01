@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2027-01-01 · Build 1.2027.101.800 · Memory: Gold Takes Silver
+### 2027-01-01 · Build 1.2027.101.734 · Memory: Gold Takes Silver
 
 Queue item q-64f17080c0. Table, chunks, nodes and bronze were each matched twice for one prompt, once as Gold and once as the Silver that Gold was made from. Where Gold holds a Silver node, the Gold alone is matched now, and is as close as the closest word it goes by, its Silver's among them: a Gold named otherwise is found by what it was called before. Silver no Gold holds is matched as it was.
 On Prompt-Response a matched Gold is drawn with its Silver crossed out behind it, and each Silver with its Bronze crossed out behind that, one line joining the three. A turn kept before this is drawn as it was.
