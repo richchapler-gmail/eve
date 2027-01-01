@@ -195,7 +195,7 @@ public static class Program
         // The prompts whose words are data, read by the job that sends them and changed by a press on the web page.
         services.AddSingleton(provider => new PromptTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>()),
             provider.GetRequiredService<JobModelTools>().RunsOnAsync, warn: line => provider.GetRequiredService<AppLog>().Warn(line, PromptTable.GetFunctionName),
-            rates: DataExplorerCalls.Rates(provider.GetRequiredService<NonRetryingKustoClient>())));
+            rates: DataExplorerCalls.Rates(provider.GetRequiredService<NonRetryingKustoClient>()), lookedAt: new PromptsLookedAt(TurnStorage())));
         // Restating is not one of the chosen jobs, since no turn is restated; it keeps its deployed model.
         static Task<string> SummaryModelAsync(IServiceProvider provider, string instruction, CancellationToken token)
             => TurnSummary.IsRestate(instruction)
