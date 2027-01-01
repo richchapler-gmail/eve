@@ -985,7 +985,7 @@ public class DeploySurfaceTests
         var edges = maas.Data.KustoTable.Read(RoutedKustoScript.Frames(["SourceId", "TargetId", "RelationshipCount"], [new System.Text.Json.Nodes.JsonNode?[] { "button", "coat", "2" }]));
 
         Assert.Equal(expected, TestInstanceUse.JudgeTiers(nodes, edges).Outcome);
-        Assert.All([TestInstanceUse.TieredNodesQuery, TestInstanceUse.TieredEdgesQuery, TestInstanceUse.MatchedNodesQuery, TestInstanceUse.PretendQueueQuery], query => Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(query)));
+        Assert.All([TestInstanceUse.TieredNodesQuery, TestInstanceUse.TieredEdgesQuery, TestInstanceUse.MatchedNodesQuery, TestInstanceUse.PretendQueueQuery, TestInstanceUse.PretendSearchQuery], query => Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(query)));
     }
 
     // The try reads made-up lines silver turned down with each switch by itself: one that comes back while its switch is on fails it.

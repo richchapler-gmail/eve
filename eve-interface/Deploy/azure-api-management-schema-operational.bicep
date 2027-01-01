@@ -17,12 +17,16 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
             properties: {
               search: {
                 type: 'string'
-                description: 'Only rows holding this.'
+                description: 'Only transcripts holding every one of these words, in any order; words in quotation marks are found as they stand, a day such as December 22 finds that day, and a transcript\'s id finds it alone with all that was pasted.'
               }
               page: {
                 type: 'integer'
                 minimum: 0
                 description: 'Which page of 50, from 0.'
+              }
+              timeZone: {
+                type: 'string'
+                description: 'The person\'s IANA time zone, such as America/Chicago, so a day is theirs; America/Chicago when left out.'
               }
             }
           }

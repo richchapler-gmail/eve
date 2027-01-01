@@ -541,6 +541,29 @@ public static class TestInstanceUse
         return (changed.Count == 7 && onTheThird.SequenceEqual(ReallyChanged) ? Outcome.Answered : Outcome.Failed, $"of {changed.Count} items, last changed by what was done last: {string.Join(", ", onTheThird)}");
     }
 
+    // Made-up transcripts in place of the real ones, each named for why it is found or not, searched for two words on December 22 in Chicago.
+    public static string PretendSearchQuery { get; } = """
+        let Transcripts = datatable(Timestamp:datetime, ExchangeId:string, TranscriptId:string, Role:string, UserId:string, Prompt:string, Response:string, Payload:dynamic)[
+            datetime(2026-12-23T06:00:00Z), 'e1', 'the next day', 'Exchange', 'u1', 'The shed is green', '', dynamic({}),
+            datetime(2026-12-23T05:59:00Z), 'e2', 'said', 'Exchange', 'u1', 'The Shed', 'It is green', dynamic({"Channel":"claude"}),
+            datetime(2026-12-22T20:00:00Z), 'e3', 'one word', 'Exchange', 'u1', 'The shed', '', dynamic({}),
+            datetime(2026-12-22T19:00:00Z), 'e4', 'remembered', 'Exchange', 'u1', 'What color is it?', 'Green', dynamic({}),
+            datetime(2026-12-22T18:00:00Z), 'e5', 'pasted', 'Exchange', 'u1', 'Read this', '', dynamic({"Pasted":"A long page about a shed"}),
+            datetime(2026-12-22T17:00:00Z), 'e6', 'of somebody else', 'Exchange', 'u2', 'The shed is green', '', dynamic({})];
+        let Chunks = datatable(TranscriptId:string, Chunk:string)['remembered', 'It has a color', 'one word', 'The shed stands'];
+        let SilverChunks = datatable(UserId:string, Chunk:string, TranscriptIds:dynamic)['u1', 'The shed is green', dynamic(['remembered']), 'u2', 'The shed is green', dynamic(['one word'])];
+        let GoldChunks = datatable(UserId:string, Chunk:string, TranscriptIds:dynamic)['u1', 'The barn is green', dynamic(['pasted'])];
+
+        """ + TranscriptSearch.Read("shed green December 22", new DateOnly(2026, 12, 31)).Query("u1", 0, TimeZoneInfo.FindSystemTimeZoneById("America/Chicago"));
+
+    public static (Outcome Outcome, string Detail) JudgePretendSearch(IReadOnlyList<KustoRow> rows)
+    {
+        string found = string.Join(", ", rows.Select(row => $"{row.Text("Place")} {row.Text("TurnId")} [{row.Text("Remembered")}] {row.Text("PastedLength")} of {row.Text("Total")}"));
+        return found == "1 said [] 0 of 3, 3 remembered [The shed is green] 0 of 3, 4 pasted [The barn is green] 24 of 3"
+            ? (Outcome.Answered, "the three that hold both words that day, in what was said, pasted or remembered, and nobody else's")
+            : (Outcome.Failed, $"the search found wrong: {found}");
+    }
+
     // The Silver the copy made since a moment, in its own words, so a try shows what the prompts made of a turn a person can check.
     public static string SilverQuery(DateTimeOffset since)
         => $"{ChunkRechunking.CurrentRows} | where UserId == {KustoText.Quote(UserId)} and Rechunked >= {KustoText.Time(since)} and Subject == '' | project Chunk, BronzeKeys, TranscriptIds | order by Chunk asc";

@@ -3153,7 +3153,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     public void AnAbbreviationEndsNoSentence(string fact, int sentences)
         => Assert.Equal(sentences, ChunkRechunking.Sentences(fact));
 
-    // The Transcripts page's tier pills start at Transcripts, so get_chunks counts the turns beside the tiers, each turn once by its ExchangeId.
+    // get_chunks counts the turns beside the tiers, each turn once by its ExchangeId.
     [Fact]
     public void TheChunkCountsStartTheFunnelWithTranscripts()
     {

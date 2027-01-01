@@ -10,6 +10,16 @@ Found with it: the Chunks page and its counts kept the tail of an older making w
 ⚠️ Big change, a column on a table. To back it out, revert the rest and leave the column, which nothing else reads.
 Diagram check: Bronze Chunk and Pull Associated keep their names and what they do; the drawing names no column of Chunks, and is unchanged.
 Substrate: Azure unchanged; Data Explorer one column more on Chunks; code about 15 lines more; tests 1 more and three widened, and the try's made-up turn has an answer that lands five hours after its prompt and a line written over.
+### 2027-01-01 · Build 1.2027.101.416 · Interface: Raw, Plain Search
+
+Queue item q-e964e50c9f. Raw is one search box over everything ever said. What is found is listed as text, newest first, fifty at a time with how many were found: when it was said, the prompt, what was pasted and the answer, two lines each, with the words looked for marked. Words are found in any order and all of them must be there; words in quotation marks are found as they stand; a day such as December 22, 12/22 or 2026-12-22 is that day where the person is, and the foot says which day it took. One found only by a memory made from it says which memory. Pressed, it opens whole, with Copy, and opens on Prompt-Response, Chunk Creation or Node Creation by its id.
+get_transcripts has a query of its own, TranscriptSearch: one read, the person's own alone, where it ran the whole turn's page query and threw most of it away. It takes a time zone, and answers how many were found, the words and the day it read, each transcript's id and place, and a piece of what was pasted; all of that comes when a transcript is read by its id. A search by more than twenty words is refused in words.
+Gone with the card: its Corrected, Chunked, Parsed, Matched, Pulled and Packed rows, the Transcripts, Bronze, Silver and Gold pills with their tables, the Sources and Why popovers, and the code and styles only they used. Adding a corrected word to the dictionary moved to Prompt-Response, on the word itself. get_chunks stays as a tool, and no page calls it now.
+A try asks the real cluster for made-up transcripts, each named for why it is found or not.
+Not seen: the page signed in, and its time over the real transcripts.
+Diagram check: no box draws what Raw shows, so none was touched.
+Substrate: Azure unchanged but for one field of a tool; Data Explorer unchanged but for one query; code about 136 lines fewer; tests 16 cases more and 15 gone with what they tested.
+
 ### 2027-01-01 · Build 1.2027.101.310 · Interface: Every Prompt Shown
 
 Queue item q-df2aa2fc00. Chunk Creation and Node Creation list every prompt of every metal, in the order they run, a line each: its name, how long it took on this message, and each outcome counted, "9.1 s, 4 added, 2 dropped". The prompts come from the Prompts rows, so one that did not run is there too, quiet, with why: off, nothing was refused, nothing was left for it, not made yet, or not kept. What a prompt turned down is told on its line with why, the first three of them. A press opens one to its words and what it did, and closes the one that was open. A memory or a node pressed tells its road: each prompt it went through, what was said of it, and its words before and after where they changed.

@@ -162,6 +162,8 @@ public static class CheckHealth
                     TestInstanceUse.JudgeTurnedDown(await Task.WhenAll(TestInstanceUse.PretendTurnedDownQueries.Select(async each => TestInstanceUse.TurnedDownLine(each.On, await Task.WhenAll(each.Queries.Select(read))))), await read(TestInstanceUse.TurnedDownHereQuery)));
                 failed += await AskOfPretendRowsAsync(credential, context, "Queue", "when each item last changed", async read =>
                     TestInstanceUse.JudgePretendQueue(await read(TestInstanceUse.PretendQueueQuery)));
+                failed += await AskOfPretendRowsAsync(credential, context, "Search", "to find a transcript", async read =>
+                    TestInstanceUse.JudgePretendSearch(await read(TestInstanceUse.PretendSearchQuery)));
                 spoken = ReadCallBackAsync(credential, context, token);
                 if (context.DefaultDomain is not null && !context.AddUserTried)
                 {

@@ -67,7 +67,7 @@ const unreachable = `[...document.querySelectorAll('header button, .page:not([hi
 }).map(control => control.id || control.textContent.trim() || control.tagName)`;
 
 // Whatever hangs off a corner here that is cut or lies under something else: scrolled to, each of its four sides must be the thing itself where a person would press it.
-const badlyHung = `[...document.querySelectorAll('.page:not([hidden]) :is(.turn .when, .badge-hang, .std[data-information])')].filter(hung => hung.getClientRects().length).filter(hung => {
+const badlyHung = `[...document.querySelectorAll('.page:not([hidden]) :is(.badge-hang, .std[data-information])')].filter(hung => hung.getClientRects().length).filter(hung => {
     hung.scrollIntoView({ block: 'center' });
     const at = hung.getBoundingClientRect(), x = (at.left + at.right) / 2, y = (at.top + at.bottom) / 2;
     return [[x, at.top + 2], [x, at.bottom - 2], [at.left + 2, y], [at.right - 2, y]].some(point => !hung.contains(document.elementFromPoint(...point)));
@@ -181,12 +181,12 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
         const answer = { unfilled: document.querySelectorAll('[data-button], [data-cassette], [data-pager], [data-refresh]').length };
         // A press wired before its button is drawn reaches nothing, so each that can be pressed now has one, but Try, which sends its form.
         answer.pressless = Object.keys(BUTTONS).filter(id => !$(id).onclick && !$(id).disabled && !$(id).hidden);
-        const kept = navigator.clipboard, copy = $('turnCopy');
+        const kept = navigator.clipboard, copy = $('logsCopy');
         Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => {} } });
         document.querySelector('#logsViews [data-view=errors]').click();
         answer.keys = ['Logs', document.querySelector('#logsViews .down').dataset.view];
         document.querySelector('#logsViews [data-view=all]').click();
-        answer.pager = [$('turnNewer').textContent, $('turnOlder').textContent];
+        answer.pager = [$('rawNewer').textContent, $('rawOlder').textContent];
         await copyWith(copy, 'words'); answer.copy = [copy.textContent];
         await new Promise(resolve => setTimeout(resolve, 1600)); answer.copy.push(copy.textContent);
         answer.icon = !!copy.querySelector('svg.drawn');
@@ -220,33 +220,47 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
     await size(390);
     widgets.information.phone = await evaluate(`(() => { openInformation('Gold Chunk'); const panel = $('popup'), at = panel.getBoundingClientRect();
         const answer = [at.width === innerWidth, at.height === innerHeight, panel.scrollWidth <= panel.clientWidth]; panel.close(); return answer; })()`);
-    // A long turn on the Transcripts page in a window of 1322 by 793 at 90%: each box three lines and no more, the rest scrolled to, Packed's legend still
-    // in view, and a box scrolled partway left there when the same turn is read again.
-    await send('Emulation.setDeviceMetricsOverride', { width: 1322, height: 793, deviceScaleFactor: 1, mobile: false });
-    await showPage('memory/raw');
-    widgets.turnFits = await evaluate(`(async () => {
-        clearTimeout(turnTimer);
-        document.documentElement.style.setProperty('--magnification', 0.9);
-        const long = 'A shed by the back fence with a green door and a roof that leaks. ', fixed = { state: '', fixes: [], parts: [{ text: long.repeat(20) }] };
-        const side = { text: long.repeat(20), vector: '0.1, 0.2', entities: Array(40).fill({ entity: 'shed', kind: 'noun' }), chunks: Array(9).fill({ chunk: long, kind: 'plan', tier: 'Bronze' }), chunksText: '', chunksLabel: '└ Chunked' };
-        const step = { name: 'Recall', seconds: '1 s', startMs: 0, ms: 900, color: 'red' };
-        const turn = () => ({ exchangeId: 'one', headline: '4 seconds', timestamp: '2026-12-24T12:00:00Z', footer: [{ header: 'Model', value: 'a-model' }], prompt: { ...side, corrected: fixed }, response: side, path: { state: 'Not Used Yet' },
-            timeline: { rows: [{ title: 'Real-Time', steps: [step] }, { title: 'Async', steps: [] }], stretches: [{ start: '2026-12-24T12:00:00Z', fromMs: 0, toMs: 1000, ticks: [0], cut: '' }] },
-            packed: { why: '', has: true, text: 'A prompt', instructions: Array(12).fill(long), instructionsFor: Array(12).fill('all'), memories: Array(9).fill({ chunk: long, kind: 'plan' }), promptChunks: [] } });
-        drawTurn(turn());
-        const view = document.getElementById('turnView'), boxes = [...view.querySelectorAll('.lines')], at = element => element.getBoundingClientRect(), list = view.querySelector('.packed').parentElement, legend = view.querySelector('.value > .legend');
-        const rows = box => new Set([...box.querySelectorAll('.pills > .pill')].map(pill => at(pill)).filter(pill => pill.bottom <= at(box).bottom + 1).map(pill => Math.round(pill.top))).size;
-        const words = box => Math.round(at(box).height / (parseFloat(getComputedStyle(box.querySelector('.text')).fontSize) * 1.15));
-        const answer = { lines: boxes.map(box => box.scrollHeight <= box.clientHeight + 1 ? 'whole' : box.querySelector('.pill') ? rows(box) : words(box)).join(), pastTheFold: Math.max(0, view.scrollHeight - view.clientHeight) };
-        list.scrollTop = list.scrollHeight;
-        answer.legendStays = at(legend).top >= at(legend.parentElement).top && at(legend).bottom <= at(legend.parentElement).bottom;
-        const reached = list.scrollTop;
-        drawTurn(turn());
-        answer.keepsItsPlace = reached > 0 && view.querySelector('.packed').parentElement.scrollTop === reached;
-        document.documentElement.style.removeProperty('--magnification');
-        return answer;
-    })()`);
-    for (const hung of await evaluate(badlyHung)) hidden.push(`1322 turn: ${hung}`);
+    // Raw: what is found is listed with its words marked, one pressed opens whole, and from there it opens on the tab that draws it, by its id.
+    widgets.raw = {};
+    for (const [name, width] of [['desk', 1322], ['phone', 390]]) {
+        await size(width);
+        await showPage('memory/cache');
+        widgets.raw[name] = await evaluate(`(async () => {
+            const kept = callTool, asked = [], wait = () => new Promise(resolve => setTimeout(resolve, 60)), at = '2026-12-22T20:00:00Z', id = '0123456789abcdef0123456789abcdef', far = 'We spoke of the weather for a good long while before anybody said a word about it. '.repeat(3);
+            const row = more => ({ Timestamp: at, TurnId: id, Place: '7', Prompt: '', Response: '', Pasted: '', PastedLength: '0', Remembered: '', ...more });
+            const rows = [row({ Prompt: far + 'Is the <b>Shed</b> green?', Response: 'The shed\u2019s door is.' }), row({ Prompt: 'Is it green?', Response: 'It is.', Remembered: 'The shed is green' }), row({ Prompt: 'Read this', Response: 'Done. '.repeat(200), Pasted: 'a shed', PastedLength: '900' })];
+            callTool = async (tool, given) => {
+                asked.push([tool, given]);
+                if (tool === 'get_transcript_turn') return { message: 'No stand-in' };
+                if (given.search === id) return { rows: [row({ Pasted: 'All of it, a shed and more' })] };
+                return given.search === 'nothing' ? { rows: [], words: ['nothing'], total: 0 } : { rows, words: given.search ? ['green', 'shed'] : [], day: given.search ? '2026-12-22' : null, total: given.search ? 53 : 1200, more: true };
+            };
+            location.hash = 'memory/raw'; await wait();
+            const box = $('rawSearch'), list = $('rawList'), popup = $('popup'), type = async words => { box.value = words; box.dispatchEvent(new Event('change', { bubbles: true })); await wait(); };
+            const answer = { ready: document.activeElement === box, all: [$('rawStatus').textContent, list.querySelectorAll('mark').length] };
+            await type('green shed December 22');
+            const drawn = [...list.querySelectorAll('.raw-row')], shade = each => getComputedStyle(each).backgroundColor;
+            answer.found = [$('rawStatus').textContent, drawn.map(each => [...each.querySelectorAll('mark')].map(mark => mark.textContent).join()).join(' / ')];
+            answer.starts = [list.querySelector('.raw-Prompt').textContent.startsWith('… '), list.querySelector('.raw-Prompt').textContent.includes('<b>')];
+            answer.shaded = shade(drawn[0]) !== shade(drawn[1]) && shade(drawn[0]) === shade(drawn[2]);
+            answer.fits = [list.scrollWidth <= list.clientWidth, Math.max(...drawn.map(each => each.offsetHeight)) < 220];
+            drawn[2].click(); await wait();
+            answer.whole = [popup.querySelector('.raw-Pasted').textContent, popup.querySelector('.raw-Response').textContent.length, popup.querySelector('.raw-Pasted mark').textContent, popup.scrollWidth <= popup.clientWidth];
+            const clipboard = navigator.clipboard; let copied = '';
+            Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async text => { copied = text; } } });
+            popup.querySelector('[data-rawcopy]').click(); await wait(); Object.defineProperty(navigator, 'clipboard', { configurable: true, value: clipboard });
+            answer.copied = copied.split(':\\n').slice(0, 3).map(each => each.split('\\n').pop()).join();
+            answer.keys = [...popup.querySelectorAll('.raw-keys button')].map(key => key.textContent).join();
+            popup.querySelector('[data-rawopen=chunks]').click(); await wait();
+            answer.opened = [location.hash, popup.open, JSON.stringify(asked.at(-1)[1])];
+            spikeMore = true; $('spikeOlder').click(); await wait(); answer.older = JSON.stringify(asked.at(-1)[1]);
+            spikePage = 0; spikeNewest = true; spikeMore = false;
+            location.hash = 'memory/raw'; await wait(); await type('nothing'); answer.none = [$('rawStatus').textContent, list.textContent];
+            callTool = kept; box.value = ''; list.innerHTML = '';
+            return answer;
+        })()`);
+    }
+    await size(1322);
     // Benchmarks with two sets, on a phone and a desk: each badge hangs whole and clear of the box after it, and a press on a set's box ticks it, which readies the steps.
     await showPage('benchmarks');
     widgets.benchmarks = { says: await evaluate("[...document.querySelectorAll('.set-card')].map(card => card.innerText.replace(/\\s+/g, ' ').trim())") };
@@ -370,31 +384,6 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
             return answer;
         })()`);
     }
-    // A turn's Packed Prompt, its legend against its pills, and whether a pill or a score runs past its box, at a desk and on a phone.
-    const packed = {};
-    for (const [name, width] of [['desk', 1600], ['phone', 390]]) {
-        await size(width);
-        packed[name] = await evaluate(`(() => {
-            const long = 'A shed by the back fence with a green door and a roof that leaks', side = { text: 'Words', entities: [], chunks: [{ chunk: long, kind: 'preference', tier: 'Bronze' }], chunksText: '', chunksLabel: '└ Chunked' }, host = document.createElement('div');
-            host.style.cssText = 'position: fixed; inset: 0; overflow: auto';
-            document.body.appendChild(host);
-            drawTurn({ headline: '', timestamp: '2026-12-24T12:00:00Z', footer: [], prompt: side, response: side, timeline: { rows: [], stretches: [] },
-                packed: { why: '', has: true, text: 'A prompt', instructions: Array(12).fill('An instruction of several words, as long as most are'), instructionsFor: [], memories: [{ chunk: 'A shed', kind: 'plan' }, { chunk: long, kind: 'preference', why: { tier: 'Bronze', name: 'Memory 2', numbers: '' } }],
-                    promptChunks: Array.from({ length: 8 }, (_, index) => ({ number: index + 1, text: 'What of the shed?', memories: index ? [] : [{ chunk: long, kind: 'preference', scores: Array(8).fill('0.6234'), sum: '4.9872' }] })) } }, host);
-            const at = element => element.getBoundingClientRect(), size = selector => parseFloat(getComputedStyle(host.querySelector(selector)).fontSize);
-            const frame = host.querySelector('.value:has(.packed)'), legend = at(frame.querySelector('.legend')), pills = [...host.querySelectorAll('.packed > .pills > .pill')].map(at);
-            const answer = { besideTheFirstRow: pills[0].top < legend.bottom, atTheRight: Math.abs(legend.right - (at(frame).right - parseFloat(getComputedStyle(frame).paddingRight))) < 1,
-                covered: pills.filter(pill => pill.right > legend.left && pill.left < legend.right && pill.bottom > legend.top && pill.top < legend.bottom).length,
-                past: [...host.querySelectorAll('.value .pill, .chunk-math > span')].filter(element => element.offsetParent && at(element).right > at(element.parentElement.closest('.pill, .pills, .packed')).right + 1).length,
-                wordsSeen: [...host.querySelectorAll('.pill > .words')].every(words => at(words).width >= Math.min(40, words.scrollWidth) - 1),
-                scoresApart: [...host.querySelectorAll('.chunk-math > .number')].every(number => { const words = document.createRange(); words.selectNodeContents(number); return at(words).width < at(number).width + 1; }),
-                scoresUnderTheirHeadings: [...host.querySelectorAll('.chunk-math > .heading')].every((heading, index) => Math.abs(at(heading).right - at(host.querySelectorAll('.chunk-math > .number:not(.heading)')[index]).right) < 1),
-                smallerSubItem: size('.label.sub') < size('.label:not(.sub)') };
-            host.remove();
-            return answer;
-        })()`);
-    }
-
     // Photos: Hearth's pictures arrive a page at a time, one eve has words for on its own card, and one pressed opens over the page, which stays as it is.
     await evaluate(`(() => {
         const tall = Object.assign(document.createElement('canvas'), { width: 270, height: 360 }), dot = tall.toDataURL('image/jpeg').split(',')[1], at = '2026-12-01T00:00:00Z';
@@ -449,24 +438,6 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
         const held = new DataTransfer(); held.items.add(new File(['x'], 'lake.jpg')); file.files = held.files; file.dispatchEvent(new Event('change')); said.push($('photoChosen').textContent, String(asked)); file.value = ''; sayPhotoChosen(); return said; })()`);
     photos.spilling = await evaluate("[...document.querySelectorAll('#photoCards .photo')].filter(card => card.scrollHeight > card.clientHeight + 1).length");
     photos.asked = await evaluate("asked.filter(each => each.includes('hearth'))");
-    // What matched a memory: right of its Sum at a desk, beneath its scores on a phone, and never past the edge of Packed.
-    const matched = {};
-    for (const [name, width] of [['desk', 1600], ['phone', 390]]) {
-        await size(width);
-        matched[name] = await evaluate(`(() => {
-            const memory = { chunk: 'A shed by the back fence', kind: 'plan', scores: ['0.71', '0.2'], sum: '0.91', summed: true, matchReason: 'Subject Name: shed | Best For Prompt Chunk 1' };
-            const side = { text: 'Words', entities: [], chunks: [], chunksText: '', chunksLabel: '└ Chunked' }, host = document.createElement('div');
-            host.style.cssText = 'position: fixed; inset: 0; overflow: auto';
-            document.body.appendChild(host);
-            drawTurn({ headline: '', timestamp: '2026-12-24T12:00:00Z', footer: [], prompt: side, response: side, timeline: { rows: [], stretches: [] },
-                packed: { why: '', has: true, text: 'A prompt', instructions: [], instructionsFor: [], memories: [memory], promptChunks: [{ number: 1, text: 'What of the shed?', memories: [memory] }, { number: 2, text: 'And the fence?', memories: [] }] } }, host);
-            const at = element => element.getBoundingClientRect(), sum = at(host.querySelector('.number.sum:not(.heading)')), reason = host.querySelector('.reason:not(.named)'), box = at(reason);
-            const answer = { says: reason.textContent, right: box.left >= sum.right, beneath: box.top >= sum.bottom, inside: box.right <= at(host.querySelector('.packed')).right + 1,
-                headings: [...host.querySelectorAll('.chunk-math > .heading, .chunk-math > .named')].filter(heading => heading.offsetParent).map(heading => heading.textContent.replace('\u00a0', ' ')) };
-            host.remove();
-            return answer;
-        })()`);
-    }
     // The Spike: a turn with a whole way through, the one word pressed, and one with no nodes, its lines and what is lit read off the page.
     await size(1322);
     const spike = await evaluate(`(async () => {
@@ -478,7 +449,7 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
             packed: { has: true, text: '', why: 'One was packed when it scored at least 0.50 and well over the rest, two standard deviations above their average, 5 at most.', promptChunks: [], instructions: ['Be brief'], instructionsFor: ['all'], memories: [{ chunk: shed, kind: 'statement', why: why(0.7) }], notPacked: [{ text: 'The boat is by…', score: 0.4, why: 'under the 0.5 bar', tier: 'Bronze' }] },
             made: { memories: [{ tier: 'Silver', chunk: 'The shed is green', kind: 'statement', from: ['U|1', 'E|1'] }, { tier: 'Gold', chunk: 'The shed stays green', kind: 'statement', from: ['E|1'] }],
                 nodes: [{ tier: 'Silver', id: 's1', node: 'shed', from: ['shed', 'sheds'] }, { tier: 'Silver', id: 's2', node: 'oslo', from: ['oslo'] }, { tier: 'Gold', id: 'g1', node: 'the shed', from: ['s1'] }] } };
-        const before = $('turnView').innerHTML, host = document.createElement('div');
+        const host = document.createElement('div');
         host.className = 'flow-view'; host.style.cssText = 'position: fixed; inset: 0; height: 600px';
         document.body.appendChild(host);
         const lines = () => flowShown.links.map(link => link.from + ' > ' + link.to), settled = () => new Promise(resolve => setTimeout(resolve, 60));
@@ -581,7 +552,7 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
         openOperationalTab('statistics'); await settled(); openOperationalTab('statistics'); await settled(); answer.statistics = { asked: [...asks2], status: $('statisticsStatus').textContent, shows: shows(), boxes: $('statisticsView').querySelectorAll('.flow-box').length };
         openOperationalTab('recall'); answer.statistics.recall = shows(); callTool = kept;
         drawFlow(null, host, 'recall');
-        answer.none = host.textContent; answer.transcriptsLeftAlone = $('turnView').innerHTML === before;
+        answer.none = host.textContent;
         host.remove();
         return answer;
     })()`);
@@ -637,5 +608,5 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
         return answer;
     })()`));
     // In letters every console passes on whole, since the one on a Windows runner spoils an arrow or a curled quote.
-    console.log(JSON.stringify({ past, hidden, headings, desk, phone, widgets, packed, matched, photos, spike, graph, marks, sideBar }).replace(/[\u0080-\uffff]/g, letter => '\\u' + letter.charCodeAt(0).toString(16).padStart(4, '0')));
+    console.log(JSON.stringify({ past, hidden, headings, desk, phone, widgets, photos, spike, graph, marks, sideBar }).replace(/[\u0080-\uffff]/g, letter => '\\u' + letter.charCodeAt(0).toString(16).padStart(4, '0')));
 }).then(() => server.close(), error => { console.error(error.stack); process.exitCode = 1; server.close(); }));
