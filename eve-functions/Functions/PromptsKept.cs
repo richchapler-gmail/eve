@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 
 namespace maas.Functions;
 
-// The prompts kept as they were said, so send_event gives the turn the id its prompt already has and nothing is made into memory twice. One small list in storage, with a hash of the words
+// The prompts kept as they were said, so send_event gives the turn the id its prompt already has and nothing is made into memory twice. One small list in storage, with a keyed hash of the words
 // and never the words, since a row takes half a minute to land and an answer can be quicker. decision-a-prompt-is-kept-the-moment-it-is-said
 public sealed class PromptsKept
 {
@@ -36,24 +36,34 @@ public sealed class PromptsKept
     public sealed record Entry(string TurnId, Kept Prompt);
 
     private readonly IReadingStore _store;
+    private readonly Func<CancellationToken, Task<string>> _key;
     private readonly Func<DateTimeOffset> _now;
     private readonly Func<TimeSpan, CancellationToken, Task> _pause;
 
-    public PromptsKept(IReadingStore store, Func<DateTimeOffset>? now = null, Func<TimeSpan, CancellationToken, Task>? pause = null)
+    public PromptsKept(IReadingStore store, Func<CancellationToken, Task<string>> key, Func<DateTimeOffset>? now = null, Func<TimeSpan, CancellationToken, Task>? pause = null)
     {
         _store = store;
+        _key = key;
         _now = now ?? (() => DateTimeOffset.UtcNow);
         _pause = pause ?? Task.Delay;
     }
 
     private bool Recent(Kept prompt) => _now() - prompt.At < Remembered;
 
-    public static string HashOf(string words) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(words.Trim())));
+    // Keyed by a secret the app reads from Key Vault, since a short sentence can be guessed from its plain hash by whoever can read the list. A new secret only leaves the day's prompts unclaimed.
+    private async Task<Func<string, string>> HashesAsync(string userId, CancellationToken cancellationToken)
+    {
+        string secret = await _key(cancellationToken).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(secret))
+            throw new InvalidOperationException("No key could be read to keep a prompt's hash with.");
+        byte[] key = HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret), "eve prompts kept"u8);
+        return words => Convert.ToHexString(HMACSHA256.HashData(key, Encoding.UTF8.GetBytes($"{userId}\n{words.Trim()}")));
+    }
 
     // The id and writing a prompt is kept under; null when the same words are being kept already.
     public async Task<Entry?> OpenAsync(string userId, string words, CancellationToken cancellationToken)
     {
-        string hash = HashOf(words);
+        string hash = (await HashesAsync(userId, cancellationToken).ConfigureAwait(false))(words);
         Entry? opened = null;
         await ChangeAsync(prompts =>
         {
@@ -71,6 +81,7 @@ public sealed class PromptsKept
     public async Task<IReadOnlyList<Entry?>> ClaimAsync(string userId, IReadOnlyList<string> said, CancellationToken cancellationToken)
     {
         var claimed = new Entry?[said.Count];
+        var hashOf = await HashesAsync(userId, cancellationToken).ConfigureAwait(false);
         await ChangeAsync(prompts =>
         {
             Array.Clear(claimed);
@@ -78,7 +89,7 @@ public sealed class PromptsKept
             {
                 if (said[at].Trim().Length == 0)
                     continue;
-                string hash = HashOf(said[at]);
+                string hash = hashOf(said[at]);
                 var found = prompts.Where(prompt => !prompt.Value.Claimed && prompt.Value.UserId == userId && prompt.Value.Words == hash).OrderByDescending(prompt => prompt.Value.At).FirstOrDefault();
                 if (found.Key is null)
                     continue;
@@ -89,6 +100,14 @@ public sealed class PromptsKept
         }, cancellationToken).ConfigureAwait(false);
         return claimed;
     }
+
+    // Everything kept for the people an erase names, so nothing of what they said outlasts it.
+    public Task EraseAsync(Func<string, bool> theirs, CancellationToken cancellationToken) => ChangeAsync(prompts =>
+    {
+        var gone = prompts.Where(prompt => theirs(prompt.Value.UserId)).Select(prompt => prompt.Key).ToList();
+        gone.ForEach(turnId => prompts.Remove(turnId));
+        return gone.Count > 0;
+    }, cancellationToken);
 
     // A prompt that never reached the hub, so nothing waits for it.
     public Task ForgetAsync(string turnId, CancellationToken cancellationToken) => ChangeAsync(prompts => prompts.Remove(turnId), cancellationToken);

@@ -75,10 +75,10 @@ public static class Chunks
     // The number a writing that begins now takes.
     public static long WriteAt(System.DateTimeOffset begun) => begun.ToUnixTimeMilliseconds();
 
-    // The rows of a Chunks expression that holds Write and extends Written = ingestion_time(), narrowed to each turn's last writing; the expression is written
+    // The rows of a Chunks expression that holds UserId and Write and extends Written = ingestion_time(), narrowed to each turn's last writing by whose it is; the expression is written
     // twice rather than named, so it can stand inside a lookup's parentheses.
     public static string LatestWrite(string source)
-        => $"{source} | join kind=inner ({source} | summarize LastWritten = max(Written), LastWrite = max(Write) by TranscriptId) on TranscriptId"
+        => $"{source} | join kind=inner ({source} | summarize LastWritten = max(Written), LastWrite = max(Write) by UserId, TranscriptId) on UserId, TranscriptId"
             + $" | where iff(coalesce(LastWrite, 0) > 0, Write == LastWrite, isnull(LastWritten) or Written >= LastWritten - {LatestWriteWindow})";
 
     // One side of one writing of a turn, each place once.

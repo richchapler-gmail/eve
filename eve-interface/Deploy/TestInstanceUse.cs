@@ -565,6 +565,36 @@ public static class TestInstanceUse
             : (Outcome.Failed, $"the search found wrong: {found}");
     }
 
+    // Made-up turns in place of the real ones, each named for why it is read or not: when each row landed stands in for ingestion_time(), and the mark stands at noon.
+    public static string PretendUnreadQuery { get; } = $"""
+        let Chunks = datatable(UserId:string, TranscriptId:string, Kind:string, Chunk:string, Created:datetime, Landed:datetime)[
+            'u1', 'before the mark', 'fact', 'a shed', datetime(2026-12-20T11:50:00Z), datetime(2026-12-20T11:50:00Z),
+            'u1', 'at the mark', 'fact', 'a shed', datetime(2026-12-20T12:00:00Z), datetime(2026-12-20T12:00:00Z),
+            'u1', 'answered later', 'fact', 'a shed', datetime(2026-12-20T11:58:00Z), datetime(2026-12-20T11:58:00Z),
+            'u1', 'after the mark', 'fact', 'a shed', datetime(2026-12-20T12:01:00Z), datetime(2026-12-20T12:01:00Z),
+            'u1', 'never answered', 'fact', 'a shed', datetime(2026-12-20T12:02:00Z), datetime(2026-12-20T12:02:00Z),
+            'u1', 'made alone', 'fact', 'a shed', datetime(2026-12-20T12:02:00Z), datetime(2026-12-20T12:02:00Z),
+            'u1', 'chunked again', 'fact', 'a shed', datetime(2026-12-20T11:40:00Z), datetime(2026-12-20T11:40:00Z),
+            'u1', 'chunked again', 'fact', 'a shed', datetime(2026-12-20T11:40:00Z), datetime(2026-12-20T12:05:00Z),
+            'u2', 'of somebody else', 'fact', 'a shed', datetime(2026-12-20T12:01:00Z), datetime(2026-12-20T12:01:00Z)];
+        let Transcripts = datatable(UserId:string, TranscriptId:string, Role:string, Payload:dynamic, Landed:datetime)[
+            'u1', 'before the mark', 'Exchange', dynamic(null), datetime(2026-12-20T11:50:00Z), 'u1', 'at the mark', 'Exchange', dynamic(null), datetime(2026-12-20T12:00:00Z),
+            'u1', 'answered later', 'Exchange', dynamic(null), datetime(2026-12-20T12:03:00Z), 'u1', 'after the mark', 'Exchange', dynamic(null), datetime(2026-12-20T12:01:00Z),
+            'u1', 'made alone', 'Exchange', dynamic(null), datetime(2026-12-20T12:02:00Z), 'u1', 'chunked again', 'Exchange', dynamic(null), datetime(2026-12-20T11:40:00Z),
+            'u2', 'of somebody else', 'Exchange', dynamic(null), datetime(2026-12-20T12:01:00Z)];
+        let SilverChunks = datatable(UserId:string, SilverId:string, ValidFrom:datetime, TranscriptIds:dynamic)[
+            'u1', '{SilverMaking.MarkId}', datetime(2026-12-20T12:00:00Z), dynamic(['at the mark']), 'u1', '{SilverMaking.MarkIdOf("made alone")}', datetime(2026-12-20T12:02:00Z), dynamic(['made alone'])];
+
+        """ + SilverMaking.UnreadQuery("u1").Replace("ingestion_time()", "Landed", StringComparison.Ordinal);
+
+    public static (Outcome Outcome, string Detail) JudgePretendUnread(IReadOnlyList<KustoRow> rows)
+    {
+        string found = string.Join(", ", rows.Select(row => $"{row.Text("TranscriptId")} of {row.Text("Waiting")}"));
+        return found == "after the mark of 2, answered later of 2"
+            ? (Outcome.Answered, "the two that landed since the last look, one said before it and answered after, and none read already, never answered or somebody else's")
+            : (Outcome.Failed, $"the turns with no Silver yet were found wrong: {found}");
+    }
+
     // The Silver the copy made since a moment, in its own words, so a try shows what the prompts made of a turn a person can check.
     public static string SilverQuery(DateTimeOffset since)
         => $"{ChunkRechunking.CurrentRows} | where UserId == {KustoText.Quote(UserId)} and Rechunked >= {KustoText.Time(since)} and Subject == '' | project Chunk, BronzeKeys, TranscriptIds | order by Chunk asc";

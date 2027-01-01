@@ -235,7 +235,7 @@ public static class SilverMaking
 
     private static string Mine(string userId) => $"{EveTables.Transcripts} | where Role == '{TranscriptRoles.Exchange}' and {TranscriptUser.Is(KustoText.Quote(userId))}";
 
-    // The turns whose Bronze landed since the person's mark, each with when it did. A figure of speech and a model's talk to itself make none.
+    // The turns that landed since the person's mark, each with when it did. A figure of speech and a model's talk to itself make none.
     private static string Unread(string userId) => string.Join("\n",
         $"let Marks = {EveTables.SilverChunks} | where UserId == {KustoText.Quote(userId)} and SilverId == '{MarkId}' | project Through = ValidFrom, TranscriptIds;",
         $"let Since = coalesce(toscalar(Marks | summarize max(Through)), {KustoText.Time(Begins)});",
@@ -243,9 +243,11 @@ public static class SilverMaking
         "let AtMark = Marks | where Through == Since | mv-expand TranscriptId = TranscriptIds to typeof(string) | distinct TranscriptId;",
         $"let Unread = materialize({EveTables.Chunks} | where UserId == {KustoText.Quote(userId)} and Created > Since - {LookBack} and isnotempty(Chunk) and {ChunkKinds.Meant("Kind")} and not({Chunks.TalksToItself("Chunk")})",
         "  | extend Written = ingestion_time() | summarize Written = min(Written), Said = min(Created) by TranscriptId",
-        $"  | where Written >= Since and Written < ago({Settled}) and TranscriptId !in (AtMark) and TranscriptId !in (Alone)",
-        // A prompt kept before its answer is half a turn, and one marked as read would turn its answer away.
-        $"    and TranscriptId in (({Mine(userId)} | project TranscriptId)));");
+        "  | where TranscriptId !in (AtMark) and TranscriptId !in (Alone)",
+        // A prompt kept before its answer is half a turn until the turn's own row lands, which can be after the mark has gone by the prompt, so the later of the two is when it landed.
+        $"  | join kind=inner ({Mine(userId)} | extend Turned = ingestion_time() | summarize Turned = min(Turned) by TranscriptId) on TranscriptId",
+        "  | project TranscriptId, Said, Written = iff(Turned > Written, Turned, Written)",
+        $"  | where Written >= Since and Written < ago({Settled}));");
 
     // The next of them to read, first landed first, each beside how many wait in all.
     public static string UnreadQuery(string userId) => string.Join("\n", Unread(userId),
@@ -307,7 +309,7 @@ public static class SilverMaking
     // Each side's Bronze from those turns, its last writing alone, under a label of its own; a whole turn's summary only says both sides again.
     public static string BronzeQuery(string userId, IReadOnlyList<string> turns)
         => Chunks.LatestWrite($"{EveTables.Chunks} | where UserId == {KustoText.Quote(userId)} and TranscriptId in ({List(turns)}) and Author in ('{TranscriptLanes.UserSummaryAuthor}', '{TranscriptLanes.EveSummaryAuthor}') and isnotempty(Chunk) and {ChunkKinds.Meant("Kind")}"
-                + " | project TranscriptId, Author, Position, Chunk, Write, Written = ingestion_time()")
+                + " | project UserId, TranscriptId, Author, Position, Chunk, Write, Written = ingestion_time()")
             + " | summarize arg_max(Written, Chunk) by TranscriptId, Author, Position"
             + " | project TranscriptId, Author, Position, Chunk | order by TranscriptId asc, Author desc, Position asc";
 
