@@ -2,6 +2,16 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2027-01-01 · Build 1.2027.101.750 · Interface: Eight Boxes To Five
+
+Queue items q-373a0d4b7a and q-96ba82595a, asked for by the owner over Prompt-Response. An answer is drawn in five boxes where there were eight: User Prompt, Nodes, Chunks, Pack and Response.
+Nodes lists each word of the prompt once, and beneath it what it matched, closest first, with its score, the line it had to reach and its tier; a node two words matched stands under the closer one with a line from the other, and a word that matched nothing says so. Chunks lists, under each part of the prompt, the memories it kept, scored and drawn by the same code, then Dropped Items with how many, closed until it is pressed and each reason said once. Pack is what was handed over, in its order and by its numbers, without the scores; a memory two parts came close to says the other, and Read It Whole opens the Packed Prompt word for word. What matched a memory and what it stands in place of are no longer written beneath it: pointing at it lights the nodes that led there.
+Matching the nodes is timed by itself now, as the step match nodes; it was inside query chunks. So a box's time is its two steps' together and its i says each. The slow-search watch reads query chunks, which is that much shorter than before. A turn also keeps the line a node had to reach, and a memory dropped from a prompt of several parts says which part it was for; turns from before have neither, and say so or leave the mark out.
+Statistics has the same five, and its lanes of five and three fill the page's width.
+Not here: the Recall Rule Set, which eve redraws and shows him.
+Diagram check: Parse Words, Match Nodes, Pull Associated, Scoring, Merge and Pack Prompt still do in the code what the Recall Rule Set says of each; the page draws them two to a box, and the drawing is eve's to change.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 10 lines fewer on the page and 30 more beneath it; tests 5 cases fewer, for words no longer drawn, and four widened.
+
 ### 2027-01-01 · Build 1.2027.101.717 · Memory: One Thing, One Node
 
 Queue item q-4750a6a50f. Node stood as twelve Gold nodes by this morning, work as ten and book as six, each made from one saying by another tick of the clock: Join Names is told to leave a common word apart unless the sentences show it is the very same, so nearly every saying became a thing of its own.

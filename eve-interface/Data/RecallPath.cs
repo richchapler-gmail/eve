@@ -39,6 +39,9 @@ public sealed record PathPull(string Node, string Tier, IReadOnlyList<PathChunk>
 // corrected prompt's, so Transcripts shows what recall did then and never works it out again from today's memory.
 public sealed record RecallPath(IReadOnlyList<PathWord> Words, IReadOnlyList<PathPull> Pulled)
 {
+    // How close a node had to come to a word to be matched; zero for a turn kept before this was.
+    public double NodeLine { get; init; }
+
     public const string Key = "recallPath";
     public const string Label = "recall path";
 
@@ -77,6 +80,7 @@ public sealed record RecallPath(IReadOnlyList<PathWord> Words, IReadOnlyList<Pat
         var places = chunks.Select((chunk, place) => (chunk.Key, place)).ToDictionary(pair => pair.Key, pair => pair.place, StringComparer.Ordinal);
         return new JsonObject
         {
+            ["line"] = NodeLine,
             ["words"] = Each(Words, word => new JsonObject { ["word"] = word.Word, ["nodes"] = Each(word.Nodes, node => new JsonObject { ["node"] = node.Node, ["tier"] = node.Tier, ["score"] = node.Score, ["said"] = node.Said, ["behind"] = Each(node.Behind ?? [], from => JsonValue.Create(from)), ["silver"] = Json(node.Silver) }) }),
             ["pulled"] = Each(Pulled.Zip(kept), pair => new JsonObject { ["node"] = pair.First.Node, ["tier"] = pair.First.Tier, ["count"] = Math.Max(pair.First.Count, pair.First.Chunks.Count), ["chunks"] = Each(pair.Second.Where(chunk => places.ContainsKey(chunk.Key)), chunk => JsonValue.Create(places[chunk.Key])) }),
             ["chunks"] = Each(chunks, chunk => Written(chunk)),
@@ -100,7 +104,7 @@ public sealed record RecallPath(IReadOnlyList<PathWord> Words, IReadOnlyList<Pat
                     word!["nodes"]!.AsArray().Select(node => new PathNode(Text(node, "node"), Text(node, "tier"), node!["score"]!.GetValue<double>(), node["said"]?.GetValue<int>() ?? 0,
                         Strings(node["behind"]), (node["silver"] as JsonArray ?? []).Select(silver => new PathSilver(Text(silver, "word"), Strings(silver!["behind"]))).ToList())).ToList())).ToList(),
                 read["pulled"]!.AsArray().Select(pull => new PathPull(Text(pull, "node"), Text(pull, "tier"),
-                    pull!["chunks"]!.AsArray().Select(place => chunks[place!.GetValue<int>()]).ToList(), pull["count"]!.GetValue<int>())).ToList()), string.Empty);
+                    pull!["chunks"]!.AsArray().Select(place => chunks[place!.GetValue<int>()]).ToList(), pull["count"]!.GetValue<int>())).ToList()) { NodeLine = read["line"]?.GetValue<double>() ?? 0 }, string.Empty);
         }
         catch (Exception exception) when (exception is JsonException or NullReferenceException or InvalidOperationException or FormatException or ArgumentOutOfRangeException)
         {

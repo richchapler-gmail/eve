@@ -244,7 +244,7 @@ public static class NodeRecall
                 Evidence = All(each.Memory.Row["Evidence"]).Select(key => key!.ToString()).ToArray(),
                 TurnIds = each.Memory.Tier == 2 ? [] : each.Turns.Select(id => id!.ToString()).ToArray(),
             }).Where(chunk => chunk.Chunk.Length > 0).ToArray();
-        return (kept, spreads, new RecallPath(PathWords(matches), PathPulls(pulled, matches)));
+        return (kept, spreads, new RecallPath(PathWords(matches), PathPulls(pulled, matches)) { NodeLine = matches.Asked.Bar });
     }
 
     // The mean and deviation are of every score, before the low ones go. decision-recall-uses-only-what-the-recall-rule-set-shows
