@@ -12,6 +12,14 @@ Left: events and people said by a common word still split, since only a change t
 Diagram check: Gold Node now says a common word is one node with no model asked; GoldAsync, JoinCommon and JoinSplitAsync do as it reads. The clock's box is as drawn.
 Substrate: Azure one field more on one tool; Data Explorer unchanged, two more reads from the function app; code about 180 lines more, which buys one node where there were twelve; tests 13 cases more, and the try asks a real cluster which made-up nodes share a word.
 
+### 2027-01-01 · Build 1.2027.101.704 · Cost: Compare One Model
+
+Queue item q-cb23e211d5. compare_chunking_models asked three models every question, and the medium one was nearly all of the cost: about 16 cents of 18 on ten turns, and $5.18 of one day's $6.07. A try of words not saved, or of less of eve's own last answer, now asks only the model a live turn runs on, about a tenth of the cost. A new field, models, says Live or All; with nothing being tried it is All, as it was.
+The live model is the one Real-Time Chunk is set to run, read as the comparison starts, so a try follows the setting. Every answer now says what it spent and what comparisons have spent since midnight UTC, the day get_cost counts by. That figure is read from Costs, whose rows land a little after the call, so a comparison from the last few minutes may not be in it yet, and the answer says so. A call on a model with no price is said to be unknown, never free.
+The day's figure is one small new query of Costs, read by Data Explorer with no rule broken; the Query Optimizer has not read it.
+Diagram check: no box touched; the drawing does not name this tool.
+Substrate: Azure one field more on one tool; Data Explorer unchanged; code about 50 lines more; tests 7 cases more.
+
 ### 2027-01-01 · Build 1.2027.101.620 · Memory: Short Writing Hides None
 
 Queue item q-618d4ef22c, the four small pieces Prompt Kept At Once has waited on since 1.2027.101.541; its switch stays off.

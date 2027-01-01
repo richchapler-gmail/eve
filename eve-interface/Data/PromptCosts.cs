@@ -40,6 +40,20 @@ public static class PromptCosts
         => calls.Sum(each => Math.Max(0m, each.Input - each.CacheWrite - each.CacheRead) * rate.InputPerMillion + each.CacheWrite * rate.CacheWritePerMillion
             + each.CacheRead * rate.CacheReadPerMillion + each.Output * rate.OutputPerMillion) / 1_000_000m;
 
+    // One caller's calls since a moment, their tokens added up by model.
+    public static string SpentQuery(string caller, DateTimeOffset since)
+        => string.Join("\n",
+            EveTables.Costs,
+            $"| where Timestamp >= {KustoText.Time(since)} and Caller == {KustoText.Quote(caller)}",
+            "| summarize Input = sum(InputTokens), CacheWrite = sum(CacheWriteTokens), CacheRead = sum(CacheReadTokens), Output = sum(OutputTokens) by Model");
+
+    // What those calls came to, nothing when there were none, or null where one ran on a model with no price.
+    public static decimal? Spent(IReadOnlyList<KustoRow> rows, CostRateTable rates, DateTimeOffset now)
+    {
+        var priced = Read(rows).Select(each => (Calls: each, Rate: rates.Resolve(each.Model, now))).ToList();
+        return priced.Any(each => each.Rate is null) ? null : priced.Sum(each => Price(each.Rate!, [each.Calls]));
+    }
+
     // About how many characters of English a token holds, for a prompt no call has measured.
     private const decimal CharactersPerToken = 4m;
 

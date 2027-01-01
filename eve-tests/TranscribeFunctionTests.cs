@@ -1890,4 +1890,63 @@ public sealed class TranscribeFunctionTests
         Assert.All(hers, each => Assert.Equal(herSideSees, System.Text.RegularExpressions.Regex.Match(each.Prompt, "  Eve: (g*)").Groups[1].Length));
         Assert.All(hers, each => Assert.Contains("  Sam: What about the shed?", each.Prompt, StringComparison.Ordinal));
     }
+
+    // The bigger model is nearly all a comparison's cost, so a try of a change asks only what a live turn runs on, unless told otherwise; each answer says what was spent,
+    // and a call on a model with no price must never read as free.
+    [Theory]
+    [InlineData(null, false, null, "claude-haiku-5-5", 3, 9, 0.50)] // nothing tried: the models are what is compared
+    [InlineData(null, true, null, "claude-haiku-5-5", 1, 2, 0.50)] // words not saved: the live model alone
+    [InlineData(null, false, 0, "claude-haiku-5-5", 1, 2, 0.50)] // less of her last answer: the same
+    [InlineData("all", true, null, "claude-haiku-5-5", 3, 9, 0.50)] // words not saved, every model asked for
+    [InlineData("Live", false, null, "claude-sonnet-5-6", 1, 5, 0.50)] // the live turn set to a bigger model
+    [InlineData("Live", false, null, "claude-haiku-5-5", 1, 2, null)] // an earlier call on a model with no price
+    [InlineData("Small", false, null, "claude-haiku-5-5", 0, 0, 0.50)] // a word that is neither: nothing asked
+    public async Task A_comparison_asks_only_the_models_it_needs_and_says_what_was_spent(string? models, bool unsaved, int? ownWordsBefore, string live, int variants, int dollars, double? earlier)
+    {
+        static IReadOnlyList<maas.Data.KustoRow> Rows(string columns, params JsonNode?[][] rows) => maas.Data.KustoTable.Read(RoutedKustoScript.Frames(columns.Split(' '), rows));
+        var asked = new List<string>();
+        string spentQuery = string.Empty;
+        var tools = new maas.Functions.OperationalTools(
+            (query, _) =>
+            {
+                if (query.StartsWith(maas.Data.EveTables.Costs, StringComparison.Ordinal))
+                {
+                    spentQuery = query;
+                    return Task.FromResult(Rows("Model Input CacheWrite CacheRead Output", [earlier is null ? "claude-unpriced" : "claude-haiku-5-5", 500_000, 0, 0, 0]));
+                }
+                return Task.FromResult(query.StartsWith(maas.Data.EveTables.Rates, StringComparison.Ordinal)
+                    ? Rows(string.Join(' ', maas.Data.CostQuery.RateColumns), ["claude-haiku-5-5", "2026-01-01T00:00:00Z", 1, 0, 0, 1], ["claude-sonnet-5-6", "2026-01-01T00:00:00Z", 4, 0, 0, 1])
+                    : query.Contains("ExchangeId", StringComparison.Ordinal)
+                        ? Rows("TranscriptId Timestamp Person Prompt Pasted Response ConversationId", ["t-1", "2026-12-22T10:05:00Z", "Sam", "Is the shed green?", "", "It is.", "c-1"])
+                        : []);
+            },
+            now: () => new DateTimeOffset(2027, 1, 1, 23, 30, 0, TimeSpan.FromHours(-6)),
+            modelFor: (job, _) => Task.FromResult(job == maas.Data.JobModels.Chunk ? live : "another job's"),
+            compare: (model, thinking, _, _, _) =>
+            {
+                lock (asked) asked.Add($"{model} {thinking}");
+                return Task.FromResult(("NONE", string.Empty, 500_000L, 500_000L));
+            });
+        var body = new JsonObject { ["userId"] = "person-1", ["models"] = models, ["ownWordsBefore"] = ownWordsBefore };
+        if (unsaved)
+            body["unsaved"] = new JsonObject { ["Real-Time Chunk"] = maas.Data.TurnSummary.Instruction.Words + "\nA line being tried." }.ToJsonString();
+
+        var answer = await tools.CompareChunkingModelsAsync(body, CancellationToken.None);
+
+        string message = answer!["message"]!.GetValue<string>();
+        Assert.Equal(variants, asked.Distinct().Count());
+        if (variants == 0)
+        {
+            Assert.StartsWith("Not compared", message, StringComparison.Ordinal);
+            return;
+        }
+        if (variants == 1)
+            Assert.All(asked, each => Assert.Equal($"{live} {maas.Data.ModelThinking.Low}", each));
+        // Two sides of one turn, each half a million tokens in and out.
+        Assert.Equal(dollars, answer["spent"]!.GetValue<decimal>());
+        Assert.Equal(earlier is { } before ? dollars + (decimal)before : null, answer["spentInDay"]?.GetValue<decimal>());
+        Assert.Equal(earlier is null, message.Contains("an unknown price", StringComparison.Ordinal));
+        // 11:30 PM Central is already the next day in UTC.
+        Assert.Contains("2027-01-02T00:00:00", spentQuery, StringComparison.Ordinal);
+    }
 }
