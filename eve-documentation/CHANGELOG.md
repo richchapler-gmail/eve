@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2027-01-01 · Build 1.2027.101.217 · Documentation: New Year's Mends
+### 2027-01-01 · Build 1.2027.101.218 · Documentation: New Year's Mends
 
 Queue item q-fb1afe7adb, found by the Nightly Round. Words and comments only; nothing runs differently.
 README.md said in two places that Gold waits for its switches or is made by hand, and named Silver's five prompts by what they were called before; both Golds run on the clock since December 31, 2026. It and eve-interface/README.md sent a reader to Manage, which is Settings now, and to a Deploy page that no longer is: a deploy's rows are under Logs, with Deploy pressed. The half-hourly scheduled task is named ep, and vigil wakes her when a change is up.
