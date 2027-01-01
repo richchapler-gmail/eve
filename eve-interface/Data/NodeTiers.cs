@@ -7,6 +7,7 @@ namespace maas.Data;
 // so any earlier day can still be. decision-silver-and-gold-nodes-are-versions-with-their-whole-lineage
 public static class NodeTiers
 {
+    public const string BronzeNodeTier = "Bronze Node";
     public const string SilverNodeTier = "Silver Node";
     public const string GoldNodeTier = "Gold Node";
 

@@ -68,7 +68,7 @@ public static class PromptTable
         { Does = "Breaks each thing said into short memories, and says what kind each one is." };
     public static Tier TinNode { get; } = new("Tin Node", "Tin Node", ThingPrompts.TinNode.Job, string.Empty, string.Empty, string.Empty, false, Iterated: false)
         { Does = "Will name the things in what you ask while you wait, and nothing runs it yet.", Tried = false, Runs = false };
-    public static Tier BronzeNode { get; } = new("Bronze Node", "Bronze Node", ThingPrompts.BronzeNode.Job, string.Empty, string.Empty, string.Empty, false, Iterated: false)
+    public static Tier BronzeNode { get; } = new(NodeTiers.BronzeNodeTier, NodeTiers.BronzeNodeTier, ThingPrompts.BronzeNode.Job, string.Empty, string.Empty, string.Empty, false, Iterated: false)
         { Does = "Will find the things in what you said once it is answered, and nothing runs it yet.", Tried = false, Runs = false };
     public static Tier SilverChunk { get; } = new("Silver Chunk", "Silver", JobModels.WholeSilver, SilverMaking.Caller, ChunkRefining.FunctionName, SilverMaking.Adds, true)
         { Does = "Writes one memory of each matter that stands alone, and checks it against what was said." };

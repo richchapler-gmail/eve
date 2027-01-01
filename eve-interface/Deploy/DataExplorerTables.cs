@@ -77,6 +77,8 @@ public static class DataExplorerTables
     public const string SilverQuarantineFunction = "route_silver_quarantine";
     public const string PhotosFunction = "route_photos";
     public const string NodeVerdictsFunction = "route_node_verdicts";
+    public const string BronzeNodesFunction = "route_bronze_nodes";
+    public const string BronzeEdgesFunction = "route_bronze_edges";
     public const string SilverNodesFunction = "route_silver_nodes";
     public const string GoldNodesFunction = "route_gold_nodes";
     public const string PromptStepsFunction = "route_prompt_steps";
@@ -97,6 +99,8 @@ public static class DataExplorerTables
         [EveTables.GoldChunks] = (GoldChunksFunction, SendEvent.GoldChunkKind, "Each Gold memory made or ended, sent through the Event Hub, appended, typed by the GoldChunks columns."),
         [EveTables.GoldComparisons] = (GoldComparisonsFunction, SendEvent.GoldComparisonKind, "Each look back Gold was made from sent through the Event Hub, appended, typed by the GoldComparisons columns."),
         [EveTables.NodeVerdicts] = (NodeVerdictsFunction, SendEvent.NodeVerdictKind, "Each verdict judge_nodes sent through the Event Hub, appended, typed by the NodeVerdicts columns."),
+        [EveTables.BronzeNodes] = (BronzeNodesFunction, SendEvent.BronzeNodeKind, "Each thing the Bronze Node prompt named in a turn, sent through the Event Hub, appended, typed by the BronzeNodes columns."),
+        [EveTables.BronzeEdges] = (BronzeEdgesFunction, SendEvent.BronzeEdgeKind, "Each join the Bronze Node prompt found in a turn, sent through the Event Hub, appended, typed by the BronzeEdges columns."),
         [EveTables.SilverNodes] = (SilverNodesFunction, SendEvent.SilverNodeKind, "Each Silver node sent through the Event Hub, appended, typed by the SilverNodes columns."),
         [EveTables.GoldNodes] = (GoldNodesFunction, SendEvent.GoldNodeKind, "Each Gold node sent through the Event Hub, appended, typed by the GoldNodes columns."),
         [EveTables.PromptSteps] = (PromptStepsFunction, SendEvent.PromptStepKind, "Each step of a prompt's work on a turn sent through the Event Hub, appended, typed by the PromptSteps columns."),
@@ -183,6 +187,10 @@ public static class DataExplorerTables
             {
                 commands.Add(("giving each prompt it does not have its first version", PromptTable.SeedCommand));
                 commands.Add(("giving each prompt nobody has turned on yet the words it was last tried with", PromptTable.BringUpToDateCommand));
+            }
+            else if (name == EveTables.NodeTypes)
+            {
+                commands.Add(("giving each type it does not have its first row", NodeTypeTable.SeedCommand));
             }
             else if (name == EveTables.Nodes)
             {

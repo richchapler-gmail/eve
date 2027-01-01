@@ -46,6 +46,8 @@ public sealed class SendEvent : IAsyncDisposable
     public const string SilverQuarantineKind = "silverquarantine";
     public const string PhotoKind = "photo";
     public const string NodeVerdictKind = "nodeverdict";
+    public const string BronzeNodeKind = "bronzenode";
+    public const string BronzeEdgeKind = "bronzeedge";
     public const string SilverNodeKind = "silvernode";
     public const string GoldNodeKind = "goldnode";
     public const string PromptStepKind = "promptstep";

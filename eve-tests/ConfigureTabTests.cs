@@ -737,6 +737,18 @@ public sealed class InstructionsTabTests
         Assert.Equal(maas.Deploy.GraphSchemaScript.DeclaredTableColumns(EveTables.Prompts), header["datatable(".Length..^1].Split(", ").Select(column => column.Replace(": ", ":", System.StringComparison.Ordinal)));
     }
 
+    // The first rows stand in the table's order, since they are matched by position, and offer Bronze and Silver the types their prompts name today, or the day the rows are read a type would come or go unseen.
+    [Fact]
+    public void The_types_first_rows_are_the_types_the_prompts_name()
+    {
+        string header = NodeTypeTable.SeedCommand.Split('\n')[1];
+        Assert.Equal(maas.Deploy.GraphSchemaScript.DeclaredTableColumns(EveTables.NodeTypes), header["datatable(".Length..^1].Split(", ").Select(column => column.Replace(": ", ":", System.StringComparison.Ordinal)));
+        string Offered(string tier) => string.Join(", ", NodeTypeTable.First.Where(type => type.OfferedTo.Contains(tier)).Select(type => type.Name));
+        Assert.Contains($": {Offered(NodeTiers.BronzeNodeTier)}.", ThingPrompts.BronzeNode.Words, System.StringComparison.Ordinal);
+        Assert.Contains($"one of {Offered(NodeTiers.SilverNodeTier)}, {NodeMaking.OtherType}.", NodeMaking.GroupWords.Words, System.StringComparison.Ordinal);
+        Assert.All(NodeTypeTable.First.Where(type => type.Means.Length > 0), type => Assert.Contains($"{type.Means[2..]} is an {type.Name}.", ThingPrompts.BronzeNode.Words, System.StringComparison.Ordinal));
+    }
+
     // The chunk prompt is read by its kinds and by NONE, not by names in quotation marks: words that drop one are refused, and new ones that keep them all are not.
     [Theory]
     [InlineData("Write fact: opinion: preference: plan: question: joke: or NONE.", null, "every kind and NONE, in other words")]

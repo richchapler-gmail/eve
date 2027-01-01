@@ -50,6 +50,14 @@ public static class EveTables
     // Silver's verdict on each word of the graph read where it was said: whether it was a thing there, and why not.
     public const string NodeVerdicts = "NodeVerdicts";
 
+    // What the Bronze Node prompt names in a turn and how those join, a row each, beside Nodes and Edges, which the dictionaries fill.
+    // decision-bronze-nodes-stand-beside-the-dictionaries-rows
+    public const string BronzeNodes = "BronzeNodes";
+    public const string BronzeEdges = "BronzeEdges";
+
+    // The types a node can be, as rows a person can add to: see NodeTypeTable.
+    public const string NodeTypes = "NodeTypes";
+
     // The nodes above Bronze, a version a row and an id's newest current: a thing with its duplicates joined, and the thing itself with every name for it.
     public const string SilverNodes = "SilverNodes";
     public const string GoldNodes = "GoldNodes";
