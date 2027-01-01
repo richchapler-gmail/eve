@@ -96,9 +96,17 @@ public sealed class NodeTools
         bool write = Asked(body, NodeMaking.WriteField);
         if ((ids.Count == 0) == (turns.Count == 0) || ids.Count > NodeMaking.MostNumbered || turns.Count > NodeMaking.MostTurns)
             return Said($"Name either up to {NodeMaking.MostNumbered} Silver nodes or up to {NodeMaking.MostTurns} turns, by id; nothing was read.");
+        string unsaved = JsonKinds.StringOrNull(body[PromptTrial.UnsavedField]) ?? string.Empty;
+        if (write && unsaved.Trim().Length > 0)
+            return Said("Words that are not saved are only tried, so nothing made by them is written; nothing was read.");
         // Gold holds the ids of the Silver behind it, so Silver that was only tried can't stand behind a row.
         if (write && ids.Count == 0)
             return Said("Gold is written from Silver nodes that are kept, so write the Silver first and name its nodes; nothing was made.");
+
+        var saved = await _prompts(cancellationToken).ConfigureAwait(false);
+        var (tried, refusal) = PromptTrial.Unsaved(unsaved, saved, PromptTable.Standing(saved).Where(kept => kept.Tier == PromptTable.GoldNode).ToList(), asBuilt: true);
+        if (refusal is not null)
+            return Said(refusal);
 
         IReadOnlyList<NodeTiers.SilverNode> nodes;
         long inputTokens = 0, outputTokens = 0;
@@ -114,7 +122,8 @@ public sealed class NodeTools
         if (nodes.Count == 0)
             return Said("No Silver node stands there, so there is no Gold to make.");
 
-        var made = await GoldAsync(userId, nodes, cancellationToken).ConfigureAwait(false);
+        // Words not saved yet stand first, so they are the ones found.
+        var made = await GoldAsync(userId, nodes, [.. tried, .. saved], cancellationToken).ConfigureAwait(false);
         if (made.Failure.Length > 0)
             return Said($"Nothing was made: {made.Failure}");
         var (golds, reply, asked, prompts, model) = (made.Nodes, made.Reply, made.Asked, made.Prompts, made.Model);
@@ -124,7 +133,7 @@ public sealed class NodeTools
         bool written = false;
         if (write)
             (written, kept) = await WriteAsync(golds.Select(gold => SendEvent.Encode(gold, SendEvent.GoldNodeKind)).ToList(), golds.Select(gold => gold.Words), cancellationToken, PromptSteps.Rows(userId, made.Steps, _now().UtcDateTime)).ConfigureAwait(false);
-        AnswerInvoke.FailureLog?.Info($"{NodeMaking.GoldFunctionName}: {golds.Count} Gold nodes from {nodes.Count} Silver, {reply.Unsure.Count} unsure, {kept}, on {model}", LogTypes.Function);
+        AnswerInvoke.FailureLog?.Info($"{NodeMaking.GoldFunctionName}: {golds.Count} Gold nodes from {nodes.Count} Silver, {reply.Unsure.Count} unsure, {reply.Problems.Count} wrong numbers, {kept}, on {model}", LogTypes.Function);
         return new JsonObject
         {
             ["message"] = $"{golds.Count} Gold nodes from {nodes.Count} Silver, {reply.Unsure.Count} left apart as unsure, {kept}",
@@ -135,6 +144,7 @@ public sealed class NodeTools
                 ["why"] = pair.Why,
                 ["nodes"] = new JsonArray(pair.Places.Select(at => (JsonNode)new JsonObject { ["words"] = asked[at].Words, ["said"] = NodeMaking.Sayings(asked[at].Forms, asked[at].TranscriptIds, prompts) }).ToArray()),
             }).ToArray()),
+            ["unread"] = Listed(reply.Problems),
             ["model"] = model, ["inputTokens"] = inputTokens, ["outputTokens"] = outputTokens,
         };
     }
@@ -144,7 +154,7 @@ public sealed class NodeTools
         string Model, long InputTokens, long OutputTokens, string Failure);
 
     // Silver nodes put with what each is another name for, among themselves and the Gold nodes that go by the same name or one close to it, then each that has several given the best of them. Nothing is written here.
-    private async Task<GoldMade> GoldAsync(string userId, IReadOnlyList<NodeTiers.SilverNode> nodes, CancellationToken cancellationToken)
+    private async Task<GoldMade> GoldAsync(string userId, IReadOnlyList<NodeTiers.SilverNode> nodes, IReadOnlyList<PromptTable.Version> versions, CancellationToken cancellationToken)
     {
         var names = nodes.SelectMany(node => node.Forms).Distinct(StringComparer.Ordinal).ToList();
         var near = (await _query(NodeMaking.NearGoldQuery(userId, nodes.Select(node => node.Words).Distinct(StringComparer.Ordinal).Take(NodeMaking.MostDue).ToList()), cancellationToken).ConfigureAwait(false))
@@ -155,7 +165,6 @@ public sealed class NodeTools
         var asked = nodes.Where(node => HeldBy(node) < 0).ToList();
         var held = nodes.Where(node => HeldBy(node) >= 0).ToList();
         string model = await _modelFor(JobModels.WholeGold, cancellationToken).ConfigureAwait(false);
-        var versions = await _prompts(cancellationToken).ConfigureAwait(false);
         var prompts = await PromptsAsync(userId, nodes.SelectMany(node => NodeMaking.LastTurns(node.TranscriptIds)).Concat(known.SelectMany(node => NodeMaking.LastTurns(node.TranscriptIds))), cancellationToken).ConfigureAwait(false);
         long inputTokens = 0, outputTokens = 0;
         var turnIds = nodes.SelectMany(node => node.TranscriptIds).Distinct(StringComparer.Ordinal).ToList();
@@ -169,15 +178,15 @@ public sealed class NodeTools
         try
         {
             var (join, improve) = (PromptTable.InForce(NodeMaking.JoinNames, versions), PromptTable.InForce(NodeMaking.ImproveNames, versions));
-            var reply = new NodeMaking.GoldReply([], []);
+            var reply = new NodeMaking.GoldReply([], [], []);
             PromptSteps.Call? joinedIn = null;
             // One thing with nothing known beside it has no other name to be joined to.
             if (asked.Count + known.Count > 1 && asked.Count > 0)
                 (reply, joinedIn) = await SilverTools.AskTimedAsync(ask, join, NodeMaking.GoldPrompt(
                     asked.Select(node => (node.Words, node.Forms, node.Type, NodeMaking.Sayings(node.Forms, node.TranscriptIds, prompts))).ToList(),
-                    known.Select(node => (node.Words, node.Names, node.Type, NodeMaking.Sayings(node.Names, node.TranscriptIds, prompts))).ToList()), text => NodeMaking.ReadGold(text, asked, known.Count), cancellationToken).ConfigureAwait(false);
+                    known.Select(node => (node.Words, node.Names, node.Type, NodeMaking.Sayings(node.Names, node.TranscriptIds, prompts))).ToList()), text => NodeMaking.ReadGold(text, asked, known), cancellationToken).ConfigureAwait(false);
             else if (asked.Count > 0)
-                reply = new NodeMaking.GoldReply([new NodeMaking.Group(string.Empty, string.Empty, [0], -1)], []);
+                reply = new NodeMaking.GoldReply([new NodeMaking.Group(string.Empty, string.Empty, [0], -1)], [], []);
 
             // The groups count places in one list, those asked about and then those held, so a known node both joined and already standing makes one row.
             var all = asked.Concat(held).ToList();
@@ -210,7 +219,7 @@ public sealed class NodeTools
         }
         catch (SilverTools.StepFailed error)
         {
-            return new GoldMade([], new NodeMaking.GoldReply([], []), asked, prompts, steps, model, inputTokens, outputTokens, error.Message);
+            return new GoldMade([], new NodeMaking.GoldReply([], [], []), asked, prompts, steps, model, inputTokens, outputTokens, error.Message);
         }
     }
 
@@ -221,7 +230,7 @@ public sealed class NodeTools
         if (await GoldTools.SinceAsync(_query, RecallRankSetting.GoldNodesOnSchedule, _now(), cancellationToken).ConfigureAwait(false) is not { } since)
             return null;
         var tries = _tries is null ? GoldMaking.Failed.None : await _tries.ReadAsync(cancellationToken).ConfigureAwait(false);
-        var (taken, made, unsure, told) = (0, 0, 0, string.Empty);
+        var (taken, made, unsure, misnumbered, told) = (0, 0, 0, 0, string.Empty);
         foreach (string userId in (await _query(NodeMaking.PeopleQuery(since), cancellationToken).ConfigureAwait(false)).Select(row => row.Text("UserId") ?? string.Empty).Where(id => id.Length > 0).Distinct(StringComparer.Ordinal))
         {
             if (!more())
@@ -233,7 +242,7 @@ public sealed class NodeTools
             if (due.Count == 0)
                 continue;
             taken += due.Count;
-            var gold = await GoldAsync(userId, due, cancellationToken).ConfigureAwait(false);
+            var gold = await GoldAsync(userId, due, await _prompts(cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
             if (gold.Failure.Length > 0)
             {
                 told += ClockTries.Told(due.Count, _tries is null ? 0 : await _tries.FailedAsync(due.Select(node => node.SilverNodeId).ToList(), cancellationToken).ConfigureAwait(false), gold.Failure);
@@ -242,10 +251,11 @@ public sealed class NodeTools
             var (written, kept) = await WriteAsync(gold.Nodes.Select(node => SendEvent.Encode(node, SendEvent.GoldNodeKind)).ToList(), gold.Nodes.Select(node => node.Words), cancellationToken, PromptSteps.Rows(userId, gold.Steps, _now().UtcDateTime)).ConfigureAwait(false);
             made += written ? gold.Nodes.Count : 0;
             unsure += gold.Reply.Unsure.Count;
+            misnumbered += gold.Reply.Problems.Count;
             if (kept != "written")
                 told += $"; {kept}";
         }
-        return taken == 0 ? null : $"{taken} Silver nodes put in {made} Gold nodes, {unsure} pairs left apart as unsure{told}";
+        return taken == 0 ? null : $"{taken} Silver nodes put in {made} Gold nodes, {unsure} pairs left apart as unsure{(misnumbered > 0 ? $", {misnumbered} numbers given for another's name and left out" : string.Empty)}{told}";
     }
 
     // MCP tool: a word or a node with its whole line: the Gold and Silver nodes it is in, each Bronze mention behind them, and the chunks and turn each came from.

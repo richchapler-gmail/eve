@@ -1372,7 +1372,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     // One number a reply gets wrong costs that word alone, which stands as a node of its own, and is said; only a reply that is not whole makes nothing.
     [Theory]
     [InlineData("""{"nodes":[{"words":"rex","type":"animal","numbers":[1,2]}]}""", "rex:1+2|dog:3", 0, "a number left out stands alone")]
-    [InlineData("""{"nodes":[{"words":"Fido","type":"wizard","numbers":[1,2,3]}]}""", "rex:1+2+3", 0, "a name never said and a type there isn't are not kept")]
+    [InlineData("""{"nodes":[{"words":"Fido","type":"wizard","numbers":[1,2]}]}""", "rex:1+2|dog:3", 0, "a name never said and a type there isn't are not kept")]
     [InlineData("""{"nodes":[{"words":"rex","type":"animal","numbers":[1,2]},{"words":"dog","type":"animal","numbers":[2,3]}]}""", "rex:1|dog:3|rex:2", 1, "a number in two nodes is in neither")]
     [InlineData("""{"nodes":[{"words":"rex","type":"animal","numbers":[1,2,9]}]}""", "rex:1+2|dog:3", 1, "a number never given")]
     [InlineData("""{"nodes":[{"words":"rex","type":"animal"},{"words":"dog","type":"animal","numbers":[3]}]}""", "dog:3|rex:1|rex:2", 1, "a node with no numbers")]
@@ -1386,6 +1386,22 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         string? made = read is null ? null : string.Join("|", NodeMaking.MakeSilver("u1", read.Groups, mentions, "a-model", DateTime.UnixEpoch)
             .Select(node => $"{node.Words}:{string.Join("+", node.BronzeNodeIds.Select(id => mentions.FindIndex(mention => mention.BronzeNodeId == id) + 1))}"));
         Assert.True(expected == made && problems == (read?.Problems.Count ?? 0), $"{equivalenceClass}: {made}, {string.Join("; ", read?.Problems ?? [])}");
+    }
+
+    // Group Words answers with numbers, and one that is another word's joins two things nobody would: such a node comes apart, and only the one it was named for keeps its type.
+    [Theory]
+    [InlineData("boat,picnic", """{"nodes":[{"words":"boat","type":"object","numbers":[1,2]}]}""", "boat object|picnic other", 1, "two words that are nothing alike")]
+    [InlineData("boat,picnic,boats", """{"nodes":[{"words":"boat","type":"object","numbers":[1,2,3]}]}""", "picnic other|boat+boats object", 1, "a word and its plural stay one beside a wrong number")]
+    [InlineData("child,children", """{"nodes":[{"words":"child","type":"person","numbers":[1,2]}]}""", "child+children person", 0, "a plural no s makes")]
+    [InlineData("glass,glasses", """{"nodes":[{"words":"glass","type":"object","numbers":[1,2]}]}""", "glass object|glasses other", 1, "a plural that is a thing of its own")]
+    public void AWrongNumberJoinsNoTwoWords(string words, string reply, string expected, int problems, string equivalenceClass)
+    {
+        var mentions = words.Split(',').Select(word => new NodeMaking.Mention("t1", word, "", [])).ToList();
+
+        var read = NodeMaking.ReadGroups(reply, mentions.Select(mention => mention.Word).ToList())!;
+
+        string made = string.Join("|", NodeMaking.MakeSilver("u1", read.Groups, mentions, "a-model", DateTime.UnixEpoch).Select(node => $"{string.Join("+", node.Forms.Order(StringComparer.Ordinal))} {node.Type}"));
+        Assert.True((expected, problems) == (made, read.Problems.Count), $"{equivalenceClass}: {made}, {string.Join("; ", read.Problems)}");
     }
 
     // A making says which prompt it could not read, or which word: a verdict with no reason eve knows keeps its word and leaves it to be judged again.
@@ -1442,10 +1458,10 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
 
     // Gold joins the names of one thing and hands back what it was unsure of apart; Silver already in a Gold node stays there and is not asked about.
     [Theory]
-    [InlineData("", """{"nodes":[{"words":"rex","type":"animal","numbers":[1,2]}],"unsure":[]}""", "rex:s1,s2", 0, "two names said to be one thing")]
-    [InlineData("", """{"nodes":[],"unsure":[{"numbers":[1,2],"why":"maybe the same dog"}]}""", "rex:s1|dog:s2", 1, "only likely, so apart and shown")]
+    [InlineData("", """{"nodes":[{"numbers":[{"number":1,"word":"rex"},{"number":2,"word":"dog"}]}],"unsure":[]}""", "rex:s1,s2", 0, "two names said to be one thing")]
+    [InlineData("", """{"nodes":[],"unsure":[{"numbers":[{"number":1,"word":"rex"},{"number":2,"word":"dog"}],"why":"maybe the same dog"}]}""", "rex:s1|dog:s2", 1, "only likely, so apart and shown")]
     [InlineData("""{"UserId":"u1","GoldNodeId":"g1","Words":"rex","Names":["rex"],"Type":"animal","SilverNodeIds":["s1"],"BronzeNodeIds":[],"ChunkIds":[],"TranscriptIds":["t1"],"Model":"a-model","Made":"2026-12-03T00:00:00Z"}""",
-        """{"nodes":[{"words":"dog","type":"animal","numbers":[1],"known":1}],"unsure":[]}""", "rex:s1,s2", 0, "a new name for a thing already in Gold")]
+        """{"nodes":[{"numbers":[{"number":1,"word":"dog"}],"known":{"number":1,"word":"rex"}}],"unsure":[]}""", "rex:s1,s2", 0, "a new name for a thing already in Gold")]
     public async Task GoldJoinsTheNamesOfOneThing(string known, string reply, string expected, int unsure, string equivalenceClass)
     {
         var sent = new List<System.Text.Json.Nodes.JsonObject>();
@@ -1459,11 +1475,35 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Equal(["t1|User|rex", "t2|User|dog"], rows.SelectMany(row => row["BronzeNodeIds"]!.AsArray().Select(id => id!.GetValue<string>())).Order().TakeLast(2));
     }
 
+    // Join Names gives each number with a name that stands on its line, so one that is another line's is seen and joins nothing.
+    [Theory]
+    [InlineData("""{"nodes":[{"numbers":[{"number":1,"word":"Rex"},{"number":2,"word":"puppy"}]}]}""", "rex+dog|boat", 0, "names of their own lines, whatever the case and whichever of them")]
+    [InlineData("""{"nodes":[{"numbers":[{"number":1,"word":"rex"},{"number":3,"word":"dog"}]}]}""", "rex|dog|boat", 1, "the number of another line, so nothing joins")]
+    [InlineData("""{"nodes":[{"numbers":[{"number":1,"word":"rex"},{"number":2,"word":"dog"},{"number":3,"word":"bella"}]}]}""", "rex+dog|boat", 1, "one wrong among three, so the two right stay")]
+    [InlineData("""{"nodes":[{"numbers":[{"number":3,"word":"boat"}],"known":{"number":1,"word":"canoe"}}]}""", "boat=1|rex|dog", 0, "a thing known before")]
+    [InlineData("""{"nodes":[{"numbers":[{"number":3,"word":"boat"}],"known":{"number":2,"word":"canoe"}}]}""", "boat|rex|dog", 1, "the number of another known thing")]
+    [InlineData("""{"nodes":[],"unsure":[{"numbers":[{"number":1,"word":"rex"},{"number":3,"word":"dog"}],"why":"maybe"}]}""", "rex|dog|boat", 1, "a pair that isn't the one it names, so nobody is asked")]
+    [InlineData("""{"nodes":[{"numbers":[1,2]}]}""", null, 0, "numbers with no names, which nothing shows to be right")]
+    [InlineData("""{"nodes":[{"numbers":[{"number":1,"word":"rex"},{"number":9,"word":"dog"}]}]}""", null, 0, "a number never given")]
+    [InlineData("""{"nodes":[{"numbers":[{"number":1,"word":"rex"}]},{"numbers":[{"number":1,"word":"rex"},{"number":2,"word":"dog"}]}]}""", null, 0, "a number in two groups")]
+    public void ANumberJoinsOnlyWithItsOwnName(string reply, string? expected, int problems, string equivalenceClass)
+    {
+        static NodeTiers.SilverNode Silver(string id, params string[] forms) => new("u1", id, forms[0], forms, "object", [], [], [], true, "a-model", DateTime.UnixEpoch);
+        static NodeTiers.GoldNode Gold(string id, params string[] names) => new("u1", id, names[0], names, "object", [], [], [], [], true, "a-model", DateTime.UnixEpoch);
+        IReadOnlyList<NodeTiers.SilverNode> nodes = [Silver("s1", "rex"), Silver("s2", "dog", "puppy"), Silver("s3", "boat")];
+
+        var read = NodeMaking.ReadGold(reply, nodes, [Gold("g1", "sloop", "canoe"), Gold("g2", "shed")]);
+
+        string? made = read is null ? null : string.Join("|", read.Groups.Select(group => string.Join("+", group.Places.Select(at => nodes[at].Words)) + (group.Known >= 0 ? $"={group.Known + 1}" : string.Empty)));
+        Assert.True((expected, problems) == (made, read?.Problems.Count ?? 0), $"{equivalenceClass}: {made}, {string.Join("; ", read?.Problems ?? [])}");
+        Assert.Empty(read?.Unsure ?? []);
+    }
+
     // A thing that gained a name goes by the best of its own, never by one it was not called, and one that gained none costs no call.
     [Theory]
-    [InlineData("""{"nodes":[{"numbers":[1,2]}],"unsure":[]}""", """{"nodes":[{"number":1,"words":"Dog"}]}""", "dog", "Joined Changed", "a better name of its own, whatever its case")]
-    [InlineData("""{"nodes":[{"numbers":[1,2]}],"unsure":[]}""", """{"nodes":[{"number":1,"words":"hound"},{"number":7,"words":"dog"}]}""", "rex", "Joined Passed", "a name nobody said, and a number never given")]
-    [InlineData("""{"nodes":[],"unsure":[{"numbers":[1,2],"why":"only likely"}]}""", "not asked", "rex,dog", "Unsure", "nothing joined")]
+    [InlineData("""{"nodes":[{"numbers":[{"number":1,"word":"rex"},{"number":2,"word":"dog"}]}],"unsure":[]}""", """{"nodes":[{"number":1,"words":"Dog"}]}""", "dog", "Joined Changed", "a better name of its own, whatever its case")]
+    [InlineData("""{"nodes":[{"numbers":[{"number":1,"word":"rex"},{"number":2,"word":"dog"}]}],"unsure":[]}""", """{"nodes":[{"number":1,"words":"hound"},{"number":7,"words":"dog"}]}""", "rex", "Joined Passed", "a name nobody said, and a number never given")]
+    [InlineData("""{"nodes":[],"unsure":[{"numbers":[{"number":1,"word":"rex"},{"number":2,"word":"dog"}],"why":"only likely"}]}""", "not asked", "rex,dog", "Unsure", "nothing joined")]
     public async Task AGoldNodeGoesByTheBestOfItsNames(string joins, string names, string expected, string steps, string equivalenceClass)
     {
         var sent = new List<System.Text.Json.Nodes.JsonObject>();
@@ -1488,7 +1528,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         const string Known = """{"UserId":"u1","GoldNodeId":"g1","Words":"bigidiot","Names":["bigidiot"],"Type":"animal","SilverNodeIds":["s0"],"BronzeNodeIds":[],"ChunkIds":[],"TranscriptIds":["t0"],"Model":"a-model","Made":"2026-12-03T00:00:00Z"}""";
         var sent = new List<System.Text.Json.Nodes.JsonObject>();
 
-        await NodeMaker(NodeRows(silver: KnownDog, gold: Known), (instruction, _) => instruction.Name == NodeMaking.JoinNames.Name ? """{"nodes":[{"numbers":[1],"known":1}],"unsure":[]}""" : names, sent)
+        await NodeMaker(NodeRows(silver: KnownDog, gold: Known), (instruction, _) => instruction.Name == NodeMaking.JoinNames.Name ? """{"nodes":[{"numbers":[{"number":1,"word":"dog"}],"known":{"number":1,"word":"bigidiot"}}],"unsure":[]}""" : names, sent)
             .MakeGoldNodesAsync(NodesAsked(NodeMaking.NodesField, ["s2"], write: true), CancellationToken.None);
 
         var steps = sent.Where(row => row[SendEvent.RecordKindField]!.GetValue<string>() == SendEvent.PromptStepKind).ToList();
@@ -1508,7 +1548,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         const string Known = """{"UserId":"u1","GoldNodeId":"g1","Words":"bigidiot","Names":["bigidiot","dog"],"Type":"animal","SilverNodeIds":["s0"],"BronzeNodeIds":[],"ChunkIds":[],"TranscriptIds":["t0"],"Model":"a-model","Made":"2026-12-03T00:00:00Z"}""";
         var sent = new List<System.Text.Json.Nodes.JsonObject>();
 
-        await NodeMaker(NodeRows(silver: KnownRex + "\n" + KnownDog, gold: Known), (_, _) => $$"""{"nodes":[],"unsure":[{"numbers":[1,2],"why":"{{why}}"}]}""", sent)
+        await NodeMaker(NodeRows(silver: KnownRex + "\n" + KnownDog, gold: Known), (_, _) => $$"""{"nodes":[],"unsure":[{"numbers":[{"number":1,"word":"rex"},{"number":2,"word":"dog"}],"why":"{{why}}"}]}""", sent)
             .MakeGoldNodesAsync(NodesAsked(NodeMaking.NodesField, ["s1", "s2"], write: true), CancellationToken.None);
 
         var pair = Assert.Single(sent.Where(row => row[SendEvent.RecordKindField]!.GetValue<string>() == SendEvent.PromptStepKind).SelectMany(row => row["Words"]!.AsArray()), word => word!["Outcome"]!.GetValue<string>() == PromptSteps.Unsure);
@@ -1577,7 +1617,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         var sent = new List<System.Text.Json.Nodes.JsonObject>();
         var rows = NodeRows(silver: KnownRex + "\n" + KnownDog);
         var tools = NodeMaker((csl, token) => csl == RecallRankSetting.GoldNodesOnSchedule.LiveQuery ? Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(Rows($$"""{"Threshold":"{{on}}","Timestamp":"2026-12-04T00:00:00Z"}""")))
-            : rows(csl, token), (instruction, _) => instruction.Name == NodeMaking.JoinNames.Name ? """{"nodes":[{"numbers":[1,2]}],"unsure":[]}""" : """{"nodes":[]}""", sent);
+            : rows(csl, token), (instruction, _) => instruction.Name == NodeMaking.JoinNames.Name ? """{"nodes":[{"numbers":[{"number":1,"word":"rex"},{"number":2,"word":"dog"}]}],"unsure":[]}""" : """{"nodes":[]}""", sent);
 
         string said = await tools.MakeDueAsync(() => true, CancellationToken.None) ?? string.Empty;
 
@@ -1593,6 +1633,24 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
             Assert.Empty(KustoReservedWords.ReservedNamesBound(each.Item1));
         });
 
+    // Words not saved yet are what a try of Gold's nodes is asked by, with the reply's shape still beneath them, and nothing made by them is ever written.
+    [Theory]
+    [InlineData(false, "{\"Join Names\":\"Only twins.\"}", "Only twins.", "a try")]
+    [InlineData(false, "{\"Group Words\":\"Only twins.\"}", null, "a prompt of another tier")]
+    [InlineData(true, "{\"Join Names\":\"Only twins.\"}", null, "told to write")]
+    public async Task GoldNodesCanBeTriedInWordsNotSaved(bool write, string unsaved, string? words, string equivalenceClass)
+    {
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+        ModelPrompt? asked = null;
+        var body = NodesAsked(NodeMaking.NodesField, ["s1", "s2"], write);
+        body[PromptTrial.UnsavedField] = unsaved;
+
+        await NodeMaker(NodeRows(silver: KnownRex + "\n" + KnownDog), (instruction, _) => { asked = instruction; return """{"nodes":[],"unsure":[]}"""; }, sent).MakeGoldNodesAsync(body, CancellationToken.None);
+
+        Assert.True(words == asked?.Words && asked?.Adds == (words is null ? null : NodeMaking.JoinNames.Adds), $"{equivalenceClass}: {asked}");
+        Assert.Empty(sent);
+    }
+
     // Gold can be tried from turns before any Silver is kept, and never written so, since its Silver would not be there to lead back to.
     [Theory]
     [InlineData(false, 4)] // a try: the model is asked for Silver's two prompts, then to join, then which of the two names is best
@@ -1602,7 +1660,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         var sent = new List<System.Text.Json.Nodes.JsonObject>();
         int called = 0;
 
-        var answer = await NodeMaker(NodeRows(), (instruction, _) => { called++; return instruction.Name == NodeMaking.JoinNames.Name ? """{"nodes":[{"words":"rex","type":"animal","numbers":[1,2]}],"unsure":[]}""" : SilverOfRexAndTwoDogs(instruction); }, sent)
+        var answer = await NodeMaker(NodeRows(), (instruction, _) => { called++; return instruction.Name == NodeMaking.JoinNames.Name ? """{"nodes":[{"numbers":[{"number":1,"word":"rex"},{"number":2,"word":"dog"}]}],"unsure":[]}""" : SilverOfRexAndTwoDogs(instruction); }, sent)
             .MakeGoldNodesAsync(NodesAsked(NodeMaking.TurnsField, ["t1", "t2"], write), CancellationToken.None);
 
         Assert.Equal(calls, called);
