@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2027-01-01 · Build 1.2027.101.800 · Memory: One Thing, One Node
+### 2027-01-01 · Build 1.2027.101.717 · Memory: One Thing, One Node
 
 Queue item q-4750a6a50f. Node stood as twelve Gold nodes by this morning, work as ten and book as six, each made from one saying by another tick of the clock: Join Names is told to leave a common word apart unless the sentences show it is the very same, so nearly every saying became a thing of its own.
 A common word is now one node, in any of its forms, by code and with no model asked. It goes by the lexicons and by what Silver said the thing is: an object, an idea or an amount, and a saying whose type could not be told follows one that could. A word for a person, an animal, a place, an organization or an event may mean another one each time, as two kids do, so those are still Join Names' to say, and so is a name. Nodes of the word that stood apart already become one as it is next said: the one on the most turns takes the rest in, and theirs get a last row saying they are no longer current. Nothing is deleted.
