@@ -11,6 +11,16 @@ A node is now led from in the tier it was matched in, since one word can be clos
 Not here: the crossed-out Silver on the Recall Rule Set, which is eve's to draw.
 Diagram check: Match Nodes says 1st Gold, 2nd Silver, 3rd Bronze and no Bronze with a Silver made from it; the code now does the same for a Silver with a Gold made from it, which the drawing does not say yet. Pull Associated is as drawn.
 Substrate: Azure unchanged; Data Explorer unchanged, the read that matches nodes 84 steps once unfolded where its limit was 75, and the memories' read as it was; code about 60 lines more; tests 1 more and four widened, and the try asks a real cluster to match a Gold node by its Silver's word.
+### 2027-01-01 · Build 1.2027.101.732 · Interface: Eight Boxes To Five
+
+Queue items q-373a0d4b7a and q-96ba82595a, asked for by the owner over Prompt-Response. An answer is drawn in five boxes where there were eight: User Prompt, Nodes, Chunks, Pack and Response.
+Nodes lists each word of the prompt once, and beneath it what it matched, closest first, with its score, the line it had to reach and its tier; a node two words matched stands under the closer one with a line from the other, and a word that matched nothing says so. Chunks lists, under each part of the prompt, the memories it kept, scored and drawn by the same code, then Dropped Items with how many, closed until it is pressed and each reason said once. Pack is what was handed over, in its order and by its numbers, without the scores; a memory two parts came close to says the other, and Read It Whole opens the Packed Prompt word for word. What matched a memory and what it stands in place of are no longer written beneath it: pointing at it lights the nodes that led there.
+Matching the nodes is timed by itself now, as the step match nodes; it was inside query chunks. So a box's time is its two steps' together and its i says each. The slow-search watch reads query chunks, which is that much shorter than before. A turn also keeps the line a node had to reach, and a memory dropped from a prompt of several parts says which part it was for; turns from before have neither, and say so or leave the mark out.
+Statistics has the same five, and its lanes of five and three fill the page's width.
+Not here: the Recall Rule Set, which eve redraws and shows him.
+Diagram check: Parse Words, Match Nodes, Pull Associated, Scoring, Merge and Pack Prompt still do in the code what the Recall Rule Set says of each; the page draws them two to a box, and the drawing is eve's to change.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 10 lines fewer on the page and 30 more beneath it; tests 5 cases fewer, for words no longer drawn, and four widened.
+
 ### 2027-01-01 · Build 1.2027.101.720 · Interface: Prompts To Review
 
 Queue item q-fecb5e6d47. Settings, Prompts opens on a first tab, To Review, with a count: every prompt whose newest version the owner has not looked at, newest first, whatever its tier. Each opens to what came and went since the version looked at last, and then its whole words. Copy gives a prompt's words and, marked, what eve's code sends beneath them; Copy All gives every prompt on the tab under its name, with its tier, its version and what it does. Looked At takes one off until it is changed again, and the tab goes when none is left.
