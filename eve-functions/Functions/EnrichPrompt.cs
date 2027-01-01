@@ -24,13 +24,14 @@ public static class EnrichPrompt
     public const string StepEnrich = "pack prompt";
     // The reads enrich_prompt makes before choosing, each its own step so each says when it ran and how long it took.
     public const string StepParse = "parse prompt";
+    public const string StepNameThings = "name things";
     public const string StepEmbedWords = "embed words";
     public const string StepMatchNodes = "match nodes";
     public const string StepQueryChunks = "query chunks";
     public const string StepSaid = "read turns";
     public const string StepSettings = "read settings";
     public const string StepInstructions = "read instructions";
-    public static readonly IReadOnlyList<string> Steps = [StepEmbed, StepQuery, StepEnrich, StepParse, StepEmbedWords, StepSaid, StepSettings, StepInstructions, StepMatchNodes, StepQueryChunks];
+    public static readonly IReadOnlyList<string> Steps = [StepEmbed, StepQuery, StepEnrich, StepParse, StepEmbedWords, StepSaid, StepSettings, StepInstructions, StepMatchNodes, StepQueryChunks, StepNameThings];
 
     // Without a user there is no memory to read, and reading everyone's would leak one user's turns into another's prompt.
     public const string NoUserMessage = "No user was named, so there is no memory to recall.";
@@ -530,7 +531,7 @@ public static class EnrichPrompt
     // decision-orchestration-lives-in-the-function-app
     private static async Task<PackRead> PackAsync(
         string original, string currentTurnId, string userId, QueryRows kusto, EmbedTexts embed, EnrichClock clock, CancellationToken cancellationToken, maas.Data.RecallOverrides? overrides,
-        Action<string, IReadOnlyList<(string Text, IReadOnlyList<double> Vector)>>? keep = null, TaskCompletionSource<bool>? throughNodes = null)
+        Action<string, IReadOnlyList<(string Text, IReadOnlyList<double> Vector)>>? keep = null, TaskCompletionSource<bool>? throughNodes = null, NameThings.Asker? nameThings = null)
     {
         async Task<IReadOnlyList<JsonObject>> Read(string step, string query, string what, Func<IReadOnlyList<JsonObject>, JsonObject> detail)
         {
@@ -555,7 +556,10 @@ public static class EnrichPrompt
         if (throughNodes is not null)
             _ = settingsRead.ContinueWith(read => throughNodes.TrySetResult(read.IsCompletedSuccessfully && Number(read.Result.FirstOrDefault() ?? new JsonObject(), "ThroughNodes") >= 1), TaskScheduler.Default);
         long wordsStarted = clock.Start(StepQuery);
-        var (terms, corrected) = await ParsePromptAsync(original, userId, kusto, clock, cancellationToken).ConfigureAwait(false);
+        // Asked as the spelling is corrected and the words are parsed, so it adds only what it takes past them.
+        var naming = NamedAsync(original, currentTurnId, nameThings, clock, cancellationToken);
+        var (parsed, corrected) = await ParsePromptAsync(original, userId, kusto, clock, cancellationToken).ConfigureAwait(false);
+        var terms = await naming.ConfigureAwait(false) is { Why.Length: 0 } things ? InPlaceOf(parsed, things.Names) : parsed;
         var wordsRead = terms.Count == 0 ? Task.FromResult<IReadOnlyList<maas.Data.PromptWord>>([])
             : EmbedWordsAsync(terms.Select(term => (term.Noun, term.Kind)).ToList(), kusto, embed, keep, clock, cancellationToken);
 
@@ -593,6 +597,21 @@ public static class EnrichPrompt
         };
     }
 
+    // The things the Tin Node prompt named, or null while none is in use.
+    private static async Task<NameThings.Named?> NamedAsync(string original, string turnId, NameThings.Asker? nameThings, EnrichClock clock, CancellationToken cancellationToken)
+    {
+        long started = EnrichClock.Now();
+        if (nameThings is null || await nameThings(original, turnId, cancellationToken).ConfigureAwait(false) is not { } named)
+            return null;
+        clock.Mark(StepNameThings, started, new JsonObject { ["things"] = new JsonArray(named.Names.Select(name => (JsonNode?)name).ToArray()), [NameThings.WhyKey] = named.Why.Length == 0 ? null : named.Why });
+        return named;
+    }
+
+    // The names in place of the dictionaries' words, one that is a place they know still said to be it.
+    private static List<(string Noun, string Kind, string Location)> InPlaceOf(IReadOnlyList<(string Noun, string Kind, string Location)> parsed, IReadOnlyList<string> names)
+        => names.Select(name => name.ToLowerInvariant()).Distinct(StringComparer.Ordinal)
+            .Select(name => parsed.FirstOrDefault(term => term.Noun == name && term.Location.Length > 0) is { Noun: not null } place ? place : (name, maas.Data.TranscriptEntities.NounKind, string.Empty)).ToList();
+
     // Without it a thing named for the person is found by their name as well, which is worth no failed turn.
     private static async Task<string> PersonNameAsync(string userId, QueryRows kusto, CancellationToken cancellationToken)
     {
@@ -605,10 +624,10 @@ public static class EnrichPrompt
         => (maas.Data.NodeRecall.Asked.Of(words, bar) with { Rows = bronze }).Split(maas.Data.RecallRules.Parts(corrected, maas.Data.NodeRecall.PageRules) is { } mended && mended.Count == children.Count ? mended : children);
 
     // try_recall: one prompt recalled as today and through nodes, side by side, writing nothing. The road through nodes goes by the page's rules alone. decision-recall-uses-only-what-the-recall-rule-set-shows
-    public static async Task<JsonObject> TryRecallAsync(string prompt, string userId, double? nodeScore, QueryRows kusto, EmbedTexts embed, CancellationToken cancellationToken, bool timed = false)
+    public static async Task<JsonObject> TryRecallAsync(string prompt, string userId, double? nodeScore, QueryRows kusto, EmbedTexts embed, CancellationToken cancellationToken, bool timed = false, NameThings.Asker? nameThings = null)
     {
         var clock = new EnrichClock();
-        var readTask = PackAsync(prompt, string.Empty, userId, kusto, embed, clock, cancellationToken, null);
+        var readTask = PackAsync(prompt, string.Empty, userId, kusto, embed, clock, cancellationToken, null, nameThings: nameThings);
         var parts = maas.Data.RecallRules.Parts(prompt);
         var vectors = await EmbedAsync(prompt, parts, kusto, embed, null, clock, cancellationToken).ConfigureAwait(false);
         var read = await readTask.ConfigureAwait(false);
@@ -695,7 +714,8 @@ public static class EnrichPrompt
         Func<JsonObject, CancellationToken, Task>? progress = null,
         EmbedTexts? embed = null,
         Func<IReadOnlyList<byte[]>, CancellationToken, Task>? send = null,
-        TimeSpan? promptVectorLimit = null)
+        TimeSpan? promptVectorLimit = null,
+        NameThings.Asker? nameThings = null)
     {
         string original = prompt ?? string.Empty;
         string turnId = currentTurnId ?? string.Empty;
@@ -731,7 +751,7 @@ public static class EnrichPrompt
         });
         try
         {
-            return await EnrichStepsAsync(original, findings, kusto, embed, timeZone, cancellationToken, user, turnId, overrides, clock, send, promptVectorLimit ?? PromptVectorLimit).ConfigureAwait(false);
+            return await EnrichStepsAsync(original, findings, kusto, embed, timeZone, cancellationToken, user, turnId, overrides, clock, send, promptVectorLimit ?? PromptVectorLimit, nameThings).ConfigureAwait(false);
         }
         finally
         {
@@ -753,7 +773,7 @@ public static class EnrichPrompt
     private static async Task<JsonObject> EnrichStepsAsync(
         string original, IReadOnlyList<JsonObject?>? findings, QueryRows? kusto, EmbedTexts? embed, string? timeZone, CancellationToken cancellationToken, string user, string turnId,
         maas.Data.RecallOverrides? overrides, EnrichClock clock, Func<IReadOnlyList<byte[]>, CancellationToken, Task>? send,
-        TimeSpan promptVectorLimit)
+        TimeSpan promptVectorLimit, NameThings.Asker? nameThings)
     {
         try
         {
@@ -788,7 +808,7 @@ public static class EnrichPrompt
                 : (step, made) => keeping.Enqueue((step, AppendCacheAsync(send, made, DateTimeOffset.UtcNow, cancellationToken)));
             var embedTask = Task.Run(() => EmbedAsync(original, promptChunks, kusto, embed, keep, clock, cancellationToken), cancellationToken);
             var throughNodes = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var pack = Task.Run(() => PackAsync(original, turnId, user, kusto, embed, clock, cancellationToken, overrides, keep, throughNodes), cancellationToken);
+            var pack = Task.Run(() => PackAsync(original, turnId, user, kusto, embed, clock, cancellationToken, overrides, keep, throughNodes, nameThings), cancellationToken);
             // However the pack ends, the chunks stop waiting, and a pack that read its settings says the same as they did.
             _ = pack.ContinueWith(done => throughNodes.TrySetResult(done.IsCompletedSuccessfully && done.Result.Through is not null), TaskScheduler.Default);
             // query_chunks needs the prompt's vectors and which way recall goes, so it starts as they land, and through nodes the words' vectors too; a read that
@@ -907,11 +927,12 @@ public static class EnrichPrompt
         Func<JsonObject, CancellationToken, Task>? progress = null,
         EmbedTexts? embed = null,
         Func<IReadOnlyList<byte[]>, CancellationToken, Task>? send = null,
-        TimeSpan? promptVectorLimit = null)
+        TimeSpan? promptVectorLimit = null,
+        NameThings.Asker? nameThings = null)
     {
         try
         {
-            return await EnrichCoreAsync(prompt, findings, kusto, currentTurnId, timeZone, cancellationToken, userId, overrides, progress, embed, send, promptVectorLimit).ConfigureAwait(false);
+            return await EnrichCoreAsync(prompt, findings, kusto, currentTurnId, timeZone, cancellationToken, userId, overrides, progress, embed, send, promptVectorLimit, nameThings).ConfigureAwait(false);
         }
         catch (EnrichFailure failure)
         {

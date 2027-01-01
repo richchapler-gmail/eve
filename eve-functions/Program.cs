@@ -82,7 +82,14 @@ public static class Program
             new EmbedTexts(embed.EmbedAsync),
             provider.GetRequiredService<SendEvent>().SendAsync,
             promptsKept: provider.GetRequiredService<PromptsKept>(), keepsPrompts: SwitchOn(provider, RecallRankSetting.PromptKept),
-            tryThings: (body, token) => provider.GetRequiredService<TryTinNode>().RunAsync(body, token)));
+            tryThings: (body, token) => provider.GetRequiredService<TryTinNode>().RunAsync(body, token),
+            // Thinking off, as a person is waiting.
+            nameThings: new NameThings(token => provider.GetRequiredService<PromptTools>().InUseAsync(PromptTable.TinNode, token), async (prompt, turnId, given, token) =>
+            {
+                var (text, error, _) = await ModelWithEveryTokenThrough(provider, NamingModel(prompt), TinNaming.MaxTokens, TinNaming.Caller, ModelThinking.Off, turnId.Length > 0 ? [turnId] : null)(prompt, given, token).ConfigureAwait(false);
+                return (text, error);
+            }).RunAsync,
+            tryNames: (body, token) => provider.GetRequiredService<TryTinNode>().NamesAsync(body, token)));
 
         // read_logs reads what the Logs page reads, through the same client every Data Explorer read uses.
         services.AddSingleton(provider => ReadLogs.Over(provider.GetRequiredService<NonRetryingKustoClient>()));

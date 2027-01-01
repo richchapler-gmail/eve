@@ -26,27 +26,13 @@ public sealed class TryTinNode(Func<string, CancellationToken, Task<IReadOnlyLis
         if (prompt.Length is 0 or > PromptTrial.MostCharacters || userId.Length == 0)
             return Refused(userId.Length == 0 ? EnrichPrompt.NoUserMessage : $"A try takes between 1 and {PromptTrial.MostCharacters:N0} characters, and this has {prompt.Length:N0}.");
 
-        var saved = await prompts(cancellationToken).ConfigureAwait(false);
-        string unsaved = JsonKinds.StringOrNull(body[PromptTrial.UnsavedField]) ?? string.Empty;
-        // Its words as saved are tried though it is off, which is when a try is wanted.
-        var words = PromptTable.InForce(ThingPrompts.TinNode, saved);
-        if (!string.IsNullOrWhiteSpace(unsaved))
-        {
-            var (tried, refusal) = PromptTrial.InUse(PromptTable.TinNode, unsaved, saved);
-            if (refusal is not null)
-                return Refused(refusal);
-            words = tried[0];
-        }
-        string? model = (await runsOn(cancellationToken).ConfigureAwait(false))(words.Job).Model;
-        if (model is null)
-            return Refused($"{words.Name} has no model to run on.");
-
-        var named = table(TurnSummary.PersonNameQuery(userId), cancellationToken);
+        var (words, model, unsaved, refusal) = await TriedAsync(body, cancellationToken).ConfigureAwait(false);
+        if (refusal is not null)
+            return Refused(refusal);
         var settings = rows(RecallQueries.Settings(null), cancellationToken);
         var priced = rates(cancellationToken);
         var known = types(cancellationToken);
-        await Task.WhenAll(named, settings, priced, known).ConfigureAwait(false);
-        string person = (await named.ConfigureAwait(false)).Select(row => row.Text("Name")?.Trim()).FirstOrDefault(name => name is { Length: > 0 }) ?? string.Empty;
+        await Task.WhenAll(settings, priced, known).ConfigureAwait(false);
         double bar = JsonKinds.TryReadPythonFloat(body[NodeRecall.NodeScoreField], out double given) ? given
             : JsonKinds.TryReadPythonFloat((await settings.ConfigureAwait(false)).FirstOrDefault()?["NodeScore"], out double set) ? set : RecallRankSetting.NodeScore.Default;
 
@@ -74,7 +60,7 @@ public sealed class TryTinNode(Func<string, CancellationToken, Task<IReadOnlyLis
 
         return new JsonObject
         {
-            ["prompt"] = prompt, ["model"] = model, ["words"] = string.IsNullOrWhiteSpace(unsaved) && words.Version is { } version ? $"version {version.ToString(CultureInfo.InvariantCulture)}" : "not saved", [NodeRecall.NodeScoreField] = bar,
+            ["prompt"] = prompt, ["model"] = model, ["words"] = !unsaved && words.Version is { } version ? $"version {version.ToString(CultureInfo.InvariantCulture)}" : "not saved", [NodeRecall.NodeScoreField] = bar,
             ["ways"] = new JsonArray(ways.Select(way => (JsonNode?)Json(way, near, bar)).ToArray()),
             ["offered"] = new JsonArray(offered.Select(node => (JsonNode?)$"#{node.Number} {node.Node}").ToArray()),
             ["milliseconds"] = new JsonObject { ["dictionaries"] = wordsWait, ["vector"] = vectorWait, ["nodes"] = nodesWait, ["matching"] = matchWait },
@@ -83,11 +69,39 @@ public sealed class TryTinNode(Func<string, CancellationToken, Task<IReadOnlyLis
 
         async Task<Found> AskAsync(TinNaming.Way way)
         {
-            var (reply, took) = await TimedAsync(() => ask(model, TinNaming.MaxTokens, TinNaming.Told(words, way.Words, way.Nodes), TinNaming.Given(person, prompt, way.Words ? said : [], way.Nodes ? offered : []), cancellationToken)).ConfigureAwait(false);
+            var (reply, took) = await TimedAsync(() => ask(model, TinNaming.MaxTokens, TinNaming.Told(words, way.Words, way.Nodes), TinNaming.Given(prompt, way.Words ? said : [], way.Nodes ? offered : []), cancellationToken)).ConfigureAwait(false);
             // What it is shown has to be read first, and the slower of the two is the wait.
             long before = Math.Max(way.Words ? wordsWait : 0, way.Nodes ? vectorWait + nodesWait : 0);
             return new(way, TinNaming.Read(reply.Text, offered), before + took, took, reply.Cost(costs, model, (now ?? (() => DateTimeOffset.UtcNow))()), reply.Text, reply.Error);
         }
+    }
+
+    // try_recall's turn by the Tin Node prompt: one prompt's things as a turn would be given them, though the prompt is off; or why not.
+    public async Task<(NameThings.Asker? Names, JsonObject? Refused)> NamesAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        var (words, model, _, refusal) = await TriedAsync(body, cancellationToken).ConfigureAwait(false);
+        return refusal is not null ? (null, Refused(refusal)) : (new NameThings(_ => Task.FromResult<IReadOnlyList<ModelPrompt>>([words]), async (prompt, _, given, token) =>
+        {
+            var reply = await ask(model, TinNaming.MaxTokens, prompt, given, token).ConfigureAwait(false);
+            return (reply.Text, reply.Error);
+        }).RunAsync, null);
+    }
+
+    // The words tried and the model they run on. Its words as saved are tried though it is off, which is when a try is wanted.
+    private async Task<(ModelPrompt Words, string Model, bool Unsaved, string? Refusal)> TriedAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        var saved = await prompts(cancellationToken).ConfigureAwait(false);
+        string unsaved = JsonKinds.StringOrNull(body[PromptTrial.UnsavedField]) ?? string.Empty;
+        var words = PromptTable.InForce(ThingPrompts.TinNode, saved);
+        if (!string.IsNullOrWhiteSpace(unsaved))
+        {
+            var (tried, refusal) = PromptTrial.InUse(PromptTable.TinNode, unsaved, saved);
+            if (refusal is not null)
+                return (words, string.Empty, true, refusal);
+            words = tried[0];
+        }
+        string? model = (await runsOn(cancellationToken).ConfigureAwait(false))(words.Job).Model;
+        return (words, model ?? string.Empty, !string.IsNullOrWhiteSpace(unsaved), model is null ? $"{words.Name} has no model to run on." : null);
     }
 
     // The nearest node to each name and how near, and why a name has none.

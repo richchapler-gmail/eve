@@ -4947,8 +4947,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         var boxes = page.Descendants("mxCell").Select(cell => System.Text.RegularExpressions.Regex.Matches((string?)cell.Attribute("value") ?? string.Empty, "<div[^>]*>(.*?)</div>")
             .Select(line => System.Text.RegularExpressions.Regex.Replace(line.Groups[1].Value, "<[^>]+>", string.Empty).Trim()).ToList()).Where(lines => lines.Count > 0).ToList();
 
-        // One nothing runs yet is drawn when it is.
-        foreach (var tier in PromptTable.Tiers.Where(tier => tier.Runs))
+        // One that says it is not drawn yet is drawn before it can be turned on.
+        foreach (var tier in PromptTable.Tiers.Where(tier => tier.Drawn))
         {
             var drawn = boxes.Single(lines => lines[0] == tier.Name).Where(line => line.StartsWith('–')).Select(line => line[1..].Trim()).ToList();
             var named = PromptTable.All.Where(kept => kept.Tier == tier).Select(kept => kept.Prompt.Name.ToLowerInvariant()).ToList();

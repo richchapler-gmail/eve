@@ -28,6 +28,7 @@ public static class CostJobs
         [ChunkRechunking.Caller] = "Re-Chunk",
         [ChunkingComparison.Caller] = "Compare Chunking",
         [BronzeNodeMaking.Caller] = "Name Things",
+        [TinNaming.Caller] = "Name Prompt Things",
         [NodeMaking.Caller] = "Make Nodes",
         [SilverMaking.Caller] = "Make Silver",
         [GoldMaking.Caller] = "Make Gold",

@@ -978,7 +978,7 @@ public sealed class EnrichFunctionTests
     public void The_step_names_are_the_ones_the_client_reads()
         => Assert.Equal(
             [EnrichSteps.EmbedPrompt, EnrichSteps.RecallTurns, EnrichSteps.PackPrompt, EnrichSteps.ParsePrompt, EnrichSteps.EmbedWords,
-             EnrichSteps.ReadTurns, EnrichSteps.ReadSettings, EnrichSteps.ReadInstructions, EnrichSteps.MatchNodes, EnrichSteps.QueryChunks],
+             EnrichSteps.ReadTurns, EnrichSteps.ReadSettings, EnrichSteps.ReadInstructions, EnrichSteps.MatchNodes, EnrichSteps.QueryChunks, EnrichSteps.NameThings],
             EnrichPrompt.Steps.ToArray());
 
     // ---- the entry point: Data Explorer, the findings, the logs outcome ----
@@ -1348,6 +1348,32 @@ public sealed class EnrichFunctionTests
         // Only a memory made from others stands for any; a Bronze chunk is its own.
         Assert.Equal(packed is not null ? [new(0, 0), new(2, 5)] : [], path.Pulled.SelectMany(pull => pull.Chunks).Select(chunk => chunk.InPlaceOf));
         Assert.Equal(packed is not null ? ["dog 2 Rex is a husky."] : [], path.Pulled.Select(pull => $"{pull.Node} {pull.Count} {pull.Chunks[0].Words}"));
+    }
+
+    // What the Tin Node prompt names is looked for in place of the dictionaries' words, a place still known as one. Theirs stand, and the turn says why, when it fails or is late, and nobody is told where it is off.
+    [Theory]
+    [InlineData("War Room\nTexas\ntexas", "", false, "texas, war room", "texas", null, "names of its own")]
+    [InlineData("NONE", "", false, "", "", null, "nothing named, which is an answer")]
+    [InlineData("", "overloaded", false, "room, texas, war", "texas", "overloaded", "a call that failed")]
+    [InlineData("Texas", "", true, "room, texas, war", "texas", "it took longer than 0.05 s", "one that is late")]
+    [InlineData(null, "", false, "room, texas, war", "texas", null, "no prompt in use")]
+    public async Task The_things_named_take_the_dictionaries_words_place(string? reply, string error, bool late, string terms, string places, string? why, string equivalenceClass)
+    {
+        const string prompt = "Is the war room in Texas?";
+        Task<IReadOnlyList<JsonObject>> Kusto(string query, CancellationToken token) => Task.FromResult<IReadOnlyList<JsonObject>>(
+            query.Contains("print Bar", StringComparison.Ordinal) ? [new() { ["Bar"] = 0.5, ["Cap"] = 3, ["ThroughNodes"] = 1, ["NodeScore"] = 0.75 }]
+            : query == maas.Data.RecallQueries.ParseNouns(prompt) ? [new() { ["Noun"] = "war" }, new() { ["Noun"] = "room" }]
+            : query == maas.Data.RecallQueries.ParseLocations(prompt) ? [new() { ["Name"] = "texas", ["Location"] = "texas, united states" }] : []);
+        var never = new TaskCompletionSource<(string, string)>();
+        var names = new NameThings(_ => Task.FromResult<IReadOnlyList<maas.Data.ModelPrompt>>(reply is null ? [] : [maas.Data.ThingPrompts.TinNode]), (_, _, _, _) => late ? never.Task : Task.FromResult((reply!, error)),
+            late ? TimeSpan.FromMilliseconds(50) : TimeSpan.FromMinutes(1));
+
+        var result = await EnrichPrompt.EnrichResultAsync(prompt, null, Kusto, userId: "ash", embed: (texts, _) => Task.FromResult<IReadOnlyList<TextEmbedding>>(texts.Select(_ => new TextEmbedding([0.1, -0.2], string.Empty)).ToList()), nameThings: names.RunAsync);
+
+        Assert.True(result["ok"]!.GetValue<bool>(), result.ToJsonString());
+        Assert.Equal((terms, places), (string.Join(", ", result["lookup"]!["terms"]!.AsArray().Select(term => term!.ToString()).Order(StringComparer.Ordinal)), string.Join(", ", result["lookup"]!["places"]!.AsArray().Select(place => place!["name"]!.ToString()))));
+        var step = result["steps"]!.AsArray().Single(each => each!["name"]!.GetValue<string>() == EnrichPrompt.StepNameThings)!;
+        Assert.True((reply is not null, why) == (step["ms"] is not null, step[NameThings.WhyKey]?.GetValue<string>()), $"{equivalenceClass}: {step}");
     }
 
     // The most rows a prompt of the most chunks brings back number within their own tier, so a Gold row is never read as Silver.
