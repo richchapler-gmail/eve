@@ -62,10 +62,12 @@ public static class RecallList
         {
             if (Has(RecallRules.OnceOnly) && stands.Contains(chunk))
                 continue;
-            string left = Has(RecallRules.Bar) && score < bar ? $"under the {Text(bar)} bar"
+            // Which Prompt Chunk it came closest to, so the page shows it dropped under that one.
+            string where = each > 1 ? $" for Prompt Chunk {index + 1}" : string.Empty;
+            string left = Has(RecallRules.Bar) && score < bar ? $"under the {Text(bar)} bar" + where
                 : score < lines[index] ? each > 1 ? $"under Prompt Chunk {index + 1}'s line of {Text(lines[index])}" : $"under the line of {Text(lines[index])}"
-                : Has(RecallRules.Hides) && covered.Contains(chunk) ? "its parent came back"
-                : Has(RecallRules.MostPacked) && room[index] <= 0 ? $"past the {cap} packed" + (each > 1 ? $" for Prompt Chunk {index + 1}" : string.Empty) : string.Empty;
+                : Has(RecallRules.Hides) && covered.Contains(chunk) ? "its parent came back" + where
+                : Has(RecallRules.MostPacked) && room[index] <= 0 ? $"past the {cap} packed" + where : string.Empty;
             if (left.Length > 0)
             {
                 // The first reason is its closest Prompt Chunk's.

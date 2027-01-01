@@ -975,7 +975,7 @@ public sealed class EnrichFunctionTests
     public void The_step_names_are_the_ones_the_client_reads()
         => Assert.Equal(
             [EnrichSteps.EmbedPrompt, EnrichSteps.RecallTurns, EnrichSteps.PackPrompt, EnrichSteps.ParsePrompt, EnrichSteps.EmbedWords,
-             EnrichSteps.ReadTurns, EnrichSteps.ReadSettings, EnrichSteps.ReadInstructions, EnrichSteps.QueryChunks],
+             EnrichSteps.ReadTurns, EnrichSteps.ReadSettings, EnrichSteps.ReadInstructions, EnrichSteps.MatchNodes, EnrichSteps.QueryChunks],
             EnrichPrompt.Steps.ToArray());
 
     // ---- the entry point: Data Explorer, the findings, the logs outcome ----
@@ -1302,10 +1302,12 @@ public sealed class EnrichFunctionTests
         Assert.All(piles, pile => Assert.Equal(on == 1, pile.Contains("where NodeId in (\"dog\")", StringComparison.Ordinal) && pile.EndsWith(", C1, C2", StringComparison.Ordinal)));
         string? line = result["steps"]!.AsArray().Select(step => step?[maas.Data.RecallPath.Key]?.ToString()).FirstOrDefault(text => text is not null);
         Assert.Equal(kept, line is not null);
+        // The nodes' read has a time of its own, and is none where recall reads none.
+        Assert.Equal(on == 1 && noun.Length > 0, result["steps"]!.AsArray().Single(step => step!["name"]!.GetValue<string>() == EnrichPrompt.StepMatchNodes)!["ms"] is not null);
         if (line is null)
             return;
         var (path, state) = maas.Data.RecallPath.Read($"• {maas.Data.RecallPath.Label}: {line}", packed: true);
-        Assert.Equal(string.Empty, state);
+        Assert.Equal((string.Empty, noun.Length > 0 && noun != "fog" ? 0.75 : path!.NodeLine), (state, path!.NodeLine));
         Assert.Equal(noun == "fog" ? ["fog>"] : noun.Length > 0 ? ["dogs>dog Silver 0.91"] : [], path!.Words.Select(word => $"{word.Word}>{string.Join(",", word.Nodes.Select(node => $"{node.Node} {node.Tier} {node.Score}"))}"));
         // Only a memory made from others stands for any; a Bronze chunk is its own.
         Assert.Equal(packed is not null ? [new(0, 0), new(2, 5)] : [], path.Pulled.SelectMany(pull => pull.Chunks).Select(chunk => chunk.InPlaceOf));
@@ -1378,7 +1380,7 @@ public sealed class EnrichFunctionTests
         maas.Data.ChunkCandidate[] pile =
         [
             Memory("d1", "Moose is a dog.", 0.9, 0.1, 0.1), Memory("both", "The lease allows dogs.", 0.85, 0.7, 0.1),
-            Memory("l1", "The lease runs a year.", 0.1, 0.65, 0.1), Memory("broad", "Everything is somewhat fine.", 0.5, 0.5, 0.49), Memory("lone", "Nothing is here.", 0.1, 0.1, 0.6),
+            Memory("l1", "The lease runs a year.", 0.1, 0.65, 0.1), Memory("broad", "Everything is somewhat fine.", 0.5, 0.5, 0.49), Memory("lone", "Nothing is here.", 0.1, 0.1, 0.6), Memory("far", "Rain fell.", 0.1, 0.4, 0.1),
         ];
         maas.Data.ScoreSpread[] spreads = [new(40, 0.3, 0.1), new(40, 0.3, 0.1), new(40, 0.5, 0.1)];
 
@@ -1386,7 +1388,7 @@ public sealed class EnrichFunctionTests
 
         Assert.Equal(new[] { ("d1", 1, 0.9), ("both", 2, 0.7) }, chunks.Select(chunk => (chunk.TurnId, chunk.PromptChunk, chunk.Similarity)));
         Assert.Equal("Sᵢ = 0.85, 0.7, 0.1 | S2 = 0.7", chunks[1].Equation);
-        Assert.Equal(new[] { "The lease runs a year.: past the 1 packed for Prompt Chunk 2", "Nothing is here.: under Prompt Chunk 3's line of 0.7", "Everything is somewhat fine.: past the 1 packed for Prompt Chunk 1" },
+        Assert.Equal(new[] { "The lease runs a year.: past the 1 packed for Prompt Chunk 2", "Nothing is here.: under Prompt Chunk 3's line of 0.7", "Everything is somewhat fine.: past the 1 packed for Prompt Chunk 1", "Rain fell.: under the 0.5 bar for Prompt Chunk 2" },
             notPacked.Select(memory => $"{memory!["text"]}: {memory["why"]}"));
 
         string packed = EnrichPrompt.PackPrompt("the whole prompt", chunks: chunks, promptChunks: promptChunks);
