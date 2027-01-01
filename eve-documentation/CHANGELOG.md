@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2027-01-01 · Build 1.2027.101.530 · Memory: Prompt Kept At Once
+### 2027-01-01 · Build 1.2027.101.503 · Memory: Prompt Kept At Once
 
 Queue item q-2824e91dee, the second of its two changes. What is said starts becoming a memory as it is said. enrich_prompt gives the prompt the id its turn will have and puts it on the hub beside its Packed Prompt, and embed_turn makes its Bronze Chunks; its nouns and places are found from PackedPrompts as that row lands. send_event then takes the same id, and only the answer's side is made. A prompt nobody answers stays Bronze. It is behind a switch on Settings, Prompt Kept At Once, off until it is turned on.
 Silver is still made once, of the whole turn: the answer's side waits for the prompt's chunks and hands both on together. Where the prompt's side was refused, lost or came with something pasted, the turn is made whole under a later number, so nothing is lost and nothing stands twice. Storage holds a hash of the words for a day and never the words.
