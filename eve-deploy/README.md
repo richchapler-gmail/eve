@@ -24,7 +24,7 @@ Deploy All. GitHub runs it on every merge to main and nightly to deploy the inst
   - **Judging**: short sayings are judged as real memories are, and a joke must be filed as one
   - **Silver and Gold**: a turn is followed into Silver and its nodes, and a Gold is kept and read back
   - **What must be refused**: an ask from a chat starts only at the page's press, and an erase with its lock on and a developer's sign-in out of its bounds are turned away
-  - **Pages**: a prompt is tried, a spoken call is recorded, and the queries behind the graph and the queue run over made-up rows
+  - **Pages**: a prompt is tried, a spoken call is recorded, and the queries behind the graph, the queue and the turns with no Silver yet run over made-up rows
 - **front-door**: `eve-deploy front-door`, run by deploy-eve.yml on main once the first copy's front door is written and before the live eve's is, uses it as a chat and a browser would: every tool this build offers is on it, a caller with no sign-in is answered 401 and told where to sign in, and the web page and its files are this build's. What does not work fails the deploy there, so the live eve keeps what she had; when the check itself is wrong, the way round is the one under **all**
 - **check-governance**: `eve-deploy check-governance` reads every tracked file for a private detail, a key, who said what when and words not fit to publish, prints each finding and fails on any; `check-before-push.sh` runs it before a push and GitHub on every branch, so a finding stops a change before it is live
 - **test-report**: `eve-deploy test-report <results folder>` writes GitHub's test run on main, and the governance audits, to Logs as Type test

@@ -2,6 +2,17 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2027-01-01 · Build 1.2027.101.620 · Memory: Short Writing Hides None
+
+Queue item q-618d4ef22c, the four small pieces Prompt Kept At Once has waited on since 1.2027.101.541; its switch stays off.
+A turn made into memories a second time goes to the hub in one batch, which takes all of it or none, where it used to go in as many as it took. Only the newest making is read, so half of one would have hidden the whole one before it. That is redo_outdated_turns and a turn made again over its prompt's chunks; one too large for a batch still goes in parts, and Logs says so.
+A turn with no Silver is now found by when its own row landed, where that is later than its first chunk. A prompt kept minutes before its answer could fall behind the mark, and if follow_bronze missed that turn it would have had no Silver, ever.
+The list of prompts kept before their answers holds a hash keyed by the secret the app already reads from Key Vault, and by whose words they are, where it held a plain one a short sentence could be guessed from. An erase of Transcripts now empties it for the people it names. It is done in a day without one.
+The last making of a turn is told by whose turn it is as well as by its id. That changes no row today.
+Not here: a making too large for one batch that fails halfway still hides the one before, and says so in Logs as an error. A count of rows would mend it, and recall through nodes has no room for one.
+Diagram check: Bronze Chunk, embed_turn and follow_bronze do what the drawing says of them; it names neither the list, the batch nor the mark, and is unchanged.
+Substrate: Azure unchanged; Data Explorer unchanged but for the columns of five queries; code about 120 lines more; tests 4 cases more and three widened, and the try asks a real cluster which of eight made-up turns have no Silver yet.
+
 ### 2027-01-01 · Build 1.2027.101.606 · Testing: Order Read As Time
 
 Queue item q-a55d5dabd6. Main's build of 1.2027.101.541 failed one test of 5,427, the one for a prompt kept before its answer, which had passed on its own branch. The code it tests is right. The test found the newest making by sorting times as text, and JSON drops a time's trailing zeros, so 05.9Z stood after 05.93Z and the older making was taken for the newest. It reads them as times now, and waits for the next millisecond before the answer, since a writing is numbered by its millisecond.

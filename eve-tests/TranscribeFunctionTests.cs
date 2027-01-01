@@ -268,7 +268,7 @@ public sealed class TranscribeFunctionTests
     public async Task A_prompt_kept_before_its_answer_is_one_turn_with_it(string how, string expected, string equivalenceClass)
     {
         const string said = "My parrot Biscuit turned nine today.";
-        var (entryPoints, prompts, sent, asks) = KeepingHost(how);
+        var (entryPoints, prompts, sent, asks, whole) = KeepingHost(how);
         var opened = await prompts.OpenAsync("u1", said, CancellationToken.None);
         if (how != "never seen")
             await entryPoints.EmbedTurnsAsync([Encoding.UTF8.GetString(TranscribeEntryPoints.PromptRecordBytes(opened!, "u1", said, "claude", DateTimeOffset.UtcNow))], CancellationToken.None);
@@ -285,6 +285,8 @@ public sealed class TranscribeFunctionTests
         int Of(string author) => standing.Count(chunk => chunk["Author"]!.GetValue<string>() == author);
         Assert.True(expected == $"{Of(maas.Data.TranscriptLanes.UserSummaryAuthor)} prompt + {Of(maas.Data.TranscriptLanes.EveSummaryAuthor)} answer, one writing, {asks()} asks", $"{equivalenceClass}: {Of(maas.Data.TranscriptLanes.UserSummaryAuthor)}, {Of(maas.Data.TranscriptLanes.EveSummaryAuthor)}, {asks()}");
         Assert.All(chunks, chunk => Assert.Equal(opened!.TurnId, chunk["TranscriptId"]!.GetValue<string>()));
+        // A turn that takes the place of its prompt's chunks is sent in one piece, so none of it stands without the rest.
+        Assert.Equal(how is "kept" or "never seen" ? [] : [2], whole);
 
         var row = Assert.Single(sent, record => record["RecordKind"]!.GetValue<string>() == TranscribeTurn.TranscriptKind);
         Assert.Equal((opened!.TurnId, opened.TurnId, how != "never seen"), (row["TranscriptId"]!.GetValue<string>(), row["ExchangeId"]!.GetValue<string>(), row["Payload"]!["PromptKept"]!.GetValue<bool>()));
@@ -303,7 +305,7 @@ public sealed class TranscribeFunctionTests
     [Fact]
     public async Task A_prompt_never_answered_keeps_its_chunks_and_no_more()
     {
-        var (entryPoints, prompts, sent, _) = KeepingHost("kept");
+        var (entryPoints, prompts, sent, _, _) = KeepingHost("kept");
         var opened = await prompts.OpenAsync("u1", "My parrot Biscuit turned nine today.", CancellationToken.None);
         string record = Encoding.UTF8.GetString(TranscribeEntryPoints.PromptRecordBytes(opened!, "u1", "My parrot Biscuit turned nine today.", "claude", DateTimeOffset.UtcNow));
 
@@ -320,7 +322,7 @@ public sealed class TranscribeFunctionTests
     public async Task A_kept_prompt_is_taken_once_and_by_its_own_person()
     {
         var now = DateTimeOffset.UnixEpoch.AddYears(57);
-        var prompts = new PromptsKept(new ManagerJobTests.Shelf(), () => now);
+        var prompts = new PromptsKept(new ManagerJobTests.Shelf(), AKey, () => now);
         var first = await prompts.OpenAsync("u1", "Yes, do it.", CancellationToken.None);
         Assert.Null(await prompts.OpenAsync("u1", " Yes, do it. ", CancellationToken.None)); // sent twice, with nothing between
         Assert.NotNull(await prompts.OpenAsync("u2", "Yes, do it.", CancellationToken.None)); // somebody else's
@@ -333,8 +335,56 @@ public sealed class TranscribeFunctionTests
         Assert.Null((await prompts.ClaimAsync("u1", ["Yes, do it."], CancellationToken.None))[0]);
     }
 
-    private static (TranscribeEntryPoints EntryPoints, PromptsKept Prompts, List<JsonNode> Sent, Func<int> Asks) KeepingHost(string how)
+    private static Task<string> AKey(CancellationToken cancellationToken) => Task.FromResult("a secret");
+
+    // What storage holds of a prompt can't be guessed from: its words' plain hash is not there, and only the same person's words under the same secret are found by it. An erase takes that person's alone.
+    [Fact]
+    public async Task What_is_kept_of_a_prompt_is_keyed_and_goes_with_an_erase()
     {
+        var shelf = new ManagerJobTests.Shelf();
+        var prompts = new PromptsKept(shelf, AKey);
+        await prompts.OpenAsync("u1", "Yes, do it.", CancellationToken.None);
+        await prompts.OpenAsync("u2", "Yes, do it.", CancellationToken.None);
+
+        string kept = Assert.Single(shelf.Kept.Values);
+        Assert.DoesNotContain(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes("Yes, do it."))), kept, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(2, JsonNode.Parse(kept)!.AsObject().Select(each => each.Value!["Words"]!.GetValue<string>()).Distinct().Count());
+        Assert.Null((await new PromptsKept(shelf, _ => Task.FromResult("another secret")).ClaimAsync("u1", ["Yes, do it."], CancellationToken.None))[0]);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => new PromptsKept(shelf, _ => Task.FromResult(string.Empty)).OpenAsync("u1", "No.", CancellationToken.None));
+
+        var purge = new SharedPurgeEntryPoints((_, _) => Task.CompletedTask, (_, _) => Task.FromResult<IReadOnlyList<string>>(["t1"]), prompts);
+        await purge.PurgeTranscriptsAsync(new JsonObject { ["userId"] = "u1" }, CancellationToken.None);
+        Assert.Equal([null, "u2"], new[] { await prompts.ClaimAsync("u1", ["Yes, do it."], CancellationToken.None), await prompts.ClaimAsync("u2", ["Yes, do it."], CancellationToken.None) }.Select(claimed => claimed[0]?.Prompt.UserId));
+    }
+
+    // A turn made again is read by its highest number alone, so half of it landing would hide the whole one before: it goes in one batch or not at all, and one too large for that is told of in Logs.
+    [Theory]
+    [InlineData("taken", 1, 0, false, "one batch holds it")]
+    [InlineData("refused", 0, 0, false, "the hub refused it, so the writing before stands")]
+    [InlineData("too large", 1, 2, true, "no batch holds it, so it goes in parts")]
+    public async Task A_turn_made_again_is_sent_whole(string hub, int redone, int alone, bool told, string equivalenceClass)
+    {
+        var sent = new List<JsonNode>();
+        var kusto = new RoutedKustoScript()
+            .Reply(csl => csl.Contains("| top 50 by Timestamp desc", StringComparison.Ordinal), 200, RoutedKustoScript.Frames(["TranscriptId", "UserId", "Timestamp", "Prompt", "Pasted", "Response", "UserDisplayName"],
+                [["t1", "u1", "2026-12-01T00:00:00Z", "My parrot Biscuit turned nine today.", "", "Happy birthday to Biscuit.", "Alex"]]))
+            .Reply(_ => true, 200, RoutedKustoScript.Frames(["Count"], [[1]]));
+        var credential = new ScopeEchoCredential();
+        var entryPoints = new TranscribeEntryPoints(new NonRetryingKustoClient(new HttpClient(kusto), credential, KustoUri, "evededb"), credential, new HttpClient(new FunctionHttpScript()),
+            new FunctionSettings(KustoUri, "evededb", "https://evekv.vault.azure.net/", "eve-anthropic-key", "eveevhns.servicebus.windows.net", "records", "Functions.Invoke"),
+            (bytes, _) => { lock (sent) sent.Add(JsonNode.Parse(bytes)!); return Task.CompletedTask; }, new ScriptedFoundry(_ => [0.5, 0.5, 0.5]).Embed(credential),
+            summarize: (_, _, text, _) => Task.FromResult(("fact: " + (text.Contains("Speaking: Eve", StringComparison.Ordinal) ? "Eve wishes Biscuit a happy birthday" : "Biscuit turned nine"), string.Empty)),
+            sendWhole: (_, _) => hub == "refused" ? throw new InvalidOperationException("busy") : Task.FromResult(hub == "taken"));
+
+        var answer = await entryPoints.RedoOutdatedTurnsAsync(new JsonObject { ["most"] = 50 }, CancellationToken.None);
+
+        Assert.True((redone, alone) == (answer["redone"]!.GetValue<int>(), sent.Count(record => record["RecordKind"]!.GetValue<string>() == maas.Data.SendEvent.ChunkKind)), $"{equivalenceClass}: {answer}");
+        Assert.Equal(told, sent.Any(record => record.ToJsonString().Contains("too large for one send", StringComparison.Ordinal)));
+    }
+
+    private static (TranscribeEntryPoints EntryPoints, PromptsKept Prompts, List<JsonNode> Sent, Func<int> Asks, List<int> Whole) KeepingHost(string how)
+    {
+        var whole = new List<int>();
         var sent = new List<JsonNode>();
         int asks = 0;
         var kusto = new RoutedKustoScript()
@@ -342,14 +392,15 @@ public sealed class TranscribeFunctionTests
             .Reply(_ => true, 200, RoutedKustoScript.Frames(["Name"], [["Alex"]]));
         var credential = new ScopeEchoCredential();
         var settings = new FunctionSettings(KustoUri, "evededb", "https://evekv.vault.azure.net/", "eve-anthropic-key", "eveevhns.servicebus.windows.net", "records", "Functions.Invoke");
-        var prompts = new PromptsKept(new ManagerJobTests.Shelf(), pause: (_, _) => Task.CompletedTask);
+        var prompts = new PromptsKept(new ManagerJobTests.Shelf(), AKey, pause: (_, _) => Task.CompletedTask);
         var entryPoints = new TranscribeEntryPoints(new NonRetryingKustoClient(new HttpClient(kusto), credential, KustoUri, "evededb"), credential, new HttpClient(new FunctionHttpScript()), settings,
             (bytes, _) => { lock (sent) sent.Add(JsonNode.Parse(bytes)!); return Task.CompletedTask; },
             new ScriptedFoundry(_ => [0.5, 0.5, 0.5]).Embed(credential),
             summarize: (_, _, text, _) => Task.FromResult(Interlocked.Increment(ref asks) == 1 && how == "refused" ? (string.Empty, "the model refused")
                 : text.Contains("Speaking: Eve", StringComparison.Ordinal) ? ("fact: Eve wishes Biscuit a happy birthday", string.Empty) : ("fact: Alex's parrot Biscuit turned nine", string.Empty)),
-            silverFollows: _ => Task.FromResult(true), promptsKept: prompts);
-        return (entryPoints, prompts, sent, () => asks);
+            silverFollows: _ => Task.FromResult(true), promptsKept: prompts,
+            sendWhole: (records, _) => { lock (sent) { whole.Add(records.Count); sent.AddRange(records.Select(bytes => JsonNode.Parse(bytes)!)); } return Task.FromResult(true); });
+        return (entryPoints, prompts, sent, () => asks, whole);
     }
 
     // A chat's confidence is kept with the turn, held to 0 to 100; a 0 is "I don't know", so the turn reads as not answered, and none given is unknown.

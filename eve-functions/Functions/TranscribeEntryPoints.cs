@@ -58,9 +58,11 @@ public sealed class TranscribeEntryPoints
         Func<CancellationToken, Task<IReadOnlyList<ModelPrompt>>>? chunkPrompts = null,
         Func<CancellationToken, Task<bool>>? silverFollows = null,
         TurnsSaid? turnsSaid = null,
-        PromptsKept? promptsKept = null)
+        PromptsKept? promptsKept = null,
+        Func<IReadOnlyList<byte[]>, CancellationToken, Task<bool>>? sendWhole = null)
     {
         _promptsKept = promptsKept;
+        _sendWhole = sendWhole;
         _turnsSaid = turnsSaid;
         _chunkPrompts = chunkPrompts ?? (_ => Task.FromResult<IReadOnlyList<ModelPrompt>>([TurnSummary.Instruction]));
         _silverFollows = silverFollows ?? (_ => Task.FromResult(false));
@@ -86,6 +88,9 @@ public sealed class TranscribeEntryPoints
 
     // The prompts kept before their answers, so a turn takes the id its prompt has; null where no storage is reached.
     private readonly PromptsKept? _promptsKept;
+
+    // Records in one batch the hub takes or refuses whole, false when one can't hold them; null where no hub is reached, as in tests that need none.
+    private readonly Func<IReadOnlyList<byte[]>, CancellationToken, Task<bool>>? _sendWhole;
 
     // Whether each turn is handed on to have its Silver made, which is data.
     private readonly Func<CancellationToken, Task<bool>> _silverFollows;
@@ -439,10 +444,15 @@ public sealed class TranscribeEntryPoints
         var (summarized, chunks, summarizeMs, chunkedBy, promptSteps) = await summaries.ConfigureAwait(false);
         long summariesDone = clock.ElapsedMilliseconds;
         var prompt = answerAlone ? await PromptAsync(row, channel, each => each.Chunks is not null, PromptsKept.LongestToMake, cancellationToken).ConfigureAwait(false) : null;
-        // The prompt's side was never made, so it is made here and the turn is one writing of its own.
+        // Whether the prompt's chunks landed before under a number of their own, so these take their place.
+        bool over = kept is not null && !answerAlone;
         if (answerAlone && prompt is not { Chunks: >= 0 })
+        {
+            // The prompt's side was never made, so it is made here and the turn is one writing of its own.
             (chunks, promptSteps, write, answerAlone) = (await WithPromptAsync(row, sent, before, summarized, chunks, promptSteps, cancellationToken).ConfigureAwait(false)).Whole();
-        if (await SendChunksAsync(chunks, cancellationToken).ConfigureAwait(false) is { } chunksError)
+            over = true;
+        }
+        if (await (over ? SendOverAsync(row, channel, chunks, cancellationToken) : SendChunksAsync(chunks, cancellationToken)).ConfigureAwait(false) is { } chunksError)
             summarized.Add(("ChunksError", chunksError));
         else if (!answerAlone)
             await HandOnAsync(row, channel, chunks, cancellationToken).ConfigureAwait(false);
@@ -454,7 +464,7 @@ public sealed class TranscribeEntryPoints
             else
             {
                 (chunks, promptSteps, write, answerAlone) = (await WithPromptAsync(row, sent, before, summarized, chunks, promptSteps, cancellationToken).ConfigureAwait(false)).Whole();
-                if (await SendChunksAsync(chunks, cancellationToken).ConfigureAwait(false) is { } againError)
+                if (await SendOverAsync(row, channel, chunks, cancellationToken).ConfigureAwait(false) is { } againError)
                     summarized.Add(("ChunksError", againError));
                 else
                     await HandOnAsync(row, channel, chunks, cancellationToken).ConfigureAwait(false);
@@ -615,7 +625,7 @@ public sealed class TranscribeEntryPoints
                     .Select(column => $"{column.Column} {column.Value}"));
                 string? failed = errors.Length > 0 ? errors
                     : chunks.Count == 0 ? "no chunks made"
-                    : await SendChunksAsync(chunks, cancellationToken).ConfigureAwait(false);
+                    : await SendOverAsync(row, ChannelOf(row), chunks, cancellationToken).ConfigureAwait(false);
                 if (failed is null)
                 {
                     await SendStepsAsync(row, ChannelOf(row), promptSteps, write, 0, cancellationToken).ConfigureAwait(false);
@@ -890,6 +900,24 @@ public sealed class TranscribeEntryPoints
     private async Task<string?> SendChunksAsync(IReadOnlyList<ChunkRecord> chunks, CancellationToken cancellationToken)
     {
         return chunks.Count == 0 ? null : await SendAllAsync(chunks.Select(chunk => SendEvent.Encode(chunk, SendEvent.ChunkKind)).ToArray(), cancellationToken).ConfigureAwait(false);
+    }
+
+    // The chunks of a turn made again, in one batch the hub takes or refuses whole: the highest number alone is read, so half of this writing would hide all of the one before.
+    private async Task<string?> SendOverAsync(JsonObject row, string? channel, IReadOnlyList<ChunkRecord> chunks, CancellationToken cancellationToken)
+    {
+        if (_sendWhole is null || chunks.Count == 0)
+            return await SendChunksAsync(chunks, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (await _sendWhole(chunks.Select(chunk => SendEvent.Encode(chunk, SendEvent.ChunkKind)).ToArray(), cancellationToken).ConfigureAwait(false))
+                return null;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            return ExceptionText.Of(exception);
+        }
+        await WriteTimingsAsync(row, channel, $"A turn made again is too large for one send, so its {chunks.Count} chunks go in parts", 0, cancellationToken, maas.Data.LogLevels.Warn).ConfigureAwait(false);
+        return await SendChunksAsync(chunks, cancellationToken).ConfigureAwait(false);
     }
 
     // Why records were not sent, null when they were.

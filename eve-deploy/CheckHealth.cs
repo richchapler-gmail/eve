@@ -164,6 +164,8 @@ public static class CheckHealth
                     TestInstanceUse.JudgePretendQueue(await read(TestInstanceUse.PretendQueueQuery)));
                 failed += await AskOfPretendRowsAsync(credential, context, "Search", "to find a transcript", async read =>
                     TestInstanceUse.JudgePretendSearch(await read(TestInstanceUse.PretendSearchQuery)));
+                failed += await AskOfPretendRowsAsync(credential, context, "Unread Turns", "which turns have no Silver yet", async read =>
+                    TestInstanceUse.JudgePretendUnread(await read(TestInstanceUse.PretendUnreadQuery)));
                 spoken = ReadCallBackAsync(credential, context, token);
                 if (context.DefaultDomain is not null && !context.AddUserTried)
                 {

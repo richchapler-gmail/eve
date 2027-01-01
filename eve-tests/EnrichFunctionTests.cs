@@ -2133,7 +2133,7 @@ public sealed class EnrichFunctionTests
     public async Task Enrich_prompt_keeps_what_was_said_before_it_is_answered(string prompt, bool on, bool refuses, bool kept, string equivalenceClass)
     {
         var sent = new ConcurrentQueue<byte[]>();
-        var prompts = new PromptsKept(new ManagerJobTests.Shelf());
+        var prompts = new PromptsKept(new ManagerJobTests.Shelf(), _ => Task.FromResult("a secret"));
         var host = Host(sent: sent, promptsKept: prompts, keeps: on, refuses: refuses);
 
         await host.EntryPoints.EnrichPromptAsync(Wire(prompt), CancellationToken.None);

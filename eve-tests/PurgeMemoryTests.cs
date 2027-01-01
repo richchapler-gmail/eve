@@ -516,7 +516,7 @@ public sealed class PurgeMemoryTests
     public void ChunksAreReadFromEachTurnsLastSummarizing()
     {
         string rows = maas.Data.Chunks.LatestWrite("Mine");
-        Assert.Equal("Mine | join kind=inner (Mine | summarize LastWritten = max(Written), LastWrite = max(Write) by TranscriptId) on TranscriptId"
+        Assert.Equal("Mine | join kind=inner (Mine | summarize LastWritten = max(Written), LastWrite = max(Write) by UserId, TranscriptId) on UserId, TranscriptId"
             + " | where iff(coalesce(LastWrite, 0) > 0, Write == LastWrite, isnull(LastWritten) or Written >= LastWritten - 10m)", rows);
     }
 }

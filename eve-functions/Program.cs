@@ -149,7 +149,7 @@ public static class Program
         // Beside the turns follow_bronze has in hand, in the container it has already.
         ReadingStorage TurnStorage() => new(FunctionSettings.Required(Environment.GetEnvironmentVariable(FunctionSettings.StorageAccountSetting), FunctionSettings.StorageAccountSetting),
             StorageContainers.Named(TurnClaims.ContainerName, Environment.GetEnvironmentVariable(StorageContainers.PrefixSetting)), credential);
-        services.AddSingleton(_ => new PromptsKept(TurnStorage()));
+        services.AddSingleton(provider => new PromptsKept(TurnStorage(), async token => (await provider.GetRequiredService<AnthropicKeyCache>().GetAsync(forceReread: false, token).ConfigureAwait(false)).Key));
         services.AddSingleton(provider => new TurnsSaid(TurnStorage(), DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>())));
         services.AddSingleton(provider =>
         {
@@ -168,6 +168,7 @@ public static class Program
                 summarize: SummarizeThrough(provider),
                 silverFollows: SwitchOn(provider, RecallRankSetting.SilverFollowsBronze),
                 promptsKept: provider.GetRequiredService<PromptsKept>(),
+                sendWhole: sender.SendWholeAsync,
                 turnsSaid: provider.GetRequiredService<TurnsSaid>(),
                 chunkPrompts: token => provider.GetRequiredService<PromptTools>().InUseAsync(PromptTable.BronzeChunk, token),
                 modelFor: (instruction, token) => SummaryModelAsync(provider, instruction, token));
@@ -237,7 +238,7 @@ public static class Program
                 DataExplorerCalls.Rates(provider.GetRequiredService<NonRetryingKustoClient>()));
         });
 
-        services.AddSingleton(provider => SharedPurgeEntryPoints.Kusto(provider.GetRequiredService<NonRetryingKustoClient>()));
+        services.AddSingleton(provider => SharedPurgeEntryPoints.Kusto(provider.GetRequiredService<NonRetryingKustoClient>(), provider.GetRequiredService<PromptsKept>()));
 
         // One store and one set of pieces for evaluate-run-step.
         services.AddSingleton(provider => TrialEntryPoints.KustoStore(provider.GetRequiredService<NonRetryingKustoClient>(), provider.GetRequiredService<SendEvent>().SendAsync));

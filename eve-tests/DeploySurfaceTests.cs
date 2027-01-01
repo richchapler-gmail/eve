@@ -985,7 +985,7 @@ public class DeploySurfaceTests
         var edges = maas.Data.KustoTable.Read(RoutedKustoScript.Frames(["SourceId", "TargetId", "RelationshipCount"], [new System.Text.Json.Nodes.JsonNode?[] { "button", "coat", "2" }]));
 
         Assert.Equal(expected, TestInstanceUse.JudgeTiers(nodes, edges).Outcome);
-        Assert.All([TestInstanceUse.TieredNodesQuery, TestInstanceUse.TieredEdgesQuery, TestInstanceUse.MatchedNodesQuery, TestInstanceUse.PretendQueueQuery, TestInstanceUse.PretendSearchQuery], query => Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(query)));
+        Assert.All([TestInstanceUse.TieredNodesQuery, TestInstanceUse.TieredEdgesQuery, TestInstanceUse.MatchedNodesQuery, TestInstanceUse.PretendQueueQuery, TestInstanceUse.PretendSearchQuery, TestInstanceUse.PretendUnreadQuery], query => Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(query)));
     }
 
     // The try says something, looks for it before it is answered, and then for one turn of both: a prompt kept twice, or a noun found twice, fails it.

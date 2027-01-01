@@ -536,6 +536,10 @@ public sealed record PurgeWhose(string? UserId, bool Except, bool StartsWith = f
     public static PurgeWhose UsersStartingWith(string prefix) => new(prefix, false, StartsWith: true);
 
     public bool IsEveryone => string.IsNullOrWhiteSpace(UserId);
+
+    // Whether a person's rows are among those named.
+    public bool Names(string userId)
+        => IsEveryone || (StartsWith ? userId.StartsWith(UserId!, StringComparison.Ordinal) : string.Equals(userId, UserId, StringComparison.Ordinal) != Except);
 }
 
 // One box on the Data page: what it is called, what is lost with it, and the tables it empties.

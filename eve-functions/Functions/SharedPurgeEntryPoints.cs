@@ -22,6 +22,7 @@ public sealed class SharedPurgeEntryPoints
     private readonly PurgeMemory _costs;
     private readonly PurgeMemory _rejected;
     private readonly PurgeMemory _scheduled;
+    private readonly PromptsKept? _promptsKept;
 
     // The body's fields naming whose rows go: userId for one user's, exceptUserId for everyone's but one user's, userIdStartsWith for every user
     // whose id begins with it, such as every trial user, and everyone true for everyone's; a body naming no one is refused, never read as everyone.
@@ -30,8 +31,9 @@ public sealed class SharedPurgeEntryPoints
     public const string ExceptUserIdField = "exceptUserId";
     public const string UserIdStartsWithField = "userIdStartsWith";
 
-    public SharedPurgeEntryPoints(Func<string, CancellationToken, Task>? send, Func<string, CancellationToken, Task<IReadOnlyList<string>>>? readIds = null)
+    public SharedPurgeEntryPoints(Func<string, CancellationToken, Task>? send, Func<string, CancellationToken, Task<IReadOnlyList<string>>>? readIds = null, PromptsKept? promptsKept = null)
     {
+        _promptsKept = promptsKept;
         _transcripts = new PurgeMemory(send, [maas.Purge.PurgeRecordedData.Transcripts], readIds);
         _graph = new PurgeMemory(send, [maas.Purge.PurgeRecordedData.Graph], readIds);
         _logs = new PurgeMemory(send, [maas.Purge.PurgeRecordedData.Logs], readIds);
@@ -41,10 +43,10 @@ public sealed class SharedPurgeEntryPoints
     }
 
     // Each command sent to Data Explorer as the function app's identity, a throttled one sent again.
-    public static SharedPurgeEntryPoints Kusto(NonRetryingKustoClient kusto)
+    public static SharedPurgeEntryPoints Kusto(NonRetryingKustoClient kusto, PromptsKept? promptsKept = null)
     {
         ArgumentNullException.ThrowIfNull(kusto);
-        return new SharedPurgeEntryPoints(DataExplorerCalls.TableCommand(kusto), DataExplorerCalls.IdQuery(kusto));
+        return new SharedPurgeEntryPoints(DataExplorerCalls.TableCommand(kusto), DataExplorerCalls.IdQuery(kusto), promptsKept);
     }
 
     // Whose rows the caller asked to purge; a field that is not a non-empty string is not there, and exceptUserId wins over userId as the narrower loss.
@@ -79,7 +81,21 @@ public sealed class SharedPurgeEntryPoints
     }
 
     public async Task<JsonObject> PurgeTranscriptsAsync(JsonObject body, CancellationToken cancellationToken)
-        => Shape(await _transcripts.PurgeAsync(WhoseOf(body), cancellationToken).ConfigureAwait(false), maas.Purge.PurgeRecordedData.Transcripts);
+    {
+        var whose = WhoseOf(body);
+        var outcome = await _transcripts.PurgeAsync(whose, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            // The list of prompts kept before their answers is in storage, where no command to Data Explorer reaches it.
+            if (_promptsKept is not null)
+                await _promptsKept.EraseAsync(whose.Names, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            outcome = outcome with { Failures = [.. outcome.Failures, $"the prompts kept before their answers could not be let go, and go by themselves within a day: {ExceptionText.Of(exception)}"] };
+        }
+        return Shape(outcome, maas.Purge.PurgeRecordedData.Transcripts);
+    }
 
     public async Task<JsonObject> PurgeGraphAsync(JsonObject body, CancellationToken cancellationToken)
         => Shape(await _graph.PurgeAsync(WhoseOf(body), cancellationToken).ConfigureAwait(false), maas.Purge.PurgeRecordedData.Graph);
