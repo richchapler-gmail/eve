@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-31 · Build 1.2026.1231.1922 · Deploy: Line Waits For Nothing
+### 2026-12-31 · Build 1.2026.1231.1924 · Deploy: Line Waits For Nothing
 
 Queue items q-e6a326a08b and q-a04c5f93ca, both in the line that puts finished changes live. On December 30 it stood 25 minutes behind a build of main that was never coming: it had asked for the build a moment before GitHub moved main, so the build ran on the commit before and none of the new one existed.
 The line now asks for main's build and deploy once GitHub itself gives the new commit as main's. Should one still show no run of that commit after three minutes, it is asked for once more, and after three more it is said and no longer waited for. An answer that can't be read is not taken for a missing run, and nothing is asked for once main has moved on.
