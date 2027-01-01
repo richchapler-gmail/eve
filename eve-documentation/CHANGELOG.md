@@ -2,6 +2,16 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2027-01-01 · Build 1.2027.101.217 · Documentation: New Year's Mends
+
+Queue item q-fb1afe7adb, found by the Nightly Round. Words and comments only; nothing runs differently.
+README.md said in two places that Gold waits for its switches or is made by hand, and named Silver's five prompts by what they were called before; both Golds run on the clock since December 31, 2026. It and eve-interface/README.md sent a reader to Manage, which is Settings now, and to a Deploy page that no longer is: a deploy's rows are under Logs, with Deploy pressed. The half-hourly scheduled task is named ep, and vigil wakes her when a change is up.
+eve-deploy/README.md, read whole against the code: approved-changes, line-info and the code index were missing, and the health check was told as it was before a try remembered, judged, refused and drew. It is a list now. Everything else there agreed.
+Two comments of three and four lines are cut to what a reader needs, in GoldTools.cs and WebInterface.cs.
+Housekeeping 35, item 1a, the branches: GitHub holds 1,257 dated branches, 211 of them the line's joined ones. 683 are wholly on main and could go with nothing lost; 574 hold commits main has only in another shape, or not at all. None was deleted: GitHub refused this session the first. The item leaves BACKLOG for the queue, with the two ways that are the owner's to choose between.
+Diagram check: the prompts of all six medallion boxes were held against those in use, and Gold Node, By hand and the five-minute clock against what runs; they agree, and the drawing is unchanged.
+Substrate: Azure unchanged; Data Explorer unchanged; code 4 lines less; tests unchanged.
+
 ### 2027-01-01 · Build 1.2027.101.3 · Memory: Three Nodes Apart
 
 Queue item q-d1f7d55e98. Since build 1.2026.1231.2208 no Silver node is made of two different words, but three made before it were still kept: a thing and a day, two parts of a page, and two parts of speech. Nothing made a kept node again, so they would have stayed.
