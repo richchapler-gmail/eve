@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2027-01-01 · Build 1.2027.101.437 · Memory: Quality Cop, Drawn
+### 2027-01-01 · Build 1.2027.101.443 · Memory: Quality Cop, Drawn
 
 Queue item q-a344e6f88c. What Silver turns down, Bronze stops remembering, and now it can be seen. A drawing called Quality Cop opens beside Silver's rules, from the i on Silver Chunk and on Silver Node and from both Creation tabs: a joke, one for the moment, one worth nothing, a guess, one with a fact missing and a word that was no thing, each turned down with why; then one refused and written again right, and one a kept memory stands on, which both stay.
 Chunk Creation strikes a Bronze line through where Silver turned it down, with the reason beneath it, and Node Creation a word it called no thing. get_transcript_turn gives the lines as turnedDown, read from the row kept of each, so what is struck is what was written down; one cut again in other words is not struck. Statistics says on Silver Chunk how much of Bronze was turned down, counted from the first line that was.
