@@ -139,13 +139,13 @@ public static class PromptTrial
             bronze.Where(chunk => NodeJudging.Saying(chunk.Chunk, word).Length > 0).Select(chunk => chunk.Chunk).ToList())).ToList());
 
     // A node as the page shows it: its words, every form they were said in, its type and the Bronze that says them.
-    public static JsonObject Json(NodeMaking.Group group, IReadOnlyList<NodeMaking.Mention> mentions)
+    public static JsonObject Json(NodeMaking.Group group, IReadOnlyList<NodeMaking.Mention> mentions, KnownNodeTypes types)
     {
         var behind = group.Places.Select(at => mentions[at]).ToList();
         return new()
         {
             ["words"] = group.Words.Length > 0 ? group.Words : behind[0].Word, ["forms"] = Lines(behind.Select(mention => mention.Word).Distinct(StringComparer.Ordinal)),
-            ["type"] = group.Type.Length > 0 ? group.Type : NodeMaking.OtherType, ["bronze"] = Lines(behind.SelectMany(mention => mention.ChunkIds).Distinct(StringComparer.Ordinal)),
+            ["type"] = types.NameOf(group.Type.Length > 0 ? group.Type : NodeMaking.OtherType), ["bronze"] = Lines(behind.SelectMany(mention => mention.ChunkIds).Distinct(StringComparer.Ordinal)),
         };
     }
 

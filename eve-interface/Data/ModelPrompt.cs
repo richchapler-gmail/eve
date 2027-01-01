@@ -40,6 +40,9 @@ public sealed record ModelPrompt(string Name, string Does, ModelJob Job, string 
     // What the code adds beneath the words as they are sent: what the prompt is handed and the one shape its reply is read by, so nobody has to keep it right in the words.
     public string Adds { get; init; } = string.Empty;
 
+    // The tier whose types of node it is told, empty for a prompt that names none.
+    public string TypesFor { get; init; } = string.Empty;
+
     // The words as a model is sent them.
     public string Sent => Adds.Length == 0 ? Words : Words + "\n\n" + Adds;
 

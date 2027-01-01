@@ -20,6 +20,7 @@ public sealed class PromptTools
     private readonly Action<string>? _warn;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
     private readonly PromptsLookedAt? _lookedAt;
+    private readonly Func<CancellationToken, Task<KnownNodeTypes>> _types;
     private volatile LastRead _lastRead = new([], DateTimeOffset.MinValue);
 
     // Kept for the prompt every turn is chunked by, so a loaded history costs a read a minute and not one a turn; a change is in use within it.
@@ -28,8 +29,10 @@ public sealed class PromptTools
     private sealed record LastRead(IReadOnlyList<PromptTable.Version> Versions, DateTimeOffset At);
 
     public PromptTools(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, Func<string, CancellationToken, Task> command,
-        Func<CancellationToken, Task<Func<ModelJob, (string Size, string? Model)>>> runsOn, Func<DateTimeOffset>? now = null, Action<string>? warn = null, Func<CancellationToken, Task<CostRateTable>>? rates = null, Func<TimeSpan, CancellationToken, Task>? delay = null, PromptsLookedAt? lookedAt = null)
+        Func<CancellationToken, Task<Func<ModelJob, (string Size, string? Model)>>> runsOn, Func<DateTimeOffset>? now = null, Action<string>? warn = null, Func<CancellationToken, Task<CostRateTable>>? rates = null, Func<TimeSpan, CancellationToken, Task>? delay = null, PromptsLookedAt? lookedAt = null,
+        Func<CancellationToken, Task<KnownNodeTypes>>? types = null)
     {
+        _types = types ?? (static _ => Task.FromResult(KnownNodeTypes.BuiltWith));
         _lookedAt = lookedAt;
         _query = query;
         _command = command;
@@ -108,7 +111,7 @@ public sealed class PromptTools
         var runsOn = await _runsOn(cancellationToken).ConfigureAwait(false);
         var versions = PromptTable.Read(await read.ConfigureAwait(false));
         var lookedAt = await marks.ConfigureAwait(false);
-        var answer = ModelPrompts.Answer(name, runsOn, versions, await CostsAsync(runsOn, versions, cancellationToken).ConfigureAwait(false), lookedAt);
+        var answer = ModelPrompts.Answer(name, runsOn, versions, await CostsAsync(runsOn, versions, cancellationToken).ConfigureAwait(false), lookedAt, await _types(cancellationToken).ConfigureAwait(false));
         if (body[PromptTable.HistoryField] is JsonValue flag && flag.TryGetValue(out bool history) && history && PromptTable.Named(name, versions) is { } kept)
         {
             var all = await HistoryAsync(kept, cancellationToken).ConfigureAwait(false);
@@ -183,7 +186,7 @@ public sealed class PromptTools
             return Refused($"Not marked: {name} was changed since you read it, and is at version {newest} now. Read it again first.");
         await _lookedAt.MarkAsync(PromptTable.IdOf(kept.Prompt), newest, cancellationToken).ConfigureAwait(false);
         var runsOn = await _runsOn(cancellationToken).ConfigureAwait(false);
-        var answer = ModelPrompts.Answer(name, runsOn, all, await CostsAsync(runsOn, all, cancellationToken).ConfigureAwait(false), await LookedAtAsync(cancellationToken).ConfigureAwait(false));
+        var answer = ModelPrompts.Answer(name, runsOn, all, await CostsAsync(runsOn, all, cancellationToken).ConfigureAwait(false), await LookedAtAsync(cancellationToken).ConfigureAwait(false), await _types(cancellationToken).ConfigureAwait(false));
         answer["saved"] = true;
         answer["message"] = $"{name} looked at, version {newest}";
         return answer;
@@ -250,7 +253,7 @@ public sealed class PromptTools
         _lastRead = _lastRead with { At = DateTimeOffset.MinValue };
         var runsOn = await _runsOn(cancellationToken).ConfigureAwait(false);
         IReadOnlyList<PromptTable.Version> now = [version, .. all.Where(each => each.PromptId != version.PromptId)];
-        var answer = ModelPrompts.Answer(version.Name, runsOn, now, await CostsAsync(runsOn, now, cancellationToken).ConfigureAwait(false), await LookedAtAsync(cancellationToken).ConfigureAwait(false));
+        var answer = ModelPrompts.Answer(version.Name, runsOn, now, await CostsAsync(runsOn, now, cancellationToken).ConfigureAwait(false), await LookedAtAsync(cancellationToken).ConfigureAwait(false), await _types(cancellationToken).ConfigureAwait(false));
         answer["history"] = PromptTable.History([version, .. versions]);
         answer["saved"] = true;
         answer["message"] = $"Saved as version {version.Number}. In use within a minute.";

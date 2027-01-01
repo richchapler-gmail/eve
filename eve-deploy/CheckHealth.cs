@@ -157,6 +157,8 @@ public static class CheckHealth
                 failed += await AskOfPretendRowsAsync(credential, context, "Gold Nodes", "to draw a Gold node and find what is new", async read =>
                     TestInstanceUse.JudgeGoldNodes(await read(TestInstanceUse.GoldTieredNodesQuery), await read(TestInstanceUse.GoldTieredEdgesQuery), await read(TestInstanceUse.PretendDueNodesQuery), await read(TestInstanceUse.PretendNearNodesQuery), await read(TestInstanceUse.PretendSplitNodesQuery),
                         await read(TestInstanceUse.PretendOlderNodesQuery)));
+                failed += await AskOfPretendRowsAsync(credential, context, "Node Types", "which types a node can be", async read =>
+                    TestInstanceUse.JudgeNodeTypes(await read(TestInstanceUse.PretendNodeTypesQuery), await read(maas.Data.NodeTypeTable.Query)));
                 failed += await AskOfPretendRowsAsync(credential, context, "Matched Nodes", "which nodes a prompt's words match", async read =>
                     TestInstanceUse.JudgeMatchedNodes(await read(TestInstanceUse.MatchedNodesQuery), await read(TestInstanceUse.GoldMatchedNodesQuery)));
                 failed += await AskOfPretendRowsAsync(credential, context, "Turned Down", "what silver turned down", async read =>

@@ -1330,12 +1330,12 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         };
 
     private static maas.Functions.NodeTools NodeMaker(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, Func<ModelPrompt, string, string> reply, List<System.Text.Json.Nodes.JsonObject> sent, bool fits = true, maas.Functions.ClockTries? tries = null,
-        System.Collections.Concurrent.ConcurrentBag<string>? forTurns = null)
+        System.Collections.Concurrent.ConcurrentBag<string>? forTurns = null, KnownNodeTypes? types = null)
     {
         void Keep(IReadOnlyList<byte[]> records) => sent.AddRange(records.Select(record => (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(record)!));
         return new maas.Functions.NodeTools(query, (_, instruction, prompt, turnIds, _) => { forTurns?.Add(string.Join(",", turnIds)); return Task.FromResult((reply(instruction, prompt), string.Empty, 10L, 2L)); }, (_, _) => Task.FromResult("a-model"),
             (texts, _) => Task.FromResult<IReadOnlyList<maas.Functions.TextEmbedding>>(texts.Select(_ => new maas.Functions.TextEmbedding([0.5], string.Empty)).ToList()),
-            (records, _) => { Keep(records); return Task.CompletedTask; }, (records, _) => { if (fits) Keep(records); return Task.FromResult(fits); }, () => new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero), tries: tries);
+            (records, _) => { Keep(records); return Task.CompletedTask; }, (records, _) => { if (fits) Keep(records); return Task.FromResult(fits); }, () => new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero), tries: tries, types: _ => Task.FromResult(types ?? KnownNodeTypes.BuiltWith));
     }
 
     private static System.Text.Json.Nodes.JsonObject NodesAsked(string field, string[] ids, bool write = false)
@@ -1370,6 +1370,61 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Equal(answer["nodes"]!.AsArray().Select(node => node!["id"]!.GetValue<string>()).Distinct().Count(), answer["nodes"]!.AsArray().Count);
     }
 
+    private static NodeTypeTable.NodeType TypeOf(string id, string name, bool kindOfThing = false, bool retired = false, string means = "", string tier = NodeTiers.SilverNodeTier) => new(id, name, means, kindOfThing, [tier]) { Retired = retired };
+
+    // A type the person added or renamed is told to Group Words and known in its reply; the row keeps the type's id, so renaming it again leaves no node behind, and the person is shown its name.
+    [Fact]
+    public async Task ATypeThePersonAddedIsOneANodeCanBe()
+    {
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+        string told = string.Empty;
+        var types = new KnownNodeTypes([TypeOf("animal", "pet"), TypeOf("recipe", "recipe", means: "a way to cook something")]);
+
+        var answer = await NodeMaker(NodeRows(), (instruction, _) => { told = instruction.Sent; return SilverOfRexAndTwoDogs(instruction).Replace("\"animal\"", "\"Pet\"", StringComparison.Ordinal); }, sent, types: types)
+            .MakeSilverNodesAsync(NodesAsked(NodeMaking.TurnsField, ["t1", "t2"], write: true), CancellationToken.None);
+
+        Assert.EndsWith(": pet, recipe, other.\n- recipe: a way to cook something", told, StringComparison.Ordinal);
+        Assert.All(answer!["nodes"]!.AsArray(), node => Assert.Equal("pet", node!["type"]!.GetValue<string>()));
+        Assert.Equal(["animal"], sent.Where(row => row[SendEvent.RecordKindField]!.GetValue<string>() == SendEvent.SilverNodeKind).Select(row => row["Type"]!.GetValue<string>()).Distinct());
+    }
+
+    // Whether a common word of a type is one thing each time is the type's own row to say, a retired one's too, since nodes keep it.
+    [Theory]
+    [InlineData(true, false, false, "a kind of thing")]
+    [InlineData(true, true, false, "a kind of thing no longer offered")]
+    [InlineData(false, false, true, "one of many of its kind, which Join Names is asked about")]
+    public async Task ATypesOwnRowSaysWhetherItsWordsAreJoined(bool kindOfThing, bool retired, bool modelAsked, string equivalenceClass)
+    {
+        bool asked = false;
+
+        await NodeMaker(NodeRows(silver: SilverOf("s9", "tab", "recipe"), gold: GoldOf("g1", "tab", "recipe", "s1")), (_, _) => { asked = true; return """{"nodes":[],"unsure":[]}"""; }, [], types: new KnownNodeTypes([TypeOf("recipe", "dish", kindOfThing, retired)]))
+            .MakeGoldNodesAsync(NodesAsked(NodeMaking.NodesField, ["s9"]), CancellationToken.None);
+
+        Assert.True(modelAsked == asked, equivalenceClass);
+    }
+
+    // A busy database gives the types read last, or a type a person added would be lost from what is made meanwhile; an empty table gives those eve was built with.
+    [Fact]
+    public async Task TheTypesLastReadStandWhereTheRowsCannotBeRead()
+    {
+        var now = new DateTimeOffset(2027, 1, 2, 0, 0, 0, TimeSpan.Zero);
+        var (warned, reads) = (new List<string>(), 0);
+        Func<IReadOnlyList<KustoRow>> rows = () => [];
+        var reader = new maas.Functions.NodeTypeReader((_, _) => { reads++; return Task.FromResult(rows()); }, () => now, warned.Add);
+        async Task<string> Recipe() => (await reader.ReadAsync(CancellationToken.None)).IdOf("recipe", NodeTiers.SilverNodeTier) + (await reader.ReadAsync(CancellationToken.None)).IdOf("person", NodeTiers.SilverNodeTier);
+
+        Assert.Equal("otherperson", await Recipe());
+        rows = () => KustoTable.Read(Rows("""{"TypeId":"recipe","Name":"recipe","Means":"","SameWordSameThing":false,"OfferedTo":["Silver Node"],"Position":1,"Retired":false}"""));
+        now += TimeSpan.FromMinutes(1);
+        Assert.Equal("recipeother", await Recipe());
+        rows = () => throw new InvalidOperationException("busy");
+        now += TimeSpan.FromMinutes(1);
+        Assert.Equal("recipeother", await Recipe());
+
+        Assert.Equal(3, reads);
+        Assert.Contains("the last ones read", Assert.Single(warned), StringComparison.Ordinal);
+    }
+
     // One number a reply gets wrong costs that word alone, which stands as a node of its own, and is said; only a reply that is not whole makes nothing.
     [Theory]
     [InlineData("""{"nodes":[{"words":"rex","type":"animal","numbers":[1,2]}]}""", "rex:1+2|dog:3", 0, "a number left out stands alone")]
@@ -1382,7 +1437,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     {
         var mentions = new[] { ("t1", "rex"), ("t2", "rex"), ("t2", "dog") }.Select(each => new NodeMaking.Mention(each.Item1, each.Item2, "", [])).ToList();
 
-        var read = NodeMaking.ReadGroups(reply, mentions.Select(mention => mention.Word).ToList());
+        var read = NodeMaking.ReadGroups(reply, mentions.Select(mention => mention.Word).ToList(), KnownNodeTypes.BuiltWith);
 
         string? made = read is null ? null : string.Join("|", NodeMaking.MakeSilver("u1", read.Groups, mentions, "a-model", DateTime.UnixEpoch)
             .Select(node => $"{node.Words}:{string.Join("+", node.BronzeNodeIds.Select(id => mentions.FindIndex(mention => mention.BronzeNodeId == id) + 1))}"));
@@ -1399,7 +1454,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     {
         var mentions = words.Split(',').Select(word => new NodeMaking.Mention("t1", word, "", [])).ToList();
 
-        var read = NodeMaking.ReadGroups(reply, mentions.Select(mention => mention.Word).ToList())!;
+        var read = NodeMaking.ReadGroups(reply, mentions.Select(mention => mention.Word).ToList(), KnownNodeTypes.BuiltWith)!;
 
         string made = string.Join("|", NodeMaking.MakeSilver("u1", read.Groups, mentions, "a-model", DateTime.UnixEpoch).Select(node => $"{string.Join("+", node.Forms.Order(StringComparer.Ordinal))} {node.Type}"));
         Assert.True((expected, problems) == (made, read.Problems.Count), $"{equivalenceClass}: {made}, {string.Join("; ", read.Problems)}");
@@ -1630,7 +1685,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     {
         static NodeTiers.SilverNode Silver(string id, int day) => new("u1", id, "tab", ["tab"], "object", [id], [], [id], true, "a-model", new DateTime(2026, 12, day, 0, 0, 0, DateTimeKind.Utc));
 
-        var (known, gone) = NodeMaking.JoinCommon("u1", [Silver("now", 5)], [], new HashSet<string> { "tab" }, "a-model", new DateTime(2026, 12, 6, 0, 0, 0, DateTimeKind.Utc), [Silver("first", 1), Silver("second", 2)]);
+        var (known, gone) = NodeMaking.JoinCommon("u1", [Silver("now", 5)], [], new HashSet<string> { "tab" }, KnownNodeTypes.BuiltWith, "a-model", new DateTime(2026, 12, 6, 0, 0, 0, DateTimeKind.Utc), [Silver("first", 1), Silver("second", 2)]);
 
         Assert.Equal(["first", "second", "now"], Assert.Single(known).TranscriptIds);
         Assert.Empty(gone);
@@ -1795,7 +1850,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     // Every query names the person at each table of theirs it reads.
     [Fact]
     public void GoldNodesAreLookedForAmongOnePersonsAlone()
-        => Assert.All(new[] { (NodeMaking.DueQuery("u1", DateTimeOffset.UnixEpoch, GoldMaking.Failed.None), 2), (NodeMaking.NearGoldQuery("u1", ["rex", "dog"]), 1), (NodeMaking.SplitQuery("u1"), 1), (NodeMaking.OlderQuery("u1", ["tab"]), 2) }, each =>
+        => Assert.All(new[] { (NodeMaking.DueQuery("u1", DateTimeOffset.UnixEpoch, GoldMaking.Failed.None), 2), (NodeMaking.NearGoldQuery("u1", ["rex", "dog"]), 1), (NodeMaking.SplitQuery("u1"), 1), (NodeMaking.OlderQuery("u1", ["tab"], KnownNodeTypes.BuiltWith), 2) }, each =>
         {
             Assert.Equal(each.Item2, each.Item1.Split("UserId == \"u1\"").Length - 1);
             Assert.Empty(KustoReservedWords.ReservedNamesBound(each.Item1));
@@ -2717,7 +2772,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     {
         var mentions = new[] { "bella", "trip", "fun" }.Select(word => new NodeMaking.Mention("t1", word, "", [])).ToList();
 
-        var made = NodeMaking.MakeSilver("u1", NodeMaking.ReadGroups(reply, mentions.Select(mention => mention.Word).ToList())!.Groups, mentions, "a-model", DateTime.UnixEpoch);
+        var made = NodeMaking.MakeSilver("u1", NodeMaking.ReadGroups(reply, mentions.Select(mention => mention.Word).ToList(), KnownNodeTypes.BuiltWith)!.Groups, mentions, "a-model", DateTime.UnixEpoch);
 
         Assert.True(type == Assert.Single(made, node => node.Forms.Contains("bella")).Type, $"{equivalenceClass}: {string.Join(", ", made.Select(node => $"{node.Words} {node.Type}"))}");
     }

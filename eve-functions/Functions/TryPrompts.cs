@@ -24,10 +24,13 @@ public sealed class TryPrompts
     private readonly Ask _ask;
     private readonly EmbedTexts _embed;
     private readonly Func<DateTimeOffset> _now;
+    private readonly Func<CancellationToken, Task<KnownNodeTypes>> _types;
 
     public TryPrompts(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, Func<CancellationToken, Task<IReadOnlyList<PromptTable.Version>>> prompts,
-        Func<CancellationToken, Task<Func<ModelJob, (string Size, string? Model)>>> runsOn, Func<CancellationToken, Task<CostRateTable>> rates, Ask ask, EmbedTexts embed, Func<DateTimeOffset>? now = null)
+        Func<CancellationToken, Task<Func<ModelJob, (string Size, string? Model)>>> runsOn, Func<CancellationToken, Task<CostRateTable>> rates, Ask ask, EmbedTexts embed, Func<DateTimeOffset>? now = null,
+        Func<CancellationToken, Task<KnownNodeTypes>>? types = null)
     {
+        _types = types ?? (static _ => Task.FromResult(KnownNodeTypes.BuiltWith));
         _query = query;
         _prompts = prompts;
         _runsOn = runsOn;
@@ -171,9 +174,10 @@ public sealed class TryPrompts
                 if (words.Count is 0 or > NodeMaking.MostNumbered)
                     return;
                 var (turn, mentions) = PromptTrial.Nodes(said, saidAt, words, bronze);
+                var types = await _types(cancellationToken).ConfigureAwait(false);
                 var reply = await NodeTools.SilverStepsAsync((prompt, given, token) => steps.AskAsync(prompt, given, NodeMaking.MaxTokens, token), [turn], mentions,
-                    prompt => PromptTable.InForce(prompt, versions), effects, cancellationToken).ConfigureAwait(false);
-                nodes["nodes"] = new JsonArray(reply.Groups.Select(group => (JsonNode?)PromptTrial.Json(group, mentions)).ToArray());
+                    prompt => PromptTable.InForce(prompt, versions), types, effects, cancellationToken).ConfigureAwait(false);
+                nodes["nodes"] = new JsonArray(reply.Groups.Select(group => (JsonNode?)PromptTrial.Json(group, mentions, types)).ToArray());
                 nodes["wrong"] = PromptTrial.Wrong(reply, mentions);
                 nodes["unread"] = new JsonArray(reply.Problems.Select(problem => (JsonNode?)problem).ToArray());
                 nodes["message"] = reply.Groups.Count == 0 ? "None of its words names a thing." : string.Empty;
