@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2027-01-01 · Build 1.2027.101.1400 · Memory: Names Outlive An Erase
+### 2027-01-01 · Build 1.2027.101.1403 · Memory: Names Outlive An Erase
 
 Queue item q-8f204782c3, found while reading 1.2027.101.1329. An erase for one person leaves the vector of every thing somebody else has named.
 A name the Bronze Node prompt gives is kept as it was written, such as "Alex", and its vector stands under the same name in lowercase, "alex". The erase asked only for the name as written, so it took that vector and recall could not have found the thing until it was named again. It asks for both now. Nothing was lost by it: no switch that reads these names has been on.
