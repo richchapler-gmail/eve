@@ -147,11 +147,12 @@ public static class PurgeRecordedData
 
     // The turns a user spoke, as the single column Id.
     public static string UserTurnsQuery(string userId)
-        => $"{EveTables.Transcripts} | where {TranscriptUser.Is(KustoText.Quote(userId))} | summarize by Id = TranscriptId";
+        // A prompt kept before its answer has chunks and nodes and may never have a row in Transcripts.
+        => $"union ({EveTables.Transcripts} | where {TranscriptUser.Is(KustoText.Quote(userId))} | project TranscriptId), ({EveTables.PackedPrompts} | where UserId == {KustoText.Quote(userId)} and isnotempty(TranscriptId) | project TranscriptId) | summarize by Id = TranscriptId";
 
     // The turns of every user whose id begins with the prefix, as the single column Id.
     public static string UsersStartingWithTurnsQuery(string prefix)
-        => $"{EveTables.Transcripts} | where {TranscriptUser.Id} startswith {KustoText.Quote(prefix)} | summarize by Id = TranscriptId";
+        => $"union ({EveTables.Transcripts} | where {TranscriptUser.Id} startswith {KustoText.Quote(prefix)} | project TranscriptId), ({EveTables.PackedPrompts} | where UserId startswith {KustoText.Quote(prefix)} and isnotempty(TranscriptId) | project TranscriptId) | summarize by Id = TranscriptId";
 
     // The view keeps a noun after its last Nodes row is gone, so the nouns only the purged user held are found after their Nodes rows go.
     public const string OrphanedNodesQuery =
@@ -246,9 +247,9 @@ public static class PurgeRecordedData
                 $".delete table {EveTables.EventHubRecords} records <| {EveTables.EventHubRecords} | where tostring(Record.{SendEvent.RecordKindField}) == '{SendEvent.EntityVectorKind}'"))
             .ToArray();
 
-    // Transcripts goes last, so a purge stopped part way still finds the user's turns when it is run again.
+    // The two that say whose a turn is go last, so a purge stopped part way still finds the user's turns when it is run again.
     private static IEnumerable<string> TranscriptsLast(IReadOnlyList<string> tables)
-        => tables.Where(table => table != EveTables.Transcripts).Concat(tables.Where(table => table == EveTables.Transcripts));
+        => tables.OrderBy(table => table == EveTables.Transcripts ? 2 : table == EveTables.PackedPrompts ? 1 : 0);
 
     public static IReadOnlyList<(string Description, string Command)> UserCommands(IReadOnlyCollection<PurgeGroup> chosen, PurgeWhose whose, IReadOnlyList<string> turnIds)
     {
@@ -268,7 +269,7 @@ public static class PurgeRecordedData
     // The nodes no turn would give now, read by running the Nodes update policy's own function over every turn, so the purge and the capture
     // cannot disagree; the edge labels likewise, by the Edges function.
     public static string RejectedNodesQuery
-        => $"{EveTables.Nodes} | summarize by Id = NodeId | join kind=leftanti ({EveTables.NodesFunction}() | summarize by NodeId) on $left.Id == $right.NodeId";
+        => $"{EveTables.Nodes} | summarize by Id = NodeId | join kind=leftanti (union ({EveTables.NodesFunction}()), ({EveTables.PromptNodesFunction}()) | summarize by NodeId) on $left.Id == $right.NodeId";
 
     public static string RejectedEdgeTypesQuery
         => $"{EveTables.Edges} | summarize by Id = Type | join kind=leftanti ({EveTables.EdgesFunction}() | summarize by Type) on $left.Id == $right.Type";

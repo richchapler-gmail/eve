@@ -53,8 +53,9 @@ public static class BoxTimes
             "union",
             $"  ({EveTables.PackedPrompts} | where Created > ago(7d) and UserId == {user} | top {MostTurns} by Created desc | summarize {kept}),",
             $"  ({EveTables.Transcripts} | where Timestamp > ago(7d) and {TranscriptUser.Is(user)} | extend Kept = ingestion_time() | summarize Said = max(Timestamp), Kept = min(Kept) by TranscriptId | where Kept < Said + 1m | top {MostTurns} by Said desc",
-            $"    | join kind=inner ({EveTables.Chunks} | where Created > ago(7d) and UserId == {user} | extend Written = ingestion_time() | summarize Landed = min(Written) by TranscriptId) on TranscriptId",
-            $"    | where Landed between (Said .. 10m) | summarize {BronzeChunk} = avg((Landed - Said) / 1ms)),",
+            // What landed before the turn was sent is its prompt, kept as it was said, which nothing waited for.
+            $"    | join kind=inner ({EveTables.Chunks} | where Created > ago(7d) and UserId == {user} | project TranscriptId, Written = ingestion_time()) on TranscriptId",
+            $"    | where Written between (Said .. 10m) | summarize Landed = min(Written) by TranscriptId, Said | summarize {BronzeChunk} = avg((Landed - Said) / 1ms)),",
             $"  ({EveTables.Logs} | where Timestamp > ago(7d) and Message startswith \"{SilverMaking.FollowFunctionName}: turn\" and Message has \"Silver written\" | top {MostTurns} by Timestamp desc",
             $"    | summarize {SilverChunk} = avg({SilverChunkMilliseconds}), {SilverNode} = avg({SilverNodeMilliseconds}))",
         ]);

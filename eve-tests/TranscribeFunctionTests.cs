@@ -257,6 +257,98 @@ public sealed class TranscribeFunctionTests
         Assert.Equal(["C1:Tester has 25 new postcards", "C2:Eve says Tester has 25 new postcards"], landed[0]["Bronze"]!.AsArray().Select(chunk => $"{chunk!["Label"]}:{chunk["Chunk"]}"));
     }
 
+    // One person says something and is answered: enrich_prompt's two records are read by embed_turn first, then send_event's. Each side is made once under one id and one number, and Silver is
+    // handed the whole turn once; where the prompt's half can't be had, the turn is made whole under a later number, so nothing is lost and nothing stands twice.
+    [Theory]
+    [InlineData("kept", "1 prompt + 1 answer, one writing, 2 asks", "the prompt is kept as it is said")]
+    [InlineData("pasted", "1 prompt + 1 answer, one writing, 3 asks", "what was pasted came only with the answer")]
+    [InlineData("refused", "1 prompt + 1 answer, one writing, 3 asks", "the model refused the prompt the first time")]
+    [InlineData("never landed", "1 prompt + 1 answer, one writing, 3 asks", "its chunks can't be read back")]
+    [InlineData("never seen", "1 prompt + 1 answer, one writing, 2 asks", "its record never reached embed_turn")]
+    public async Task A_prompt_kept_before_its_answer_is_one_turn_with_it(string how, string expected, string equivalenceClass)
+    {
+        const string said = "My parrot Biscuit turned nine today.";
+        var (entryPoints, prompts, sent, asks) = KeepingHost(how);
+        var opened = await prompts.OpenAsync("u1", said, CancellationToken.None);
+        if (how != "never seen")
+            await entryPoints.EmbedTurnsAsync([Encoding.UTF8.GetString(TranscribeEntryPoints.PromptRecordBytes(opened!, "u1", said, "claude", DateTimeOffset.UtcNow))], CancellationToken.None);
+        Assert.DoesNotContain(sent, record => record["RecordKind"]!.GetValue<string>() is maas.Data.SendEvent.BronzeLandedKind or TranscribeTurn.TranscriptKind);
+
+        await entryPoints.SendEventAsync(new JsonObject { ["prompt"] = said, ["response"] = "Happy birthday to Biscuit.", ["pasted"] = how == "pasted" ? "a guest list" : "", ["kind"] = "transcript" }, "claude", "u1", CancellationToken.None);
+        await entryPoints.EmbedTurnsAsync([sent[^1].ToJsonString()], CancellationToken.None);
+
+        var chunks = sent.Where(record => record["RecordKind"]!.GetValue<string>() == maas.Data.SendEvent.ChunkKind).ToList();
+        long newest = chunks.Max(chunk => chunk["Write"]!.GetValue<long>());
+        var standing = chunks.Where(chunk => chunk["Write"]!.GetValue<long>() == newest).ToList();
+        int Of(string author) => standing.Count(chunk => chunk["Author"]!.GetValue<string>() == author);
+        Assert.True(expected == $"{Of(maas.Data.TranscriptLanes.UserSummaryAuthor)} prompt + {Of(maas.Data.TranscriptLanes.EveSummaryAuthor)} answer, one writing, {asks()} asks", $"{equivalenceClass}: {Of(maas.Data.TranscriptLanes.UserSummaryAuthor)}, {Of(maas.Data.TranscriptLanes.EveSummaryAuthor)}, {asks()}");
+        Assert.All(chunks, chunk => Assert.Equal(opened!.TurnId, chunk["TranscriptId"]!.GetValue<string>()));
+
+        var row = Assert.Single(sent, record => record["RecordKind"]!.GetValue<string>() == TranscribeTurn.TranscriptKind);
+        Assert.Equal((opened!.TurnId, opened.TurnId, how != "never seen"), (row["TranscriptId"]!.GetValue<string>(), row["ExchangeId"]!.GetValue<string>(), row["Payload"]!["PromptKept"]!.GetValue<bool>()));
+        var landed = Assert.Single(sent, record => record["RecordKind"]!.GetValue<string>() == maas.Data.SendEvent.BronzeLandedKind);
+        Assert.Equal(["C1:UserSummary", "C2:EveSummary"], landed["Bronze"]!.AsArray().Select(chunk => $"{chunk!["Label"]}:{chunk["Key"]!.GetValue<string>().Split('|')[1]}"));
+
+        // The steps of both halves are one making, numbered on, since a step is known by when it was made and its place.
+        var steps = sent.Where(record => record["RecordKind"]!.GetValue<string>() == maas.Data.SendEvent.PromptStepKind).GroupBy(step => step["Made"]!.GetValue<string>()).OrderBy(making => making.Key, StringComparer.Ordinal).Last().ToList();
+        Assert.Equal(steps.Count, steps.Select(step => step["Step"]!.GetValue<int>()).Distinct().Count());
+        Assert.Contains(steps, step => step["After"]!.GetValue<string>().Contains("nine", StringComparison.Ordinal));
+        Assert.Contains(steps, step => step["After"]!.GetValue<string>().Contains("wishes", StringComparison.Ordinal));
+    }
+
+    // What is said and never answered stays in Bronze alone: no row in Transcripts, and nothing handed on for Silver.
+    [Fact]
+    public async Task A_prompt_never_answered_keeps_its_chunks_and_no_more()
+    {
+        var (entryPoints, prompts, sent, _) = KeepingHost("kept");
+        var opened = await prompts.OpenAsync("u1", "My parrot Biscuit turned nine today.", CancellationToken.None);
+        string record = Encoding.UTF8.GetString(TranscribeEntryPoints.PromptRecordBytes(opened!, "u1", "My parrot Biscuit turned nine today.", "claude", DateTimeOffset.UtcNow));
+
+        await entryPoints.EmbedTurnsAsync([record], CancellationToken.None);
+        // The hub hands a batch over again when the app grows.
+        await entryPoints.EmbedTurnsAsync([record], CancellationToken.None);
+
+        Assert.Single(sent, each => each["RecordKind"]!.GetValue<string>() == maas.Data.SendEvent.ChunkKind);
+        Assert.DoesNotContain(sent, each => each["RecordKind"]!.GetValue<string>() is maas.Data.SendEvent.BronzeLandedKind or TranscribeTurn.TranscriptKind);
+    }
+
+    // A prompt is taken by the one turn that says its words, for the person who said them.
+    [Fact]
+    public async Task A_kept_prompt_is_taken_once_and_by_its_own_person()
+    {
+        var now = DateTimeOffset.UnixEpoch.AddYears(57);
+        var prompts = new PromptsKept(new ManagerJobTests.Shelf(), () => now);
+        var first = await prompts.OpenAsync("u1", "Yes, do it.", CancellationToken.None);
+        Assert.Null(await prompts.OpenAsync("u1", " Yes, do it. ", CancellationToken.None)); // sent twice, with nothing between
+        Assert.NotNull(await prompts.OpenAsync("u2", "Yes, do it.", CancellationToken.None)); // somebody else's
+
+        Assert.Equal([first!.TurnId, null, null], (await prompts.ClaimAsync("u1", ["Yes, do it.\n", "Yes, do it.", "Not said before"], CancellationToken.None)).Select(each => each?.TurnId));
+        var second = await prompts.OpenAsync("u1", "Yes, do it.", CancellationToken.None); // said again once answered
+        Assert.NotEqual(first.TurnId, second!.TurnId);
+
+        now += PromptsKept.Remembered;
+        Assert.Null((await prompts.ClaimAsync("u1", ["Yes, do it."], CancellationToken.None))[0]);
+    }
+
+    private static (TranscribeEntryPoints EntryPoints, PromptsKept Prompts, List<JsonNode> Sent, Func<int> Asks) KeepingHost(string how)
+    {
+        var sent = new List<JsonNode>();
+        int asks = 0;
+        var kusto = new RoutedKustoScript()
+            .Reply(csl => csl.Contains(" and Write == ", StringComparison.Ordinal), 200, RoutedKustoScript.Frames(["Position", "Chunk", "Kind", "Created"], how == "never landed" ? [] : [[1, "Alex's parrot Biscuit turned nine", "fact", "2027-01-01T00:00:00Z"]]))
+            .Reply(_ => true, 200, RoutedKustoScript.Frames(["Name"], [["Alex"]]));
+        var credential = new ScopeEchoCredential();
+        var settings = new FunctionSettings(KustoUri, "evededb", "https://evekv.vault.azure.net/", "eve-anthropic-key", "eveevhns.servicebus.windows.net", "records", "Functions.Invoke");
+        var prompts = new PromptsKept(new ManagerJobTests.Shelf(), pause: (_, _) => Task.CompletedTask);
+        var entryPoints = new TranscribeEntryPoints(new NonRetryingKustoClient(new HttpClient(kusto), credential, KustoUri, "evededb"), credential, new HttpClient(new FunctionHttpScript()), settings,
+            (bytes, _) => { lock (sent) sent.Add(JsonNode.Parse(bytes)!); return Task.CompletedTask; },
+            new ScriptedFoundry(_ => [0.5, 0.5, 0.5]).Embed(credential),
+            summarize: (_, _, text, _) => Task.FromResult(Interlocked.Increment(ref asks) == 1 && how == "refused" ? (string.Empty, "the model refused")
+                : text.Contains("Speaking: Eve", StringComparison.Ordinal) ? ("fact: Eve wishes Biscuit a happy birthday", string.Empty) : ("fact: Alex's parrot Biscuit turned nine", string.Empty)),
+            silverFollows: _ => Task.FromResult(true), promptsKept: prompts);
+        return (entryPoints, prompts, sent, () => asks);
+    }
+
     // A chat's confidence is kept with the turn, held to 0 to 100; a 0 is "I don't know", so the turn reads as not answered, and none given is unknown.
     [Theory]
     [InlineData(0, 0, false, "I don't know")]
@@ -1030,10 +1122,10 @@ public sealed class TranscribeFunctionTests
         var report = TranscribeEntryPoints.Fingerprint();
 
         Assert.True(report["matchesSource"]!.GetValue<bool>());
-        Assert.Equal("c8b68f714cc082e07a597daf5fca0aee48807d80862f6c4762ff1fae3d6882d1", report["sha256"]!.GetValue<string>());
+        Assert.Equal("bfc4411092de150b9548c91b4f0c9c0ca174f98cbaf5b45695159fd7b7059326", report["sha256"]!.GetValue<string>());
         Assert.Equal(GenerateFunctionTests.Sha256(TranscribeTurn.RecordShape), report["sha256"]!.GetValue<string>());
         Assert.Equal(report["sha256"]!.GetValue<string>(), report["declared"]!.GetValue<string>());
-        Assert.Equal(867, report["bytes"]!.GetValue<int>());
+        Assert.Equal(878, report["bytes"]!.GetValue<int>());
     }
 
     // Every name the declared shape lists is in the row built, so the shape cannot describe a row that is not sent.
@@ -1098,7 +1190,7 @@ public sealed class TranscribeFunctionTests
         Assert.Equal(
             new[] { "UserId", "UserDisplayName", "Source", "AppVersion", "TranscribedBy", "Channel", "Model", "Provider", "InterpretedBy",
                     "Memory", "Analyze", "Interpretation", "Recall", "FoundryHost", "FoundryProject", "ConnectionId", "ArmMs",
-                    "StopReason", "ConfigRow", "Delivery", "Timings", "Test", "Thread", "ThreadTurns", "Pasted", "Confidence" },
+                    "StopReason", "ConfigRow", "Delivery", "Timings", "Test", "Thread", "ThreadTurns", "Pasted", "Confidence", "PromptKept" },
             row["Payload"]!.AsObject().Select(pair => pair.Key));
         Assert.Equal(
             new[] { "Delivered", "Characters", "Voice", "SynthesisMs", "AudioMs", "Detail" },

@@ -236,6 +236,10 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                 type: 'integer'
                 description: 'Leave Out What Silver Refused: 1 leaves out of recall and the graph each Bronze line behind a memory Silver still refused after writing it again, 0 leaves them in. Nothing is deleted either way.'
               }
+              promptKeptAtOnce: {
+                type: 'integer'
+                description: 'Prompt Kept At Once: 1 starts making what the person says into memory as they say it, and keeps it even if no answer comes, 0 waits for the answer.'
+              }
             }
           }
         }

@@ -57,8 +57,10 @@ public sealed class TranscribeEntryPoints
         Func<string, CancellationToken, Task<string>>? modelFor = null,
         Func<CancellationToken, Task<IReadOnlyList<ModelPrompt>>>? chunkPrompts = null,
         Func<CancellationToken, Task<bool>>? silverFollows = null,
-        TurnsSaid? turnsSaid = null)
+        TurnsSaid? turnsSaid = null,
+        PromptsKept? promptsKept = null)
     {
+        _promptsKept = promptsKept;
         _turnsSaid = turnsSaid;
         _chunkPrompts = chunkPrompts ?? (_ => Task.FromResult<IReadOnlyList<ModelPrompt>>([TurnSummary.Instruction]));
         _silverFollows = silverFollows ?? (_ => Task.FromResult(false));
@@ -82,6 +84,9 @@ public sealed class TranscribeEntryPoints
     // Which turns were just said, so the one before is known before it lands; null where no storage is reached, as in tests that need none.
     private readonly TurnsSaid? _turnsSaid;
 
+    // The prompts kept before their answers, so a turn takes the id its prompt has; null where no storage is reached.
+    private readonly PromptsKept? _promptsKept;
+
     // Whether each turn is handed on to have its Silver made, which is data.
     private readonly Func<CancellationToken, Task<bool>> _silverFollows;
 
@@ -102,6 +107,10 @@ public sealed class TranscribeEntryPoints
     // The user, when the gateway names one, is the signed-in person the turn is recorded under. A trial's history load passes embedEntities false,
     // since it embeds a question's entities once when every turn has landed.
     public async Task<JsonObject> SendTurnAsync(JsonObject body, string? channel, string? user, bool embedEntities, CancellationToken cancellationToken, string? userName = null, JsonArray? before = null)
+        => await SendTurnAsync(body, channel, user, embedEntities, cancellationToken, userName, before, null).ConfigureAwait(false);
+
+    // `claimed` is the prompt already found for it, as a call's are, all at once.
+    private async Task<JsonObject> SendTurnAsync(JsonObject body, string? channel, string? user, bool embedEntities, CancellationToken cancellationToken, string? userName, JsonArray? before, IReadOnlyList<PromptsKept.Entry?>? claimed)
     {
         ArgumentNullException.ThrowIfNull(body);
         var clock = Stopwatch.StartNew();
@@ -112,6 +121,10 @@ public sealed class TranscribeEntryPoints
         {
             var turn = body["turn"] is null ? body : TranscribeTurn.ReadTurn(body["turn"]);
             completed = TranscribeTurn.CompleteTurn(turn, channel, user, DateTimeOffset.UtcNow, userName);
+            // One that came with an id of its own, as a benchmark's history does, was never said to enrich_prompt.
+            bool minted = !string.IsNullOrWhiteSpace(user) || string.IsNullOrWhiteSpace(JsonKinds.StringOrNull(turn["TurnId"]));
+            claimed ??= minted ? await ClaimAsync(completed, channel, [Of(completed, "Prompt")], cancellationToken).ConfigureAwait(false) : [null];
+            TakeId(completed, claimed[0]);
             row = TranscribeTurn.BuildRow(completed);
         }
         catch (TranscribeRecordError error)
@@ -124,13 +137,14 @@ public sealed class TranscribeEntryPoints
             };
         }
 
-        byte[] bytes = TurnRecordBytes(completed, channel, embedEntities, before: before);
+        byte[] bytes = TurnRecordBytes(completed, channel, embedEntities, before: before, kept: claimed[0]);
         try
         {
             await _send(bytes, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception error)
         {
+            await GiveBackAsync(claimed).ConfigureAwait(false);
             return new JsonObject
             {
                 ["ok"] = false,
@@ -151,13 +165,65 @@ public sealed class TranscribeEntryPoints
         };
     }
 
+    // The prompts already kept for these sayings of one person, one or none for each; storage that can't be read leaves each turn whole, and says so.
+    private async Task<IReadOnlyList<PromptsKept.Entry?>> ClaimAsync(JsonObject completed, string? channel, IReadOnlyList<string> said, CancellationToken cancellationToken)
+    {
+        if (_promptsKept is null)
+            return new PromptsKept.Entry?[said.Count];
+        try
+        {
+            return await _promptsKept.ClaimAsync(Of(completed, "UserId").Trim(), said, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            await WriteTimingsAsync(completed, channel, $"Whether a prompt was kept before its answer could not be told, so it may be kept twice: {exception.GetType().Name}", 0, cancellationToken, maas.Data.LogLevels.Warn).ConfigureAwait(false);
+            return new PromptsKept.Entry?[said.Count];
+        }
+    }
+
+    private async Task GiveBackAsync(IEnumerable<PromptsKept.Entry?> claimed)
+    {
+        foreach (var entry in claimed.OfType<PromptsKept.Entry>())
+            try
+            {
+                await _promptsKept!.GiveBackAsync(entry.TurnId, CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception)
+            {
+                // Sent again, the turn is kept whole under an id of its own.
+            }
+    }
+
+    // A turn goes by the id its prompt was kept under, and its exchange too where that was named for the turn.
+    private static void TakeId(JsonObject completed, PromptsKept.Entry? kept)
+    {
+        if (kept is null)
+            return;
+        if (Of(completed, "ExchangeId") == Of(completed, "TurnId"))
+            completed["ExchangeId"] = kept.TurnId;
+        completed["TurnId"] = kept.TurnId;
+    }
+
+    // What enrich_prompt puts on the hub for a prompt kept before its answer: the turn as send_event would complete it, with no answer yet.
+    public static byte[] PromptRecordBytes(PromptsKept.Entry opened, string userId, string prompt, string? channel, DateTimeOffset said)
+    {
+        var completed = TranscribeTurn.CompleteTurn(new JsonObject { ["prompt"] = prompt }, channel, userId, said);
+        TakeId(completed, opened);
+        return System.Text.Encoding.UTF8.GetBytes(new JsonObject
+        {
+            [TranscribeTurn.RecordKindField] = SendEvent.PromptKind, ["TurnId"] = opened.TurnId, ["UserId"] = userId, ["Channel"] = channel, ["Turn"] = completed,
+        }.ToJsonString());
+    }
+
     // The turn record's bytes: the completed turn whole, so embed_turn builds the same row send_event checked, and the channel it came on; a saying
     // of a call also carries when it was sent, and it and the turn after a call the sayings before them.
-    public static byte[] TurnRecordBytes(JsonObject completed, string? channel, bool embedEntities, DateTimeOffset? sent = null, JsonArray? before = null)
+    public static byte[] TurnRecordBytes(JsonObject completed, string? channel, bool embedEntities, DateTimeOffset? sent = null, JsonArray? before = null, PromptsKept.Entry? kept = null)
     {
         var record = new JsonObject
         {
             [TranscribeTurn.RecordKindField] = TurnKind,
+            // Beside the turn as well as in it, so an erase finds the record the day it is held.
+            ["TurnId"] = Of(completed, "TurnId"),
             ["Channel"] = channel,
             ["EmbedEntities"] = embedEntities,
             ["Turn"] = completed.DeepClone(),
@@ -166,6 +232,8 @@ public sealed class TranscribeEntryPoints
             record["Sent"] = at.UtcDateTime.ToString("O", System.Globalization.CultureInfo.InvariantCulture);
         if (before is { Count: > 0 })
             record["Before"] = before;
+        if (kept is not null)
+            record["Kept"] = kept.Prompt.Write;
         return System.Text.Encoding.UTF8.GetBytes(record.ToJsonString());
     }
 
@@ -175,6 +243,9 @@ public sealed class TranscribeEntryPoints
     {
         var clock = Stopwatch.StartNew();
         var sent = DateTimeOffset.UtcNow;
+        // Something said in a call may have been asked about on its own as it was said.
+        var person = TranscribeTurn.CompleteTurn(turn, channel, user, sent, userName);
+        var claimed = await ClaimAsync(person, channel, [.. call.Select(saying => saying.Prompt), Of(person, "Prompt")], cancellationToken).ConfigureAwait(false);
         for (int index = 0; index < call.Count; index++)
         {
             var saying = new JsonObject { ["prompt"] = call[index].Prompt, ["response"] = call[index].Response };
@@ -182,12 +253,14 @@ public sealed class TranscribeEntryPoints
                 if (turn[whose] is { } given)
                     saying[whose] = given.DeepClone();
             var completed = TranscribeTurn.CompleteTurn(saying, channel, user, call[index].SaidAt, userName);
+            TakeId(completed, claimed[index]);
             try
             {
-                await _send(TurnRecordBytes(completed, channel, embedEntities: true, sent.AddMilliseconds(index - call.Count), SpokenCall.Before(call, index)), cancellationToken).ConfigureAwait(false);
+                await _send(TurnRecordBytes(completed, channel, embedEntities: true, sent.AddMilliseconds(index - call.Count), SpokenCall.Before(call, index), claimed[index]), cancellationToken).ConfigureAwait(false);
             }
             catch (Exception error)
             {
+                await GiveBackAsync(claimed.Skip(index)).ConfigureAwait(false);
                 return new JsonObject
                 {
                     ["ok"] = false,
@@ -204,7 +277,7 @@ public sealed class TranscribeEntryPoints
         {
             var alone = (JsonObject)turn.DeepClone();
             alone.Remove(SpokenCall.Field);
-            own = await SendTurnAsync(alone, channel, user, embedEntities: true, cancellationToken, userName, SpokenCall.Before(call, call.Count)).ConfigureAwait(false);
+            own = await SendTurnAsync(alone, channel, user, embedEntities: true, cancellationToken, userName, SpokenCall.Before(call, call.Count), [claimed[^1]]).ConfigureAwait(false);
             if (own["failure"] is JsonObject failure)
                 failure["message"] = $"all {call.Count} sayings were kept, so send this turn again without them: {JsonKinds.StringOrNull(failure["message"])}";
         }
@@ -215,7 +288,8 @@ public sealed class TranscribeEntryPoints
     // embed_turn's work over one batch off the hub: each turn record embedded and recorded, a few at a time; every other record is not its to read.
     public async Task<IReadOnlyList<JsonObject>> EmbedTurnsAsync(IEnumerable<string> records, CancellationToken cancellationToken)
     {
-        var turns = new List<(JsonObject Turn, string? Channel, bool EmbedEntities, DateTimeOffset? Sent, JsonArray? Before)>();
+        var turns = new List<(JsonObject Turn, string? Channel, bool EmbedEntities, DateTimeOffset? Sent, JsonArray? Before, long? Kept)>();
+        var prompts = new List<(JsonObject Turn, string? Channel)>();
         foreach (string record in records ?? [])
         {
             JsonObject? parsed;
@@ -227,13 +301,20 @@ public sealed class TranscribeEntryPoints
             {
                 continue;
             }
-            if (parsed is null || JsonKinds.StringOrNull(parsed[TranscribeTurn.RecordKindField]) != TurnKind || parsed["Turn"] is not JsonObject turn)
+            if (parsed is null || parsed["Turn"] is not JsonObject turn)
+                continue;
+            string? kind = JsonKinds.StringOrNull(parsed[TranscribeTurn.RecordKindField]);
+            if (kind == SendEvent.PromptKind && _promptsKept is not null)
+                prompts.Add((turn, JsonKinds.StringOrNull(parsed["Channel"])));
+            if (kind != TurnKind)
                 continue;
             turns.Add((turn, JsonKinds.StringOrNull(parsed["Channel"]), parsed["EmbedEntities"] is not JsonValue flag || !flag.TryGetValue(out bool embed) || embed,
                 DateTimeOffset.TryParse(JsonKinds.StringOrNull(parsed["Sent"]), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var sent) ? sent : null,
-                parsed["Before"] as JsonArray));
+                parsed["Before"] as JsonArray, JsonKinds.TryReadInteger(parsed["Kept"], out long kept) ? kept : null));
         }
 
+        // A turn in the same batch waits to hear of its prompt, so they are begun together.
+        var keeping = Task.WhenAll(prompts.Select(prompt => KeepPromptAsync(prompt.Turn, prompt.Channel, cancellationToken)));
         await NoteAsync(turns.Select(turn => (turn.Turn, turn.Channel)).ToList(), cancellationToken).ConfigureAwait(false);
         var results = new JsonObject[turns.Count];
         using var gate = new SemaphoreSlim(TurnsEmbeddedAtOnce);
@@ -242,13 +323,14 @@ public sealed class TranscribeEntryPoints
             await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
-                results[index] = await EmbedTurnAsync(new JsonObject { ["turn"] = turn.Turn.DeepClone() }, turn.Channel, null, turn.EmbedEntities, cancellationToken, turn.Sent, turn.Before).ConfigureAwait(false);
+                results[index] = await EmbedTurnAsync(new JsonObject { ["turn"] = turn.Turn.DeepClone() }, turn.Channel, null, turn.EmbedEntities, cancellationToken, turn.Sent, turn.Before, turn.Kept).ConfigureAwait(false);
             }
             finally
             {
                 gate.Release();
             }
         })).ConfigureAwait(false);
+        await keeping.ConfigureAwait(false);
         return results;
     }
 
@@ -292,7 +374,7 @@ public sealed class TranscribeEntryPoints
         => EmbedTurnAsync(body, channel, null, embedEntities: true, cancellationToken);
 
     public async Task<JsonObject> EmbedTurnAsync(JsonObject body, string? channel, string? user, bool embedEntities, CancellationToken cancellationToken,
-        DateTimeOffset? sent = null, JsonArray? before = null)
+        DateTimeOffset? sent = null, JsonArray? before = null, long? kept = null)
     {
         ArgumentNullException.ThrowIfNull(body);
         var clock = Stopwatch.StartNew();
@@ -301,7 +383,13 @@ public sealed class TranscribeEntryPoints
         try
         {
             var turn = body["turn"] is null ? body : TranscribeTurn.ReadTurn(body["turn"]);
-            row = TranscribeTurn.BuildRow(TranscribeTurn.CompleteTurn(turn, channel, user, DateTimeOffset.UtcNow));
+            var completed = TranscribeTurn.CompleteTurn(turn, channel, user, DateTimeOffset.UtcNow);
+            // What enrich_prompt sent with the prompt is on its way once the prompt itself was read here.
+            if (kept is not null && await PromptAsync(completed, channel, prompt => prompt.Seen, PromptsKept.LongestToSee, cancellationToken).ConfigureAwait(false) is not null)
+                completed[TranscribeTurn.PromptKeptField] = true;
+            else
+                kept = null;
+            row = TranscribeTurn.BuildRow(completed);
         }
         catch (TranscribeRecordError error)
         {
@@ -314,8 +402,11 @@ public sealed class TranscribeEntryPoints
         }
 
         long built = clock.ElapsedMilliseconds;
+        // What was pasted is the person's too and came only now, so their side is made again with it, under a number of its own.
+        bool answerAlone = kept is not null && string.IsNullOrWhiteSpace(JsonKinds.StringOrNull((row["Payload"] as JsonObject)?["Pasted"]));
+        long write = answerAlone ? kept!.Value : Chunks.WriteAt(DateTimeOffset.UtcNow);
         // Each speaker's chunks are asked for and embedded while the raw words are, so they cost the turn no time of their own.
-        var summaries = SummarizeAsync(row, cancellationToken, sent, before);
+        var summaries = SummarizeAsync(row, cancellationToken, sent, before, write, answerAlone ? TranscriptLanes.EveSummaryAuthor : string.Empty);
         // The Response is read through its chunks, never matched whole, so its own vector is not made: one embedding call and a
         // quarter of the row saved a turn. decision-the-response-is-read-through-its-summary-and-chunks
         var embedding = TranscribeTurn.ResponseNotEmbedded();
@@ -347,11 +438,29 @@ public sealed class TranscribeEntryPoints
         long rowSent = clock.ElapsedMilliseconds - sending;
         var (summarized, chunks, summarizeMs, chunkedBy, promptSteps) = await summaries.ConfigureAwait(false);
         long summariesDone = clock.ElapsedMilliseconds;
+        var prompt = answerAlone ? await PromptAsync(row, channel, each => each.Chunks is not null, PromptsKept.LongestToMake, cancellationToken).ConfigureAwait(false) : null;
+        // The prompt's side was never made, so it is made here and the turn is one writing of its own.
+        if (answerAlone && prompt is not { Chunks: >= 0 })
+            (chunks, promptSteps, write, answerAlone) = (await WithPromptAsync(row, sent, before, summarized, chunks, promptSteps, cancellationToken).ConfigureAwait(false)).Whole();
         if (await SendChunksAsync(chunks, cancellationToken).ConfigureAwait(false) is { } chunksError)
             summarized.Add(("ChunksError", chunksError));
-        else
+        else if (!answerAlone)
             await HandOnAsync(row, channel, chunks, cancellationToken).ConfigureAwait(false);
-        await SendStepsAsync(row, channel, promptSteps, cancellationToken).ConfigureAwait(false);
+        else if (await FollowedAsync(row, channel, cancellationToken).ConfigureAwait(false))
+        {
+            // Silver is made of a whole turn, once, so it is handed on when both halves are in hand. decision-a-prompt-is-kept-the-moment-it-is-said
+            if (await PromptChunksAsync(row, channel, write, prompt!.Chunks!.Value, cancellationToken).ConfigureAwait(false) is { } promptChunks)
+                await HandOnAsync(row, channel, [.. promptChunks, .. chunks], cancellationToken).ConfigureAwait(false);
+            else
+            {
+                (chunks, promptSteps, write, answerAlone) = (await WithPromptAsync(row, sent, before, summarized, chunks, promptSteps, cancellationToken).ConfigureAwait(false)).Whole();
+                if (await SendChunksAsync(chunks, cancellationToken).ConfigureAwait(false) is { } againError)
+                    summarized.Add(("ChunksError", againError));
+                else
+                    await HandOnAsync(row, channel, chunks, cancellationToken).ConfigureAwait(false);
+            }
+        }
+        await SendStepsAsync(row, channel, promptSteps, write, answerAlone ? prompt!.Steps : 0, cancellationToken).ConfigureAwait(false);
         // The turn is recorded and answers ok, so without this row a memory never made is known to nobody.
         if (NotRemembered(summarized, JsonKinds.StringOrNull(row["TranscriptId"]) ?? string.Empty) is { } lost)
             await WriteTimingsAsync(row, channel, lost, 0, cancellationToken, maas.Data.LogLevels.Error).ConfigureAwait(false);
@@ -362,13 +471,13 @@ public sealed class TranscribeEntryPoints
         if (_summarize is not null)
             steps["summarizeMs"] = summarizeMs;
         if (chunkedBy.Length > 0)
-            steps["chunkedBy"] = chunkedBy;
+            steps["chunkedBy"] = chunkedBy + (answerAlone ? ", its prompt kept before its answer" : string.Empty);
         var timingsLog = await WriteTimingsAsync(row, channel, TranscribeTurn.TimingsLine(steps, bytes.Length),
             JsonKinds.TryReadInteger(steps["totalMs"], out long total) ? total : 0, cancellationToken).ConfigureAwait(false);
 
         // The turn's nouns and places are found by Data Explorer as the row lands, so their vectors are made once it has, without the caller waiting.
         if (embedEntities && _embedEntitiesAfterSend && JsonKinds.StringOrNull(row["TranscriptId"]) is { Length: > 0 } turnId)
-            _ = Task.Run(() => EmbedEntitiesAfterSendAsync(row, channel, turnId), CancellationToken.None);
+            _ = Task.Run(() => EmbedEntitiesAfterSendAsync(row, channel, turnId, kept is null ? string.Empty : TranscriptLanes.EveAuthor), CancellationToken.None);
 
         return new JsonObject
         {
@@ -384,6 +493,93 @@ public sealed class TranscribeEntryPoints
             ["timingsLog"] = timingsLog,
             ["totalMs"] = clock.ElapsedMilliseconds,
         };
+    }
+
+    // embed_turn's work for a prompt not answered yet: its chunks and their vectors, under the id and the number its turn will take. A failure is left to the turn, which makes it again.
+    private async Task KeepPromptAsync(JsonObject turn, string? channel, CancellationToken cancellationToken)
+    {
+        if (RowOf(turn, channel) is not { } row)
+            return;
+        string turnId = Of(row, "TranscriptId");
+        try
+        {
+            // Handed over again once it was made, or too old to be anybody's prompt.
+            if (await _promptsKept!.ReadAsync(turnId, cancellationToken).ConfigureAwait(false) is not { Chunks: null } prompt)
+                return;
+            await _promptsKept.SeenAsync(turnId, cancellationToken).ConfigureAwait(false);
+            var clock = Stopwatch.StartNew();
+            var (columns, chunks, _, chunkedBy, steps) = await SummarizeAsync(row, cancellationToken, null, null, prompt.Write, TranscriptLanes.UserSummaryAuthor).ConfigureAwait(false);
+            string? failed = NotRemembered(columns, turnId) ?? await SendChunksAsync(chunks, cancellationToken).ConfigureAwait(false);
+            if (failed is null)
+                await SendStepsAsync(row, channel, steps, prompt.Write, 0, cancellationToken).ConfigureAwait(false);
+            await _promptsKept.MadeAsync(turnId, failed is null ? chunks.Count : -1, failed is null ? steps.Count : 0, cancellationToken).ConfigureAwait(false);
+            await WriteTimingsAsync(row, channel, failed is null ? $"Kept a prompt before its answer: {chunks.Count} chunks in {clock.ElapsedMilliseconds} ms, {chunkedBy}" : $"A prompt is left for its answer to keep: {failed}", clock.ElapsedMilliseconds,
+                cancellationToken, failed is null ? maas.Data.LogLevels.Info : maas.Data.LogLevels.Warn).ConfigureAwait(false);
+            if (_embedEntitiesAfterSend)
+                _ = Task.Run(() => EmbedEntitiesAfterSendAsync(row, channel, turnId, TranscriptLanes.UserAuthor), CancellationToken.None);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            await WriteTimingsAsync(row, channel, $"A prompt is left for its answer to keep: {ExceptionText.Of(exception)}", 0, cancellationToken, maas.Data.LogLevels.Warn).ConfigureAwait(false);
+        }
+    }
+
+    // The turn's prompt once `ready` holds of it; null when it doesn't in time, or storage can't say.
+    private async Task<PromptsKept.Kept?> PromptAsync(JsonObject row, string? channel, Func<PromptsKept.Kept, bool> ready, TimeSpan longest, CancellationToken cancellationToken)
+    {
+        if (_promptsKept is null)
+            return null;
+        try
+        {
+            return await _promptsKept.WaitAsync(Of(row, "TranscriptId") is { Length: > 0 } id ? id : Of(row, "TurnId"), ready, longest, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            await WriteTimingsAsync(row, channel, $"What became of a turn's prompt could not be told, so it is kept whole: {exception.GetType().Name}", 0, cancellationToken, maas.Data.LogLevels.Warn).ConfigureAwait(false);
+            return null;
+        }
+    }
+
+    private sealed record WholeTurn(List<ChunkRecord> Chunks, IReadOnlyList<PromptSteps.Step> Steps, long Write)
+    {
+        public (List<ChunkRecord>, IReadOnlyList<PromptSteps.Step>, long, bool) Whole() => (Chunks, Steps, Write, false);
+    }
+
+    // The person's side made now and put with the answer's, all of it one later writing, so whatever landed of the earlier one is read by nobody.
+    private async Task<WholeTurn> WithPromptAsync(JsonObject row, DateTimeOffset? sent, JsonArray? before, List<(string Column, JsonNode? Value)> summarized, IReadOnlyList<ChunkRecord> answer, IReadOnlyList<PromptSteps.Step> answerSteps, CancellationToken cancellationToken)
+    {
+        long write = Chunks.WriteAt(DateTimeOffset.UtcNow);
+        var (columns, chunks, _, _, steps) = await SummarizeAsync(row, cancellationToken, sent, before, write, TranscriptLanes.UserSummaryAuthor).ConfigureAwait(false);
+        summarized.AddRange(columns);
+        return new WholeTurn([.. chunks, .. answer.Select(chunk => chunk with { Write = write })], [.. steps, .. answerSteps], write);
+    }
+
+    // The prompt's chunks as they landed, or null when not all of them do in time.
+    private async Task<IReadOnlyList<ChunkRecord>?> PromptChunksAsync(JsonObject row, string? channel, long write, int wanted, CancellationToken cancellationToken)
+    {
+        if (wanted == 0)
+            return [];
+        string turnId = Of(row, "TranscriptId"), userId = Of(row, "UserId");
+        string why = "they never landed";
+        for (var waited = TimeSpan.Zero; ; waited += EmbedEntityVectors.LandedPoll)
+        {
+            try
+            {
+                var rows = await QueryRowsAsync(Chunks.WritingQuery(userId, turnId, TranscriptLanes.UserSummaryAuthor, write), cancellationToken).ConfigureAwait(false);
+                if (rows.Count >= wanted)
+                    return rows.Select(found => new ChunkRecord(turnId, userId, TranscriptLanes.UserSummaryAuthor, JsonKinds.TryReadInteger(found["Position"], out long place) ? (int)place : 0,
+                        Of(found, "Chunk"), [], SaidAt(row), Of(found, "Kind")) { Write = write }).ToList();
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                why = exception.GetType().Name;
+            }
+            if (waited >= EntityVectorsWait)
+                break;
+            await _promptsKept!.PauseAsync(EmbedEntityVectors.LandedPoll, cancellationToken).ConfigureAwait(false);
+        }
+        await WriteTimingsAsync(row, channel, $"A turn is made again whole, since its prompt's chunks could not be read back: {why}", 0, cancellationToken, maas.Data.LogLevels.Warn).ConfigureAwait(false);
+        return null;
     }
 
     // Private, run by Data Factory: the newest turns summarized under an older rule, each summarized again from its transcript and its chunks
@@ -412,7 +608,8 @@ public sealed class TranscribeEntryPoints
                     ["Payload"] = new JsonObject { ["UserDisplayName"] = JsonKinds.Copy(found["UserDisplayName"]) },
                 };
                 string turnId = JsonKinds.StringOrNull(row["TranscriptId"]) ?? string.Empty;
-                var (columns, chunks, _, _, promptSteps) = await SummarizeAsync(row, cancellationToken).ConfigureAwait(false);
+                long write = Chunks.WriteAt(DateTimeOffset.UtcNow);
+                var (columns, chunks, _, _, promptSteps) = await SummarizeAsync(row, cancellationToken, write: write).ConfigureAwait(false);
                 // Both sides or neither: recall keeps a turn's last summarizing, so one side sent alone would hide the other side's old chunks.
                 string errors = string.Join("; ", columns.Where(column => column.Column.EndsWith("Error", StringComparison.Ordinal) && column.Value?.ToString() is { Length: > 0 })
                     .Select(column => $"{column.Column} {column.Value}"));
@@ -421,7 +618,7 @@ public sealed class TranscribeEntryPoints
                     : await SendChunksAsync(chunks, cancellationToken).ConfigureAwait(false);
                 if (failed is null)
                 {
-                    await SendStepsAsync(row, ChannelOf(row), promptSteps, cancellationToken).ConfigureAwait(false);
+                    await SendStepsAsync(row, ChannelOf(row), promptSteps, write, 0, cancellationToken).ConfigureAwait(false);
                     Interlocked.Increment(ref redone);
                 }
                 else
@@ -457,9 +654,9 @@ public sealed class TranscribeEntryPoints
     }
 
     // Each speaker's chunks as Chunks rows, each with its own vector, any reason a side made none as an Error column, and how long they took;
-    // and which words they were chunked by; nothing when no model is reached. A side that fails makes no chunks and says why, so the turn is still recorded.
+    // and which words they were chunked by; nothing when no model is reached. One speaker's alone when an author is named. A side that fails makes no chunks and says why, so the turn is still recorded.
     private async Task<(List<(string Column, JsonNode? Value)> Columns, List<ChunkRecord> Chunks, long Ms, string ChunkedBy, IReadOnlyList<PromptSteps.Step> Steps)> SummarizeAsync(JsonObject row, CancellationToken cancellationToken,
-        DateTimeOffset? sent = null, JsonArray? before = null)
+        DateTimeOffset? sent = null, JsonArray? before = null, long write = 0, string author = "")
     {
         var columns = new List<(string Column, JsonNode? Value)>();
         var chunks = new List<ChunkRecord>();
@@ -468,7 +665,6 @@ public sealed class TranscribeEntryPoints
         var clock = Stopwatch.StartNew();
         string turnId = JsonKinds.StringOrNull(row["TranscriptId"]) ?? string.Empty;
         string userId = JsonKinds.StringOrNull(row["UserId"]) ?? string.Empty;
-        long write = Chunks.WriteAt(DateTimeOffset.UtcNow);
         // A chunk is dated when it was said, not when it was summarized, so a chunk's history reads in the order it was told.
         var said = SaidAt(row);
         // A saying of a call reaches here after later turns may have been refined, and Re-Chunk reads on from the newest date it has read, so its chunks
@@ -486,8 +682,8 @@ public sealed class TranscribeEntryPoints
             { Instruction = chunkPrompts[0] };
         // A benchmark's history is hundreds of turns no page draws, so what its prompts did isn't kept; a try's own turns are automated too, so it is told by the name it goes by.
         bool keepsSteps = turnId.Length > 0 && userId.Trim().Length > 0 && JsonKinds.StringOrNull((row["Payload"] as JsonObject)?["UserDisplayName"]) != AutomatedPersona.UserDisplayName;
-        var restated = RestateAsync(row, turnId, userId, turn, dated, cancellationToken);
-        var sides = await Task.WhenAll(new[] { (ChunkQuestions.OfPerson(turn), "PromptSummary", TranscriptLanes.UserSummaryAuthor), (ChunkQuestions.OfAnswer(turn), "ResponseSummary", TranscriptLanes.EveSummaryAuthor) }.Select(async side =>
+        var restated = author == TranscriptLanes.UserSummaryAuthor ? Task.FromResult<(IReadOnlyList<ChunkRecord>, string)>(([], string.Empty)) : RestateAsync(row, turnId, userId, turn, dated, cancellationToken);
+        var sides = await Task.WhenAll(new[] { (ChunkQuestions.OfPerson(turn), "PromptSummary", TranscriptLanes.UserSummaryAuthor), (ChunkQuestions.OfAnswer(turn), "ResponseSummary", TranscriptLanes.EveSummaryAuthor) }.Where(side => author.Length == 0 || side.Item3 == author).Select(async side =>
         {
             if (side.Item1.Count == 0)
                 return (side.Item2, Error: string.Empty, Chunks: (IReadOnlyList<ChunkRecord>)[], Steps: (IReadOnlyList<PromptSteps.Step>)[]);
@@ -665,12 +861,26 @@ public sealed class TranscribeEntryPoints
         }
     }
 
-    // What each Bronze prompt did, sent once its chunks are and never in their way: a send that fails costs the page its numbers for one turn and the turn nothing.
-    private async Task SendStepsAsync(JsonObject row, string? channel, IReadOnlyList<PromptSteps.Step> steps, CancellationToken cancellationToken)
+    // Whether Silver follows Bronze, so nobody waits for a prompt's chunks that would be handed to no one; one that can't be read is said where the turn is handed on.
+    private async Task<bool> FollowedAsync(JsonObject row, string? channel, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await _silverFollows(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception error) when (error is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            await WriteTimingsAsync(row, channel, $"Turn {Of(row, "TranscriptId")} was not handed on for its Silver: {ExceptionText.Of(error)}", 0, cancellationToken, maas.Data.LogLevels.Error).ConfigureAwait(false);
+            return false;
+        }
+    }
+
+    // What each Bronze prompt did, under the moment its writing began, so the two halves of a turn are one making. Sent once its chunks are and never in their way: a send that fails costs the page its numbers for one turn and the turn nothing.
+    private async Task SendStepsAsync(JsonObject row, string? channel, IReadOnlyList<PromptSteps.Step> steps, long write, int after, CancellationToken cancellationToken)
     {
         if (steps.Count == 0)
             return;
-        var encoded = PromptSteps.Rows(JsonKinds.StringOrNull(row["UserId"]) ?? string.Empty, steps, DateTime.UtcNow).Select(step => SendEvent.Encode(step, SendEvent.PromptStepKind)).ToArray();
+        var encoded = PromptSteps.Rows(JsonKinds.StringOrNull(row["UserId"]) ?? string.Empty, steps, DateTimeOffset.FromUnixTimeMilliseconds(write).UtcDateTime, after).Select(step => SendEvent.Encode(step, SendEvent.PromptStepKind)).ToArray();
         if (await SendAllAsync(encoded, cancellationToken).ConfigureAwait(false) is { } error)
             await WriteTimingsAsync(row, channel, $"What the Bronze prompts did to a turn was not kept: {error}", 0, cancellationToken, maas.Data.LogLevels.Warn).ConfigureAwait(false);
     }
@@ -728,11 +938,11 @@ public sealed class TranscribeEntryPoints
     }
 
     // A live turn's embed_entity_vectors, its outcome written to Logs as one transcribe row; never throws, since nobody is waiting on it.
-    public async Task EmbedEntitiesAfterSendAsync(JsonObject row, string? channel, string turnId)
+    public async Task EmbedEntitiesAfterSendAsync(JsonObject row, string? channel, string turnId, string author = "")
     {
         try
         {
-            var result = await EntityVectors.RunAsync([turnId], null, EntityVectorsWait, CancellationToken.None).ConfigureAwait(false);
+            var result = await EntityVectors.RunAsync([turnId], null, EntityVectorsWait, CancellationToken.None, author).ConfigureAwait(false);
             await WriteTimingsAsync(row, channel, EmbedEntityVectors.TimingsLine(result),
                 JsonKinds.TryReadInteger(result["totalMs"], out long total) ? total : 0, CancellationToken.None, EmbedEntityVectors.TimingsLevel(result)).ConfigureAwait(false);
         }

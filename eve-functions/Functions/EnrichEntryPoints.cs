@@ -26,8 +26,15 @@ public sealed class EnrichEntryPoints
     private readonly Func<DateTime> _utcNow;
     private readonly Func<string> _newLogId;
 
-    public EnrichEntryPoints(NonRetryingKustoClient kusto, EmbedTexts embed, Func<IReadOnlyList<byte[]>, CancellationToken, Task> sendRecords, Func<DateTime>? utcNow = null, Func<string>? newLogId = null)
+    // What was just said, by the id its turn will have, and whether it is kept before it is answered, which is data; null where no storage is reached.
+    private readonly PromptsKept? _promptsKept;
+    private readonly Func<CancellationToken, Task<bool>> _keepsPrompts;
+
+    public EnrichEntryPoints(NonRetryingKustoClient kusto, EmbedTexts embed, Func<IReadOnlyList<byte[]>, CancellationToken, Task> sendRecords, Func<DateTime>? utcNow = null, Func<string>? newLogId = null,
+        PromptsKept? promptsKept = null, Func<CancellationToken, Task<bool>>? keepsPrompts = null)
     {
+        _promptsKept = promptsKept;
+        _keepsPrompts = keepsPrompts ?? (_ => Task.FromResult(false));
         _kusto = kusto ?? throw new ArgumentNullException(nameof(kusto));
         _embed = embed ?? throw new ArgumentNullException(nameof(embed));
         _sendRecords = sendRecords ?? throw new ArgumentNullException(nameof(sendRecords));
@@ -116,17 +123,55 @@ public sealed class EnrichEntryPoints
         var now = new DateTimeOffset(_utcNow(), TimeSpan.Zero);
         // A scheduled run's prompt is packed for it but leaves nothing behind, no cache row and no kept Packed Prompt, since it is not the person's.
         bool scheduled = maas.Data.ScheduledRun.Is(prompt);
+        // Opened beside recall, so keeping it adds nothing to the wait.
+        var opening = scheduled ? Task.FromResult<(PromptsKept.Entry?, string?)>((null, null)) : OpenPromptAsync(userId, prompt, cancellationToken);
         var shown = await EnrichPromptCoreAsync(prompt, QueryRowsAsync, cancellationToken, _embed, scheduled ? null : _sendRecords, now,
             userId, JsonKinds.StringOrNull(body["turnId"]) ?? string.Empty, JsonKinds.StringOrNull(body["timeZone"]) ?? string.Empty, whereWeAre: !scheduled).ConfigureAwait(false);
         // What is kept is everything the chat is shown, the Packed Prompt, why each memory in it was packed, the time each step took and what
         // failed, so the Transcript page shows a turn's scores and failures as enrich_prompt's output did and draws its time bar from it.
         string kept = ShownText(shown);
-        if (!scheduled && await RecordPackedPromptAsync(_sendRecords, userId, prompt, kept, now, cancellationToken).ConfigureAwait(false) is { } recordError)
+        var (opened, openError) = await opening.ConfigureAwait(false);
+        if (openError is not null)
+            shown[PromptKeptErrorKey] = openError;
+        if (!scheduled && await RecordPackedPromptAsync(_sendRecords, userId, prompt, kept, now, cancellationToken, opened, JsonKinds.StringOrNull(body["channel"])).ConfigureAwait(false) is { } recordError)
+        {
             shown["packedPromptError"] = recordError;
+            if (opened is not null)
+                await ForgetPromptAsync(opened.TurnId).ConfigureAwait(false);
+        }
         if (await WriteCallLogAsync(shown, JsonKinds.StringOrNull(body["channel"]), JsonKinds.StringOrNull(body["turnId"]), cancellationToken).ConfigureAwait(false) is { } logError)
             shown["logError"] = logError;
         return JsonValue.Create(ChatText(shown));
     }
+
+    // Null when it is not to be kept before its answer, or is being kept already; storage that can't be reached leaves it to the answer, and says so.
+    private async Task<(PromptsKept.Entry? Opened, string? Error)> OpenPromptAsync(string userId, string prompt, CancellationToken cancellationToken)
+    {
+        if (_promptsKept is null || userId.Trim().Length == 0 || prompt.Trim().Length == 0)
+            return (null, null);
+        try
+        {
+            return await _keepsPrompts(cancellationToken).ConfigureAwait(false) ? (await _promptsKept.OpenAsync(userId.Trim(), prompt, cancellationToken).ConfigureAwait(false), null) : (null, null);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            return (null, ExceptionText.Of(exception));
+        }
+    }
+
+    private async Task ForgetPromptAsync(string turnId)
+    {
+        try
+        {
+            await _promptsKept!.ForgetAsync(turnId, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            // Its turn finds it never reached the hub and is kept whole, a few seconds later.
+        }
+    }
+
+    public const string PromptKeptErrorKey = "promptKeptError";
 
     // One Logs row every enrich_prompt call, packed or failed, so a turn answered without a Packed Prompt is told from one whose packing failed.
     public static JsonObject CallLine(JsonObject shown)
@@ -134,7 +179,8 @@ public sealed class EnrichEntryPoints
         ArgumentNullException.ThrowIfNull(shown);
         // A recall or chunk read that failed still answers with the instructions, so it is a WARN too, or the row reads as a clean call.
         string? failure = JsonKinds.StringOrNull(shown["failure"]?["message"]) ?? JsonKinds.StringOrNull(shown["recallError"])
-            ?? JsonKinds.StringOrNull(shown[ChunksErrorKey]) ?? JsonKinds.StringOrNull(shown["packedPromptError"]);
+            ?? JsonKinds.StringOrNull(shown[ChunksErrorKey]) ?? JsonKinds.StringOrNull(shown["packedPromptError"])
+            ?? (JsonKinds.StringOrNull(shown[PromptKeptErrorKey]) is { } unkept ? $"the prompt waits for its answer to be kept: {unkept}" : null);
         bool timed = JsonKinds.TryReadInteger(shown["totalMs"], out long ms);
         // The three slowest steps, as StepsShown orders them, so Logs says where a slow answer's time went; left off a failure, whose message is its cause.
         var slowest = (JsonKinds.StringOrNull(shown["steps"]) ?? string.Empty).Split('\n', StringSplitOptions.RemoveEmptyEntries).Take(3)
@@ -164,15 +210,18 @@ public sealed class EnrichEntryPoints
     }
 
     // record_packed_prompt, private, no route and no tool: what was packed for a person's prompt, sent to the records hub for PackedPrompts, since
-    // send_event carries only what was typed and answered; a failed send says why and never stops the answer.
+    // send_event carries only what was typed and answered; a failed send says why and never stops the answer. One kept before its answer goes to embed_turn in the
+    // same send and after it, so whoever reads the prompt knows its nouns are on their way.
     public static async Task<string?> RecordPackedPromptAsync(
-        Func<IReadOnlyList<byte[]>, CancellationToken, Task>? send, string userId, string prompt, string packedPrompt, DateTimeOffset created, CancellationToken cancellationToken)
+        Func<IReadOnlyList<byte[]>, CancellationToken, Task>? send, string userId, string prompt, string packedPrompt, DateTimeOffset created, CancellationToken cancellationToken,
+        PromptsKept.Entry? opened = null, string? channel = null)
     {
         if (send is null || userId.Trim().Length == 0 || packedPrompt.Length == 0)
             return null;
         try
         {
-            await send([maas.Data.SendEvent.Encode(new maas.Data.PackedPromptRecord(userId.Trim(), prompt.Trim(), packedPrompt, created), maas.Data.SendEvent.PackedPromptKind)], cancellationToken).ConfigureAwait(false);
+            var packed = maas.Data.SendEvent.Encode(new maas.Data.PackedPromptRecord(userId.Trim(), prompt.Trim(), packedPrompt, created, opened?.TurnId ?? string.Empty), maas.Data.SendEvent.PackedPromptKind);
+            await send(opened is null ? [packed] : [packed, TranscribeEntryPoints.PromptRecordBytes(opened, userId.Trim(), prompt, channel, created)], cancellationToken).ConfigureAwait(false);
             return null;
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)

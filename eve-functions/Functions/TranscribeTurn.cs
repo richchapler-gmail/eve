@@ -18,10 +18,10 @@ public static class TranscribeTurn
     // What a record holds, written out so a change to it cannot be silent; every name is a column or a dynamic path something reads.
     public static readonly string RecordShape = string.Join("\n", new[]
     {
-        "Transcripts row v14",
+        "Transcripts row v15",
         "columns: TranscriptId Timestamp ConversationId ExchangeId Role Prompt PromptEmbedding PackedPrompt Response ResponseEmbedding PackerVersion Payload UserId PreviousTurnId Answered",
         "embedded: by embed_turn off the hub, the prompt and the response, before the row is sent",
-        "payload: UserId UserDisplayName Source AppVersion TranscribedBy Channel Model Provider InterpretedBy Memory Analyze Interpretation Recall FoundryHost FoundryProject ConnectionId ArmMs StopReason ConfigRow Delivery Timings Test Thread ThreadTurns Pasted",
+        "payload: UserId UserDisplayName Source AppVersion TranscribedBy Channel Model Provider InterpretedBy Memory Analyze Interpretation Recall FoundryHost FoundryProject ConnectionId ArmMs StopReason ConfigRow Delivery Timings Test Thread ThreadTurns Pasted PromptKept",
         "delivery: Delivered Characters Voice SynthesisMs AudioMs Detail",
         "timings: PromptToAnswerMs Spans[Stage Step StartMs Ms], with Transcribe's own embed span added here, StartMs null because it runs after the turn's clock stops",
         "test: TrialId EvaluationId EvaluationVersion StepNumber Attempt SessionId, null on a turn no test made",
@@ -29,7 +29,7 @@ public static class TranscribeTurn
     });
 
     // Regenerate by calling Fingerprint(), never by editing it to match, because every recorded row is read by these names.
-    public const string RecordShapeSha256 = "c8b68f714cc082e07a597daf5fca0aee48807d80862f6c4762ff1fae3d6882d1";
+    public const string RecordShapeSha256 = "bfc4411092de150b9548c91b4f0c9c0ca174f98cbaf5b45695159fd7b7059326";
 
     // What the transport stamps on every row so Azure Data Explorer routes transcripts apart from logs.
     public const string RecordKindField = "RecordKind";
@@ -47,8 +47,11 @@ public static class TranscribeTurn
     // Who a turn is recorded as when its channel names no one: a connector with no sign-in, until it has one.
     public const string DefaultUserId = "eve";
 
-    // The ids a gateway turn never takes from its body, so no turn can claim another's id or follow another person's turn.
-    public static readonly string[] MintedForAPerson = ["TurnId", "ExchangeId", "ConversationId", "PreviousTurnId", "Timestamp"];
+    // True on a turn whose prompt was kept before its answer, so its nouns and places are not found a second time.
+    public const string PromptKeptField = "PromptKept";
+
+    // What a gateway turn never takes from its body, so no turn can claim another's id or follow another person's turn.
+    public static readonly string[] MintedForAPerson = ["TurnId", "ExchangeId", "ConversationId", "PreviousTurnId", "Timestamp", PromptKeptField];
 
     // The gateway escapes the signed-in person's name so any name survives a header.
     public static string? ForwardedName(string? header)
@@ -185,6 +188,7 @@ public static class TranscribeTurn
             // Response only, so it stays out of the graph.
             ["Pasted"] = Text(turn, "Pasted"),
             ["Confidence"] = Confidence(turn),
+            [PromptKeptField] = Flag(turn, PromptKeptField),
         };
 
         return new JsonObject

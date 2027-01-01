@@ -35,6 +35,8 @@ public sealed class SendEvent : IAsyncDisposable
     public const string EntityVectorKind = "entityvector";
     public const string PackedPromptKind = "packedprompt";
     public const string ChunkKind = "chunk";
+    // What somebody just said, for embed_turn to keep before it is answered; Data Explorer routes no table from it.
+    public const string PromptKind = "prompt";
     public const string SummaryKind = "summary";
     public const string GoldChunkKind = "goldchunk";
     public const string GoldComparisonKind = "goldcomparison";

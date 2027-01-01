@@ -80,7 +80,8 @@ public static class Program
         services.AddSingleton(provider => new EnrichEntryPoints(
             provider.GetRequiredService<NonRetryingKustoClient>(),
             new EmbedTexts(embed.EmbedAsync),
-            provider.GetRequiredService<SendEvent>().SendAsync));
+            provider.GetRequiredService<SendEvent>().SendAsync,
+            promptsKept: provider.GetRequiredService<PromptsKept>(), keepsPrompts: SwitchOn(provider, RecallRankSetting.PromptKept)));
 
         // read_logs reads what the Logs page reads, through the same client every Data Explorer read uses.
         services.AddSingleton(provider => ReadLogs.Over(provider.GetRequiredService<NonRetryingKustoClient>()));
@@ -148,6 +149,7 @@ public static class Program
         // Beside the turns follow_bronze has in hand, in the container it has already.
         ReadingStorage TurnStorage() => new(FunctionSettings.Required(Environment.GetEnvironmentVariable(FunctionSettings.StorageAccountSetting), FunctionSettings.StorageAccountSetting),
             StorageContainers.Named(TurnClaims.ContainerName, Environment.GetEnvironmentVariable(StorageContainers.PrefixSetting)), credential);
+        services.AddSingleton(_ => new PromptsKept(TurnStorage()));
         services.AddSingleton(provider => new TurnsSaid(TurnStorage(), DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>())));
         services.AddSingleton(provider =>
         {
@@ -164,13 +166,14 @@ public static class Program
                 // No restate model: a turn's memory is its atomic chunks alone, one call per side, since the one-line restatement was compound.
                 // decision-a-turns-memory-is-its-atomic-chunks
                 summarize: SummarizeThrough(provider),
-                silverFollows: Followed(provider),
+                silverFollows: SwitchOn(provider, RecallRankSetting.SilverFollowsBronze),
+                promptsKept: provider.GetRequiredService<PromptsKept>(),
                 turnsSaid: provider.GetRequiredService<TurnsSaid>(),
                 chunkPrompts: token => provider.GetRequiredService<PromptTools>().InUseAsync(PromptTable.BronzeChunk, token),
                 modelFor: (instruction, token) => SummaryModelAsync(provider, instruction, token));
         });
-        // Whether Silver follows Bronze, read once a minute, so a history load costs a read a minute; one that can't be read is off, as it is until the owner turns it on.
-        static Func<CancellationToken, Task<bool>> Followed(IServiceProvider provider)
+        // Whether a switch such as Silver Follows Bronze is on, read once a minute, so a history load costs a read a minute; one that can't be read is off, as it is until the owner turns it on.
+        static Func<CancellationToken, Task<bool>> SwitchOn(IServiceProvider provider, RecallRankSetting setting)
         {
             var query = DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>());
             (bool On, DateTimeOffset At) last = (false, DateTimeOffset.MinValue);
@@ -178,7 +181,7 @@ public static class Program
             {
                 if (DateTimeOffset.UtcNow - last.At < PromptTools.WordsKept)
                     return last.On;
-                last = (RecallRankSetting.SilverFollowsBronze.Count(await query(RecallRankSetting.SilverFollowsBronze.LiveQuery, token).ConfigureAwait(false)) == 1, DateTimeOffset.UtcNow);
+                last = (setting.Count(await query(setting.LiveQuery, token).ConfigureAwait(false)) == 1, DateTimeOffset.UtcNow);
                 return last.On;
             };
         }

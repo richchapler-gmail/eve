@@ -988,6 +988,19 @@ public class DeploySurfaceTests
         Assert.All([TestInstanceUse.TieredNodesQuery, TestInstanceUse.TieredEdgesQuery, TestInstanceUse.MatchedNodesQuery, TestInstanceUse.PretendQueueQuery, TestInstanceUse.PretendSearchQuery], query => Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(query)));
     }
 
+    // The try says something, looks for it before it is answered, and then for one turn of both: a prompt kept twice, or a noun found twice, fails it.
+    [Theory]
+    [InlineData(false, "chunks UserSummary=2,nodes User=5,times User=1,writings=1", TestInstanceUse.Outcome.Answered)] // kept, and nobody has answered
+    [InlineData(false, "chunks UserSummary=2,writings=1", null)]                                                       // its nouns are still to land
+    [InlineData(false, "turns=1,chunks UserSummary=2,nodes User=5,times User=1,writings=1", TestInstanceUse.Outcome.Failed)] // a turn before any answer
+    [InlineData(true, "turns=1,chunks UserSummary=2,chunks EveSummary=1,nodes User=5,nodes Eve=3,times User=1,times Eve=1,writings=1", TestInstanceUse.Outcome.Answered)]
+    [InlineData(true, "turns=1,chunks UserSummary=2,nodes User=5,times User=1,writings=1", null)]                      // the answer's side is still to land
+    [InlineData(true, "turns=1,chunks UserSummary=2,chunks EveSummary=1,nodes User=5,nodes Eve=3,times User=2,writings=1", TestInstanceUse.Outcome.Failed)] // each noun twice
+    [InlineData(true, "turns=1,chunks UserSummary=4,chunks EveSummary=1,nodes User=5,nodes Eve=3,times User=1,writings=2", TestInstanceUse.Outcome.Failed)] // made twice
+    public void ATryFailsWhenAPromptAndItsAnswerAreNotOneTurn(bool answered, string held, TestInstanceUse.Outcome? expected)
+        => Assert.Equal(expected, TestInstanceUse.JudgeKeptFirst(maas.Data.KustoTable.Read(RoutedKustoScript.Frames(["What", "Held"],
+            held.Split(',').Select(each => new System.Text.Json.Nodes.JsonNode?[] { each.Split('=')[0], int.Parse(each.Split('=')[1], System.Globalization.CultureInfo.InvariantCulture) }).ToArray())), answered)?.Outcome);
+
     // The try reads made-up lines silver turned down with each switch by itself: one that comes back while its switch is on fails it.
     [Theory]
     [InlineData("stands", TestInstanceUse.Outcome.Answered)]         // the dropped line is gone

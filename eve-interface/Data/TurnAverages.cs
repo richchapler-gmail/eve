@@ -80,7 +80,7 @@ public static class TurnAverages
             "  (Turns | project At, Name = 'confidence', Value = Confidence),",
             $"  ({EveTables.Chunks} | where {Within("Created")} and UserId == {user} | summarize At = min(Created), Value = todouble(count()) by TranscriptId | project At, Name = 'bronzeChunks', Value),",
             // Written over a minute after it was said, a turn was one of a spoken call, and its wait was the call's.
-            $"  (Turns | where Kept < At + 1m | join kind=inner ({EveTables.Chunks} | where {Within("Created")} and UserId == {user} | extend Written = ingestion_time() | summarize Landed = min(Written) by TranscriptId) on TranscriptId | where Landed between (At .. 10m) | project At, Name = '{TimeOf(BoxTimes.BronzeChunk)}', Value = todouble((Landed - At) / 1ms)),",
+            $"  (Turns | where Kept < At + 1m | join kind=inner ({EveTables.Chunks} | where {Within("Created")} and UserId == {user} | project TranscriptId, Written = ingestion_time()) on TranscriptId | where Written between (At .. 10m) | summarize Landed = min(Written) by TranscriptId, At | project At, Name = '{TimeOf(BoxTimes.BronzeChunk)}', Value = todouble((Landed - At) / 1ms)),",
             // A turn's own mark is a row with no words, so a turn that left nothing worth remembering counts as none.
             Made(EveTables.SilverChunks, "Rechunked", "SilverId", "silverChunks", $"isnotempty(SilverId) and isempty(Subject) and (isnotempty(Chunk) or SilverId startswith '{SilverMaking.MarkIdOf(string.Empty)}')") + ",",
             Made(EveTables.GoldChunks, "Distilled", "GoldId", "goldChunks", "isnotempty(GoldId)") + ",",

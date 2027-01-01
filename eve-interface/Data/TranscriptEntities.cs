@@ -96,13 +96,14 @@ public static class TranscriptEntities
     }
 
     // How many of the named turns have their nouns and places in TranscriptEntities, read there and not in Transcripts, which can be ahead of it.
-    public static string LandedQuery(IReadOnlyCollection<string> turnIds)
-        => $"{Table}\n| where TranscriptId in (dynamic([{string.Join(", ", turnIds.Distinct(System.StringComparer.Ordinal).Select(KustoText.Quote))}]))\n"
+    // One side's alone when an author is named, since a prompt kept before its answer lands first.
+    public static string LandedQuery(IReadOnlyCollection<string> turnIds, string author = "")
+        => $"{Table}\n| where TranscriptId in (dynamic([{string.Join(", ", turnIds.Distinct(System.StringComparer.Ordinal).Select(KustoText.Quote))}])){(author.Length == 0 ? string.Empty : $" and Author == {KustoText.Quote(author)}")}\n"
          + "| distinct TranscriptId\n| summarize Landed = count()";
 
-    // How many of the named turns are in Transcripts, so a turn that landed with no nouns or places is told from one that never landed.
-    public static string TranscribedQuery(IReadOnlyCollection<string> turnIds)
-        => $"{EveTables.Transcripts}\n| where TranscriptId in (dynamic([{string.Join(", ", turnIds.Distinct(System.StringComparer.Ordinal).Select(KustoText.Quote))}]))\n"
+    // How many of the named turns are in Transcripts, or in PackedPrompts when it is the prompt alone that is asked about, so a turn that landed with no nouns or places is told from one that never landed.
+    public static string TranscribedQuery(IReadOnlyCollection<string> turnIds, string author = "")
+        => $"{(author == TranscriptLanes.UserAuthor ? EveTables.PackedPrompts : EveTables.Transcripts)}\n| where TranscriptId in (dynamic([{string.Join(", ", turnIds.Distinct(System.StringComparer.Ordinal).Select(KustoText.Quote))}]))\n"
          + "| distinct TranscriptId\n| summarize Landed = count()";
 
     // "european (Location, 3,072)": the entity as the turn said it, its kind and its vector's length.

@@ -66,9 +66,9 @@ public static class LoadBackupCopy
         => columns.Where((column, at) => (at == 0 && column.Name != "UserId" && column.Name.EndsWith("Id", StringComparison.Ordinal))
             || column.Name is "TranscriptId" or "TranscriptIds" or "SilverId").ToArray();
 
-    // What a purge empties and no id tells apart, so what was erased cannot be left out of these as they load.
+    // What a purge empties and no id tells apart, PackedPrompts among them since most of its rows name no turn, so what was erased cannot be left out of these as they load.
     public static IReadOnlyList<string> TablesNoEraseIsKnownIn { get; } = DeployDataExplorerExport.ExportedTables
-        .Where(table => maas.Purge.PurgeRecordedData.PurgeableTables.Contains(table) && ErasableColumns(Schema(table)).Count == 0).Order(StringComparer.Ordinal).ToArray();
+        .Where(table => maas.Purge.PurgeRecordedData.PurgeableTables.Contains(table) && (table == EveTables.PackedPrompts || ErasableColumns(Schema(table)).Count == 0)).Order(StringComparer.Ordinal).ToArray();
 
     private static string Read(IReadOnlyList<Column> columns, string address)
     {

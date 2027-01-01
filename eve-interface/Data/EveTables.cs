@@ -61,6 +61,7 @@ public static class EveTables
     public const string Edges = "Edges";
     // The update policy functions that fill Nodes and Edges, named here so a purge in the function app runs the same rule.
     public const string NodesFunction = "fnNodesFromTranscripts";
+    public const string PromptNodesFunction = "find_prompt_nodes";
     public const string EdgesFunction = "fnEdgesFromTranscripts";
 
     // The customer-facing kind is the name of what reads every source of it, Words and Locations, and each source is the kind and its own name.

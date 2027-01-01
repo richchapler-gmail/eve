@@ -2124,6 +2124,30 @@ public sealed class EnrichFunctionTests
             Assert.All(kinds, kind => Assert.Equal(maas.Data.SendEvent.LogKind, kind));
     }
 
+    // While prompts are kept at once, one goes to embed_turn in the send that carries its Packed Prompt, under the one id, and after it; a run's, a switch off and a refused send leave none waiting.
+    [Theory]
+    [InlineData("Ask about a frog", true, false, true, "kept")]
+    [InlineData("Ask about a frog", false, false, false, "the switch is off")]
+    [InlineData("(scheduled task: Hourly 15) run of 4:17 PM", true, false, false, "a developer's run is nobody's words")]
+    [InlineData("Ask about a frog", true, true, false, "the hub refused it, so its turn is kept whole")]
+    public async Task Enrich_prompt_keeps_what_was_said_before_it_is_answered(string prompt, bool on, bool refuses, bool kept, string equivalenceClass)
+    {
+        var sent = new ConcurrentQueue<byte[]>();
+        var prompts = new PromptsKept(new ManagerJobTests.Shelf());
+        var host = Host(sent: sent, promptsKept: prompts, keeps: on, refuses: refuses);
+
+        await host.EntryPoints.EnrichPromptAsync(Wire(prompt), CancellationToken.None);
+
+        var claimed = (await prompts.ClaimAsync(User, [prompt], CancellationToken.None))[0];
+        Assert.True(kept == claimed is not null, equivalenceClass);
+        if (!kept)
+            return;
+        var records = sent.Select(record => JsonNode.Parse(record)!).ToList();
+        int packed = records.FindIndex(record => record["RecordKind"]!.GetValue<string>() == maas.Data.SendEvent.PackedPromptKind);
+        Assert.Equal(maas.Data.SendEvent.PromptKind, records[packed + 1]["RecordKind"]!.GetValue<string>());
+        Assert.Equal([claimed!.TurnId, claimed.TurnId, claimed.TurnId, prompt], [records[packed]["TranscriptId"]!.GetValue<string>(), records[packed + 1]["TurnId"]!.GetValue<string>(), records[packed + 1]["Turn"]!["TurnId"]!.GetValue<string>(), records[packed + 1]["Turn"]!["Prompt"]!.GetValue<string>()]);
+    }
+
     // An MCP client is shown plain text in sections a rule apart: the Packed Prompt with its recalled turns a line each, the time taken and each step
     // slowest first, then a bullet for each thing that made it, and no table, since a chat shows one as raw pipes.
     [Fact]
@@ -2278,7 +2302,7 @@ public sealed class EnrichFunctionTests
 
     private sealed record EnrichHost(EnrichEntryPoints EntryPoints, RoutedKustoScript Kusto, ScriptedFoundry Foundry);
 
-    private static EnrichHost Host(int foundryStatus = 200, bool unreachable = false, TokenCredential? credential = null, ConcurrentQueue<byte[]>? sent = null)
+    private static EnrichHost Host(int foundryStatus = 200, bool unreachable = false, TokenCredential? credential = null, ConcurrentQueue<byte[]>? sent = null, PromptsKept? promptsKept = null, bool keeps = false, bool refuses = false)
     {
         var kusto = new RoutedKustoScript();
         var foundry = new ScriptedFoundry(text => text == "frog" ? [0.5] : [0.125, -0.25, 0.5], foundryStatus);
@@ -2305,9 +2329,9 @@ public sealed class EnrichFunctionTests
         {
             foreach (var record in records)
                 sent?.Enqueue(record);
-            return Task.CompletedTask;
+            return refuses ? Task.FromException(new InvalidOperationException("the hub was busy")) : Task.CompletedTask;
         };
-        return new EnrichHost(new EnrichEntryPoints(client, embed, send, () => new DateTime(2026, 10, 2, 12, 0, 0, DateTimeKind.Utc), () => "log-1"), kusto, foundry);
+        return new EnrichHost(new EnrichEntryPoints(client, embed, send, () => new DateTime(2026, 10, 2, 12, 0, 0, DateTimeKind.Utc), () => "log-1", promptsKept, _ => Task.FromResult(keeps)), kusto, foundry);
     }
 
     // Data Explorer as enrich_prompt's steps read it, each query answered by what it contains rather than by its turn, since the embedding and the

@@ -741,6 +741,25 @@ public static class CheckHealth
             detail = $"the switch answered {status}: {OneLine(body)}";
             await Task.Delay(SwitchWait);
             var said = DateTimeOffset.UtcNow.AddSeconds(-5);
+            string keptFirst = string.Empty;
+            if (status == 200)
+            {
+                (status, body) = await CallAsync(context, TestInstanceUse.SayFirst(), token);
+                detail = $"what was said to it was not kept before its answer; it answered {status}";
+                if (status == 200)
+                    keptFirst = await KeptAsync(false) ?? throw new InvalidOperationException(detail);
+            }
+            // Read until it lands; what went wrong is thrown, since the rest would only repeat it.
+            async Task<string?> KeptAsync(bool answered)
+            {
+                for (var since = watch.Elapsed; watch.Elapsed - since < BronzeWait;)
+                {
+                    if (TestInstanceUse.JudgeKeptFirst(maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.KeptFirstQuery(said), CancellationToken.None)), answered) is { } verdict)
+                        return verdict.Outcome == TestInstanceUse.Outcome.Answered ? verdict.Detail : throw new InvalidOperationException(verdict.Detail);
+                    await Task.Delay(TimeSpan.FromSeconds(5));
+                }
+                return null;
+            }
             if (status == 200)
             {
                 (status, body) = await CallAsync(context, TestInstanceUse.Joke(), token);
@@ -755,6 +774,11 @@ public static class CheckHealth
                     continue;
                 (outcome, detail) = verdict;
                 break;
+            }
+            if (outcome == TestInstanceUse.Outcome.Answered)
+            {
+                string keptWhole = await KeptAsync(true) ?? throw new InvalidOperationException($"{keptFirst}; its answer never joined it");
+                detail = $"{keptFirst}; {keptWhole}; {detail}";
             }
             if (clocked && outcome == TestInstanceUse.Outcome.Answered)
             {
@@ -773,7 +797,7 @@ public static class CheckHealth
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            detail = OneLine(ex.Message);
+            (outcome, detail) = (TestInstanceUse.Outcome.Failed, OneLine(ex.Message));
         }
         await CallAsync(context, TestInstanceUse.FollowBronze(on: false), token);
         bool answered = outcome == TestInstanceUse.Outcome.Answered;

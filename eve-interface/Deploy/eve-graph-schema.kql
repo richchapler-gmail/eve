@@ -191,12 +191,14 @@
 	Compared: datetime
 )
 
-// What enrich_prompt packed for each prompt, kept for the record and shown beside the turn that prompt became.
+// What enrich_prompt packed for each prompt, kept for the record and shown beside the turn that prompt became. TranscriptId is that turn where the prompt was
+// kept before its answer, and Nodes and TranscriptEntities take its nouns and places from here.
 .create-merge table PackedPrompts (
 	UserId: string,
 	Prompt: string,
 	PackedPrompt: string,
-	Created: datetime
+	Created: datetime,
+	TranscriptId: string
 )
 
 // A model's summary of a benchmark's history turn, kept by a checksum of the model, instruction and words, so a history every trial copies is
