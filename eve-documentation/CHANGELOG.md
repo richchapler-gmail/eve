@@ -2,6 +2,16 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-31 · Build 1.2026.1231.1810 · Testing: Lamp And Ship Together
+
+Queue item q-edbef7d3c9, with q-0b3f37afea's three points. Every try tells a test copy that the lamp aboard a made-up ship is amber and later asks for its color. The model that writes a memory sometimes cuts that into two, one with the ship and one with the lamp, and neither answers the question. Finished changes that touched neither memories nor recall were turned back by it seven times.
+The try took a chunk that named the ship for the whole fact, so a cut one was never told again. Now it counts as written down only when one chunk holds both the ship and the lamp's color, by the same rule that judges whether it was remembered, and a cut fact is told once more as a lost one always was. Cut both times, the try still fails.
+A failure now says which of three it was, cut in two, written down whole and not recalled, or never written down, and lists what came back beside what was written. What was written is read just before the question and not when the wait ended, so a chunk that came late is not called lost.
+The question about two ships in one message still waits for each ship's name alone, since reaching the ship is all it judges.
+Not mended here: that a memory of its own, such as "the lamp is amber", can lose which lamp. That is for the chunk rules.
+Diagram check: no box draws the try, so none was touched.
+Substrate: Azure unchanged; Data Explorer unchanged; code 24 lines more; tests 6 cases more.
+
 ### 2026-12-31 · Build 1.2026.1231.1725 · Interface: Settings In The Menu
 
 Queue items q-bf53d43a25, points 8 to 12, and q-12b802d198. The owner asked that Manage be called Settings and hold its items, that Prompts be a line of the menu and not a tab, that the rules have a place of their own, and that the menu show the icons in place of the six dots.

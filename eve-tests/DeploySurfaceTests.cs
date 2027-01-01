@@ -542,7 +542,7 @@ public class DeploySurfaceTests
         var shown = new System.Text.Json.Nodes.JsonObject { ["enrichedPrompt"] = $"Write links in amber.{memory}\n\n{TestInstanceUse.Question("Brave Lisbon Otter")}" };
         string envelope = maas.Functions.InvokeEnvelope.Succeeded(maas.Functions.EnrichEntryPoints.ChatText(shown)).ToJsonString();
 
-        Assert.Equal(expected, TestInstanceUse.JudgeRemembered(200, envelope, "Brave Lisbon Otter").Outcome);
+        Assert.Equal(expected, TestInstanceUse.JudgeRemembered(200, envelope, "Brave Lisbon Otter", []).Outcome);
     }
 
     // The road through nodes answers 200 with nothing found too, so only the fact reached by a node of its own passes; packed or just missed is the same to it.
@@ -645,16 +645,32 @@ public class DeploySurfaceTests
             maas.Data.EarlierAnswers.AskedText(TestInstanceUse.CallSayings.Take(listed).Select(saying => new maas.Data.AskedQuestion(DateTimeOffset.UnixEpoch,
                 maas.Data.WhereWeAre.QuestionIn(saying.Response)!, [], failure is null ? [] : [failure])).ToArray(), 0, 1, _ => "")).ToJsonString()).Outcome);
 
-    // A fact never written down is no fault of recall, and the reader is sent to the right place.
-    [Fact]
-    public void ATrySaysWhenTheFactWasNeverWrittenDown()
+    // A fact cut in two or never written down is no fault of recall, and the reader is sent to the right place with what was written and what came back.
+    [Theory]
+    [InlineData("Eve says the lamp aboard the ship Brave Lisbon Otter is amber.", "written down whole, so look at recall")]                  // whole, and not brought back
+    [InlineData("Eve says the lamp is aboard the ship Brave Lisbon Otter.|Eve says the lamp is amber.", "cut in two")]                      // cut in two
+    [InlineData("Eve says the lamp is amber.", "never written down")]                                                                       // the ship left out
+    [InlineData(null, "could not be read")]                                                                                                 // the read failed
+    public void ATrySaysWhyTheFactDidNotComeBack(string? written, string expected)
     {
-        string envelope = maas.Functions.InvokeEnvelope.Succeeded(new System.Text.Json.Nodes.JsonObject { ["enrichedPrompt"] = TestInstanceUse.Question("Brave Lisbon Otter") }).ToJsonString();
-        var (outcome, detail) = TestInstanceUse.JudgeRemembered(200, envelope, "Brave Lisbon Otter", writtenDown: false);
+        const string cameBack = "Eve says the lamp is aboard the ship Brave Lisbon Otter.";
+        string memory = $"{maas.Data.PackedMemories.Header}\n{maas.Data.PackedMemories.HeadingOf(1, maas.Data.ChunkKinds.Fact)} {maas.Data.PackedMemories.Chunk("2026-12-24 18:24", cameBack)}";
+        string envelope = maas.Functions.InvokeEnvelope.Succeeded(maas.Functions.EnrichEntryPoints.ChatText(new System.Text.Json.Nodes.JsonObject { ["enrichedPrompt"] = $"{memory}\n\n{TestInstanceUse.Question("Brave Lisbon Otter")}" })).ToJsonString();
+        var (outcome, detail) = TestInstanceUse.JudgeRemembered(200, envelope, "Brave Lisbon Otter", written?.Split('|'));
 
         Assert.Equal(TestInstanceUse.Outcome.Failed, outcome);
-        Assert.Contains("never written down", detail, StringComparison.Ordinal);
+        Assert.Contains(expected, detail, StringComparison.Ordinal);
+        Assert.Contains(cameBack, detail.Split("; written down: ")[0], StringComparison.Ordinal);
+        Assert.Contains($"written down: {written?.Replace("|", " | ", StringComparison.Ordinal) ?? "nothing"}", detail, StringComparison.Ordinal);
     }
+
+    // A fact cut in two counted as landed, so it was never told again and turned seven finished changes back: a chunk counts only when it alone can answer.
+    [Theory]
+    [InlineData("Eve says the lamp aboard the ship brave lisbon otter is Amber.", true)] // whole, in whatever case
+    [InlineData("Eve says the lamp is aboard the ship Brave Lisbon Otter.", false)]      // the ship without its lamp
+    [InlineData("Eve says the lamp is amber.", false)]                                   // the lamp without its ship
+    public void AChunkHoldsTheFactOnlyWithShipAndLampTogether(string chunk, bool expected)
+        => Assert.Equal(expected, TestInstanceUse.HoldsFact(chunk, "Brave Lisbon Otter"));
 
     // Two tries that named one ship could answer for each other, which is how the harbor lamp passed with recall broken.
     [Fact]

@@ -118,14 +118,15 @@ public static class CheckHealth
             {
                 async Task AskForItAsync(int attempt)
                 {
-                    bool writtenDown = await WaitForBronzeAsync(credential, context, token, ship, sayAgain: attempt > 1);
+                    await WaitForBronzeAsync(credential, context, token, ship, said, sayAgain: attempt > 1);
                     // The turn with something worth keeping in it lands first, and settles, so the learning run reads it.
                     await joking;
                     await Task.Delay(SettleWait);
                     // Asked before it learns, while the fact stands in Bronze alone. decision-a-try-asks-for-the-fact-it-told
                     if (forgot is not null)
                         return;
-                    forgot = await AskBackAsync(context, TestInstanceUse.Remember(ship, TestInstanceUse.Newcomer(ship)), (status, body) => TestInstanceUse.JudgeRemembered(status, body, ship, writtenDown), token);
+                    var written = await ReadWrittenAsync(credential, context, ship, said);
+                    forgot = await AskBackAsync(context, TestInstanceUse.Remember(ship, TestInstanceUse.Newcomer(ship)), (status, body) => TestInstanceUse.JudgeRemembered(status, body, ship, written), token);
                     if (forgot > 0)
                         Console.WriteLine($"::error title=Use::somebody new, asked for the {ship}: {await ReadPicksAsync(credential, context, ship, TestInstanceUse.Newcomer(ship))}");
                     notReached = await AskBackAsync(context, TestInstanceUse.TryRecall(ship, TestInstanceUse.Newcomer(ship)), (status, body) => TestInstanceUse.JudgeTryRecall(status, body, ship), token);
@@ -144,7 +145,7 @@ public static class CheckHealth
                     }, AskForItAsync)
                     : AskWithoutLearningAsync(context, AskForItAsync);
                 judging = JudgeSayingsAsync(context, token);
-                parted = AskInPartsAsync(credential, context, token, ship, TestInstanceUse.OtherShip(said));
+                parted = AskInPartsAsync(credential, context, token, ship, TestInstanceUse.OtherShip(said), said);
                 failed += await PressAsync(context, token);
                 // Beside the rest, since it waits for a row to land and a call is read back by the minute it was said in.
                 settled = SettleAsync(context, token);
@@ -392,24 +393,42 @@ public static class CheckHealth
 
     private static readonly TimeSpan PicksWait = TimeSpan.FromSeconds(60);
 
-    // Whether the fact was written down as a chunk, which one that cannot be looked for is taken to be.
-    private static async Task<bool> WaitForBronzeAsync(TokenCredential credential, DeployContext context, string token, string ship, bool sayAgain)
+    private static async Task<IReadOnlyList<string>> WrittenAsync(DataExplorerClient client, string person, DateTimeOffset said)
+        => [.. maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.WrittenQuery(person, said), CancellationToken.None)).Select(row => row.Text("Chunk") ?? string.Empty)];
+
+    // Read just before the question is asked, so a chunk that came late is not called lost; null when it can't be read.
+    private static async Task<IReadOnlyList<string>?> ReadWrittenAsync(TokenCredential credential, DeployContext context, string ship, DateTimeOffset said)
+    {
+        try
+        {
+            return await DataExplorerDatabase.LocateAsync(credential, context, CancellationToken.None) is { } database
+                ? await WrittenAsync(new DataExplorerClient(database.QueryUri, database.DatabaseName, credential, new SilentLog()), TestInstanceUse.Newcomer(ship), said)
+                : null;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Console.WriteLine($"What was written down of the {ship} could not be read: {OneLine(ex.Message)}");
+            return null;
+        }
+    }
+
+    // Waits until one chunk holds the whole fact, which is told once more where none does.
+    private static async Task WaitForBronzeAsync(TokenCredential credential, DeployContext context, string token, string ship, DateTimeOffset said, bool sayAgain)
     {
         if (sayAgain)
             await CallAsync(context, TestInstanceUse.Say(ship), token);
         if (await DataExplorerDatabase.LocateAsync(credential, context, CancellationToken.None) is not { } database)
-            return true;
+            return;
 
         var client = new DataExplorerClient(database.QueryUri, database.DatabaseName, credential, new SilentLog());
         var watch = System.Diagnostics.Stopwatch.StartNew();
         bool toldAgain = false;
-        var began = DateTimeOffset.UtcNow.AddMinutes(-2);
         string answer = string.Empty;
         bool landed = await TestInstanceUse.WaitForFactAsync(
             async () =>
             {
                 answer = await client.QueryAsync(maas.Data.SilverMaking.UnreadCountQuery(TestInstanceUse.UserId), CancellationToken.None);
-                return OneNumber(answer) is > 0 && OneNumber(await client.QueryAsync(TestInstanceUse.LandedQuery(ship), CancellationToken.None)) is > 0;
+                return OneNumber(answer) is > 0 && (await WrittenAsync(client, TestInstanceUse.Newcomer(ship), said)).Any(line => TestInstanceUse.HoldsFact(line, ship));
             },
             async () =>
             {
@@ -420,17 +439,15 @@ public static class CheckHealth
             () => Task.Delay(TimeSpan.FromSeconds(5)));
         Console.WriteLine($"Learning: {OneNumber(answer)?.ToString() ?? "an unreadable count of"} turns to read after {watch.Elapsed.TotalSeconds:0}s");
         if (!toldAgain)
-            return landed;
+            return;
 
-        var written = maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.WrittenQuery(ship, began), CancellationToken.None)).Select(row => row.Text("Chunk") ?? string.Empty);
-        string line = TestInstanceUse.ToldAgainLine(context.PermanentPrefix, ship, landed, written);
+        string line = TestInstanceUse.ToldAgainLine(context.PermanentPrefix, ship, landed, await WrittenAsync(client, TestInstanceUse.Newcomer(ship), said));
         Console.WriteLine(line);
         await DeployAll.SendToLogsAsync(credential, context, [DeployAll.Entry(maas.Data.LogLevels.Info, line)]);
-        return landed;
     }
 
     // Somebody told of two ships asks for both in one message. A fact a model wrote down without its ship is said and not failed on, since the one-ship question already judges that.
-    private static async Task<int> AskInPartsAsync(TokenCredential credential, DeployContext context, string token, string first, string second)
+    private static async Task<int> AskInPartsAsync(TokenCredential credential, DeployContext context, string token, string first, string second, DateTimeOffset said)
     {
         string person = TestInstanceUse.ToldOfBoth(first, second);
         try
@@ -444,7 +461,8 @@ public static class CheckHealth
                 Task TellAsync() => CallAsync(context, TestInstanceUse.Tell(ship, person), token);
                 await TellAsync();
                 return await TestInstanceUse.WaitForFactAsync(
-                    async () => OneNumber(await client.QueryAsync(TestInstanceUse.LandedQuery(ship, person), CancellationToken.None)) is > 0,
+                    // The ship's name alone, since this question judges only that each ship is reached.
+                    async () => (await WrittenAsync(client, person, said)).Any(line => TestInstanceUse.NamesShip(line, ship)),
                     TellAsync, () => watch.Elapsed, () => Task.Delay(TimeSpan.FromSeconds(5)));
             }
             var told = await Task.WhenAll(ToldAsync(first), ToldAsync(second));
