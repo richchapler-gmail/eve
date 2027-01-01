@@ -30,9 +30,13 @@ public sealed class EnrichEntryPoints
     private readonly PromptsKept? _promptsKept;
     private readonly Func<CancellationToken, Task<bool>> _keepsPrompts;
 
+    // try_recall's other try, which asks a model where recall asks none.
+    private readonly Func<JsonObject, CancellationToken, Task<JsonObject>>? _tryThings;
+
     public EnrichEntryPoints(NonRetryingKustoClient kusto, EmbedTexts embed, Func<IReadOnlyList<byte[]>, CancellationToken, Task> sendRecords, Func<DateTime>? utcNow = null, Func<string>? newLogId = null,
-        PromptsKept? promptsKept = null, Func<CancellationToken, Task<bool>>? keepsPrompts = null)
+        PromptsKept? promptsKept = null, Func<CancellationToken, Task<bool>>? keepsPrompts = null, Func<JsonObject, CancellationToken, Task<JsonObject>>? tryThings = null)
     {
+        _tryThings = tryThings;
         _promptsKept = promptsKept;
         _keepsPrompts = keepsPrompts ?? (_ => Task.FromResult(false));
         _kusto = kusto ?? throw new ArgumentNullException(nameof(kusto));
@@ -84,6 +88,8 @@ public sealed class EnrichEntryPoints
         string userId = (JsonKinds.StringOrNull(body["userId"]) ?? string.Empty).Trim();
         if (prompt.Length == 0 || userId.Length == 0)
             return new JsonObject { ["message"] = prompt.Length == 0 ? $"Give the words to recall for as {maas.Data.NodeRecall.PromptField}." : EnrichPrompt.NoUserMessage };
+        if (body[maas.Data.TinNaming.ThingsField] is JsonValue named && named.TryGetValue(out bool things) && things)
+            return _tryThings is null ? new JsonObject { ["message"] = "No model is reached from here, so the things could not be tried." } : await _tryThings(body, cancellationToken).ConfigureAwait(false);
         if (body[maas.Data.NodeRecall.TurnField] is JsonValue drawn && drawn.TryGetValue(out bool turn) && turn)
             return await TryTurnAsync(prompt, userId, JsonKinds.StringOrNull(body["timeZone"]) ?? string.Empty, QueryRowsAsync, _embed, new DateTimeOffset(_utcNow(), TimeSpan.Zero), cancellationToken).ConfigureAwait(false);
         double? nodeScore = JsonKinds.TryReadPythonFloat(body[maas.Data.NodeRecall.NodeScoreField], out double given) ? given : null;

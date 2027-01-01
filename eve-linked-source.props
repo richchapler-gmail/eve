@@ -593,6 +593,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ModelPrompt.cs" Link="Graph\ModelPrompt.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PromptTable.cs" Link="Graph\PromptTable.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ThingPrompts.cs" Link="Graph\ThingPrompts.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\TinNaming.cs" Link="Graph\TinNaming.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PromptCosts.cs" Link="Graph\PromptCosts.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PromptTrial.cs" Link="Graph\PromptTrial.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\AssistantNames.cs" Link="Graph\AssistantNames.cs" />
@@ -802,6 +803,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\PromptTools.cs" Link="Functions\Functions\PromptTools.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\PromptsLookedAt.cs" Link="Functions\Functions\PromptsLookedAt.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\TryPrompts.cs" Link="Functions\Functions\TryPrompts.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\TryTinNode.cs" Link="Functions\Functions\TryTinNode.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ModelPrompts.cs" Link="Functions\Functions\ModelPrompts.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ValidateQuery.cs" Link="Functions\Functions\ValidateQuery.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\EvaluationToolNames.cs" Link="Functions\Functions\EvaluationToolNames.cs" />
