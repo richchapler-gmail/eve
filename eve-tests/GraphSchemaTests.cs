@@ -4180,8 +4180,9 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(["prompt: average: ~340ms", "nodes: average: ~500ms"], Texts(spike.GetProperty("feet"))[..2]); // on one turn too, until something is tried
         Assert.Equal(2, node.GetProperty("tails").GetInt32()); // the way from one node to another, drawn to the word itself at both ends
         Assert.Equal("Is teh shed or the boat (old) in Oslo green? Spelling Correction teh → the Read as Is the shed or the boat (old) in Oslo green? Split not applicable", spike.GetProperty("spell").GetString());
-        // Each box is as wide as what it holds, 300 at most, with one gap between them all.
-        Assert.Equal((300, true, "16"), (spike.GetProperty("widest").GetInt32(), spike.GetProperty("narrow").GetBoolean(), spike.GetProperty("gap").GetString()));
+        // Each box is as wide as what it holds, which goes by the machine's letters, 300 at most, with one gap between them all.
+        Assert.InRange(spike.GetProperty("widest").GetInt32(), 200, 300);
+        Assert.Equal((true, "16"), (spike.GetProperty("narrow").GetBoolean(), spike.GetProperty("gap").GetString()));
         Assert.Equal(["50%", "50%"], Texts(spike.GetProperty("marks"))); // where the threshold stood, through each score's bar
         // Each memory under its part of the prompt, one two parts came close to said so, and what was dropped counted and closed until it is opened.
         var parted = spike.GetProperty("parted");
