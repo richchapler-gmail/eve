@@ -248,6 +248,10 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                 type: 'integer'
                 description: 'Bronze Node Reads Eve: 1 has the Bronze Node prompt, while it is in use, name the things in what eve answers too, 0 only in what the person says.'
               }
+              bronzeNodesFromPrompt: {
+                type: 'integer'
+                description: 'Bronze Nodes From The Prompt: 1 has recall, the graph and Silver go by the things the Bronze Node prompt named, in every turn it has read, 0 by the words of the dictionary alone. Nothing is deleted either way.'
+              }
             }
           }
         }

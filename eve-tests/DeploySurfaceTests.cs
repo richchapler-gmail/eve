@@ -1037,6 +1037,22 @@ public class DeploySurfaceTests
         Assert.All(TestInstanceUse.PretendTurnedDownQueries.SelectMany(each => each.Queries), query => Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(query)));
     }
 
+    // With the prompt's names read, a word only the dictionary found in a turn the prompt has read, or a thing found by one of its words where a memory says both, fails the try.
+    [Theory]
+    [InlineData("alex,boat,hand picture,truck", "both words,its name,on the lake", TestInstanceUse.Outcome.Answered)]
+    [InlineData("alex,boat,hand picture,truck,word", "both words,its name,on the lake", TestInstanceUse.Outcome.Failed)] // the dictionary's word came back
+    [InlineData("alex,boat,hand picture,truck", "both words,its name,on the lake,one word", TestInstanceUse.Outcome.Failed)] // too loosely found
+    public void ATryReadsThePromptsNamesInPlaceOfTheDictionarys(string drawn, string ledTo, TestInstanceUse.Outcome expected)
+    {
+        static IReadOnlyList<maas.Data.KustoRow> Read(string[] columns, params System.Text.Json.Nodes.JsonNode?[][] rows) => maas.Data.KustoTable.Read(RoutedKustoScript.Frames(columns, rows));
+        static System.Text.Json.Nodes.JsonNode?[][] Each(string words, string after = "") => words.Split(',').Select(word => new System.Text.Json.Nodes.JsonNode?[] { word + after }).ToArray();
+        static System.Text.Json.Nodes.JsonNode?[] Matched(string node, double button, double coat) => [new System.Text.Json.Nodes.JsonArray("node", node, 2, 1, new System.Text.Json.Nodes.JsonArray(), button, coat).ToJsonString()];
+
+        Assert.Equal(expected, TestInstanceUse.JudgePretendNamed([Read(["name"], Each(drawn)), Read(["SourceId", "Type", "TargetId"], ["alex", "not owns", "truck"], ["boat", "on", "lake"]),
+            Read(["NodeId", "ByPrompt"], ["alex", true], ["boat", false], ["hand picture", true], ["truck", true]), Read(["Path"], Matched("boat", 0, 1), Matched("hand picture", 1, 0), Matched("truck", 0, 1)), Read(["Chunk"], Each(ledTo, ": its words"))]).Outcome);
+        Assert.All(TestInstanceUse.PretendNamedQueries, query => Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(query)));
+    }
+
     // The try puts a thumb on made-up memories: one that takes another thought, or misses its own line, fails it.
     [Theory]
     [InlineData("the same, one place on", TestInstanceUse.Outcome.Answered)]       // its own line

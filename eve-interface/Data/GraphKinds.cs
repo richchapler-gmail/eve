@@ -72,9 +72,9 @@ public static class GraphKinds
 
     // Each of the person's nodes with its kind: a place, as their own turns named one, a word no lexicon knows, or a word they talked about.
     // Places are read as each turn said them, since "turkey" on a plate is not the country.
-    public static string Query(string userId)
+    public static string Query(string userId, BronzeRows? rows = null)
         => string.Join("\n",
-            GraphUserScope.TurnsLet([userId], EveTables.Transcripts) + $"let Drawn = materialize({EveTables.Nodes} {GraphUserScope.SpokenByUser} {GraphUserScope.Where([userId])}{NodeJudging.Standing} | distinct Id = NodeId);",
+            GraphUserScope.TurnsLet([userId], EveTables.Transcripts) + $"let Drawn = materialize({(rows ?? BronzeRows.Dictionaries).Nodes()} {GraphUserScope.SpokenByUser} {GraphUserScope.Where([userId])}{NodeJudging.Standing} | distinct Id = NodeId);",
             $"let Said = {TranscriptEntities.Table} | where Kind == {KustoText.Quote(TranscriptEntities.LocationKind)} {GraphUserScope.SpokenByUser} {GraphUserScope.Where([userId])} | distinct Name = Entity;",
             $"let Places = materialize({GeoNamesLocations.LookupFunction}(Said) | distinct Id = tolower(Location));",
             $"let Known = {EveTables.Lexicon} | where Word in~ (Drawn) | distinct Id = tolower(Word);",

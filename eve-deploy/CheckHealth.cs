@@ -163,6 +163,8 @@ public static class CheckHealth
                     TestInstanceUse.JudgeMatchedNodes(await read(TestInstanceUse.MatchedNodesQuery), await read(TestInstanceUse.GoldMatchedNodesQuery)));
                 failed += await AskOfPretendRowsAsync(credential, context, "Turned Down", "what silver turned down", async read =>
                     TestInstanceUse.JudgeTurnedDown(await Task.WhenAll(TestInstanceUse.PretendTurnedDownQueries.Select(async each => TestInstanceUse.TurnedDownLine(each.On, await Task.WhenAll(each.Queries.Select(read))))), await read(TestInstanceUse.TurnedDownHereQuery)));
+                failed += await AskOfPretendRowsAsync(credential, context, "Prompted Nodes", "what the Bronze Node prompt named", async read =>
+                    TestInstanceUse.JudgePretendNamed(await Task.WhenAll(TestInstanceUse.PretendNamedQueries.Select(read))));
                 failed += await AskOfPretendRowsAsync(credential, context, "Thumbs Down", "what goes with a memory turned down by hand", async read =>
                     TestInstanceUse.JudgePretendThumbs(await Task.WhenAll(TestInstanceUse.PretendThumbs.Select(each => TestInstanceUse.PretendThumbTakesAsync(each.Memory, read)))));
                 failed += await AskOfPretendRowsAsync(credential, context, "Queue", "when each item last changed", async read =>
@@ -754,6 +756,7 @@ public static class CheckHealth
             await Task.Delay(SwitchWait);
             var said = DateTimeOffset.UtcNow.AddSeconds(-5);
             string keptFirst = string.Empty;
+            string? name = null;
             if (status == 200)
             {
                 (status, body) = await CallAsync(context, TestInstanceUse.SayFirst(), token);
@@ -795,12 +798,23 @@ public static class CheckHealth
                 detail = $"{followed}; nothing the Bronze Node prompt named landed";
                 for (var since = watch.Elapsed; watch.Elapsed - since < BronzeWait;)
                 {
-                    if (TestInstanceUse.JudgeNamed(maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.NamedQuery(said), CancellationToken.None))) is { } named)
+                    var rows = maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.NamedQuery(said), CancellationToken.None));
+                    if (TestInstanceUse.JudgeNamed(rows) is { } named)
                     {
                         (outcome, detail) = (named.Outcome, $"{followed}; {named.Detail}");
+                        name = TestInstanceUse.NameToFind(rows);
                         break;
                     }
                     await Task.Delay(TimeSpan.FromSeconds(5));
+                }
+                // Read by the code itself with the switch on, and off again below. A turn it gave no name of two words proves nothing either way.
+                if (outcome == TestInstanceUse.Outcome.Answered && name is not null)
+                {
+                    await CallAsync(context, TestInstanceUse.ReadByPrompt(on: true), token);
+                    await Task.Delay(SwitchWait);
+                    (status, body) = await CallAsync(context, TestInstanceUse.FindNamed(name), token);
+                    var readBack = TestInstanceUse.JudgeFound(status, body, name);
+                    (outcome, detail) = (readBack.Outcome, $"{detail}; {readBack.Detail}");
                 }
             }
             if (clocked && outcome == TestInstanceUse.Outcome.Answered)
@@ -824,6 +838,7 @@ public static class CheckHealth
         }
         await CallAsync(context, TestInstanceUse.FollowBronze(on: false), token);
         await CallAsync(context, TestInstanceUse.NameThings(on: false), token);
+        await CallAsync(context, TestInstanceUse.ReadByPrompt(on: false), token);
         bool answered = outcome == TestInstanceUse.Outcome.Answered;
         Console.WriteLine($"{(answered ? "Healthy: " : "::error title=Follow Bronze::")}{context.PermanentPrefix}, told a turn: {detail}, {watch.Elapsed.TotalSeconds:0}s");
         return answered ? 0 : 1;

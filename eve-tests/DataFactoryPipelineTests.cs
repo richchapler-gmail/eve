@@ -1330,12 +1330,12 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         };
 
     private static maas.Functions.NodeTools NodeMaker(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, Func<ModelPrompt, string, string> reply, List<System.Text.Json.Nodes.JsonObject> sent, bool fits = true, maas.Functions.ClockTries? tries = null,
-        System.Collections.Concurrent.ConcurrentBag<string>? forTurns = null, KnownNodeTypes? types = null)
+        System.Collections.Concurrent.ConcurrentBag<string>? forTurns = null, KnownNodeTypes? types = null, bool byPrompt = false)
     {
         void Keep(IReadOnlyList<byte[]> records) => sent.AddRange(records.Select(record => (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(record)!));
         return new maas.Functions.NodeTools(query, (_, instruction, prompt, turnIds, _) => { forTurns?.Add(string.Join(",", turnIds)); return Task.FromResult((reply(instruction, prompt), string.Empty, 10L, 2L)); }, (_, _) => Task.FromResult("a-model"),
             (texts, _) => Task.FromResult<IReadOnlyList<maas.Functions.TextEmbedding>>(texts.Select(_ => new maas.Functions.TextEmbedding([0.5], string.Empty)).ToList()),
-            (records, _) => { Keep(records); return Task.CompletedTask; }, (records, _) => { if (fits) Keep(records); return Task.FromResult(fits); }, () => new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero), tries: tries, types: _ => Task.FromResult(types ?? KnownNodeTypes.BuiltWith));
+            (records, _) => { Keep(records); return Task.CompletedTask; }, (records, _) => { if (fits) Keep(records); return Task.FromResult(fits); }, () => new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero), tries: tries, types: _ => Task.FromResult(types ?? KnownNodeTypes.BuiltWith), byPrompt: _ => Task.FromResult(byPrompt));
     }
 
     private static System.Text.Json.Nodes.JsonObject NodesAsked(string field, string[] ids, bool write = false)
@@ -2756,6 +2756,43 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.True(waits == looks && nodes == kept.Count && made.Message.StartsWith(says, StringComparison.Ordinal) && made.Failed == (turnAt == 99), $"{equivalenceClass}: {looks} waits, {kept.Count} kept, {made}");
         Assert.All(kept, node => Assert.Equal(chunkAt == 99 ? "[]" : "[\"t2|UserSummary|0\"]", node["ChunkIds"]!.ToJsonString()));
     }
+
+    // With the prompt's names read, Silver is made of those and never of the dictionary's words while they are still to land; they are grouped and not judged. Off, or where the prompt gave nothing, it is made as before.
+    [Theory]
+    [InlineData(true, true, 2, 2, "Group Words", "its names land after the turn does")]
+    [InlineData(true, true, 99, 24, "Judge Words,Group Words", "they never land, so the dictionary's words stand")]
+    [InlineData(true, false, 99, 0, "Judge Words,Group Words", "the prompt didn't read this turn")]
+    [InlineData(false, true, 99, 0, "Judge Words,Group Words", "the switch is off")]
+    public async Task SilverWaitsForTheNamesThePromptGave(bool on, bool named, int namesAt, int waits, string asked, string equivalenceClass)
+    {
+        int looks = 0;
+        var prompts = new List<string>();
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+        var landing = LandingRows(() => looks, 0, 0, 0, "boat", "");
+        Task<IReadOnlyList<KustoRow>> Query(string csl, CancellationToken token)
+            => csl == BronzeRows.ReadQuery("t2") ? Task.FromResult(looks >= namesAt ? KustoTable.Read(Rows("{\"TranscriptId\":\"t2\"}")) : [])
+                : csl.StartsWith("(union (Nodes", StringComparison.Ordinal) ? Task.FromResult(KustoTable.Read(Rows(looks >= namesAt ? "{\"NodeId\":\"boat sale\",\"TranscriptId\":\"t2\",\"Wrong\":\"\",\"ByPrompt\":true}" : "{\"NodeId\":\"boat\",\"TranscriptId\":\"t2\",\"Wrong\":\"\",\"ByPrompt\":false}")))
+                : landing(csl, token);
+
+        var made = await NodeMaker(Query, (instruction, prompt) => { prompts.Add(instruction.Name); return instruction.Name == NodeJudging.Instruction.Name ? """{"wrong":[]}""" : """{"nodes":[{"words":"boat","type":"object","numbers":[1]}]}"""; }, sent, byPrompt: on)
+            .FollowAsync(System.Text.Json.JsonSerializer.Deserialize<SilverMaking.Landed>(LandedRecord())! with { Named = named }, (_, _) => { looks++; return Task.CompletedTask; }, CancellationToken.None);
+
+        var node = Assert.Single(sent, row => row[SendEvent.RecordKindField]!.GetValue<string>() == SendEvent.SilverNodeKind);
+        bool prompted = asked == "Group Words";
+        Assert.Equal((waits, asked, equivalenceClass), (looks, string.Join(",", prompts), equivalenceClass));
+        // "boat sale" is in no memory by that name, and one says boat.
+        Assert.Equal((prompted ? "[\"t2|User|boat sale\"]" : "[\"t2|User|boat\"]", "[\"t2|UserSummary|0\"]"), (node["BronzeNodeIds"]!.ToJsonString(), node["ChunkIds"]!.ToJsonString()));
+        // A name the prompt gave is no word for judge_nodes either.
+        Assert.Equal(prompted ? 0 : 1, sent.Count(row => row[SendEvent.RecordKindField]!.GetValue<string>() == SendEvent.NodeVerdictKind));
+    }
+
+    // Where a thing was said is found as its memories are, and where nothing says a word of it, all that was said stands.
+    [Theory]
+    [InlineData("glass", "Alex broke a glass.", "its name said")]
+    [InlineData("hand picture", "It was a picture of the hand.", "both its words in one sentence")]
+    [InlineData("Designing Oslo", "Alex broke a glass. It was a picture of the hand. He likes pictures.", "no word of it")]
+    public void WhereAThingWasSaidIsFoundByItsWords(string name, string expected, string equivalenceClass)
+        => Assert.Equal((expected, equivalenceClass), (BronzeNodeMaking.SayingOf(name, "Alex broke a glass. It was a picture of the hand. He likes pictures.", "Alex Lee"), equivalenceClass));
 
     // A busy model is asked again with waits between, and what is given up on says why, holding none of the person's words.
     [Fact]

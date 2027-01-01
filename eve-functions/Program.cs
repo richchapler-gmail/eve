@@ -385,7 +385,8 @@ public static class Program
         services.AddSingleton(provider => new NodeTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()),
             (model, instruction, prompt, turnIds, token) => ModelWithUsageThrough(provider, model, NodeMaking.MaxTokens, instruction.Caller, ModelThinking.Low, turnIds)(instruction, prompt, token),
             provider.GetRequiredService<JobModelTools>().ForAsync, new EmbedTexts(embed.EmbedAsync),
-            provider.GetRequiredService<SendEvent>().SendAsync, provider.GetRequiredService<SendEvent>().SendWholeAsync, prompts: provider.GetRequiredService<PromptTools>().InForceAsync, tries: Tries(NodeMaking.GoldFunctionName), types: provider.GetRequiredService<NodeTypeReader>().ReadAsync));
+            provider.GetRequiredService<SendEvent>().SendAsync, provider.GetRequiredService<SendEvent>().SendWholeAsync, prompts: provider.GetRequiredService<PromptTools>().InForceAsync, tries: Tries(NodeMaking.GoldFunctionName), types: provider.GetRequiredService<NodeTypeReader>().ReadAsync,
+            byPrompt: SwitchOn(provider, RecallRankSetting.BronzeNodesFromPrompt)));
         // Small, the owner's choice of December 29, 2026, whatever Re-Chunk is set to, at the effort its words were tried at.
         services.AddSingleton(provider =>
         {
@@ -435,7 +436,8 @@ public static class Program
             readRuns: token => EvaluationTools.ReadJobRunsAsync(http, credential, settings.DataExplorerClusterId, DateTimeOffset.UtcNow, token),
             silver: provider.GetRequiredService<SilverTools>(),
             prompts: provider.GetRequiredService<PromptTools>().InForceAsync,
-            judgePrompt: token => provider.GetRequiredService<PromptTools>().KeptAsync(NodeJudging.Instruction, token)));
+            judgePrompt: token => provider.GetRequiredService<PromptTools>().KeptAsync(NodeJudging.Instruction, token),
+            byPrompt: SwitchOn(provider, RecallRankSetting.BronzeNodesFromPrompt)));
     }
 
     // A model call through fnGenerate, so it writes its own Costs row under its Caller, such as distill-chunks.

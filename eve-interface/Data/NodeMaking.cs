@@ -104,6 +104,9 @@ public static class NodeMaking
     public sealed record Mention(string TranscriptId, string Word, string Said, IReadOnlyList<string> ChunkIds)
     {
         public string BronzeNodeId => NodeTiers.BronzeNodeId(TranscriptId, TranscriptLanes.UserAuthor, Word);
+
+        // Named by the Bronze Node prompt, which read the sentence, so Judge Words has nothing to ask of it.
+        public bool ByPrompt { get; init; }
     }
 
     // A group of a reply: which numbers are one thing, what it is called, and the known node it is, by its place or -1.
@@ -144,13 +147,13 @@ public static class NodeMaking
                 .Select(row => (row.Text("Prompt") ?? string.Empty, row.Text("Response") ?? string.Empty)).ToList())).ToList();
 
     // The person's words in turns already known to be theirs, each once a turn, with why it was judged no thing where it was; the words they excluded are left out.
-    public static string MentionsQuery(string userId, IReadOnlyList<string> turns)
+    public static string MentionsQuery(string userId, IReadOnlyList<string> turns, BronzeRows? rows = null)
         => string.Join("\n",
-            $"{EveTables.Nodes} | where TranscriptId in ({List(turns)}) and Author =~ '{TranscriptLanes.UserAuthor}' | distinct NodeId, TranscriptId",
+            $"{(rows ?? BronzeRows.Dictionaries).Nodes($"TranscriptId in ({List(turns)})", $"Author =~ '{TranscriptLanes.UserAuthor}'")} | distinct NodeId, TranscriptId{(rows is { ByPrompt: true } ? $", {BronzeRows.ByPromptColumn}" : string.Empty)}",
             $"| join kind=leftanti ({ExcludedWordsTable.StandingFunction}() | project NodeId = Word) on NodeId",
             $"| join kind=leftouter ({EveTables.NodeVerdicts} | where UserId == {KustoText.Quote(userId)} and TranscriptId in ({List(turns)})",
             "  | summarize arg_max(Judged, IsThing, Reason) by NodeId, TranscriptId) on NodeId, TranscriptId",
-            "| project NodeId, TranscriptId, Wrong = iff(IsThing == false, Reason, '')",
+            $"| project NodeId, TranscriptId, Wrong = iff(IsThing == false, Reason, ''){(rows is { ByPrompt: true } ? $", {BronzeRows.ByPromptColumn}" : string.Empty)}",
             "| order by TranscriptId asc, NodeId asc");
 
     // What the person's side of each turn was kept as, its last writing alone. A Bronze node's chunks are looked up here, since a turn's words land before its chunks do.
@@ -159,10 +162,16 @@ public static class NodeMaking
                 + " | project UserId, TranscriptId, Position, Chunk, Write, Written = ingestion_time()")
             + " | summarize arg_max(Written, Chunk) by TranscriptId, Position | project TranscriptId, Position, Chunk | order by TranscriptId asc, Position asc";
 
-    // The chunks of the word's own turn that say it, by the key a chunk goes by everywhere. A dictionary's word is always one that was said; once the prompt's names are read, BronzeNodeMaking.ChunksOf is the rule.
-    public static IReadOnlyList<string> ChunkIds(IReadOnlyList<KustoRow> chunks, string transcriptId, string word)
-        => chunks.Where(row => row.Text("TranscriptId") == transcriptId && NodeJudging.Saying(row.Text("Chunk") ?? string.Empty, word).Length > 0)
-            .Select(ChunkId).ToList();
+    // The chunks of the word's own turn it stands on, by the key a chunk goes by everywhere.
+    public static IReadOnlyList<string> ChunkIds(IReadOnlyList<KustoRow> chunks, string transcriptId, string word, BronzeRows? rows = null) => ChunksOf(chunks, transcriptId, word, rows).Select(ChunkId).ToList();
+
+    // A dictionary's word is always one that was said, so those that say it are all there are; once the prompt's names are read, BronzeNodeMaking.ChunksOf is the rule for every one.
+    public static IReadOnlyList<KustoRow> ChunksOf(IReadOnlyList<KustoRow> chunks, string transcriptId, string word, BronzeRows? rows = null)
+    {
+        var held = chunks.Where(row => row.Text("TranscriptId") == transcriptId).ToList();
+        return rows is { ByPrompt: true } ? BronzeNodeMaking.ChunksOf(word, held.Select(row => row.Text("Chunk") ?? string.Empty).ToList(), rows.Person).Select(at => held[at]).ToList()
+            : held.Where(row => NodeJudging.Saying(row.Text("Chunk") ?? string.Empty, word).Length > 0).ToList();
+    }
 
     public static string ChunkId(KustoRow chunk) => $"{chunk.Text("TranscriptId")}|{TranscriptLanes.UserSummaryAuthor}|{chunk.Int("Position").ToString(CultureInfo.InvariantCulture)}";
 
@@ -241,8 +250,8 @@ public static class NodeMaking
             .Append($"| where Score >= {Near.ToString("0.0#", CultureInfo.InvariantCulture)} | join kind=inner Golds on Words | top {MostNear.ToString(CultureInfo.InvariantCulture)} by Score desc | project GoldNodeId"));
 
     // The turns the person said the word in, newest first; Nodes holds no person, so whose they are is asked again when their words are read.
-    public static string SaidInQuery(string userId, string word)
-        => $"{EveTables.Nodes} | where NodeId == {KustoText.Quote(word)} and Author =~ '{TranscriptLanes.UserAuthor}' | summarize Created = max(Created) by TranscriptId"
+    public static string SaidInQuery(string userId, string word, BronzeRows? rows = null)
+        => $"{(rows ?? BronzeRows.Dictionaries).Nodes(which: $"NodeId == {KustoText.Quote(word)} and Author =~ '{TranscriptLanes.UserAuthor}'")} | summarize Created = max(Created) by TranscriptId"
             + $" | join kind=inner ({Mine(userId)} | distinct TranscriptId) on TranscriptId | top {MostTurnsCounted.ToString(CultureInfo.InvariantCulture)} by Created desc | project TranscriptId";
 
     public static string WithVectorQuery(IReadOnlyList<string> words) => $"{EveTables.EntityVectors} | where Entity in ({List(words)}) | distinct Entity";
@@ -254,9 +263,15 @@ public static class NodeMaking
     // The turns a node's sentences are taken from, its last few, since a node can stand on hundreds.
     public static IReadOnlyList<string> LastTurns(IReadOnlyList<string> transcriptIds) => transcriptIds.TakeLast(SayingsPerNode).ToList();
 
-    public static string Sayings(IReadOnlyList<string> forms, IReadOnlyList<string> turns, IReadOnlyDictionary<string, string> prompts)
-        => string.Join(" / ", LastTurns(turns).Where(prompts.ContainsKey).SelectMany(turn => forms.Select(form => NodeJudging.Saying(prompts[turn], form)))
-            .Where(said => said.Length > 0).Distinct(StringComparer.Ordinal).Take(SayingsPerNode));
+    // Where none of its names stands in those turns, and the prompt's names are read, the sentences that say the most of the first.
+    public static string Sayings(IReadOnlyList<string> forms, IReadOnlyList<string> turns, IReadOnlyDictionary<string, string> prompts, BronzeRows? rows = null)
+    {
+        var held = LastTurns(turns).Where(prompts.ContainsKey).ToList();
+        var said = held.SelectMany(turn => forms.Select(form => NodeJudging.Saying(prompts[turn], form))).Where(saying => saying.Length > 0).ToList();
+        if (said.Count == 0 && rows is { ByPrompt: true } && forms.Count > 0)
+            said = held.Select(turn => BronzeNodeMaking.SayingOf(forms[0], prompts[turn], rows.Person)).ToList();
+        return string.Join(" / ", said.Distinct(StringComparer.Ordinal).Take(SayingsPerNode));
+    }
 
     // Tags hold what was said apart from the instruction, and an angle bracket in it can't close one.
     private static string Fenced(string text) => text.Replace('<', '\u2039').Replace('>', '\u203A');
@@ -455,12 +470,12 @@ public static class NodeMaking
 
     // Kept Silver nodes taken apart by word, with no model: the part its first mention is in is its next version, and each other part is a node of its own. One that is a single word is left whole.
     // A Gold node keeps the part that holds its name and loses what only the others brought it; those stand in no Gold, so Gold reads them as it does any new node.
-    public static Apart TakeApart(IReadOnlyList<NodeTiers.SilverNode> nodes, IReadOnlyList<NodeTiers.GoldNode> golds, IReadOnlyList<NodeTiers.SilverNode> behindGold, IReadOnlyList<KustoRow> chunks, DateTime made)
+    public static Apart TakeApart(IReadOnlyList<NodeTiers.SilverNode> nodes, IReadOnlyList<NodeTiers.GoldNode> golds, IReadOnlyList<NodeTiers.SilverNode> behindGold, IReadOnlyList<KustoRow> chunks, DateTime made, BronzeRows? rows = null)
     {
         var parts = new Dictionary<string, IReadOnlyList<NodeTiers.SilverNode>>(StringComparer.Ordinal);
         foreach (var node in nodes)
         {
-            var mentions = node.BronzeNodeIds.Select(id => id.Split('|', 3)).Where(id => id.Length == 3).Select(id => new Mention(id[0], id[2], string.Empty, ChunkIds(chunks, id[0], id[2]))).ToList();
+            var mentions = node.BronzeNodeIds.Select(id => id.Split('|', 3)).Where(id => id.Length == 3).Select(id => new Mention(id[0], id[2], string.Empty, ChunkIds(chunks, id[0], id[2], rows))).ToList();
             var words = mentions.Select(mention => mention.Word).ToList();
             var apart = ByWord(Enumerable.Range(0, words.Count).ToList(), words);
             if (apart.Count > 1)

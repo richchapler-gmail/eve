@@ -464,14 +464,14 @@ public sealed class TranscribeEntryPoints
         if (await (over ? SendOverAsync(row, channel, chunks, cancellationToken) : SendChunksAsync(chunks, cancellationToken)).ConfigureAwait(false) is { } chunksError)
             summarized.Add(("ChunksError", chunksError));
         else if (!answerAlone)
-            await HandOnAsync(row, channel, chunks, cancellationToken).ConfigureAwait(false);
+            await HandOnAsync(row, channel, chunks, things, cancellationToken).ConfigureAwait(false);
         else if (await FollowedAsync(row, channel, cancellationToken).ConfigureAwait(false))
         {
             // Silver is made of a whole turn, once, so it is handed on when both halves are in hand. decision-a-prompt-is-kept-the-moment-it-is-said
             if (await PromptChunksAsync(row, channel, write, prompt!.Chunks!.Value, cancellationToken).ConfigureAwait(false) is { } promptChunks)
             {
                 theirs = promptChunks;
-                await HandOnAsync(row, channel, [.. promptChunks, .. chunks], cancellationToken).ConfigureAwait(false);
+                await HandOnAsync(row, channel, [.. promptChunks, .. chunks], things, cancellationToken).ConfigureAwait(false);
             }
             else
             {
@@ -480,7 +480,7 @@ public sealed class TranscribeEntryPoints
                 if (await SendOverAsync(row, channel, chunks, cancellationToken).ConfigureAwait(false) is { } againError)
                     summarized.Add(("ChunksError", againError));
                 else
-                    await HandOnAsync(row, channel, chunks, cancellationToken).ConfigureAwait(false);
+                    await HandOnAsync(row, channel, chunks, things, cancellationToken).ConfigureAwait(false);
             }
         }
         await SendStepsAsync(row, channel, promptSteps, write, answerAlone ? prompt!.Steps : 0, cancellationToken).ConfigureAwait(false);
@@ -778,6 +778,10 @@ public sealed class TranscribeEntryPoints
         string line = made.Line(chunks?.Where(chunk => chunk.Author == TranscriptLanes.UserSummaryAuthor).Select(chunk => chunk.Chunk).ToList());
         await WriteTimingsAsync(row, channel, failed is null ? line : $"The things in a turn were named and not kept: {failed}", made.Milliseconds, cancellationToken,
             failed is null && made.Failures.Count == 0 ? maas.Data.LogLevels.Info : maas.Data.LogLevels.Warn).ConfigureAwait(false);
+        // Recall finds a node by its name's vector, made now whoever reads the rows, so those named before the switch is on are found once it is.
+        if (failed is null && made.Things.Count > 0 && await EntityVectors.ForNamesAsync(made.Things.Select(node => node.NodeId).Distinct(StringComparer.Ordinal).ToList(), cancellationToken).ConfigureAwait(false) is var vectors
+            && EmbedEntityVectors.TimingsLevel(vectors) is var level && level != maas.Data.LogLevels.Info)
+            await WriteTimingsAsync(row, channel, EmbedEntityVectors.TimingsLine(vectors), 0, cancellationToken, level).ConfigureAwait(false);
     }
 
     // Bronze Padding: the person's transcripts just before this one, a plain read and never a model call; a benchmark's turn is never
@@ -905,14 +909,14 @@ public sealed class TranscribeEntryPoints
     }
 
     // The turn and the Bronze just kept of it put on the hub for follow_bronze, while Silver follows Bronze. One that can't be handed on is said in Logs and make_silver_chunks makes it, since the turn itself is kept.
-    private async Task HandOnAsync(JsonObject row, string? channel, IReadOnlyList<ChunkRecord> chunks, CancellationToken cancellationToken)
+    private async Task HandOnAsync(JsonObject row, string? channel, IReadOnlyList<ChunkRecord> chunks, Task<MakeBronzeNodes.Made?> things, CancellationToken cancellationToken)
     {
         try
         {
             if (chunks.Count == 0 || !await _silverFollows(cancellationToken).ConfigureAwait(false))
                 return;
             if (SilverMaking.LandedOf(Of(row, "UserId"), Of(row, "TranscriptId"), Of(row, "ConversationId"), SaidAt(row), SaidOf(row), Of(row, "Response"), chunks) is { } landed)
-                await _send(SendEvent.Encode(landed, SendEvent.BronzeLandedKind), cancellationToken).ConfigureAwait(false);
+                await _send(SendEvent.Encode(landed with { Named = await things.ConfigureAwait(false) is { } made && made.Nodes.Any(node => node.Author == TranscriptLanes.UserAuthor) }, SendEvent.BronzeLandedKind), cancellationToken).ConfigureAwait(false);
         }
         catch (Exception error) when (error is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {

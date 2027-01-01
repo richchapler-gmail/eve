@@ -80,63 +80,84 @@ public sealed class EmbedEntityVectors
                 .Where(text => !string.IsNullOrWhiteSpace(text))
                 .Select(text => text!)
                 .ToArray();
-            long queriedMs = clock.ElapsedMilliseconds;
-            if (texts.Length == 0)
-                return Done(0, 0, [], landedMs, queriedMs, queriedMs, clock);
-
-            var embedded = new List<TextEmbedding>(texts.Length);
-            foreach (var chunk in texts.Chunk(TextsPerEmbed))
-                embedded.AddRange(await _embed(chunk, cancellationToken).ConfigureAwait(false));
-            long embeddedMs = clock.ElapsedMilliseconds;
-
-            var refused = new List<string>();
-            var vectors = new List<EntityVectorRecord>();
-            var now = DateTimeOffset.UtcNow;
-            for (int index = 0; index < texts.Length; index++)
-            {
-                if (embedded[index].Vector is { Count: > 0 } vector)
-                    vectors.Add(new EntityVectorRecord(texts[index], vector, now));
-                else
-                    refused.Add($"{texts[index]}: {embedded[index].Refusal}");
-            }
-
-            // In as few hub messages as their size allows when the sender batches, since forty vectors are 2.5 MB; one event each otherwise.
-            if (_sendMany is not null)
-            {
-                try
-                {
-                    await _sendMany(vectors.Select(record => SendEvent.Encode(record, SendEvent.EntityVectorKind)).ToArray(), cancellationToken).ConfigureAwait(false);
-                }
-                catch (Exception error) when (error is not OperationCanceledException)
-                {
-                    return Failed("send", $"{vectors.Count} vectors were not sent: {ExceptionText.Of(error)}", clock);
-                }
-                return Done(texts.Length, vectors.Count, refused, landedMs, queriedMs, embeddedMs, clock);
-            }
-
-            var failures = new ConcurrentBag<string>();
-            await Parallel.ForEachAsync(vectors, new ParallelOptions { MaxDegreeOfParallelism = SendsAtOnce, CancellationToken = cancellationToken },
-                async (record, token) =>
-                {
-                    try
-                    {
-                        await _send(SendEvent.Encode(record, SendEvent.EntityVectorKind), token).ConfigureAwait(false);
-                    }
-                    catch (Exception error)
-                    {
-                        failures.Add($"{record.Entity}: {ExceptionText.Of(error)}");
-                    }
-                }).ConfigureAwait(false);
-
-            if (!failures.IsEmpty)
-                return Failed("send", $"{failures.Count} of {vectors.Count} vectors were not sent; the first: {failures.First()}", clock);
-
-            return Done(texts.Length, vectors.Count, refused, landedMs, queriedMs, embeddedMs, clock);
+            return await EmbedAsync(texts, landedMs, clock, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
             return Failed("query", ExceptionText.Of(error), clock);
         }
+    }
+
+    // The names a prompt gave, each as it stands, which no table of a turn's words holds.
+    public async Task<JsonObject> ForNamesAsync(IReadOnlyList<string> names, CancellationToken cancellationToken)
+    {
+        var clock = Stopwatch.StartNew();
+        try
+        {
+            var has = (await _query(NodeMaking.WithVectorQuery(names), cancellationToken).ConfigureAwait(false)).Select(row => JsonKinds.StringOrNull(row["Entity"])).ToHashSet(StringComparer.Ordinal);
+            return await EmbedAsync(names.Where(name => !has.Contains(name)).ToArray(), 0, clock, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            return Failed("query", ExceptionText.Of(error), clock);
+        }
+    }
+
+    // The texts with no vector embedded and sent, as few calls as their size allows.
+    private async Task<JsonObject> EmbedAsync(string[] texts, long landedMs, Stopwatch clock, CancellationToken cancellationToken)
+    {
+        long queriedMs = clock.ElapsedMilliseconds;
+        if (texts.Length == 0)
+            return Done(0, 0, [], landedMs, queriedMs, queriedMs, clock);
+
+        var embedded = new List<TextEmbedding>(texts.Length);
+        foreach (var chunk in texts.Chunk(TextsPerEmbed))
+            embedded.AddRange(await _embed(chunk, cancellationToken).ConfigureAwait(false));
+        long embeddedMs = clock.ElapsedMilliseconds;
+
+        var refused = new List<string>();
+        var vectors = new List<EntityVectorRecord>();
+        var now = DateTimeOffset.UtcNow;
+        for (int index = 0; index < texts.Length; index++)
+        {
+            if (embedded[index].Vector is { Count: > 0 } vector)
+                vectors.Add(new EntityVectorRecord(texts[index], vector, now));
+            else
+                refused.Add($"{texts[index]}: {embedded[index].Refusal}");
+        }
+
+        // In as few hub messages as their size allows when the sender batches, since forty vectors are 2.5 MB; one event each otherwise.
+        if (_sendMany is not null)
+        {
+            try
+            {
+                await _sendMany(vectors.Select(record => SendEvent.Encode(record, SendEvent.EntityVectorKind)).ToArray(), cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                return Failed("send", $"{vectors.Count} vectors were not sent: {ExceptionText.Of(error)}", clock);
+            }
+            return Done(texts.Length, vectors.Count, refused, landedMs, queriedMs, embeddedMs, clock);
+        }
+
+        var failures = new ConcurrentBag<string>();
+        await Parallel.ForEachAsync(vectors, new ParallelOptions { MaxDegreeOfParallelism = SendsAtOnce, CancellationToken = cancellationToken },
+            async (record, token) =>
+            {
+                try
+                {
+                    await _send(SendEvent.Encode(record, SendEvent.EntityVectorKind), token).ConfigureAwait(false);
+                }
+                catch (Exception error)
+                {
+                    failures.Add($"{record.Entity}: {ExceptionText.Of(error)}");
+                }
+            }).ConfigureAwait(false);
+
+        if (!failures.IsEmpty)
+            return Failed("send", $"{failures.Count} of {vectors.Count} vectors were not sent; the first: {failures.First()}", clock);
+
+        return Done(texts.Length, vectors.Count, refused, landedMs, queriedMs, embeddedMs, clock);
     }
 
     private async Task<bool> AllTranscribedAsync(IReadOnlyCollection<string> turnIds, string author, CancellationToken cancellationToken)

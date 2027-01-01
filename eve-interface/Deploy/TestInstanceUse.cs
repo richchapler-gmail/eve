@@ -555,6 +555,71 @@ public static class TestInstanceUse
         return $"{on}: {string.Join("+", read[0].Select(row => row.Text("name")).Order(StringComparer.Ordinal))}, {string.Join("+", read[1].Select(row => $"{row.Text("SourceId")}>{row.Text("TargetId")}").Order(StringComparer.Ordinal))}, {Said(read[2])}, {Said(read[3])}";
     }
 
+    // Four made-up turns, the first read by the dictionary alone and the rest by the prompt too, each word named for what should become of it: one the prompt gave the second time it read its turn, one it gave only the
+    // first time, one only the dictionary found, and a turn in which the prompt found nothing. The reads are everyone's who reads Bronze nodes, with the prompt's names on.
+    private static string PretendNamed { get; } = $"""
+        let Transcripts = datatable(UserId:string, Payload:dynamic, TranscriptId:string, Role:string, Answered:bool)['u1', dynamic(null), 't1', 'Exchange', true, 'u1', dynamic(null), 't2', 'Exchange', true, 'u1', dynamic(null), 't3', 'Exchange', true];
+        let Nodes = datatable(NodeId:string, TranscriptId:string, Author:string, Created:datetime)['boat', 't1', 'User', datetime(2026-12-01), 'word', 't2', 'User', datetime(2026-12-02), 'truck', 't2', 'User', datetime(2026-12-02), 'hers', 't2', 'Eve', datetime(2026-12-02), 'beep', 't3', 'User', datetime(2026-12-03)];
+        let Edges = datatable(SourceId:string, TargetId:string, Type:string, TranscriptId:string, Author:string, Created:datetime)['boat', 'lake', 'on', 't1', 'User', datetime(2026-12-01), 'word', 'truck', 'on', 't2', 'User', datetime(2026-12-02)];
+        let BronzeNodes = datatable(UserId:string, TranscriptId:string, Author:string, Position:int, NodeId:string, Words:string, TypeId:string, Model:string, Created:datetime, Write:long)['u1', 't2', 'User', 1, 'first time', 'first time', 'other', 'm', datetime(2026-12-02), 1,
+            'u1', 't2', 'User', 1, 'hand picture', 'hand picture', 'object', 'm', datetime(2026-12-02), 2, 'u1', 't2', 'User', 2, 'truck', 'truck', 'object', 'm', datetime(2026-12-02), 2, 'u1', 't2', 'User', 3, 'alex', 'Alex', 'person', 'm', datetime(2026-12-02), 2, 'u1', 't3', 'User', -1, '', '', '', 'm', datetime(2026-12-03), 1];
+        let BronzeEdges = datatable(UserId:string, TranscriptId:string, Author:string, Position:int, SourceId:string, Type:string, TargetId:string, Kind:string, Denied:bool, Model:string, Created:datetime, Write:long)['u1', 't2', 'User', 2, 'first time', 'has', 'truck', 'fact', false, 'm', datetime(2026-12-02), 1,
+            'u1', 't2', 'User', 4, 'alex', 'owns', 'truck', 'fact', true, 'm', datetime(2026-12-02), 2];
+        let NodeVerdicts = datatable(UserId:string, NodeId:string, TranscriptId:string, IsThing:bool, Reason:string, Judged:datetime)[];
+        let SilverNodes = datatable(UserId:string, SilverNodeId:string, Words:string, BronzeNodeIds:dynamic, IsCurrent:bool, Made:datetime, ChunkIds:dynamic)[];
+        let GoldNodes = datatable(UserId:string, GoldNodeId:string, Words:string, BronzeNodeIds:dynamic, IsCurrent:bool, Made:datetime, ChunkIds:dynamic)[] | extend SilverNodeIds = dynamic([]);
+        let SilverChunks = datatable(UserId:string, SilverId:string, Subject:string, Chunk:string, Kind:string, BronzeKeys:dynamic, TranscriptIds:dynamic, ValidFrom:datetime, ValidTo:datetime, IsCurrent:bool, Rechunked:datetime)[];
+        let GoldChunks = datatable(UserId:string, Subject:string, Chunk:string, Kind:string, FirstSaid:datetime, LastSaid:datetime, TranscriptIds:dynamic, ChunkKeys:dynamic, Distilled:datetime, SilverIds:dynamic, GoldId:string, GoldIds:dynamic, IsCurrent:bool, Topic:string)[];
+        let SilverQuarantine = datatable(UserId:string, BronzeKeys:dynamic, Chunk:string, Reason:string, Rechunked:datetime)[];
+        let Heuristics = datatable(Id:string, Threshold:real, Retired:bool, Timestamp:datetime)[];
+        let EntityVectors = datatable(Entity:string, Embedding:dynamic, Created:datetime)['hand picture', dynamic([1.0, 0.0]), datetime(2026-12-04), 'word', dynamic([1.0, 0.0]), datetime(2026-12-04), 'first time', dynamic([1.0, 0.0]), datetime(2026-12-04), 'beep', dynamic([1.0, 0.0]), datetime(2026-12-04),
+            'truck', dynamic([0.0, 1.0]), datetime(2026-12-04), 'boat', dynamic([0.0, 1.0]), datetime(2026-12-04)];
+        let Chunks = datatable(UserId:string, TranscriptId:string, Author:string, Position:int, Kind:string, Chunk:string, Created:datetime, Write:long)['u1', 't1', 'UserSummary', 0, 'fact', 'on the lake: a boat', datetime(2026-12-01), 1, 'u1', 't2', 'UserSummary', 0, 'fact', 'both words: pictures of a hand', datetime(2026-12-02), 1,
+            'u1', 't2', 'UserSummary', 1, 'fact', 'one word: a picture of a lake', datetime(2026-12-02), 1, 'u1', 't2', 'UserSummary', 2, 'fact', 'its name: no truck is owned', datetime(2026-12-02), 1, 'u1', 't2', 'UserSummary', 3, 'fact', 'superseded: a word', datetime(2026-12-02), 1,
+            'u1', 't3', 'UserSummary', 0, 'fact', 'nothing found: a beep', datetime(2026-12-03), 1] | extend Embedding = dynamic([1.0, 0.0]);
+
+        """;
+
+    private static readonly BronzeRows NamedRows = new(true, "u1", "Alex Lee");
+
+    public static IReadOnlyList<string> PretendNamedQueries { get; } = new[]
+    {
+        new GraphNodesReader(NothingRead, nodesTable: NamedRows.Nodes(), userIds: ["u1"]).BuildNodesQuery(),
+        new GraphTrailsReader(NothingRead, NamedRows.Edges(), userIds: ["u1"]).BuildTrailsQuery(),
+        NodeMaking.MentionsQuery("u1", ["t1", "t2", "t3"], NamedRows),
+        NodeRecall.MatchedQuery(PretendAsked with { Rows = NamedRows }, "u1"),
+        ChunkRecall.Pile([[1.0, 0.0]], "u1", string.Empty, NodeRecall.PageRules, new NodeRecall.Matches(PretendAsked with { Rows = NamedRows },
+            new[] { "boat", "hand picture", "truck", "word", "beep" }.Select(word => new JsonObject { [NodeRecall.PathColumn] = new JsonArray("node", word, 2, 1, new JsonArray(), 1.0, 1.0) }).ToList())),
+    }.Select(query => PretendNamed + query.Replace("ingestion_time()", "Created", StringComparison.Ordinal)).ToList();
+
+    public static (Outcome Outcome, string Detail) JudgePretendNamed(IReadOnlyList<IReadOnlyList<KustoRow>> read)
+    {
+        static string All(IEnumerable<string?> each) => string.Join("+", each.Order(StringComparer.Ordinal));
+        string found = $"drawn {All(read[0].Select(row => row.Text("name")))}, {All(read[1].Select(row => $"{row.Text("SourceId")} {row.Text("Type")} {row.Text("TargetId")}"))}; for Silver {All(read[2].Select(row => $"{row.Text("NodeId")}{(row.Bool(BronzeRows.ByPromptColumn) == true ? " by the prompt" : string.Empty)}"))}; "
+            + $"matched {MatchedAs(read[3])}; led to {All(read[4].Select(row => (row.Text("Chunk") ?? string.Empty).Split(':')[0]))}";
+        return (found == "drawn alex+boat+hand picture+truck, alex not owns truck+boat on lake; for Silver alex by the prompt+boat+hand picture by the prompt+truck by the prompt; matched boat Bronze  1 at 0/1, hand picture Bronze  1 at 1/0, truck Bronze  1 at 0/1; led to both words+its name+on the lake"
+            ? Outcome.Answered : Outcome.Failed, found);
+    }
+
+    // What the copy's own turn was named by the prompt, looked for with its names read: the longest, since the dictionary finds single words.
+    public static Call ReadByPrompt(bool on) => new(ConfigureAnswer.SetEnrichSettingsFunctionName, new JsonObject { [ConfigureAnswer.BronzeNodesFromPromptKey] = on ? 1 : 0 }, SignedInFrom(OwnerPress.FromPage));
+
+    public static string? NameToFind(IReadOnlyList<KustoRow> named)
+        => named.Where(row => row.Text("What") == "node").Select(row => row.Text("Source") ?? string.Empty).Where(name => name.Contains(' ')).OrderByDescending(name => name.Length).ThenBy(name => name, StringComparer.Ordinal).FirstOrDefault();
+
+    public static Call FindNamed(string name) => new(NodeMaking.LineageFunctionName, new JsonObject { ["userId"] = UserId, [NodeMaking.WordField] = name });
+
+    public static (Outcome Outcome, string Detail) JudgeFound(int status, string body, string name)
+    {
+        var verdict = Judge(status, body);
+        if (verdict.Outcome != Outcome.Answered)
+            return verdict;
+        var node = (OutputOf(body)?["bronze"] as JsonArray)?.FirstOrDefault(each => each?["word"]?.ToString() == name);
+        return node?["said"]?.ToString() is { Length: > 0 }
+            ? (Outcome.Answered, $"\"{name}\" read back as the prompt named it, in {(node["chunks"] as JsonArray)?.Count ?? 0} memories")
+            : (Outcome.Failed, $"200, without \"{name}\", which the prompt named: {OneLine(OutputOf(body)?.ToString())}");
+    }
+
     // What the copy's own turns have had turned down, by how: said and not judged, since a real model decides it.
     public static string TurnedDownHereQuery { get; } = $"{EveTables.SilverQuarantine} | where UserId == {KustoText.Quote(UserId)} and {TurnedDownLines.BySilver} | summarize Lines = count() by How = tostring(split(Reason, ':')[0]) | order by How asc";
 

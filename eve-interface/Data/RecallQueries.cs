@@ -12,13 +12,13 @@ public static class RecallQueries
 
     private static string Real(double? value) => value is double known ? $"real({known.ToString("R", Invariant)})" : "real(-1.0)";
 
-    // The bar and the cap, and whether recall goes through nodes and how close one must come.
+    // The bar and the cap, whether recall goes through nodes, how close one must come and whose names the Bronze ones are.
     public static string Settings(RecallOverrides? overrides)
         => string.Join("\n",
             $"let similarity = {Real(overrides?.Similarity)};",
             $"let packedTurns = {(overrides?.PackedTurns ?? 0).ToString(Invariant)};",
             PackFunction.SettingsKql,
-            $"print Bar = SimilarityBar, Cap = PackedTurnCap, ThroughNodes = {Live(RecallRankSetting.ThroughNodes)}, NodeScore = {Live(RecallRankSetting.NodeScore)}");
+            $"print Bar = SimilarityBar, Cap = PackedTurnCap, ThroughNodes = {Live(RecallRankSetting.ThroughNodes)}, NodeScore = {Live(RecallRankSetting.NodeScore)}, ByPrompt = {Live(RecallRankSetting.BronzeNodesFromPrompt)}");
 
     private static string Live(RecallRankSetting setting) => $"coalesce({RecallSetting.LiveThresholdKql(setting.HeuristicId)}, {setting.Default.ToString("0.0###", Invariant)})";
 

@@ -427,6 +427,8 @@ public sealed class TranscribeFunctionTests
         Assert.Equal(asks > 0 ? [things.Count + Rows(maas.Data.SendEvent.BronzeEdgeKind).Count + steps.Count] : Array.Empty<int>(), batches);
         var line = Rows(maas.Data.SendEvent.LogKind).SingleOrDefault(row => Text(row, "Message").StartsWith("Named ", StringComparison.Ordinal));
         Assert.Equal(level, line is null ? "" : Text(line, "Level"));
+        // Each name is given the vector recall will find it by, whoever reads the rows today.
+        Assert.Equal(how is "on" or "both" ? ["alex", "biscuit"] : [], Rows(maas.Data.SendEvent.EntityVectorKind).Select(row => Text(row, "Entity")).Order(StringComparer.Ordinal));
         if (how == "on")
             Assert.Matches(@"^Named 2 things and 1 joins in \d+ ms, 1 joins dropped, 1 things in no memory, prompts Bronze Node 2$", Text(line!, "Message"));
     }
