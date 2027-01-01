@@ -274,6 +274,8 @@ public sealed class TranscribeFunctionTests
             await entryPoints.EmbedTurnsAsync([Encoding.UTF8.GetString(TranscribeEntryPoints.PromptRecordBytes(opened!, "u1", said, "claude", DateTimeOffset.UtcNow))], CancellationToken.None);
         Assert.DoesNotContain(sent, record => record["RecordKind"]!.GetValue<string>() is maas.Data.SendEvent.BronzeLandedKind or TranscribeTurn.TranscriptKind);
 
+        // A writing is numbered by its millisecond, and an answer is never given in the one its prompt was said in.
+        SpinWait.SpinUntil(() => maas.Data.Chunks.WriteAt(DateTimeOffset.UtcNow) > opened!.Prompt.Write);
         await entryPoints.SendEventAsync(new JsonObject { ["prompt"] = said, ["response"] = "Happy birthday to Biscuit.", ["pasted"] = how == "pasted" ? "a guest list" : "", ["kind"] = "transcript" }, "claude", "u1", CancellationToken.None);
         await entryPoints.EmbedTurnsAsync([sent[^1].ToJsonString()], CancellationToken.None);
 
@@ -290,7 +292,8 @@ public sealed class TranscribeFunctionTests
         Assert.Equal(["C1:UserSummary", "C2:EveSummary"], landed["Bronze"]!.AsArray().Select(chunk => $"{chunk!["Label"]}:{chunk["Key"]!.GetValue<string>().Split('|')[1]}"));
 
         // The steps of both halves are one making, numbered on, since a step is known by when it was made and its place.
-        var steps = sent.Where(record => record["RecordKind"]!.GetValue<string>() == maas.Data.SendEvent.PromptStepKind).GroupBy(step => step["Made"]!.GetValue<string>()).OrderBy(making => making.Key, StringComparer.Ordinal).Last().ToList();
+        // Read as times, not text: JSON drops a time's trailing zeros, so 05.9Z would stand after 05.93Z.
+        var steps = sent.Where(record => record["RecordKind"]!.GetValue<string>() == maas.Data.SendEvent.PromptStepKind).GroupBy(step => step["Made"]!.GetValue<DateTime>()).OrderBy(making => making.Key).Last().ToList();
         Assert.Equal(steps.Count, steps.Select(step => step["Step"]!.GetValue<int>()).Distinct().Count());
         Assert.Contains(steps, step => step["After"]!.GetValue<string>().Contains("nine", StringComparison.Ordinal));
         Assert.Contains(steps, step => step["After"]!.GetValue<string>().Contains("wishes", StringComparison.Ordinal));
