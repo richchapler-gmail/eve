@@ -433,13 +433,14 @@ public sealed class OperationalTools
         }
         var notFiled = new Dictionary<string, string>(StringComparer.Ordinal);
         string failure = string.Empty;
+        long write = Chunks.WriteAt(_now());
         foreach (var turn in marked)
             if (failure.Length > 0)
                 notFiled[turn[0].TranscriptId] = "not sent, since the send before it failed";
             else
                 try
                 {
-                    if (!await _sendWhole(turn.Select(row => SendEvent.Encode(row, SendEvent.ChunkKind)).ToList(), cancellationToken).ConfigureAwait(false))
+                    if (!await _sendWhole(turn.Select(row => SendEvent.Encode(row with { Write = write }, SendEvent.ChunkKind)).ToList(), cancellationToken).ConfigureAwait(false))
                         notFiled[turn[0].TranscriptId] = "too large to be written in one piece, so none of it was sent";
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)

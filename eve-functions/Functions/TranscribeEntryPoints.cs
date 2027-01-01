@@ -468,6 +468,7 @@ public sealed class TranscribeEntryPoints
         var clock = Stopwatch.StartNew();
         string turnId = JsonKinds.StringOrNull(row["TranscriptId"]) ?? string.Empty;
         string userId = JsonKinds.StringOrNull(row["UserId"]) ?? string.Empty;
+        long write = Chunks.WriteAt(DateTimeOffset.UtcNow);
         // A chunk is dated when it was said, not when it was summarized, so a chunk's history reads in the order it was told.
         var said = SaidAt(row);
         // A saying of a call reaches here after later turns may have been refined, and Re-Chunk reads on from the newest date it has read, so its chunks
@@ -518,6 +519,7 @@ public sealed class TranscribeEntryPoints
         }
         var (summaryChunks, restateError) = await restated.ConfigureAwait(false);
         chunks.AddRange(summaryChunks);
+        chunks = chunks.Select(chunk => chunk with { Write = write }).ToList();
         if (restateError.Length > 0)
             columns.Add(("TurnSummaryError", restateError));
         return (columns, chunks, clock.ElapsedMilliseconds, PromptTable.ChunkedBy(chunkPrompts[0]) + (chunkPrompts.Count > 1 ? $", then {PromptTable.Used(chunkPrompts.Skip(1).ToList())}" : string.Empty), sides.SelectMany(side => side.Steps).ToList());

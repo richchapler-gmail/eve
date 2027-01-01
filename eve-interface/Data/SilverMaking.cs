@@ -305,7 +305,7 @@ public static class SilverMaking
     // Each side's Bronze from those turns, its last writing alone, under a label of its own; a whole turn's summary only says both sides again.
     public static string BronzeQuery(string userId, IReadOnlyList<string> turns)
         => Chunks.LatestWrite($"{EveTables.Chunks} | where UserId == {KustoText.Quote(userId)} and TranscriptId in ({List(turns)}) and Author in ('{TranscriptLanes.UserSummaryAuthor}', '{TranscriptLanes.EveSummaryAuthor}') and isnotempty(Chunk) and {ChunkKinds.Meant("Kind")}"
-                + " | project TranscriptId, Author, Position, Chunk, Written = ingestion_time()")
+                + " | project TranscriptId, Author, Position, Chunk, Write, Written = ingestion_time()")
             + " | summarize arg_max(Written, Chunk) by TranscriptId, Author, Position"
             + " | project TranscriptId, Author, Position, Chunk | order by TranscriptId asc, Author desc, Position asc";
 

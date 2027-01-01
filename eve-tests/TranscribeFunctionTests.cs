@@ -453,6 +453,26 @@ public sealed class TranscribeFunctionTests
         Assert.NotEmpty(fact["Embedding"]!.AsArray());
     }
 
+    // Recall keeps a turn's highest Write, so every row of one writing says the same number and the same turn written again says a higher one.
+    [Fact]
+    public async Task Every_chunk_of_one_writing_carries_its_number_and_the_next_writing_a_higher_one()
+    {
+        var host = Host(summarize: (_, text, _) => Task.FromResult(("a fact\nanother fact", string.Empty)), restate: (_, _, _) => Task.FromResult(("a turn", string.Empty)));
+        async Task<long[]> WriteAsync()
+        {
+            int before = host.Sent.Count;
+            await host.EntryPoints.EmbedTurnAsync(new JsonObject { ["prompt"] = "who is my father", ["response"] = "Harold." }, "claude", CancellationToken.None);
+            return host.Sent.Skip(before).Select(sent => JsonNode.Parse(sent)!).Where(sent => sent["RecordKind"]?.GetValue<string>() == maas.Data.SendEvent.ChunkKind).Select(sent => sent["Write"]!.GetValue<long>()).ToArray();
+        }
+
+        var first = await WriteAsync();
+        await Task.Delay(5);
+        var second = await WriteAsync();
+
+        Assert.Equal(5, first.Length);
+        Assert.True(first.Distinct().Count() == 1 && second.Distinct().Count() == 1 && first[0] > 0 && second[0] > first[0], $"{string.Join(",", first)} then {string.Join(",", second)}");
+    }
+
     // A memory that could not be made is asked for once more where that may help, and said at ERROR where it still fails, since the turn itself answers
     // ok; joined to fnGenerate over a scripted Anthropic, so the drill is the failure it is for.
     [Theory]
