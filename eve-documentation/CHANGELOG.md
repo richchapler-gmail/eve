@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2027-01-01 · Build 1.2027.101.800 · Memory: Thumbs Down, First Piece
+### 2027-01-01 · Build 1.2027.101.804 · Memory: Thumbs Down, First Piece
 
 Queue item q-980d255039, the first of three pieces: the thumb itself, with no page to press it on yet. A memory the person says is wrong can be turned down by its words, with set_memory_thumb, and is never used again until the thumb is taken back.
 It takes the whole line. The memory pressed goes, and so does every one on the same Bronze lines that says the same, whatever its tier: 0.85 or closer in meaning, and the one line a memory stands on alone however it is worded. A Gold made of several keeps its others. Nothing is deleted: each is a row of SilverQuarantine with a reason that opens "turned down by hand", its tier, and what the person said of it.
