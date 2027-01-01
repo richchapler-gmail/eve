@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-31 · Build 1.2026.1231.1803 · Testing: Lamp And Ship Together
+### 2026-12-31 · Build 1.2026.1231.1809 · Testing: Lamp And Ship Together
 
 Queue item q-edbef7d3c9, with q-0b3f37afea's three points. Every try tells a test copy that the lamp aboard a made-up ship is amber and later asks for its color. The model that writes a memory sometimes cuts that into two, one with the ship and one with the lamp, and neither answers the question. Finished changes that touched neither memories nor recall were turned back by it seven times.
 The try took a chunk that named the ship for the whole fact, so a cut one was never told again. Now it counts as written down only when one chunk holds both the ship and the lamp's color, by the same rule that judges whether it was remembered, and a cut fact is told once more as a lost one always was. Cut both times, the try still fails.
