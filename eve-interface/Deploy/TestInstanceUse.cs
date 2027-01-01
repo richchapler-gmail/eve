@@ -495,7 +495,7 @@ public static class TestInstanceUse
     private static string PretendTurnedDown(string on) => $"""
         let Transcripts = datatable(UserId:string, Payload:dynamic, TranscriptId:string, Role:string, Answered:bool)['u1', dynamic(null), 't1', 'Exchange', true];
         let Nodes = datatable(NodeId:string, TranscriptId:string, Author:string, Created:datetime)['jest', 't1', 'User', datetime(2026-12-01), 'boat', 't1', 'User', datetime(2026-12-01), 'plan', 't1', 'User', datetime(2026-12-01),
-            'lake', 't1', 'User', datetime(2026-12-01), 'kite', 't1', 'User', datetime(2026-12-01), 'unsaid', 't1', 'User', datetime(2026-12-01)];
+            'lake', 't1', 'User', datetime(2026-12-01), 'kite', 't1', 'User', datetime(2026-12-01), 'unsaid', 't1', 'User', datetime(2026-12-01), 'coin', 't1', 'User', datetime(2026-12-01)];
         let Edges = datatable(SourceId:string, TargetId:string, Type:string, TranscriptId:string, Author:string, Created:datetime)['jest', 'boat', 'on', 't1', 'User', datetime(2026-12-01), 'boat', 'plan', 'on', 't1', 'User', datetime(2026-12-01), 'boat', 'lake', 'on', 't1', 'User', datetime(2026-12-01)];
         let NodeVerdicts = datatable(UserId:string, NodeId:string, TranscriptId:string, IsThing:bool, Judged:datetime)[];
         let SilverNodes = datatable(UserId:string, SilverNodeId:string, Words:string, BronzeNodeIds:dynamic, IsCurrent:bool, Made:datetime, ChunkIds:dynamic)[];
@@ -505,10 +505,12 @@ public static class TestInstanceUse
         let EntityVectors = datatable(Entity:string, Embedding:dynamic, Created:datetime)[];
         let Chunks = datatable(UserId:string, TranscriptId:string, Author:string, Position:int, Kind:string, Chunk:string, Created:datetime, Write:long)['u1', 't1', 'UserSummary', 0, 'fact', 'dropped: a jest about a boat', datetime(2026-12-01), 2, 'u1', 't1', 'UserSummary', 1, 'fact', 'stands: a boat', datetime(2026-12-01), 2,
             'u1', 't1', 'UserSummary', 2, 'fact', 'refused: a plan', datetime(2026-12-01), 2, 'u1', 't1', 'UserSummary', 3, 'fact', 'let back: a lake', datetime(2026-12-01), 2, 'u1', 't1', 'UserSummary', 4, 'fact', 'chunked again: a kite', datetime(2026-12-01), 2,
-            'u1', 't1', 'UserSummary', 5, 'fact', 'written over: a boat', datetime(2026-12-01), 1, 'u1', 't1', 'EveSummary', 1, 'fact', 'hours later: a boat', datetime(2026-12-01T05:00:00), 2] | extend Embedding = dynamic([1.0, 0.0]);
+            'u1', 't1', 'UserSummary', 5, 'fact', 'written over: a boat', datetime(2026-12-01), 1, 'u1', 't1', 'UserSummary', 6, 'fact', 'by hand: a boat and a coin', datetime(2026-12-01), 2, 'u1', 't1', 'UserSummary', 7, 'fact', 'by hand and back: a boat', datetime(2026-12-01), 2, 'u1', 't1', 'EveSummary', 1, 'fact', 'hours later: a boat', datetime(2026-12-01T05:00:00), 2] | extend Embedding = dynamic([1.0, 0.0]);
         let SilverQuarantine = datatable(UserId:string, BronzeKeys:dynamic, Chunk:string, Reason:string, Rechunked:datetime)['u1', dynamic(['t1|UserSummary|0']), 'dropped: a jest about a boat', '{TurnedDownLines.Dropped}: joke', datetime(2026-12-02),
             'u1', dynamic(['t1|UserSummary|2']), 'refused: a plan', '{TurnedDownLines.Refused}: no day', datetime(2026-12-02), 'u1', dynamic(['t1|UserSummary|3']), 'let back: a lake', '{TurnedDownLines.Dropped}: joke', datetime(2026-12-02),
-            'u1', dynamic(['t1|UserSummary|3']), 'let back: a lake', '{TurnedDownLines.Stands}', datetime(2026-12-03), 'u1', dynamic(['t1|UserSummary|4']), 'its older words: a kite', '{TurnedDownLines.Dropped}: joke', datetime(2026-12-02)];
+            'u1', dynamic(['t1|UserSummary|3']), 'let back: a lake', '{TurnedDownLines.Stands}', datetime(2026-12-03), 'u1', dynamic(['t1|UserSummary|4']), 'its older words: a kite', '{TurnedDownLines.Dropped}: joke', datetime(2026-12-02),
+            'u1', dynamic(['t1|UserSummary|6']), 'by hand: a boat and a coin', '{MemoryThumbs.Down}, {ChunkTiers.Bronze}: nonsense', datetime(2026-12-02), 'u1', dynamic(['t1|UserSummary|6']), 'by hand: a boat and a coin', '{TurnedDownLines.Stands}', datetime(2026-12-03),
+            'u1', dynamic(['t1|UserSummary|7']), 'by hand and back: a boat', '{MemoryThumbs.Down}, {ChunkTiers.Bronze}', datetime(2026-12-02), 'u1', dynamic(['t1|UserSummary|7']), 'by hand and back: a boat', '{MemoryThumbs.Back}, {ChunkTiers.Bronze}', datetime(2026-12-03)];
         let Heuristics = datatable(Id:string, Threshold:real, Retired:bool, Timestamp:datetime)['{RecallRankSetting.DroppedLeftOut.HeuristicId}', 1.0, false, datetime(2026-12-01), '{on}', 0.0, false, datetime(2026-12-02), '{on}', 1.0, false, datetime(2026-12-03),
             '{RecallRankSetting.DroppedLeftOut.HeuristicId}', {(on == RecallRankSetting.DroppedLeftOut.HeuristicId ? "1.0" : "0.0")}, false, datetime(2026-12-04)];
 
@@ -533,16 +535,16 @@ public static class TestInstanceUse
     }
 
     // What the copy's own turns have had turned down, by how: said and not judged, since a real model decides it.
-    public static string TurnedDownHereQuery { get; } = $"{EveTables.SilverQuarantine} | where UserId == {KustoText.Quote(UserId)} and not({TurnedDownLines.NotOurs}) | summarize Lines = count() by How = tostring(split(Reason, ':')[0]) | order by How asc";
+    public static string TurnedDownHereQuery { get; } = $"{EveTables.SilverQuarantine} | where UserId == {KustoText.Quote(UserId)} and {TurnedDownLines.BySilver} | summarize Lines = count() by How = tostring(split(Reason, ':')[0]) | order by How asc";
 
     public static (Outcome Outcome, string Detail) JudgeTurnedDown(IReadOnlyList<string> lines, IReadOnlyList<KustoRow> here)
     {
-        const string rest = "chunked again+dropped+let back+refused+stands", dropped = "chunked again+let back+refused+stands", refused = "chunked again+dropped+let back+stands";
+        const string rest = "by hand and back+chunked again+dropped+let back+refused+stands", dropped = "by hand and back+chunked again+let back+refused+stands", refused = "by hand and back+chunked again+dropped+let back+stands";
         // An answer is none of the person's words, so the graph leads to none of it and recall over every memory holds it.
         static string Later(string lines) => string.Join("+", lines.Split('+').Append("hours later").Order(StringComparer.Ordinal));
         string[] right = [$"{RecallRankSetting.DroppedLeftOut.HeuristicId}: boat+kite+lake+plan+unsaid, boat>lake+boat>plan, {dropped}, {Later(dropped)}",
             $"{RecallRankSetting.RefusedLeftOut.HeuristicId}: boat+jest+kite+lake+unsaid, boat>lake+jest>boat, {refused}, {Later(refused)}", $"neither: boat+jest+kite+lake+plan+unsaid, boat>lake+boat>plan+jest>boat, {rest}, {Later(rest)}"];
-        return lines.SequenceEqual(right) ? (Outcome.Answered, "a line silver dropped and one it refused left out of recall and the graph, each by its own switch and with the words nothing else says; one let back, one chunked again, an answer that landed hours after its prompt and the rest stay, and a writing written over is gone. " + (here.Count == 0 ? "No line of the copy's own turns is turned down yet" : $"Of the copy's own turns: {string.Join(", ", here.Select(row => $"{row.Text("How")} {row.Text("Lines")}"))}"))
+        return lines.SequenceEqual(right) ? (Outcome.Answered, "a line silver dropped and one it refused left out of recall and the graph, each by its own switch and with the words nothing else says, and one turned down by hand whatever the switches and silver say; one let back, one chunked again, an answer that landed hours after its prompt and the rest stay, and a writing written over is gone. " + (here.Count == 0 ? "No line of the copy's own turns is turned down yet" : $"Of the copy's own turns: {string.Join(", ", here.Select(row => $"{row.Text("How")} {row.Text("Lines")}"))}"))
             : (Outcome.Failed, $"what silver turned down was left out wrong: {string.Join(" / ", lines.Except(right))}");
     }
 
@@ -846,6 +848,7 @@ public static class TestInstanceUse
             'u1', 's8', '', 'what eve said', 'fact', dynamic(['t10|EveSummary|0']), dynamic(['t10']), datetime(2026-12-02), true, datetime(2026-12-02),
             'u1', 's9', '', 'what both said', 'fact', dynamic(['t10|UserSummary|0', 't10|EveSummary|0']), dynamic(['t10']), datetime(2026-12-02), true, datetime(2026-12-02),
             'u1', 's10', '', 'looked back from twice', 'fact', dynamic(['b10']), dynamic(['t10']), datetime(2026-12-02), true, datetime(2026-12-02),
+            'u1', 's11', '', 'turned down by its person', 'fact', dynamic(['b11']), dynamic(['t11']), datetime(2026-12-02), true, datetime(2026-12-02),
             'u2', 's7', '', 'somebody else', 'fact', dynamic(['b7']), dynamic(['t7']), datetime(2026-12-02), true, datetime(2026-12-02)];
         let GoldChunks = datatable(UserId:string, Subject:string, Chunk:string, Kind:string, FirstSaid:datetime, LastSaid:datetime, TranscriptIds:dynamic, ChunkKeys:dynamic, Distilled:datetime, SilverIds:dynamic, GoldId:string, GoldIds:dynamic, IsCurrent:bool, Topic:string)[
             'u1', '', 'first version', 'fact', datetime(2026-12-01), datetime(2026-12-02), dynamic(['t2']), dynamic(['b2']), datetime(2026-12-04), dynamic(['s2']), 'g1', dynamic([]), true, '',
@@ -860,6 +863,8 @@ public static class TestInstanceUse
             'u1', 'rex', 'called rex before', 'fact', datetime(2026-12-01), datetime(2026-12-01), dynamic(['t9']), dynamic(['b9']), datetime(2026-12-01), dynamic([]), 'g4', dynamic([]), true, 'looks',
             'u1', 'Rex', 'called Rex now', 'fact', datetime(2026-12-01), datetime(2026-12-01), dynamic(['t9']), dynamic(['b9']), datetime(2026-12-02), dynamic([]), 'g4', dynamic([]), true, 'looks',
             'u1', 'Rex', 'a Gold of what eve said', 'fact', datetime(2026-12-01), datetime(2026-12-01), dynamic(['t9']), dynamic(['t9|EveSummary|0']), datetime(2026-12-02), dynamic([]), 'g5', dynamic([]), true, 'looks'];
+        let SilverQuarantine = datatable(UserId:string, BronzeKeys:dynamic, Chunk:string, Reason:string, Rechunked:datetime)['u1', dynamic(['b11']), 'turned down by its person', '{MemoryThumbs.Down}, {ChunkTiers.Silver}', datetime(2026-12-03),
+            'u2', dynamic(['b2']), 'second version', '{MemoryThumbs.Down}, {ChunkTiers.Gold}', datetime(2026-12-06)];
         let GoldComparisons = datatable(UserId:string, MemoryId:string, NearIds:dynamic, GoldId:string, Compared:datetime)[
             'u1', 's1', dynamic(['s3', 's4']), '', datetime(2026-12-11), 'u1', 's6', dynamic(['s1']), 'gone', datetime(2026-12-11),
             'u1', 's10', dynamic(['s1']), '', datetime(2026-12-11), 'u1', 's10', dynamic(['s1']), '', datetime(2026-12-12)];

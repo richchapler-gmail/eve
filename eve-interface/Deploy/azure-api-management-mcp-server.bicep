@@ -1128,6 +1128,19 @@ module toolGetNodeLineage 'azure-api-management-tool-get-node-lineage.bicep' = {
   ]
 }
 
+module toolSetMemoryThumb 'azure-api-management-tool-set-memory-thumb.bicep' = {
+  name: '${namePrefix}-mcp-tool-set-memory-thumb'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    schemaOperational
+    toolGetNodeLineage
+  ]
+}
+
 module toolSetContest 'azure-api-management-tool-set-contest.bicep' = {
   name: '${namePrefix}-mcp-tool-set-contest'
   params: {
@@ -1640,6 +1653,7 @@ module policyMcpServer 'azure-api-management-policy-mcp-server.bicep' = {
     toolMakeSilverNodes
     toolMakeGoldNodes
     toolGetNodeLineage
+    toolSetMemoryThumb
     toolSetContest
     toolAddQuestionSetVersion
     toolGetDecisions

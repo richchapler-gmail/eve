@@ -416,6 +416,40 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
             }
           }
+          SetMemoryThumbRequest: {
+            type: 'object'
+            properties: {
+              memory: {
+                type: 'string'
+                description: 'The memory\'s words exactly as they were shown, without its number, kind or stamp; one shown cut short ends in …'
+              }
+              thumb: {
+                type: 'string'
+                enum: [
+                  'down'
+                  'none'
+                ]
+                description: 'down to turn it down, none to take the thumb back.'
+              }
+              tier: {
+                type: 'string'
+                enum: [
+                  'Bronze'
+                  'Silver'
+                  'Gold'
+                ]
+                description: 'The tier it was shown in; any when left out.'
+              }
+              why: {
+                type: 'string'
+                description: 'What the person said is wrong with it, in their words; left out when they gave no reason.'
+              }
+            }
+            required: [
+              'memory'
+              'thumb'
+            ]
+          }
           GetLogsRequest: {
             type: 'object'
             properties: {

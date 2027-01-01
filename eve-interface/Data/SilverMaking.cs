@@ -311,6 +311,8 @@ public static class SilverMaking
         => Chunks.LatestWrite($"{EveTables.Chunks} | where UserId == {KustoText.Quote(userId)} and TranscriptId in ({List(turns)}) and Author in ('{TranscriptLanes.UserSummaryAuthor}', '{TranscriptLanes.EveSummaryAuthor}') and isnotempty(Chunk) and {ChunkKinds.Meant("Kind")}"
                 + " | project UserId, TranscriptId, Author, Position, Chunk, Write, Written = ingestion_time()")
             + " | summarize arg_max(Written, Chunk) by TranscriptId, Author, Position"
+            // A line the person turned down makes no Silver again.
+            + $" | extend Key = strcat(TranscriptId, '|', Author, '|', tostring(Position)), ChunkText = trim(@'\\s+', Chunk) | join kind=leftanti ({MemoryThumbs.InForce(userId)}) on Key, ChunkText"
             + " | project TranscriptId, Author, Position, Chunk | order by TranscriptId asc, Author desc, Position asc";
 
     public static IReadOnlyList<Bronze> BronzeOf(IReadOnlyList<KustoRow> rows)

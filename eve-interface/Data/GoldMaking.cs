@@ -223,6 +223,8 @@ public static class GoldMaking
             + $"let Held = materialize(union ({ChunkRechunking.CurrentRows} | where UserId == {KustoText.Quote(userId)} and isnotempty(Chunk) | join kind=leftouter Behind on SilverId | where isnull(MarriedAt) or Rechunked > MarriedAt\n"
             + $"    | project Tier = '{Silver}', MemoryId = SilverId, Chunk, Kind, FirstSaid = ValidFrom, LastSaid = ValidFrom, BronzeKeys, TranscriptIds, SilverIds = dynamic([]), GoldIds = dynamic([]), Married = false, Who = {ChunkTiers.KeysWho("BronzeKeys")}, Subject = '', Topic = '', Made = Rechunked),\n"
             + $"  (Golds | project Tier = '{Gold}', MemoryId = GoldId, Chunk, Kind, FirstSaid, LastSaid, BronzeKeys = ChunkKeys, TranscriptIds, SilverIds, GoldIds, Married, Who = {ChunkTiers.KeysWho("ChunkKeys")}, Subject, Topic, Made = Distilled)\n"
+            // One the person turned down is joined to nothing and made into nothing.
+            + $"  | extend Key = '', ChunkText = trim(@'\\s+', Chunk) | join kind=leftanti ({MemoryThumbs.InForce(userId)}) on Key, ChunkText | project-away Key, ChunkText\n"
             + $"  | where Who != 'both' | extend Entity = {MemoryVectors.Text("Chunk")});";
 
     // What a memory was compared with, when neither was written again since. A look back whose Gold is gone, by an erase, counts for nothing, so what it joined can be joined again.

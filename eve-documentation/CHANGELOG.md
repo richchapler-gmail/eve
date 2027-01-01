@@ -2,6 +2,15 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2027-01-01 · Build 1.2027.101.800 · Memory: Thumbs Down, First Piece
+
+Queue item q-980d255039, the first of three pieces: the thumb itself, with no page to press it on yet. A memory the person says is wrong can be turned down by its words, with set_memory_thumb, and is never used again until the thumb is taken back.
+It takes the whole line. The memory pressed goes, and so does every one on the same Bronze lines that says the same, whatever its tier: 0.85 or closer in meaning, and the one line a memory stands on alone however it is worded. A Gold made of several keeps its others. Nothing is deleted: each is a row of SilverQuarantine with a reason that opens "turned down by hand", its tier, and what the person said of it.
+Left out from about half a minute later: recall through nodes, in every tier; the graph's words that only such a line says; the Silver and Gold that Gold is made from; and the lines a turn's Silver is made from, if it is made again. Silver and Gold are known by their words, so the same words made again under another id stay out too. Silver's own turning down keeps its two switches; the person's word goes by none, and no later reading of silver's undoes it.
+Not here: the thumb on each memory, the list called Butterflies, a thumb on a node, and handing the cases to the prompts that made them. Recall over every memory, which the live eve does not use, leaves out the Bronze alone. A line that was hidden behind a Silver now turned down, and says something else, comes back only when Silver is made of it again.
+Diagram check: no box touched; the Recall Rule Set does not draw what a person turns down.
+Substrate: Azure one tool and its operation; Data Explorer unchanged, no table and no column; code about 190 lines more, which buys the owner's own say over a memory; tests 6 cases more, and the try's made-up turn has a line turned down by hand, one let back, and a Silver that Gold must not take.
+
 ### 2027-01-01 · Build 1.2027.101.734 · Memory: Gold Takes Silver
 
 Queue item q-64f17080c0. Table, chunks, nodes and bronze were each matched twice for one prompt, once as Gold and once as the Silver that Gold was made from. Where Gold holds a Silver node, the Gold alone is matched now, and is as close as the closest word it goes by, its Silver's among them: a Gold named otherwise is found by what it was called before. Silver no Gold holds is matched as it was.

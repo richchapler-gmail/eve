@@ -610,6 +610,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\NodeRecall.cs" Link="Graph\NodeRecall.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\SilverMaking.cs" Link="Graph\SilverMaking.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\TurnedDownLines.cs" Link="Graph\TurnedDownLines.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\MemoryThumbs.cs" Link="Graph\MemoryThumbs.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\GoldMaking.cs" Link="Graph\GoldMaking.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\BronzeSteps.cs" Link="Graph\BronzeSteps.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\KeptJokes.cs" Link="Graph\KeptJokes.cs" />
