@@ -11,7 +11,8 @@ The list of prompts kept before their answers holds a hash keyed by the secret t
 The last making of a turn is told by whose turn it is as well as by its id. That changes no row today.
 Not here: a making too large for one batch that fails halfway still hides the one before, and says so in Logs as an error. A count of rows would mend it, and recall through nodes has no room for one.
 Diagram check: Bronze Chunk, embed_turn and follow_bronze do what the drawing says of them; it names neither the list, the batch nor the mark, and is unchanged.
-Substrate: Azure unchanged; Data Explorer unchanged but for the columns of five queries; code about 120 lines more; tests 4 cases more and three widened, and the try asks a real cluster which of nine made-up turns have no Silver yet.
+Substrate: Azure unchanged; Data Explorer unchanged but for the columns of five queries; code about 120 lines more; tests 4 cases more and three widened, and the try asks a real cluster which of eight made-up turns have no Silver yet.
+
 ### 2027-01-01 · Build 1.2027.101.606 · Testing: Order Read As Time
 
 Queue item q-a55d5dabd6. Main's build of 1.2027.101.541 failed one test of 5,427, the one for a prompt kept before its answer, which had passed on its own branch. The code it tests is right. The test found the newest making by sorting times as text, and JSON drops a time's trailing zeros, so 05.9Z stood after 05.93Z and the older making was taken for the newest. It reads them as times now, and waits for the next millisecond before the answer, since a writing is numbered by its millisecond.
