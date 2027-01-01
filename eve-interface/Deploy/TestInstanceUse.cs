@@ -818,9 +818,11 @@ public static class TestInstanceUse
     public static string KnownSilverQuery(DateTimeOffset now)
         => KnownSilver.Query(UserId, Enumerable.Range(1, 2).Select(position => new ChunkRechunking.Bronze("none", TranscriptLanes.UserSummaryAuthor, position, ChunkKinds.Fact, TrueSayings[^1], now.UtcDateTime, [])).ToList());
 
-    // Null while sayings are still to land; otherwise whether each reads back once, in order, with its own answer and time.
-    public static (Outcome Outcome, string Detail)? JudgeCallRead(IReadOnlyList<KustoRow> rows, IReadOnlyList<DateTimeOffset> times)
+    // Null while sayings are still to land; otherwise whether each reads back once, in order, with its own answer and time. The call is stamped back in time, so what
+    // another check told within its minute stands among its rows and is passed over.
+    public static (Outcome Outcome, string Detail)? JudgeCallRead(IReadOnlyList<KustoRow> read, IReadOnlyList<DateTimeOffset> times)
     {
+        var rows = read.Where(row => CallSayings.Any(saying => saying.Prompt == row.Text("Prompt"))).ToList();
         if (rows.Count < CallSayings.Count)
             return null;
         bool same = rows.Count == CallSayings.Count && rows.Select((row, index) => row.Time("Timestamp") == times[index]

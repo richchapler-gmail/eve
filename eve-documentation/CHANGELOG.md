@@ -2,6 +2,15 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2027-01-01 · Build 1.2027.101.243 · Deploy: Parrot And Call Apart
+
+Queue items q-a0ad3c9d54 and q-edf52fe1c7. A try sends the test copy a made-up spoken call stamped 100, 80 and 60 seconds back, and reads it by those times. The parrot another check tells it of is stamped as it is sent, so once 60 seconds stood between the two it was among the call's rows and was taken for its last saying. Five tries passed with 31 to 53 seconds between them; build 1.2027.101.218, words alone, failed with 62. What stands between is mostly a model's time, so it would have come again.
+JudgeCallRead now passes over a row that is no saying of the call. One that lands twice or out of order still fails, and one still to land is still waited for.
+eve-interface/README.md and README.md say what Logs shows with Deploy pressed: the newest runs of today, then each step's latest outcome, failures first.
+It stands on build 1.2027.101.218, approved and still being tried, and carries it in.
+Diagram check: no box draws what a try asks, so none was touched.
+Substrate: Azure unchanged; Data Explorer unchanged; code 2 lines more; tests 1 case fuller, none added.
+
 ### 2027-01-01 · Build 1.2027.101.218 · Documentation: New Year's Mends
 
 Queue item q-fb1afe7adb, found by the Nightly Round. Words and comments only; nothing runs differently.

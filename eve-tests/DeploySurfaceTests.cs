@@ -949,6 +949,13 @@ public class DeploySurfaceTests
         Assert.Equal(TestInstanceUse.Outcome.Answered, TestInstanceUse.JudgeCallRead(rows, times)!.Value.Outcome);
         Assert.Null(TestInstanceUse.JudgeCallRead(rows.Take(2).ToList(), times));
         Assert.Equal(TestInstanceUse.Outcome.Failed, TestInstanceUse.JudgeCallRead([rows[1], rows[0], rows[2]], times)!.Value.Outcome);
+        Assert.Equal(TestInstanceUse.Outcome.Failed, TestInstanceUse.JudgeCallRead([rows[0], rows[0], rows[1], rows[2]], times)!.Value.Outcome);
+
+        // Another check's turn, told within the call's own minute, is no saying of the call, landed before its last one or after.
+        var other = maas.Data.KustoTable.Read(RoutedKustoScript.Frames(["Timestamp", "Prompt", "Response"],
+            [new System.Text.Json.Nodes.JsonNode?[] { times[1].AddSeconds(17.5).ToString("O"), TestInstanceUse.Joke().Body["prompt"]!.GetValue<string>(), "Happy birthday." }]))[0];
+        Assert.Null(TestInstanceUse.JudgeCallRead([rows[0], rows[1], other], times));
+        Assert.Equal(TestInstanceUse.Outcome.Answered, TestInstanceUse.JudgeCallRead([rows[0], rows[1], other, rows[2]], times)!.Value.Outcome);
     }
 
     // A true thing filed as a joke is forgotten, so it fails a try; a joke filed as a fact is only said, and nothing is judged until both have landed.
