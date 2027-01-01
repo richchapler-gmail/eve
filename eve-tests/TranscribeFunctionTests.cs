@@ -1646,6 +1646,18 @@ public sealed class TranscribeFunctionTests
             Assert.Single(maas.Data.ChunkQuestions.OfAnswer(turn)).Prompt);
     }
 
+    // Eve's side sees the start of her own last answer, enough for a name, or she keeps its lines a second time; the person's "yes" may be to its last words.
+    [Fact]
+    public void Eves_side_sees_the_start_of_her_last_answer_and_the_persons_side_all_of_it()
+    {
+        string last = "The shed is green. " + new string('g', 400) + " Shall I paint it?";
+        var turn = new maas.Data.ChunkQuestions.Turn("Sam", "Yes.", "It is painted.", [new maas.Data.ChunkRechunking.PriorTurn("What about the shed?", last, DateTime.UnixEpoch)]);
+
+        Assert.Contains($"  Eve: {last}\n", maas.Data.ChunkQuestions.Restatement(turn)!.Prompt, StringComparison.Ordinal);
+        Assert.Contains($"  Eve: {last}\n", Assert.Single(maas.Data.ChunkQuestions.OfPerson(turn with { Said = "Yes, paint it on Friday." })).Prompt, StringComparison.Ordinal);
+        Assert.Contains($"  Eve: {last[..200]}...\n", Assert.Single(maas.Data.ChunkQuestions.OfAnswer(turn)).Prompt, StringComparison.Ordinal);
+    }
+
     // compare_chunking_models reads each turn's words before it, as a live turn does, or it measures something no live turn is asked.
     [Fact]
     public async Task Compare_chunking_models_asks_each_turn_with_what_was_said_before_it()
@@ -1674,15 +1686,17 @@ public sealed class TranscribeFunctionTests
     // A change to how a turn is chunked is tried here before it is live: words not saved are the ones asked, and eve's own last answer is cut from her side
     // alone, since the person's "yes" has nothing to point to without it.
     [Theory]
-    [InlineData(null, true)] // left out: as a live turn is asked
-    [InlineData(0, false)] // none of her own last answer
-    public async Task Compare_chunking_models_tries_words_not_saved_and_less_of_her_own_last_answer(int? ownWordsBefore, bool herSideSeesIt)
+    [InlineData(null, 200)] // left out: as a live turn is asked
+    [InlineData(0, 0)] // none of her own last answer
+    [InlineData(600, 400)] // more than a live turn is shown, here all of it
+    public async Task Compare_chunking_models_tries_words_not_saved_and_less_of_her_own_last_answer(int? ownWordsBefore, int herSideSees)
     {
+        string last = new('g', 400);
         static IReadOnlyList<maas.Data.KustoRow> Rows(string columns, params string[] row) => maas.Data.KustoTable.Read(RoutedKustoScript.Frames(columns.Split(' '), [row.Select(cell => (JsonNode?)cell).ToArray()]));
         var asked = new List<(string Instruction, string Prompt)>();
         var tools = new maas.Functions.OperationalTools(
             (query, _) => Task.FromResult(query.Contains("Place <= Count", StringComparison.Ordinal)
-                ? Rows("Timestamp Prompt Response", "2026-12-22T10:00:00Z", "What about the shed?", "It is still green.")
+                ? Rows("Timestamp Prompt Response", "2026-12-22T10:00:00Z", "What about the shed?", last)
                 : query.Contains("ExchangeId", StringComparison.Ordinal)
                     ? Rows("TranscriptId Timestamp Person Prompt Pasted Response ConversationId", "t-1", "2026-12-22T10:05:00Z", "Sam", "Is anything left out of the shed?", "", "Nope.", "c-1")
                     : []),
@@ -1706,8 +1720,8 @@ public sealed class TranscribeFunctionTests
         var theirs = asked.Except(hers).ToList();
         Assert.NotEmpty(hers);
         Assert.NotEmpty(theirs);
-        Assert.All(theirs, each => Assert.Contains("  Eve: It is still green.", each.Prompt, StringComparison.Ordinal));
-        Assert.All(hers, each => Assert.Equal(herSideSeesIt, each.Prompt.Contains("  Eve: It is still green.", StringComparison.Ordinal)));
+        Assert.All(theirs, each => Assert.Contains($"  Eve: {last}", each.Prompt, StringComparison.Ordinal));
+        Assert.All(hers, each => Assert.Equal(herSideSees, System.Text.RegularExpressions.Regex.Match(each.Prompt, "  Eve: (g*)").Groups[1].Length));
         Assert.All(hers, each => Assert.Contains("  Sam: What about the shed?", each.Prompt, StringComparison.Ordinal));
     }
 }

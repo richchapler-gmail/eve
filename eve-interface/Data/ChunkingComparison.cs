@@ -51,7 +51,7 @@ public static class ChunkingComparison
     {
         var asked = new ChunkQuestions.Turn(person, TranscriptPlaceholders.Prompt(turn.Prompt, turn.Pasted), turn.Response, before) 
         {
-            Instruction = instruction ?? TurnSummary.Instruction, OwnWordsBefore = Math.Clamp(ownWordsBefore ?? ChunkRechunking.MostCharactersPerTurn, 0, ChunkRechunking.MostCharactersPerTurn),
+            Instruction = instruction ?? TurnSummary.Instruction, OwnWordsBefore = Math.Clamp(ownWordsBefore ?? ChunkQuestions.MostOwnWordsBefore, 0, ChunkRechunking.MostCharactersPerTurn),
         };
         return ChunkQuestions.OfPerson(asked).Concat(ChunkQuestions.OfAnswer(asked)).ToArray();
     }
