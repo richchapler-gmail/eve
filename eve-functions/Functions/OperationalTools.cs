@@ -417,15 +417,8 @@ public sealed class OperationalTools
             return Said($"Give the memory's words, and {AnswerThumbs.Down} or {AnswerThumbs.None}; nothing is changed.");
 
         bool down = thumb == AnswerThumbs.Down;
-        IReadOnlyList<MemoryThumbs.Memory> found;
-        if (down)
-        {
-            var pressed = MemoryThumbs.Read(await _query(MemoryThumbs.PressedQuery(userId, memory, tier), cancellationToken).ConfigureAwait(false));
-            var keys = pressed.SelectMany(each => each.Keys).Distinct(StringComparer.Ordinal).ToList();
-            found = keys.Count == 0 ? pressed : MemoryThumbs.Line(pressed, MemoryThumbs.Read(await _query(MemoryThumbs.LineQuery(userId, pressed[0].Chunk, keys), cancellationToken).ConfigureAwait(false)));
-        }
-        else
-            found = MemoryThumbs.Read(await _query(MemoryThumbs.PressQuery(userId, memory), cancellationToken).ConfigureAwait(false));
+        var found = down ? await MemoryThumbs.FindAsync(csl => _query(csl, cancellationToken), userId, memory, tier).ConfigureAwait(false)
+            : MemoryThumbs.Read(await _query(MemoryThumbs.PressQuery(userId, memory), cancellationToken).ConfigureAwait(false));
         if (found.Count == 0)
             return Said(down ? "No memory of yours says those words, so nothing is changed." : "No thumb is down on a memory of those words, so nothing is changed.");
 

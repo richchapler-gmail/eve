@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2027-01-01 · Build 1.2027.101.1306 · Memory: Silver Reads Prompt's Names
+### 2027-01-01 · Build 1.2027.101.1317 · Memory: Silver Reads Prompt's Names
 
 Queue item q-9c598e00ef, step 3, the fourth of five changes. What the Bronze Node prompt names in a turn can be read now, and it is off. A new switch under Settings, Packing, Bronze Nodes From The Prompt, has Silver, recall, the graph and the lists made from it go by those names for each side of a turn the prompt has read, and by the dictionaries' words for every other. Off, every query is sent as it was, but for one more setting read with recall's others.
 Where nodes are read from is one rule, BronzeRows, which everyone who reads Nodes or Edges asks. A side's highest writing counts, a side where the prompt found nothing has no words at all, and what was denied is drawn as it was said, so "not owns" is never "owns".
@@ -12,6 +12,14 @@ Each name the prompt gives gets its vector as it lands, whether or not anything 
 Left: recall still takes a prompt's own words from the dictionaries before it looks for nodes; matching them to the names there are, and the twenty prompts set side by side, are step 4's last part. The badge on the graph is the type's with the page, change 5. A join said as a question is drawn as any other, as it is today.
 Diagram check: the Medallion lane's Nodes box says who reads the prompt's names and when; Bronze Node, Silver Node and the matching of nodes on the Recall Rule Set do what they did while the switch is off.
 Substrate: Azure unchanged, one field more on a tool; Data Explorer unchanged; code about 250 lines more, which buy one place that says where nodes come from and a way back by a switch; tests 11 cases more, and the try reads made-up turns and one of its own by the prompt's names.
+### 2027-01-01 · Build 1.2027.101.1307 · Memory: Thumb Takes Right Line
+
+Queue item q-980d255039, the mend to 1.2027.101.804's thumb before any page shows one. The first thumb a person put on a memory took that memory and a Bronze line that said something else, and missed the one that said it. A Silver knows its Bronze by its place in the turn, and the turn had been chunked again since, so another thought stood in that place.
+A thumb reads every line of the turns behind the memory now, as each was last written, and takes those that say the same wherever they stand. The one line a Silver stands on alone still goes with it however it is worded, but only where it was written before that Silver was made. A Gold takes its places from its Silver, so the Silver's time is the one asked, and a Gold pressed takes its Silver's line by the same rule.
+Words that only an older writing of a turn held are no memory any more, so a thumb on them finds nothing; before, it found whatever stood in their place.
+Found: of 48 Silver drawn from eight pages across the whole list, the places named still hold the right line in 47, and one could not be told. So it is rare, and it is a count of a sample, since no tool tells when each line was written.
+Diagram check: no box touched; the thumb has none yet.
+Substrate: Azure and Data Explorer unchanged; code about 70 lines more, most of them the made-up memories the try puts a thumb on; tests 8 cases more.
 ### 2027-01-01 · Build 1.2027.101.1250 · Testing: Wait For Lines
 
 Queue item q-14811ed904. TheSpikeLeadsAWordThroughToTheAnswer, the page test that reads the recall drawing, found 7 links and 6 lines three times today on GitHub's machine, and held a finished change that touches no page. The page draws its lines again a frame after a closed part is opened, and the test counted them after a fixed 120 milliseconds.

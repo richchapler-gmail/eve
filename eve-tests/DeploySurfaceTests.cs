@@ -1053,6 +1053,26 @@ public class DeploySurfaceTests
         Assert.All(TestInstanceUse.PretendNamedQueries, query => Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(query)));
     }
 
+    // The try puts a thumb on made-up memories: one that takes another thought, or misses its own line, fails it.
+    [Theory]
+    [InlineData("the same, one place on", TestInstanceUse.Outcome.Answered)]       // its own line
+    [InlineData("another thought in its place", TestInstanceUse.Outcome.Failed)]   // the line that took its place
+    public async Task ATryFailsWhenAThumbTakesTheWrongLine(string bronze, TestInstanceUse.Outcome expected)
+    {
+        var queries = new List<string>();
+        string took = await TestInstanceUse.PretendThumbTakesAsync("The boat is a coat.", query =>
+        {
+            queries.Add(query);
+            static System.Text.Json.Nodes.JsonNode?[] Row(string tier, string chunk, string key) => [tier, chunk, new System.Text.Json.Nodes.JsonArray(key), new System.Text.Json.Nodes.JsonArray("again"), 1.0];
+            return Task.FromResult(maas.Data.KustoTable.Read(RoutedKustoScript.Frames(["Tier", "Chunk", "Keys", "TranscriptIds", "Score"], queries.Count == 1 ? [Row("Silver", "The boat is a coat.", "again|UserSummary|4")]
+                : [Row("Gold", "A Gold of that Silver", "again|UserSummary|4"), Row("Bronze", bronze, "again|UserSummary|5")])));
+        });
+
+        Assert.Equal(expected, TestInstanceUse.JudgePretendThumbs([took, .. TestInstanceUse.PretendThumbs.Skip(1).Select(each => each.Takes)]).Outcome);
+        Assert.Equal(2, queries.Count);
+        Assert.All(queries, query => Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(query)));
+    }
+
     // The try reads back the Silver its own run made: one that leads back to no turn, or to another turn's Bronze, fails it.
     [Theory]
     [InlineData("[\"t1|UserSummary|0\"]", "[\"t1\"]", TestInstanceUse.Outcome.Answered)] // its own turn's
