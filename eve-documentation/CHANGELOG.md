@@ -2,6 +2,16 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-31 · Build 1.2026.1231.2208 · Memory: Wrong Numbers Join Nothing
+
+Queue item q-1f87d0e471. The two prompts that put words together answer with numbers, and the small model now and then gives the number of another line, so two things with nothing to do with each other became one on the graph. Counted over every Silver and Gold node kept: three Silver nodes hold two different things, all from Group Words, and no Gold join of Join Names' own is wrong, though tries of it have been.
+Silver: a node is now kept whole only when its words are forms of one word by PluralForms, the rule the graph already draws by. Otherwise it comes apart, the part it was named for keeps its type, and the reply's problems say so. A misspelling beside the right spelling comes apart too, and is left to Gold, whose prompt joins those.
+Gold: Join Names gives each number with a name from its line. A number whose name is another line's joins nothing, a known thing included, and a pair left unsure by a wrong number is not put to anybody. A reply of bare numbers is asked for again. The reply's shape is now added beneath the prompt by the code, as the other Gold and Silver prompts have it, so the saved words are untouched. The clock's line in Logs counts the wrong numbers.
+make_gold_nodes takes unsaved, so a wording of Join Names or Improve Names can be tried before it is saved, and never with write.
+Not done: the three nodes already kept are as they were; their ids are on the item. Not measured yet: how often the small model now gives a wrong number, which needs the live eve.
+Diagram check: the Silver Node box says Group Words puts the forms of one word together, which the code now holds it to; the Gold Node box names no reply and is unchanged.
+Substrate: Azure unchanged but for one field of a tool; Data Explorer unchanged; code about 58 lines more; tests 16 cases more.
+
 ### 2026-12-31 · Build 1.2026.1231.2111 · Memory: Turned Down Stays Out
 
 Queue item q-a344e6f88c, its second piece, built switched off. When Silver turns a memory down, the Bronze lines behind it are written to SilverQuarantine, one row a line, saying whether a prompt dropped the memory or it was still refused when the last prompt was done, and why. Only a line a prompt names is turned down, and never one a kept memory stands on. A line turned down before and not now is let back, and one chunked again in other words is read afresh. Nothing is deleted.

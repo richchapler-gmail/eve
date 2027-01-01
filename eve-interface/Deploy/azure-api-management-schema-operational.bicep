@@ -381,6 +381,10 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                 type: 'boolean'
                 description: 'True to keep what is made; left out, it is only returned.'
               }
+              unsaved: {
+                type: 'string'
+                description: 'Words not saved yet, to try in place of the ones in use: a JSON object of each Gold Node prompt\'s name, Join Names or Improve Names, and its whole words, or empty words to run it as eve is built with it now. Never with write.'
+              }
             }
           }
           GetNodeLineageRequest: {
