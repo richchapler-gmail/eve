@@ -23,6 +23,9 @@ public static class PromptTable
     public const string BecauseField = "because";
     public const string ReadVersionField = "readVersion";
 
+    // The version the person has gone over, which takes the prompt off To Review until another is saved.
+    public const string LookedAtField = "lookedAt";
+
     // Set on an ask a chat made as the person's press starts it, over anything sent, so the version says eve wrote it.
     public const string AskedInChatField = "askedInChat";
 
@@ -53,6 +56,9 @@ public static class PromptTable
         // Whether try_prompts runs them over words typed on the page, where nodes stop at Silver.
         public bool Tried { get; init; } = true;
 
+        // Whether any code asks for its prompts yet; those of one that none does are kept to be read over, and stay off.
+        public bool Runs { get; init; } = true;
+
         // What its prompts may be handed, and what the code adds beneath one by that, where the two go together.
         public IReadOnlyList<string> Reads { get; init; } = [EveryMemory, RefusedMemories];
         public Func<string, string>? AddsBy { get; init; }
@@ -60,6 +66,10 @@ public static class PromptTable
 
     public static Tier BronzeChunk { get; } = new("Bronze Chunk", "Bronze", JobModels.Chunk, TurnSummary.Caller, "embed_turn", BronzeSteps.Adds, false)
         { Does = "Breaks each thing said into short memories, and says what kind each one is." };
+    public static Tier TinNode { get; } = new("Tin Node", "Tin Node", ThingPrompts.TinNode.Job, string.Empty, string.Empty, string.Empty, false, Iterated: false)
+        { Does = "Will name the things in what you ask while you wait, and nothing runs it yet.", Tried = false, Runs = false };
+    public static Tier BronzeNode { get; } = new("Bronze Node", "Bronze Node", ThingPrompts.BronzeNode.Job, string.Empty, string.Empty, string.Empty, false, Iterated: false)
+        { Does = "Will find the things in what you said once it is answered, and nothing runs it yet.", Tried = false, Runs = false };
     public static Tier SilverChunk { get; } = new("Silver Chunk", "Silver", JobModels.WholeSilver, SilverMaking.Caller, ChunkRefining.FunctionName, SilverMaking.Adds, true)
         { Does = "Writes one memory of each matter that stands alone, and checks it against what was said." };
 
@@ -72,7 +82,7 @@ public static class PromptTable
     public static Tier GoldNode { get; } = new(NodeTiers.GoldNodeTier, NodeTiers.GoldNodeTier, JobModels.WholeGold, NodeMaking.Caller, NodeMaking.GoldFunctionName, string.Empty, false, Iterated: false)
         { Does = "Puts every name for one thing in one node, and gives it the best of them.", Tried = false };
 
-    public static IReadOnlyList<Tier> Tiers { get; } = [BronzeChunk, SilverChunk, SilverNode, GoldChunk, GoldNode];
+    public static IReadOnlyList<Tier> Tiers { get; } = [BronzeChunk, TinNode, BronzeNode, SilverChunk, SilverNode, GoldChunk, GoldNode];
 
     // A row written before tiers were named in full holds only its group.
     private static Tier? TierNamed(string name) => Tiers.FirstOrDefault(tier => string.Equals(tier.Name, name.Trim(), StringComparison.OrdinalIgnoreCase) || string.Equals(tier.Group, name.Trim(), StringComparison.OrdinalIgnoreCase));
@@ -82,14 +92,20 @@ public static class PromptTable
     {
         // The size its own row names, empty when it runs on its tier's.
         public string Size { get; init; } = string.Empty;
+
+        // When the code's words for it were written, which its first version says.
+        public DateTimeOffset Written { get; init; } = new(2026, 12, 29, 6, 0, 0, TimeSpan.Zero);
     }
 
     // The gap between two built-in prompts' places, so another goes between them with no other moved.
     private const int Gap = 10;
     public const int LastPosition = 1000;
 
+    private static DateTimeOffset ThingsWritten => new(2027, 1, 1, 13, 0, 0, TimeSpan.Zero);
+
     // The prompts eve was built with, each its row's first version and what runs if the table can't be read; changing one here changes nothing once it is in the table.
-    public static IReadOnlyList<Kept> All { get; } = [new Kept(BronzeChunk, Gap, TurnSummary.Instruction), .. SilverMaking.Prompts.Select((prompt, at) => new Kept(SilverChunk, (at + 1) * Gap, prompt)),
+    public static IReadOnlyList<Kept> All { get; } = [new Kept(BronzeChunk, Gap, TurnSummary.Instruction),
+        new Kept(TinNode, Gap, ThingPrompts.TinNode, false) { Written = ThingsWritten }, new Kept(BronzeNode, Gap, ThingPrompts.BronzeNode, false) { Written = ThingsWritten }, .. SilverMaking.Prompts.Select((prompt, at) => new Kept(SilverChunk, (at + 1) * Gap, prompt)),
         .. NodeMaking.SilverPrompts.Select((prompt, at) => new Kept(SilverNode, (at + 1) * Gap, prompt)), .. GoldMaking.Prompts.Select(each => new Kept(GoldChunk, each.Place, each.Prompt, each.InUse)),
         .. NodeMaking.GoldPrompts.Select((prompt, at) => new Kept(GoldNode, (at + 1) * Gap, prompt))];
 
@@ -203,13 +219,15 @@ public static class PromptTable
 
     // Each prompt the table does not have, given the code's words as its first version; one it has is never written over.
     public static string SeedCommand { get; } = $".set-or-append {EveTables.Prompts} <|\n"
-        + Rows(All.Select(kept => Built(kept, 1, new DateTimeOffset(2026, 12, 29, 6, 0, 0, TimeSpan.Zero), "The words eve was built with")))
+        + Rows(All.Select(kept => Built(kept, 1, kept.Written, "The words eve was built with")))
         + $"\n| where PromptId !in (({EveTables.Prompts} | distinct PromptId))";
+
+    private static DateTimeOffset GoldsLastTried => new(2026, 12, 31, 10, 0, 0, TimeSpan.Zero);
 
     // The next version of each that waits to be turned on for the first time, where the code's words for it have changed: nobody has had it in use, so the person turns on the words it was last tried with.
     // One a person ever saved, or turned off, is left as it is. An int and 1 add up to a long, which the table refuses.
     public static string BringUpToDateCommand { get; } = $".set-or-append {EveTables.Prompts} <|\n"
-        + Rows(All.Where(kept => !kept.InUse).Select(kept => Built(kept, 0, new DateTimeOffset(2026, 12, 31, 10, 0, 0, TimeSpan.Zero), "The words eve was last tried with, before it was ever turned on")))
+        + Rows(All.Where(kept => !kept.InUse).Select(kept => Built(kept, 0, kept.Written > GoldsLastTried ? kept.Written : GoldsLastTried, "The words eve was last tried with, before it was ever turned on")))
         + $"\n| lookup kind=inner ({EveTables.Prompts} | summarize arg_max(Version, Sha256, Reads), UsedOrSaved = countif(SavedBy != {KustoText.Quote(Deploy)} or not(coalesce(Retired, false))) by PromptId | where UsedOrSaved == 0 | project PromptId, Was = Version, HadSha256 = Sha256, HadReads = Reads) on PromptId"
         + "\n| where Sha256 != HadSha256 or Reads != HadReads"
         + "\n| project PromptId, Version = toint(Was + 1), SavedAt, SavedBy, Kind, Name, Purpose, Text, UsedBy, Source, Sha256, Retired, Position, Reads, Size";
@@ -248,6 +266,8 @@ public static class PromptTable
     private static (Version Version, string Did, string? Refusal) WithSettings(JsonObject body, Tier tier, Version version, Kept? was, IReadOnlyList<Version> versions)
     {
         var did = new List<string>();
+        if (!tier.Runs && GivesSettings(body))
+            return (version, string.Empty, $"Not saved: nothing runs {tier.Name} yet, so it stays off and only its words and its name can be changed.");
         if (!tier.Iterated && GivesSettings(body))
             return (version, string.Empty, $"Not saved: {tier.Name}'s prompts each have one place in eve's code, so only their words and their names can be changed.");
         if (TextOf(body, NewNameField) is { } called && called != version.Name)
@@ -376,6 +396,26 @@ public static class PromptTable
     {
         var (was, now) = (Sentences(before), Sentences(after));
         return (was.Except(now, StringComparer.Ordinal).ToArray(), now.Except(was, StringComparer.Ordinal).ToArray());
+    }
+
+    // Every version saved before this had been gone over already, so the first list the person was shown held only what came after it.
+    private static readonly DateTimeOffset GoneOverBefore = new(2026, 12, 31, 18, 0, 0, TimeSpan.Zero);
+
+    public const string New = "New";
+    public const string Changed = "Changed";
+
+    public static bool LookedAt(Version version, int? lookedAt) => lookedAt is { } last ? version.Number <= last : version.SavedAt < GoneOverBefore;
+
+    // Whether a prompt waits on To Review, as New or Changed, or empty: one in use, or one nothing runs yet, whose newest version the person has not marked as looked at.
+    public static string Review(Kept kept, Version newest, int? lookedAt)
+        => LookedAt(newest, lookedAt) || !kept.InUse && kept.Tier.Runs ? string.Empty : lookedAt is null && (newest.Number == 1 || !kept.Tier.Runs) ? New : Changed;
+
+    // What its words say now against the newest version that was looked at, from its versions, newest first; one never looked at has no version to set it against.
+    public static JsonObject SinceLookedAt(IReadOnlyList<Version> versions, int? lookedAt)
+    {
+        var last = versions.FirstOrDefault(version => LookedAt(version, lookedAt));
+        var (gone, came) = last is null || versions.Count == 0 ? ([], []) : Changes(last.Words, versions[0].Words);
+        return new JsonObject { ["since"] = last?.Number, ["out"] = Lines(gone), ["in"] = Lines(came) };
     }
 
     private static JsonArray Lines(IEnumerable<string> lines) => new(lines.Select(line => (JsonNode?)line).ToArray());

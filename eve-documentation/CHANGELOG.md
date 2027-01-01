@@ -11,6 +11,15 @@ Statistics has the same five, and its lanes of five and three fill the page's wi
 Not here: the Recall Rule Set, which eve redraws and shows him.
 Diagram check: Parse Words, Match Nodes, Pull Associated, Scoring, Merge and Pack Prompt still do in the code what the Recall Rule Set says of each; the page draws them two to a box, and the drawing is eve's to change.
 Substrate: Azure unchanged; Data Explorer unchanged; code about 10 lines fewer on the page and 30 more beneath it; tests 5 cases fewer, for words no longer drawn, and four widened.
+
+### 2027-01-01 · Build 1.2027.101.720 · Interface: Prompts To Review
+
+Queue item q-fecb5e6d47. Settings, Prompts opens on a first tab, To Review, with a count: every prompt whose newest version the owner has not looked at, newest first, whatever its tier. Each opens to what came and went since the version looked at last, and then its whole words. Copy gives a prompt's words and, marked, what eve's code sends beneath them; Copy All gives every prompt on the tab under its name, with its tier, its version and what it does. Looked At takes one off until it is changed again, and the tab goes when none is left.
+Two prompts are new there, Tin Node and Bronze Node, each in a tier of its own, both switched off. No code runs either, so they can't be turned on: set_prompt refuses it and says why. Their words and their names can be changed. Tin's stands in Bronze's tab until it has one.
+What was looked at is a small list in storage, by prompt and version, so it is the same on a phone; no table has a new column. set_prompt takes it as lookedAt from the page alone, and a chat is refused. A prompt that is only moved, renamed or turned on stays looked at. Every version saved before noon Central on December 31, 2026 counts as looked at, or the first list would have held them all.
+Diagram check: the Recall Rule Set lists each tier that runs, and is unchanged; the two new ones are drawn when something runs them, which the test that reads the drawing now allows.
+Substrate: Azure one blob more in a container there is and one field on set_prompt; Data Explorer two rows in Prompts, written by the deploy; code about 230 lines more; tests 14 cases more and the walk of the Prompts page widened.
+
 ### 2027-01-01 · Build 1.2027.101.704 · Cost: Compare One Model
 
 Queue item q-cb23e211d5. compare_chunking_models asked three models every question, and the medium one was nearly all of the cost: about 16 cents of 18 on ten turns, and $5.18 of one day's $6.07. A try of words not saved, or of less of eve's own last answer, now asks only the model a live turn runs on, about a tenth of the cost. A new field, models, says Live or All; with nothing being tried it is All, as it was.

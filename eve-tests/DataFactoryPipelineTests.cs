@@ -2738,6 +2738,19 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Equal(maas.Functions.EvaluationTools.EmbeddedCatalog().OfSize("Large")!.Model, JobModels.HeldModel(JobModels.AtSize("Large"), maas.Functions.EvaluationTools.EmbeddedCatalog()));
     }
 
+    // One nothing runs yet can't be turned on, since it would say it was at work, and its words and its name can still be changed.
+    [Fact]
+    public void APromptNothingRunsStaysOff()
+    {
+        foreach (var kept in PromptTable.All.Where(kept => !kept.Tier.Runs))
+        {
+            PromptTable.Version[] saved = [new(PromptTable.IdOf(kept.Prompt), 1, kept.Written, "deploy", "", kept.Prompt.Words) { Off = true }];
+            Assert.Contains("nothing runs", PromptTable.Change(new() { ["inUse"] = true }, kept, saved, DateTimeOffset.UnixEpoch).Refusal, StringComparison.Ordinal);
+            Assert.True(PromptTable.Change(new() { ["words"] = "Name less." }, kept, saved, DateTimeOffset.UnixEpoch).Version is { Off: true, Words: "Name less." });
+        }
+        Assert.Equal(["Tin Node", "Bronze Node"], PromptTable.All.Where(kept => !kept.Tier.Runs && !kept.InUse).Select(kept => kept.Prompt.Name));
+    }
+
     // A step that never answered leaves the turns to the next run, nothing written and the mark where it stood; one memory's unreadable reply loses that memory alone, or it would hold back every turn after it.
     [Theory]
     [InlineData("Select Memories", "refused", true, -1, "the model did not answer")]

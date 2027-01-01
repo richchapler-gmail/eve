@@ -889,6 +889,7 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .step-pills { display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-small); }
   .prompt-tier .version { position: relative; padding-right: 34px; overflow-wrap: anywhere; display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-small); min-height: 24px; } .prompt-tier .version + .version { border-top: var(--outline); padding-top: var(--gap-small); margin-top: var(--gap-small); } .prompt-tier .version > [data-caret] { position: absolute; top: var(--gap-small); right: var(--gap-small); }
   .prompt-foot { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: var(--gap-small); align-items: center; } .prompt-foot > span:first-child { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; } .try-result { padding: var(--gap-small) var(--gap-medium); }
+  .prompt-tier .prompt-changed { padding: 0 0 var(--gap-small); margin-bottom: var(--gap-small); border-bottom: var(--outline); }
   .prompt-tier :is(.gave, .step-adds) { white-space: pre-wrap; user-select: text; overflow-wrap: anywhere; } .prompt-tier .version .out { color: var(--mark-bad); } .prompt-tier .version .in { color: var(--mark-good); }
   .instruction-card { margin: 2px 0; padding: var(--gap-small) var(--gap-medium); background: #e8f1fa; border: var(--outline); border-radius: var(--corner-radius); display: flex; flex-direction: column; gap: var(--gap-small); }
   .instruction-card .row { display: flex; gap: var(--gap-medium); align-items: flex-start; }
@@ -3476,7 +3477,8 @@ function drawPrompts(prompts) {
   const shown = prompts.filter(prompt => !prompt.paused).map(prompt => ({ ...prompt, key: prompt.key || prompt.name }));
   promptSteps = shown.filter(prompt => prompt.changeable);
   promptList = shown.filter(prompt => !prompt.changeable);
-  drawPromptSteps();
+  // The page opens on what there is to review, until a tab is pressed.
+  if (!promptTabChosen) openPromptTab(promptsToReview().length ? REVIEW : promptTab); else drawPromptSteps();
 }
 
 // A size chosen for a job is every one of its prompts', so each is drawn again with what it now runs on and costs; what is typed in one stays.
@@ -3508,9 +3510,10 @@ const promptOf = key => promptSteps.find(each => each.key === key) || promptList
 const stepElement = key => [...$("configurePrompts").querySelectorAll("[data-prompt]")].find(step => step.dataset.prompt === key);
 const tierSteps = tier => promptSteps.filter(prompt => prompt.tier === tier);
 
-// The one line a prompt is until it is pressed: its place, its name, what it does, its switch, its size and what a call costs, with the last day's on hover.
-const promptLine = (prompt, state, at) => `<div class="prompt-line"><span class="prompt-place${prompt.changeable ? " runs" : ""}">${prompt.changeable ? at + 1 : ""}</span><span class="prompt-name">${escapeText(prompt.name)}</span><span class="prompt-does">${escapeText(prompt.does)}${prompt.sizeSays ? `<br>${escapeText(prompt.sizeSays)}` : ""}</span>`
-  + `<span class="prompt-state">${prompt.movable ? switchPrimitive({ aria: `${prompt.name} in use`, on: prompt.inUse, busy: state.busy, data: { press: "use" } }) : prompt.changeable ? "On" : ""}</span><span class="prompt-size">${sizeControl(prompt, state.busy)}</span>`
+// The one line a prompt is until it is pressed: its place, its name, what it does, its switch, its size and what a call costs, with the last day's on hover. On To Review, whose order is
+// by when and not by what runs first, it says whether it is new and its tier in place of a number.
+const promptLine = (prompt, state, at) => `<div class="prompt-line"><span class="prompt-place${prompt.changeable && !reviewing() ? " runs" : ""}">${prompt.changeable && !reviewing() ? at + 1 : ""}</span><span class="prompt-name">${escapeText(prompt.name)}</span><span class="prompt-does">${reviewing() ? `<b>${escapeText(prompt.review)}</b> | ${escapeText(prompt.tier)}<br>` : ""}${escapeText(prompt.does)}${prompt.sizeSays ? `<br>${escapeText(prompt.sizeSays)}` : ""}</span>`
+  + `<span class="prompt-state">${prompt.movable ? switchPrimitive({ aria: `${prompt.name} in use`, on: prompt.inUse, busy: state.busy, data: { press: "use" } }) : prompt.changeable ? (prompt.inUse === false ? "Off" : "On") : ""}</span><span class="prompt-size">${sizeControl(prompt, state.busy)}</span>`
   + `<span class="prompt-cost" title="${escapeText(prompt.cost ? prompt.cost.says : "")}">${escapeText(prompt.cost ? prompt.cost.call : "")}</span>`
   + buttonPrimitive({ drawn: state.open ? "collapse" : "expand", title: "Press to expand or collapse", label: `The words of ${prompt.name}`, expanded: !!state.open, data: { open: "" } }) + `</div>`;
 
@@ -3522,15 +3525,24 @@ function promptKeys(prompt, state) {
   return `<div class="prompt-keys">` + (state.mode === "edit" ? `<input data-typed="name" maxlength="40" aria-label="Its name" title="Its name" value="${escapeText(state.name)}"${state.busy ? " readonly" : ""}>` + key("save", "save", "Save", { main: true }) + key("cancel", "cancel", "Cancel") + (prompt.inUse ? key("try", "tryIt", "Try These Words") : "")
     : state.mode === "versions" ? key("cancel", "cancel", "Close Versions")
     : (prompt.changeable ? key("edit", "edit", "Edit") + key("versions", "versions", "Versions") : "") + key("copy", "copy", "Copy")
-      + (prompt.movable ? key("up", "up", "Move Up", { disabled: state.busy || at === 0 }) + key("down", "down", "Move Down", { disabled: state.busy || at === beside.length - 1 }) : ""))
+      + (prompt.review ? buttonPrimitive({ words: "Looked At", title: "Take it off To Review until it is changed again", data: { press: "looked" }, disabled: state.busy }) : "")
+      + (prompt.movable && !reviewing() ? key("up", "up", "Move Up", { disabled: state.busy || at === 0 }) + key("down", "down", "Move Down", { disabled: state.busy || at === beside.length - 1 }) : ""))
     + `<span class="prompt-facts">${escapeText(facts.join(" | "))}</span></div>`;
+}
+
+const sentences = (kind, lines) => lines.map(line => `<div class="${kind}">${kind === "out" ? "Out" : "In"}: ${escapeText(line)}</div>`).join("");
+// What is different from the version that was looked at last, over the words themselves on To Review.
+function promptChanged(prompt, { changed }) {
+  if (!reviewing()) return "";
+  const told = !changed ? "Reading what changed" : changed.failed ? changed.failed : !changed.since ? "New: no version of it was looked at before"
+    : `<b>Changed since version ${changed.since}</b>` + (changed.out.length + changed.in.length ? sentences("out", changed.out) + sentences("in", changed.in) : "<div>Its words are the same</div>");
+  return `<div class="version prompt-changed"><div>${told}</div>${prompt.saved && prompt.saved.because ? `<div>${escapeText(prompt.saved.because)}</div>` : ""}</div>`;
 }
 
 // An opened prompt's words in their box, to read, to change or as every version.
 function promptBox(prompt, state) {
-  const sentences = (kind, lines) => lines.map(line => `<div class="${kind}">${kind === "out" ? "Out" : "In"}: ${escapeText(line)}</div>`).join("");
   return state.mode === "edit" ? `<textarea class="prompt-box" data-typed="words" aria-label="${escapeText(prompt.name)} words"${state.busy ? " readonly" : ""}>${escapeText(state.words)}</textarea>`
-    : `<div class="prompt-box" tabindex="0" role="region" aria-label="${escapeText(prompt.name)} ${state.mode === "versions" ? "versions" : "words"}">` + (state.mode !== "versions" ? promptWords(prompt.words)
+    : `<div class="prompt-box" tabindex="0" role="region" aria-label="${escapeText(prompt.name)} ${state.mode === "versions" ? "versions" : "words"}">` + (state.mode !== "versions" ? promptChanged(prompt, state) + promptWords(prompt.words)
       : state.versions.map((version, index) => `<div class="version"><div class="prompt-foot"><span>${escapeText(promptVersion(version))}</span>`
         + (index ? buttonPrimitive({ words: "Put Back", data: { press: "back", version: version.version }, disabled: state.busy }) : "<b>In use</b>") + `</div>`
         + (version.because ? `<div>${escapeText(version.because)}</div>` : "") + sentences("out", version.out) + sentences("in", version.in)
@@ -3560,24 +3572,53 @@ function addingStep(tier) {
     + `<div class="prompt-sides"><div>` + typed("words", "textarea", `class="prompt-box" placeholder="What it is to do. It goes last, and is in use within a minute of saving." aria-label="Its words"`) + `>${escapeText(state.words || "")}</textarea></div></div><div class="says" role="status">${state.says || ""}</div></div></div>`;
 }
 
-// The tabs of the prompts: a metal's holds its chunk prompts and then its node prompts, and the last two those no try runs.
-let promptTab = "Bronze";
-const promptTabOf = prompt => METALS.find(metal => (prompt.tier || prompt.group).startsWith(metal)) || prompt.group;
+// The tabs of the prompts: a metal's holds its chunk prompts and then its node prompts, and the last two those no try runs. Tin has no tab of its own yet, so it stands in Bronze's.
+// To Review comes first and holds those of any tier the person has not looked at since they were made or changed; it is there only while it holds one.
+const REVIEW = "Review";
+let promptTab = "Bronze", promptTabChosen = false, reviewSays = "";
+const reviewing = () => promptTab === REVIEW;
+const promptsToReview = () => promptSteps.filter(prompt => prompt.review).sort((a, b) => Date.parse(b.saved.savedAt) - Date.parse(a.saved.savedAt) || (a.name < b.name ? -1 : 1));
+const promptTabOf = prompt => METALS.find(metal => (prompt.tier || prompt.group).startsWith(metal)) || (prompt.tier === "Tin Node" ? "Bronze" : prompt.group);
 function openPromptTab(tab) {
   promptTab = tab;
   showTab("promptTabs", tab, {});
-  $("promptTry").hidden = !METALS.includes(tab);
+  $("promptTry").hidden = !METALS.includes(tab) && tab !== REVIEW;
   drawPromptSteps();
+}
+
+// What changed in each opened prompt on To Review, read once for each.
+function readChanges() {
+  if (reviewing()) promptsToReview().filter(prompt => stepState(prompt.key).open && !stepState(prompt.key).changed && !stepState(prompt.key).reading).forEach(async prompt => {
+    const state = stepState(prompt.key);
+    state.reading = true;
+    try { state.changed = (await callTool("get_prompts", { name: prompt.name, history: true })).changed || { since: null, out: [], in: [] }; }
+    catch (error) { state.changed = { failed: failedWords("What changed could not be read, close it and open it again", error) }; }
+    state.reading = false;
+    if (reviewing() && !state.mode) drawStep(prompt.key);
+  });
+}
+
+// A prompt as it is copied: its words, and beneath them, marked, what is sent with them. Copy All gives each its name, its tier, its version and what it does, its words fenced by more marks than they hold.
+const SENT_BENEATH = "Sent beneath these words by eve's code, and can't be changed:";
+const promptCopied = prompt => prompt.words + (prompt.adds ? `\n\n---\n${SENT_BENEATH}\n\n${prompt.adds}` : "");
+function promptReviewed(prompt) {
+  const fenced = words => { const fence = "`".repeat(Math.max(3, ...(words.match(/`+/g) || []).map(run => run.length + 1))); return `${fence}\n${words}\n${fence}`; };
+  return `# ${prompt.name}\n\n${prompt.tier}, version ${prompt.saved.version}, ${prompt.review.toLowerCase()}${prompt.inUse === false ? ", switched off" : ""}\n\n${prompt.does}\n\n${fenced(prompt.words)}` + (prompt.adds ? `\n\n${SENT_BENEATH}\n\n${fenced(prompt.adds)}` : "");
 }
 
 // Every prompt of the open tab again, and the button pressed last still the one a keyboard is on.
 function drawPromptSteps() {
-  const kept = keyboardAt(), here = prompts => prompts.filter(prompt => promptTabOf(prompt) === promptTab);
+  const kept = keyboardAt(), here = prompts => prompts.filter(prompt => promptTabOf(prompt) === promptTab), toReview = promptsToReview(), tab = $("promptTabs").querySelector(`[data-tab="${REVIEW}"]`);
   const rows = prompts => `<div class="alternating">${prompts.map(promptRow).join("")}`;
-  $("promptSteps").innerHTML = [...new Set(here(promptSteps).map(prompt => prompt.tier))].map(tier => { const own = tierSteps(tier), grows = own.some(prompt => prompt.movable); return tierPanel(tier, own[0].tierDoes, rows(own) + (grows ? addingStep(tier) : "") + `</div>`, grows ? addButton(tier) : ""); }).join("");
+  tab.hidden = !toReview.length;
+  tab.innerHTML = drawnIcon("checks") + `To Review: ${toReview.length}`;
+  if (reviewing() && !toReview.length) return openPromptTab("Bronze");
+  $("promptSteps").innerHTML = reviewing() ? tierPanel("To Review", "New or changed since you last looked, newest first", rows(toReview) + `</div>`,
+    `<span role="status">${reviewSays}</span><span data-tier="">${buttonPrimitive({ words: "Copy All", drawn: "copy", title: "Copy every prompt here, each under its name", data: { press: "copyAll" } })}</span>`) : [...new Set(here(promptSteps).map(prompt => prompt.tier))].map(tier => { const own = tierSteps(tier), grows = own.some(prompt => prompt.movable); return tierPanel(tier, own[0].tierDoes, rows(own) + (grows ? addingStep(tier) : "") + `</div>`, grows ? addButton(tier) : ""); }).join("");
   $("promptGroups").innerHTML = [...new Set(here(promptList).map(prompt => prompt.group))].map(group => tierPanel(group, "", rows(promptList.filter(prompt => prompt.group === group)) + `</div>`)).join("");
   drawTry();
   kept();
+  readChanges();
 }
 function drawStep(key) {
   const step = stepElement(key), prompt = promptOf(key);
@@ -3586,6 +3627,7 @@ function drawStep(key) {
   step.outerHTML = promptRow(prompt, prompt.changeable ? tierSteps(prompt.tier).indexOf(prompt) : 0);
   drawTry();
   kept();
+  readChanges();
 }
 // Where a keyboard is, given back once what it was on is drawn again.
 function keyboardAt() {
@@ -3682,8 +3724,22 @@ const STEP_PRESSES = {
     return savePrompt(prompt.key, { inUse: false }, "the switch");
   },
   copy: async prompt => {
-    try { await navigator.clipboard.writeText(prompt.words); stepState(prompt.key).says = "Copied"; } catch (error) { stepState(prompt.key).says = "Not copied"; }
+    try { await navigator.clipboard.writeText(promptCopied(prompt)); stepState(prompt.key).says = "Copied"; } catch (error) { stepState(prompt.key).says = "Not copied"; }
     drawStep(prompt.key);
+  },
+  looked: async prompt => {
+    Object.assign(stepState(prompt.key), { busy: true, says: "Saving" });
+    drawStep(prompt.key);
+    let saved = false;
+    try {
+      const answer = await callTool("set_prompt", { name: prompt.name, lookedAt: prompt.saved.version });
+      saved = answer.saved === true;
+      if (saved) { takePrompt(answer.prompts[0]); stepStates[prompt.key] = {}; }
+      else stepState(prompt.key).says = escapeText(answer.message || "Not marked");
+      if (saved) { reviewSays = escapeText(answer.message || ""); if (!promptsToReview().length) $("promptsStatus").textContent = "Every prompt has been looked at"; }
+    } catch (error) { stepState(prompt.key).says = failedWords("It may not be marked, press Looked At again", error); }
+    stepState(prompt.key).busy = false;
+    drawPromptSteps();
   },
   versions: async prompt => {
     const state = stepState(prompt.key);
@@ -3696,6 +3752,11 @@ const STEP_PRESSES = {
   }
 };
 const ADD_PRESSES = {
+  copyAll: async () => {
+    const all = promptsToReview();
+    try { await navigator.clipboard.writeText(all.map(promptReviewed).join("\n\n") + "\n"); reviewSays = `Copied ${some(all.length, "prompt", "prompts")}`; } catch (error) { reviewSays = "Not copied"; }
+    drawPromptSteps();
+  },
   add: tier => { addState(tier).mode = "edit"; drawPromptSteps(); [...$("promptSteps").querySelectorAll(".prompt[data-tier]")].find(box => box.dataset.tier === tier).querySelector("input").focus(); },
   cancelNew: tier => { delete stepStates[`Add ${tier}`]; drawPromptSteps(); },
   saveNew: async tier => {
@@ -7079,7 +7140,7 @@ const tabsPrimitive = spec => `<div class="tabs"${spec.id ? ` id="${escapeText(s
 // Every row of tabs; Documentation's and Diagrams' are filled from what they list as their page opens.
 const TABS = {
   metadataTabs: [["words", "Words", "letters"], ["locations", "Locations", "location"], ["names", "Names", "person"], ["exclusions", "Exclusions", "off"], ["dictionary", "Dictionary", "book"]],
-  promptTabs: [["Bronze", "Bronze", "speech"], ["Silver", "Silver", "note"], ["Gold", "Gold", "grade"], ["Team", "Team", "people"], ["Evaluations", "Evaluations", "flask"]],
+  promptTabs: [["Review", "To Review", "checks"], ["Bronze", "Bronze", "speech"], ["Silver", "Silver", "note"], ["Gold", "Gold", "grade"], ["Team", "Team", "people"], ["Evaluations", "Evaluations", "flask"]],
   benchmarkTabs: [["sets", "Benchmarks", "flask"], ["questions", "Questions", "question"], ["questionSets", "Question Sets", "stack"]],
   evaluationTabs: [["list", "Evaluations", "tasks"], ["run", "Run", "graph"]],
   memoryTabs: [["statistics", "Statistics", "road"], ["recall", "Prompt-Response", "search"], ["chunks", "Chunk Creation", "note"], ["nodes", "Node Creation", "nodes"], ["raw", "Raw", "file"], ["cache", "Cache", "database"]],
@@ -7281,7 +7342,8 @@ $("questionSetsVersion").onchange = () => loadQuestionSets();
 $("questionSetsRefresh").onclick = () => loadQuestionSets();
 $("questionSetsNew").onclick = newQuestionSetVersion;
 wireNavMoves();
-wireTabs("promptTabs", openPromptTab);
+wireTabs("promptTabs", tab => { promptTabChosen = true; openPromptTab(tab); });
+openPromptTab("Bronze");
 $("addInstruction").onclick = () => { const text = $("newInstruction").value.trim(); if (!text) return; $("newInstruction").value = ""; saveInstruction({ text: text, for: $("newInstructionFor").value }); };
 $("newInstruction").onkeydown = event => { if (event.key === "Enter") $("addInstruction").click(); };
 $("packingSave").onclick = saveEnrichSettings;

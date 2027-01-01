@@ -4924,7 +4924,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         var boxes = page.Descendants("mxCell").Select(cell => System.Text.RegularExpressions.Regex.Matches((string?)cell.Attribute("value") ?? string.Empty, "<div[^>]*>(.*?)</div>")
             .Select(line => System.Text.RegularExpressions.Regex.Replace(line.Groups[1].Value, "<[^>]+>", string.Empty).Trim()).ToList()).Where(lines => lines.Count > 0).ToList();
 
-        foreach (var tier in PromptTable.Tiers)
+        // One nothing runs yet is drawn when it is.
+        foreach (var tier in PromptTable.Tiers.Where(tier => tier.Runs))
         {
             var drawn = boxes.Single(lines => lines[0] == tier.Name).Where(line => line.StartsWith('–')).Select(line => line[1..].Trim()).ToList();
             var named = PromptTable.All.Where(kept => kept.Tier == tier).Select(kept => kept.Prompt.Name.ToLowerInvariant()).ToList();
@@ -4998,6 +4999,9 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal("""{"all":["Approve 2 of 3","The other needs its own press"],"first":["Press again, this cannot be undone",0],"held":true,"pressed":["erase true","one false","one true","two true"]}""", seen.RootElement.GetProperty("widgets").GetProperty("waitingAsks").GetRawText());
     }
 
+    // To Review as it is walked in the browser: what it holds, how each opens, what Copy and Copy All give, and what is left once each is looked at.
+    private const string ToReview = """{"before":"gone","tab":"To Review: 2","names":"Find,Tin Node","says":"New | Tin NodeDoes a thing.","state":"Off","changed":["Changed since version 2Out: Old <b>line</b>In: New lineClearer","New: no version of it was looked at before"],"moves":0,"copied":["Find words\n\n---\nSent beneath these words by eve's code, and can't be changed:\n\nJSON alone","# Find\n\nSilver Chunk, version 3, changed\n\nDoes a thing.\n\n```\nFind words\n```\n\nSent beneath these words by eve's code, and can't be changed:\n\n```\nJSON alone\n```\n\n# Tin Node\n\nTin Node, version 1, new, switched off\n\nDoes a thing.\n\n````\nUse ``` here\n````\n"],"past":0,"sent":{"name":"Find","lookedAt":3},"left":["To Review: 1","Tin Node"],"done":["gone","Listen,Tin Node"]}""";
+
     // The Prompts page pressed in a real browser: each prompt is one line until it is opened, words typed in one outlive another being moved, go with the try and are saved as typed with no comment asked for, its switch shows without opening it, a tier's last prompt is turned off only by a press made while its warning stands,
     // and a memory is a pill where a reason is plain. A prompt drawn as a page loses no character and runs nothing, one called something else is still the same prompt, and a size chosen for a job is each of its prompts'.
     [Theory]
@@ -5007,7 +5011,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     {
         using var seen = JsonDocument.Parse(await PagesWalked.Value);
 
-        Assert.True($$$"""{"folded":[3,true,1,1,true],"tabs":["Listen+","Find,Write,Check+","+","Judge,Listen Again",""],"alone":[true,false],"order":"Check,Find,Write","typed":"New words","warned":[true,true,false],"sure":true,"turnedOn":[true,true],"tried":["{}","{\"Write\":\"New words\"}"],"pills":["A <b>shed</b>","New words"],"plain":true,"saved":["New words",1,false,true],"preview":[true,{{{(beside ? "true,false" : "false,true")}}}],"exact":[true,true],"safe":[true,0,true,2],"taken":["Listen","Another prompt is named Listen"],"renamed":["name,readVersion,newName","Write Memory",2,"Write Memory"],"sized":["chunk Large","Listen,Listen Again"],"list":[2,false,true,true],"beside":{{{(beside ? "true" : "false")}}},"beneath":{{{(beside ? "false" : "true")}}},"past":0}"""
+        Assert.True($$$"""{"folded":[3,true,1,1,true],"tabs":["Listen+","Listen+","Find,Write,Check+","+","Judge,Listen Again",""],"alone":[true,false],"order":"Check,Find,Write","typed":"New words","warned":[true,true,false],"sure":true,"turnedOn":[true,true],"tried":["{}","{\"Write\":\"New words\"}"],"pills":["A <b>shed</b>","New words"],"plain":true,"saved":["New words",1,false,true],"preview":[true,{{{(beside ? "true,false" : "false,true")}}}],"exact":[true,true],"safe":[true,0,true,2],"taken":["Listen","Another prompt is named Listen"],"renamed":["name,readVersion,newName","Write Memory",2,"Write Memory"],"sized":["chunk Large","Listen,Listen Again"],"list":[2,false,true,true],"beside":{{{(beside ? "true" : "false")}}},"beneath":{{{(beside ? "false" : "true")}}},"past":0,"review":{{{ToReview}}}}"""
             == seen.RootElement.GetProperty("widgets").GetProperty("prompts").GetProperty(width).GetRawText(), $"{equivalenceClass}: {seen.RootElement.GetProperty("widgets").GetProperty("prompts").GetProperty(width).GetRawText()}");
     }
 
