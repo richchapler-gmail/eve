@@ -367,7 +367,13 @@ public static class NodeMaking
             if (places.Count == 0)
                 continue;
             if (match < 0 && among.Count > 0)
-                match = among[0];
+            {
+                // Two known nodes of one name are one thing twice, and either will do; two that share none are two things, and nothing says which was meant.
+                if (lines[among[0]].Any(name => among.All(at => lines[at].Any(other => PluralForms.Same(name.ToLowerInvariant(), other.ToLowerInvariant())))))
+                    match = among[0];
+                else
+                    problems.Add($"{JoinNames.Name} gave {string.Join(" and ", among.Distinct().Select(at => $"\"{lines[at][0]}\""))} as one known thing, and they share no name, so neither was joined");
+            }
             // Two groups that are each the same known thing are one. Which of its names it goes by is Improve Names' to say, and its type is what Silver called it.
             int same = match < 0 ? -1 : groups.FindIndex(group => group.Known == match);
             if (same < 0)

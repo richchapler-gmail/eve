@@ -5,10 +5,10 @@ Every round of work on eve, newest first. Each entry says what the round was and
 ### 2027-01-01 · Build 1.2027.101.812 · Memory: Known Number Among New
 
 Queue item q-4750a6a50f, a mend to 1.2027.101.746 found by measuring it live. With one run of numbers Join Names gives the right number with the right name, but a small model writes the known thing's number among the new ones, "3 vigil and 14 vigil", and not as the known one beside them. That was built to join nothing, so names joined to the node they have 9 times of 12, where the two lists that both counted from 1 had given 10.
-No number stands for two things any more, so what such a reply means is plain, and it is read so: the new one is that known thing. Given two known things, it is the first. Two groups that are each the same known thing are one group, where the whole reply was thrown away.
+No number stands for two things any more, so what such a reply means is plain, and it is read so: the new one is that known thing. Given two known nodes that share a name, it is the first; two that share none are two things, so neither is joined and it is told. Two groups that are each the same known thing are one group, where the whole reply was thrown away.
 Two known things in one group are still not joined to each other; make_gold_nodes with split asks about those on purpose.
 Diagram check: Gold Node is as drawn; only how a reply is read changed.
-Substrate: Azure and Data Explorer unchanged; code about 10 lines more; tests 4 cases more.
+Substrate: Azure and Data Explorer unchanged; code about 20 lines more; tests 5 cases more.
 
 ### 2027-01-01 · Build 1.2027.101.749 · Memory: No Transcripts In Recall
 
