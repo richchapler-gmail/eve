@@ -48,6 +48,16 @@ public sealed class RecallRankSetting
         "recallNodeScore", "node score", 0.7, 0.0, 1.0,
         "How close a node must come to a noun or place of the prompt, by cosine, for the memories tied to it to be read.");
 
+    // Whether a Bronze line silver turned down is left out of recall and the graph, one switch for those a prompt dropped and one for those refused to the end, since a true one may only be unnamed.
+    // decision-silver-controls-the-quality-of-bronze
+    public static RecallRankSetting DroppedLeftOut { get; } = new(
+        "leaveOutDropped", "leaving out what Silver dropped", 0.0, 0.0, 1.0,
+        "One leaves out of recall and the graph each Bronze line behind a memory a Silver Chunk prompt dropped; zero leaves them in.", whole: true);
+
+    public static RecallRankSetting RefusedLeftOut { get; } = new(
+        "leaveOutRefused", "leaving out what Silver refused", 0.0, 0.0, 1.0,
+        "One leaves out of recall and the graph each Bronze line behind a memory still refused when the last Silver Chunk prompt was done; zero leaves them in.", whole: true);
+
     public string HeuristicId { get; }
     public string Noun { get; }
     public double Default { get; }

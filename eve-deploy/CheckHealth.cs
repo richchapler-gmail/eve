@@ -158,6 +158,8 @@ public static class CheckHealth
                     TestInstanceUse.JudgeGoldNodes(await read(TestInstanceUse.GoldTieredNodesQuery), await read(TestInstanceUse.GoldTieredEdgesQuery), await read(TestInstanceUse.PretendDueNodesQuery), await read(TestInstanceUse.PretendNearNodesQuery)));
                 failed += await AskOfPretendRowsAsync(credential, context, "Matched Nodes", "which nodes a prompt's words match", async read =>
                     TestInstanceUse.JudgeMatchedNodes(await read(TestInstanceUse.MatchedNodesQuery)));
+                failed += await AskOfPretendRowsAsync(credential, context, "Turned Down", "what silver turned down", async read =>
+                    TestInstanceUse.JudgeTurnedDown(await Task.WhenAll(TestInstanceUse.PretendTurnedDownQueries.Select(async each => TestInstanceUse.TurnedDownLine(each.On, await Task.WhenAll(each.Queries.Select(read))))), await read(TestInstanceUse.TurnedDownHereQuery)));
                 failed += await AskOfPretendRowsAsync(credential, context, "Queue", "when each item last changed", async read =>
                     TestInstanceUse.JudgePretendQueue(await read(TestInstanceUse.PretendQueueQuery)));
                 spoken = ReadCallBackAsync(credential, context, token);

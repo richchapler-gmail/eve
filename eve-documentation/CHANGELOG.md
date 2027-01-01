@@ -2,6 +2,16 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-31 · Build 1.2026.1231.0 · Memory: Turned Down Stays Out
+
+Queue item q-a344e6f88c, its second piece, built switched off. When Silver turns a memory down, the Bronze lines behind it are written to SilverQuarantine, one row a line, saying whether a prompt dropped the memory or it was still refused when the last prompt was done, and why. Only a line a prompt names is turned down, and never one a kept memory stands on. A line turned down before and not now is let back, and one chunked again in other words is read afresh. Nothing is deleted.
+Two switches under Settings, Packing decide what recall and the graph do with them, one for what was dropped and one for what was refused, since a true line can be refused only for naming nobody. Both are off, so nothing changes yet but the rows being kept from now on. While one is on, its lines come back by no road, and a word leaves the graph with its edges when every line that says it in that turn is turned down; a word no line says stays.
+The rule stands once in TurnedDownLines, and the graph's readers take it through NodeJudging.Standing. Recall leaves the line out as its last step, where Data Explorer plans it once: anywhere earlier put the search past the 450 steps its test allows. Recall's matching of nodes does not ask it, since a word with no line left leads to no memory.
+Not built: the Quality Cop drawing and its section in Documentation, the line struck through in Chunk Creation, and Overview's box. Not seen: a real prompt with a switch on. A try runs the graph's two queries and recall's two roads over made-up lines with each switch on and with neither.
+It stands on build 1.2026.1231.2013, finished and approved before it could be put in line, and carries it in.
+Diagram check: Bronze Chunk, Silver Chunk, Silver Node and Match Nodes on the Recall Rule Set say what runs while both switches are off, and are unchanged; what Silver turns down is drawn with the piece that turns it on.
+Substrate: Azure unchanged; Data Explorer unchanged, no column and no table; code about 150 lines more; tests 8 cases more.
+
 ### 2026-12-31 · Build 1.2026.1231.2013 · Interface: Statistics By Prompt
 
 Queue item q-e20b8ef17f. Overview in Conversations is named Statistics, and an old link still lands on it. Each tier's box there lists its prompts in the order they run, read from the rows in use: how long a call of each takes, how many it made, and the percent of what it was given that it left out or changed. Its price stands on hover. The line beneath says since when each tier's prompts are counted, until a month is there. Bronze takes two columns, Silver two and Gold three, and all of it fits 1322 by 793 with no scrolling.

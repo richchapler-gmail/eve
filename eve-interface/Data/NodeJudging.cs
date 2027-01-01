@@ -69,11 +69,14 @@ public static class NodeJudging
 
     private static string LeaveOut(string column) => $"\n| extend Theirs = isempty(Author) or Author =~ '{TranscriptLanes.UserAuthor}'\n{LeaveOutSaid(column)}";
 
-    // The one place that says which words of Nodes and which lines of Edges stand, for the graph and for recall alike: none the person excluded, and none silver called no thing.
+    // The one place that says which words of Nodes and which lines of Edges stand, for the graph and for recall alike: none the person excluded, none silver called no thing, and none whose every line silver turned down.
     // decision-silver-controls-the-quality-of-bronze
-    public static string Standing { get; } = ExcludedWordsTable.LeaveOut("NodeId") + LeaveOut("NodeId");
+    public static string Standing { get; } = StandingWords + "\n" + TurnedDownLines.LeaveOutSaid("NodeId");
 
-    public static string StandingEdges { get; } = ExcludedWordsTable.LeaveOutEdges + LeaveOut("SourceId") + LeaveOut("TargetId");
+    public static string StandingEdges { get; } = ExcludedWordsTable.LeaveOutEdges + LeaveOut("SourceId") + LeaveOut("TargetId") + "\n" + TurnedDownLines.LeaveOutSaid("SourceId") + "\n" + TurnedDownLines.LeaveOutSaid("TargetId");
+
+    // Recall matches by this much alone: a word whose every line silver turned down leads to none of them there, and the rest would be planned at each of the nodes' uses.
+    public static string StandingWords => ExcludedWordsTable.LeaveOut("NodeId") + LeaveOut("NodeId");
 
     // How much there is to judge, counted with no model, so what a pass costs is known before it runs.
     public static string CountQuery(string userId)

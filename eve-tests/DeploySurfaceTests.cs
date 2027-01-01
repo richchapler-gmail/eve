@@ -981,6 +981,25 @@ public class DeploySurfaceTests
         Assert.All([TestInstanceUse.TieredNodesQuery, TestInstanceUse.TieredEdgesQuery, TestInstanceUse.MatchedNodesQuery, TestInstanceUse.PretendQueueQuery], query => Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(query)));
     }
 
+    // The try reads made-up lines silver turned down with each switch by itself: one that comes back while its switch is on fails it.
+    [Theory]
+    [InlineData("stands", TestInstanceUse.Outcome.Answered)]         // the dropped line is gone
+    [InlineData("dropped+stands", TestInstanceUse.Outcome.Failed)]   // it came back
+    public void ATryFailsWhenALineTurnedDownComesBack(string recalled, TestInstanceUse.Outcome expected)
+    {
+        static IReadOnlyList<maas.Data.KustoRow> Read(string[] columns, params System.Text.Json.Nodes.JsonNode?[][] rows) => maas.Data.KustoTable.Read(RoutedKustoScript.Frames(columns, rows));
+        static IReadOnlyList<maas.Data.KustoRow> Said(string lines) => Read(["Chunk"], lines.Split('+').Select(line => new System.Text.Json.Nodes.JsonNode?[] { line + ": its words" }).ToArray());
+        static IReadOnlyList<maas.Data.KustoRow> Named(string words) => Read(["name"], words.Split('+').Select(word => new System.Text.Json.Nodes.JsonNode?[] { word }).ToArray());
+        static IReadOnlyList<maas.Data.KustoRow> Lines(params string[] to) => Read(["SourceId", "TargetId"], to.Select(line => line.Split('>').Select(end => (System.Text.Json.Nodes.JsonNode?)end).ToArray()).ToArray());
+        var on = TestInstanceUse.PretendTurnedDownQueries.Select(each => each.On).ToList();
+
+        Assert.Equal(expected, TestInstanceUse.JudgeTurnedDown([
+            TestInstanceUse.TurnedDownLine(on[0], [Named("plan+boat+kite+lake+unsaid"), Lines("boat>plan", "boat>lake"), Said("chunked again+let back+refused+" + recalled), Said("chunked again+let back+refused+stands")]),
+            TestInstanceUse.TurnedDownLine(on[1], [Named("boat+jest+kite+lake+unsaid"), Lines("jest>boat", "boat>lake"), Said("chunked again+dropped+let back+stands"), Said("chunked again+dropped+let back+stands")]),
+            TestInstanceUse.TurnedDownLine(on[2], [Named("boat+jest+kite+lake+plan+unsaid"), Lines("jest>boat", "boat>plan", "boat>lake"), Said("chunked again+dropped+let back+refused+stands"), Said("chunked again+dropped+let back+refused+stands")])], []).Outcome);
+        Assert.All(TestInstanceUse.PretendTurnedDownQueries.SelectMany(each => each.Queries), query => Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(query)));
+    }
+
     // The try reads back the Silver its own run made: one that leads back to no turn, or to another turn's Bronze, fails it.
     [Theory]
     [InlineData("[\"t1|UserSummary|0\"]", "[\"t1\"]", TestInstanceUse.Outcome.Answered)] // its own turn's

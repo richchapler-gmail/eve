@@ -103,7 +103,8 @@ public sealed class SilverTools
     {
         // Every turn's answer may have been taken back, which leaves nothing to ask about and the mark still to move.
         var steps = new List<PromptSteps.Step>();
-        var (kept, found, unread) = talk.Turns.Count == 0 ? new Standing([], 0, []) : await KeptAsync((prompt, given, token) => _ask(prompt, given, talk.Turns.Select(turn => turn.TranscriptId).ToList(), token), talk, prompts.Select(prompt => prompt.For(talk.Person)).ToList(), steps, cancellationToken).ConfigureAwait(false);
+        var standing = talk.Turns.Count == 0 ? new Standing([], 0, []) : await KeptAsync((prompt, given, token) => _ask(prompt, given, talk.Turns.Select(turn => turn.TranscriptId).ToList(), token), talk, prompts.Select(prompt => prompt.For(talk.Person)).ToList(), steps, cancellationToken).ConfigureAwait(false);
+        var (kept, found, unread) = standing;
         string message = $"{found} matters found, {kept.Count} Silver {(write ? "written" : "made and not kept")}, {PromptTable.Used(prompts)}{string.Concat(unread.Select(line => $"; {line}"))}";
         if (!write)
             return (kept, steps, message);
@@ -114,7 +115,9 @@ public sealed class SilverTools
 
         var records = kept.Zip(vectors).SelectMany(each => new[] { SendEvent.Encode(Row(userId, talk, each.First, each.Second.Vector!, made), SendEvent.SilverChunkKind),
             SendEvent.Encode(MemoryVectors.Record(MemoryVectors.TextOf(each.First.Memory), each.Second.Vector!, made), SendEvent.EntityVectorKind) });
-        var (sent, unkept) = await SendWithStepsAsync(_sendWhole, [.. records, SendEvent.Encode(mark, SendEvent.SilverChunkKind)], PromptSteps.Rows(userId, steps, made.UtcDateTime), cancellationToken).ConfigureAwait(false);
+        var before = talk.Turns.Count == 0 ? [] : await _query(TurnedDownLines.BeforeQuery(userId, talk.Turns.Select(turn => turn.TranscriptId).ToList()), cancellationToken).ConfigureAwait(false);
+        var turnedDown = TurnedDownLines.Of(userId, talk, kept, standing.Refused, steps, before.Select(row => row.Text("Key") ?? string.Empty).ToHashSet(StringComparer.Ordinal), made.UtcDateTime);
+        var (sent, unkept) = await SendWithStepsAsync(_sendWhole, [.. records, .. turnedDown.Select(line => SendEvent.Encode(line, SendEvent.SilverQuarantineKind)), SendEvent.Encode(mark, SendEvent.SilverChunkKind)], PromptSteps.Rows(userId, steps, made.UtcDateTime), cancellationToken).ConfigureAwait(false);
         if (!sent)
             throw new StepFailed("Writing", $"{kept.Count} memories was too large for one send");
         return (kept, steps, message + unkept);
@@ -359,7 +362,11 @@ public sealed class SilverTools
     public delegate Task<(string Text, string Error)> AskFor(ModelPrompt instruction, string prompt, IReadOnlyList<string> turnIds, CancellationToken cancellationToken);
 
     // What the prompts left standing, how many matters the first of them found, and what no reply of a prompt's could be read for, a line each.
-    public sealed record Standing(IReadOnlyList<SilverMaking.Draft> Kept, int Found, IReadOnlyList<string> Unread);
+    public sealed record Standing(IReadOnlyList<SilverMaking.Draft> Kept, int Found, IReadOnlyList<string> Unread)
+    {
+        // Those still turned down when the last prompt was done.
+        public IReadOnlyList<SilverMaking.Draft> Refused { get; init; } = [];
+    }
 
     // The prompts in use, in order: the first reads the whole talk, each after it one memory with that memory's own turns. A memory written again goes past the
     // prompts that read its old words, a step more each time. Names no prompt and writes nothing, so try_prompts runs these same steps. decision-a-prompts-words-are-data
@@ -442,7 +449,7 @@ public sealed class SilverTools
                 if (prompts[earlier].Reads == PromptTable.EveryMemory && again.Where(was => was.Value.By < earlier).Select(was => was.Key).ToList() is { Count: > 0 } ids)
                     await RunAsync(earlier, ids).ConfigureAwait(false);
         }
-        return new Standing(InOrder().Where(memory => memory.Memory.Length > 0 && memory.Refused.Count == 0).ToList(), found, unread);
+        return new Standing(InOrder().Where(memory => memory.Memory.Length > 0 && memory.Refused.Count == 0).ToList(), found, unread) { Refused = InOrder().Where(memory => memory.Refused.Count > 0).ToList() };
     }
 
     // One call's reply as it is read; one that can't be read twice ends the work.

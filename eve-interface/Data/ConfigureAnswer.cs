@@ -74,6 +74,7 @@ public static class ConfigureAnswer
         RecallRankSetting.BronzePadding.LiveQuery, RecallRankSetting.SilverPaddingBefore.LiveQuery, RecallRankSetting.SilverPaddingAfter.LiveQuery,
         RecallRankSetting.SilverFollowsBronze.LiveQuery, RecallRankSetting.ThroughNodes.LiveQuery, RecallRankSetting.NodeScore.LiveQuery,
         RecallRankSetting.GoldOnSchedule.LiveQuery, RecallRankSetting.GoldNodesOnSchedule.LiveQuery,
+        RecallRankSetting.DroppedLeftOut.LiveQuery, RecallRankSetting.RefusedLeftOut.LiveQuery,
     ];
 
     public static IReadOnlyList<Setting> Settings(IReadOnlyList<IReadOnlyList<KustoRow>> live)
@@ -105,12 +106,18 @@ public static class ConfigureAnswer
                 "On, each new Silver memory is looked back from within minutes, and what the Gold Chunk prompts in use make of it is kept, a few small calls each. It begins with what is new from then on. Off, Gold is made only by hand.") with { Control = Switch },
             Padding(GoldNodesKey, "Gold Nodes On A Schedule", RecallRankSetting.GoldNodesOnSchedule, RecallRankSetting.GoldNodesOnSchedule.Read(live[9]),
                 "On, each new Silver node is put with every other name for its thing within minutes, and the graph draws that one node in place of them. It begins with what is new from then on. Off, Gold nodes are made only by hand.") with { Control = Switch },
+            Padding(DroppedKey, "Leave Out What Silver Dropped", RecallRankSetting.DroppedLeftOut, RecallRankSetting.DroppedLeftOut.Read(live[10]),
+                "On, a Bronze line behind a memory Silver dropped, such as a joke, isn't brought back or drawn on the graph. Nothing is deleted. Off, it is.") with { Control = Switch },
+            Padding(RefusedKey, "Leave Out What Silver Refused", RecallRankSetting.RefusedLeftOut, RecallRankSetting.RefusedLeftOut.Read(live[11]),
+                "On, a Bronze line behind a memory Silver still refused after writing it again isn't brought back or drawn on the graph. Nothing is deleted. Off, it is.") with { Control = Switch },
         ];
     }
 
     public const string ThroughNodesKey = "recallThroughNodes";
     public const string GoldKey = "goldOnSchedule";
     public const string GoldNodesKey = "goldNodesOnSchedule";
+    public const string DroppedKey = "leaveOutDropped";
+    public const string RefusedKey = "leaveOutRefused";
 
     // Turned on by a press on the page alone, as each spends by itself from then on.
     public static IReadOnlyList<string> OnlyFromThePage { get; } = [GoldKey, GoldNodesKey];
@@ -156,6 +163,8 @@ public static class ConfigureAnswer
                 "nodeScore" => Rank(RecallRankSetting.NodeScore, typed),
                 GoldKey => Rank(RecallRankSetting.GoldOnSchedule, typed),
                 GoldNodesKey => Rank(RecallRankSetting.GoldNodesOnSchedule, typed),
+                DroppedKey => Rank(RecallRankSetting.DroppedLeftOut, typed),
+                RefusedKey => Rank(RecallRankSetting.RefusedLeftOut, typed),
                 _ => null,
             };
             if (problem is not null)
