@@ -186,9 +186,7 @@ public sealed class GoldTools
             throw new SilverTools.StepFailed("Writing", "the Gold was too large for one send");
     }
 
-    // The prompts in use, in order, each handed the memories still in and the Gold as the one before left them. It ends as soon as no Gold can come of it: the new memory or the Gold is
-    // taken out, or a prompt asked for the Gold wrote none. One that takes each memory by itself writes none, and the next is asked.
-    // With nothing left beside it, the new memory is the Gold once it is named, and only a prompt that words the Gold is asked, since there is nothing to join or to check it against.
+    // The prompts in use, in order, until no Gold can come of it. Left alone, the new memory is asked only to be worded, since there is nothing to join or to check it against.
     // Once its subject and topic are named, the current Gold of the two is handed to the prompts after, or a second would be made of them.
     public static async Task<(IReadOnlyList<GoldMaking.Step> Steps, GoldMaking.Draft Gold, IReadOnlyList<GoldMaking.Source> Sources)> MarryAsync(SilverTools.Ask ask, string userId, IReadOnlyList<GoldMaking.Source> sources, IReadOnlyList<ModelPrompt> prompts,
         IReadOnlyList<GoldMaking.Pair> pairs, Func<string, Task<GoldMaking.Source?>> ofPair, CancellationToken cancellationToken)

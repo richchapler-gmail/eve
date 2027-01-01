@@ -169,7 +169,6 @@ Re-sorted on 2026-11-27, after the six housekeeping rounds. The evaluation first
 - **Housekeeping: one history capture (2026-12-09)**: "review all of the history capture and consolidate it because i feel like we're repeating ourselves"; CHANGELOG, BACKLOG, DECISIONS, REPORTCARD and the pull requests each retell rounds; the next housekeeping finds what is said twice and keeps it in one place
 
 - **Cost: a trial resends what never landed (2026-12-09, Housekeeping 15)**: LoadHistory sends the kept history's missing turns again on every new trial, a Sonnet summary each, though the same turns failed to land the run before; send each at most twice and say so, once the missing turn ids show where they are lost
-- **Prune the branches (2026-12-09, Housekeeping 15)**: 80 dated branches, 70 past the ten kept; the owner's line, from the repository: `git branch -r | grep -oE '20[0-9]{10}' | sort | head -n -10 | xargs -I{} git push origin --delete {}`
 
 - **Talk through the workflow over Christmas (2026-12-09)**: "during xmas, let's spend some time thinking about our workflow... i think i'm a blocker"; what waits on the owner today, his Run, his Deploy All, his word on every big change and every deploy-row read, and which of those a machine could check for him, as the Before merge list already asks
 
@@ -288,6 +287,7 @@ Every round's changelog entry carries one Substrate line against the row before 
 | 1.2026.1227.121, Housekeeping 33 before (main at 6b70734, #903) | 115 functions in the function app (+28); 85 MCP tools (+23); 173 Bicep files (+40) | 49 tables and 1 view; 33 functions | 112,797 (+25.4%): eve-functions 17,002, eve-interface 85,231, eve-service 4,316, eve-deploy 2,467, tools 3,781 | 39,930 (+30.6%), 4,722 cases (+44%) by GitHub's run; 42 test files; BACKLOG 365 items, 28,991 words |
 | 1.2026.1231.135, Housekeeping 34 before (main at a9e600f, #1016) | 129 functions in the function app (+14); 98 MCP tools (+13); 186 Bicep files (+13) | not recounted | 122,814 (+8.9%): eve-functions 19,315, eve-interface 92,083, eve-service 4,537, eve-deploy 3,046, tools 3,833 | 44,112 (+10.5%), cases not counted; 42 test files; BACKLOG 364 items, 28,978 words |
 | Housekeeping 34 after, the backlog alone | 129, unchanged | not recounted | 122,810 (−4) | 44,112, unchanged; BACKLOG 354 items (−10), 28,026 words (−3.3%) |
+| 1.2027.101.3, Housekeeping 35, 1a, before and after (main at ea3abff, #1044) | 129 functions in the function app; 98 MCP tools; 186 Bicep files, all unchanged | not recounted | 124,585 (+1.4%): eve-functions 19,907, eve-interface 93,153, eve-service 4,537, eve-deploy 3,087, tools 3,901 | 45,205 (+2.5%), cases not counted; 42 test files; BACKLOG 354 items, 28,109 words |
 
 Not in the table, and read from Logs and Transcripts when a round asks: the median time to transcribe, Enrich's time, a turn's prompt to answer, Deploy All's time, the suite's run time and the cost per turn.
 

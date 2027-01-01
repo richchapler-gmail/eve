@@ -1,6 +1,6 @@
 ﻿# eve-interface
 
-`eve-interface` is the WinUI 3 desktop app for eve, on .NET 8, and since 1.2026.1215 it is one window with no pages. It keeps itself up to date on this computer, shows What's New, and makes sure eve-service is there and running, which updates itself and runs the deploy rows that need the owner. Every page, Memory, Queue, Evaluate and Manage, is on the web interface, reached through eve's MCP tools; deploying is GitHub's and eve-service's: `decision-github-and-eve-service-deploy-and-the-desktop-does-not`.
+`eve-interface` is the WinUI 3 desktop app for eve, on .NET 8, and since 1.2026.1215 it is one window with no pages. It keeps itself up to date on this computer, shows What's New, and makes sure eve-service is there and running, which updates itself and runs the deploy rows that need the owner. Every page, in the groups Memories, Self, Hardware, Evaluate and Settings, is on the web interface, reached through eve's MCP tools; deploying is GitHub's and eve-service's: `decision-github-and-eve-service-deploy-and-the-desktop-does-not`.
 
 ## The window
 
@@ -106,7 +106,7 @@ Every resource is created or reconciled by a step in `Deploy/`, run by `eve-depl
 
 ### Deploy
 
-A depth-first walk of the manifest's tree is what `eve-deploy` runs. Dependencies that cross branches are stated on the row rather than drawn by nesting. A step never announces its own verdict: it hands off to a probe that asks Azure, and Logs records what Azure said. The web interface's Manage, Deploy shows the newest GitHub and person runs and each step's latest outcome, failures first.
+A depth-first walk of the manifest's tree is what `eve-deploy` runs. Dependencies that cross branches are stated on the row rather than drawn by nesting. A step never announces its own verdict: it hands off to a probe that asks Azure, and Logs records what Azure said. The web interface's Logs, with Deploy pressed, shows each run's rows, newest first.
 
 ## Data Explorer tables
 

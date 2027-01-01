@@ -3408,9 +3408,7 @@ async function setExclusions(words, excluded, because) {
 }
 
 
-// The pages under Settings: Instructions, a card per instruction in force with Edit and Delete under an add box, through get_instructions and set_instruction;
-// Prompts, each with the size of model it runs on, through get_prompts, set_prompt, get_models and set_model; Packing, Enrich's settings each a callout with
-// its slider or its switch, through get_enrich_settings and set_enrich_settings; and Rules, what recall goes by, read with them. Each change is a new version.
+// The pages under Settings that change how eve answers: Instructions, Prompts, Packing and Rules. Each change is a new version, so none is lost.
 
 // Purge: the kinds ticked, emptied for the person signed in alone, one purge_data call each, Transcripts last since the other rows are found
 // through them. Costs are everyone's, so they are not offered here. The first press arms it, the second runs it.
