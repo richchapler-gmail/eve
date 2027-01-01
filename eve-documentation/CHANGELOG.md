@@ -47,7 +47,6 @@ compare_chunking_models falls back to the same 200, so what it says a live turn 
 Not here: two turns whose leak is on the person's side, which this can't reach. One more line in Real-Time Chunk mends most of that, and its words are the owner's to approve.
 Diagram check: Bronze Chunk says "padding: 1 prior turn", and it still reads one; the drawing is unchanged.
 Substrate: Azure unchanged; Data Explorer unchanged; code 2 lines more; tests 2 cases more, one theory widened.
-
 ### 2027-01-01 · Build 1.2027.101.443 · Memory: Quality Cop, Drawn
 
 Queue item q-a344e6f88c. What Silver turns down, Bronze stops remembering, and now it can be seen. A drawing called Quality Cop opens beside Silver's rules, from the i on Silver Chunk and on Silver Node and from both Creation tabs: a joke, one for the moment, one worth nothing, a guess, one with a fact missing and a word that was no thing, each turned down with why; then one refused and written again right, and one a kept memory stands on, which both stay.
