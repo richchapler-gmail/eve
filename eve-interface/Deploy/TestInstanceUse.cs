@@ -441,13 +441,29 @@ public static class TestInstanceUse
     public static string PretendSplitNodesQuery { get; } = PretendNodes + NodeMaking.SplitQuery("u1");
 
     // Every one's word is asked for, and only the first is a common word's, current, this person's and in no Gold node.
-    public static string PretendOlderNodesQuery { get; } = PretendNodes + NodeMaking.OlderQuery("u1", ["older than the switch", "in a Gold node", "new", "taken apart", "somebody else"]);
+    public static string PretendOlderNodesQuery { get; } = PretendNodes + NodeMaking.OlderQuery("u1", ["older than the switch", "in a Gold node", "new", "taken apart", "somebody else"], KnownNodeTypes.BuiltWith);
 
     public static (Outcome Outcome, string Detail) JudgeGoldNodes(IReadOnlyList<KustoRow> nodes, IReadOnlyList<KustoRow> edges, IReadOnlyList<KustoRow> due, IReadOnlyList<KustoRow> near, IReadOnlyList<KustoRow> split,
         IReadOnlyList<KustoRow> older)
     {
         string found = $"drawn {string.Join(", ", nodes.Select(row => $"{row.Text("name")} {GraphTiers.Named(row.Text("Rank"))} of {string.Join("+", row.Strings("Words").Order(StringComparer.Ordinal))}"))}, {edges.Count} lines; due {string.Join(", ", due.Select(row => row.Text("Words")))}; close {string.Join(", ", near.Select(row => row.Text("GoldNodeId")))}; split {string.Join(", ", split.Select(row => row.Text("GoldNodeId")).Order(StringComparer.Ordinal))}; older {string.Join(", ", older.Select(row => row.Text("Words")))}";
         return (found == "drawn button Gold of button+coat+knob, lamp Bronze of lamp, 0 lines; due new; close close; split apart, far; older older than the switch" ? Outcome.Answered : Outcome.Failed, found);
+    }
+
+    // Made-up types in place of the table: one renamed since, one added, one retired.
+    public static string PretendNodeTypesQuery { get; } = $$"""
+        let NodeTypes = datatable(TypeId:string, Name:string, Means:string, SameWordSameThing:bool, OfferedTo:dynamic, Position:int, Retired:bool, SavedAt:datetime)['place', 'spot', '', false, dynamic(['{{NodeTiers.SilverNodeTier}}']), 2, false, datetime(2027-01-02), 'place', 'place', '', false, dynamic(['{{NodeTiers.SilverNodeTier}}']), 2, false, datetime(2027-01-01),
+            'recipe', 'recipe', 'a way to cook something', true, dynamic(['{{NodeTiers.SilverNodeTier}}', '{{NodeTiers.BronzeNodeTier}}']), 1, false, datetime(2027-01-01), 'event', 'event', '', false, dynamic(['{{NodeTiers.SilverNodeTier}}']), 3, true, datetime(2027-01-01)];
+        {{NodeTypeTable.Query}}
+        """;
+
+    // The made-up rows as a prompt is told them, and that the copy's own table has its rows, which Silver there goes by.
+    public static (Outcome Outcome, string Detail) JudgeNodeTypes(IReadOnlyList<KustoRow> pretend, IReadOnlyList<KustoRow> here)
+    {
+        var types = new KnownNodeTypes(NodeTypeTable.Read(pretend));
+        string found = $"{types.Told(NodeMaking.GroupWords).Adds.Split('\n').Skip(1).FirstOrDefault()} A spot is kept as {types.IdOf("Spot", NodeTiers.SilverNodeTier)}, an event as {types.IdOf("event", NodeTiers.SilverNodeTier)}, and {string.Join(" and ", types.Common)} may be joined";
+        int rows = NodeTypeTable.Read(here).Count;
+        return (rows > 0 && found.EndsWith(": recipe, spot, other. A spot is kept as place, an event as other, and recipe and other may be joined", StringComparison.Ordinal) ? Outcome.Answered : Outcome.Failed, $"{found}; {rows} types in the table here");
     }
 
     // Recall's read of the nodes over the same made-up graph, with a vector for each word: a knob and a fall are close to a button.

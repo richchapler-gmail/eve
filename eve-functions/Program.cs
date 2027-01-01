@@ -192,10 +192,12 @@ public static class Program
             EvaluationTools.EmbeddedCatalog(), job => job == JobModels.Chunk ? settings.SummaryModelFor(TurnSummary.Instruction)
                 : settings.RestateModelInForce,
             warn: line => provider.GetRequiredService<AppLog>().Warn(line, "get_models")));
+        // One reader, so Silver, Gold and the Prompts page go by the same types.
+        services.AddSingleton(provider => new NodeTypeReader(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), warn: line => provider.GetRequiredService<AppLog>().Warn(line, NodeMaking.SilverFunctionName)));
         // The prompts whose words are data, read by the job that sends them and changed by a press on the web page.
         services.AddSingleton(provider => new PromptTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>()),
             provider.GetRequiredService<JobModelTools>().RunsOnAsync, warn: line => provider.GetRequiredService<AppLog>().Warn(line, PromptTable.GetFunctionName),
-            rates: DataExplorerCalls.Rates(provider.GetRequiredService<NonRetryingKustoClient>()), lookedAt: new PromptsLookedAt(TurnStorage())));
+            rates: DataExplorerCalls.Rates(provider.GetRequiredService<NonRetryingKustoClient>()), lookedAt: new PromptsLookedAt(TurnStorage()), types: provider.GetRequiredService<NodeTypeReader>().ReadAsync));
         // Restating is not one of the chosen jobs, since no turn is restated; it keeps its deployed model.
         static Task<string> SummaryModelAsync(IServiceProvider provider, string instruction, CancellationToken token)
             => TurnSummary.IsRestate(instruction)
@@ -376,7 +378,7 @@ public static class Program
         services.AddSingleton(provider => new NodeTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()),
             (model, instruction, prompt, turnIds, token) => ModelWithUsageThrough(provider, model, NodeMaking.MaxTokens, instruction.Caller, ModelThinking.Low, turnIds)(instruction, prompt, token),
             provider.GetRequiredService<JobModelTools>().ForAsync, new EmbedTexts(embed.EmbedAsync),
-            provider.GetRequiredService<SendEvent>().SendAsync, provider.GetRequiredService<SendEvent>().SendWholeAsync, prompts: provider.GetRequiredService<PromptTools>().InForceAsync, tries: Tries(NodeMaking.GoldFunctionName)));
+            provider.GetRequiredService<SendEvent>().SendAsync, provider.GetRequiredService<SendEvent>().SendWholeAsync, prompts: provider.GetRequiredService<PromptTools>().InForceAsync, tries: Tries(NodeMaking.GoldFunctionName), types: provider.GetRequiredService<NodeTypeReader>().ReadAsync));
         // Small, the owner's choice of December 29, 2026, whatever Re-Chunk is set to, at the effort its words were tried at.
         services.AddSingleton(provider =>
         {
@@ -400,7 +402,7 @@ public static class Program
             {
                 var (text, error, usage) = await ModelWithEveryTokenThrough(provider, model, maxTokens, PromptTrial.Caller, ModelThinking.Low)(instruction, given, token).ConfigureAwait(false);
                 return new TryPrompts.Reply(text, error, Tokens(usage, "inputTokens"), Tokens(usage, "cacheWriteInputTokens"), Tokens(usage, "cacheReadInputTokens"), Tokens(usage, "outputTokens"));
-            }, new EmbedTexts(embed.EmbedAsync)));
+            }, new EmbedTexts(embed.EmbedAsync), types: provider.GetRequiredService<NodeTypeReader>().ReadAsync));
         services.AddSingleton(provider => new Metadata(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>())));
         services.AddSingleton(provider => new ConfigureTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
         services.AddSingleton(provider => new BenchmarkTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));

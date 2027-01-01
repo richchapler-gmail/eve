@@ -2,6 +2,15 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2027-01-01 · Build 1.2027.101.1010 · Memory: Types From Their Rows
+
+Queue item q-9c598e00ef, step 3, the second of five changes. The types a node can be, such as person and place, are rows of NodeTypes since 1.2027.101.907, and nothing read them. Silver, Gold, the Prompts page and a try on it read them now, through one reader that keeps them a minute, so a type added, renamed or retired in the table is in use within a minute and with no deploy. Nothing a person sees differs while the rows are the nine eve was built with.
+A node keeps its type's id, and the name is looked up when the node is shown or a prompt is asked about it. Whether one common word is the same thing each time is the type's own row to say, and a retired type still says it for the nodes that have it. A read that fails gives the last types read, or those eve was built with, and says so in Logs.
+Group Words and Bronze Node are told the types beneath their words, as a prompt's reply shape is, and the Prompts page shows it there. Words that hold the very same list already are sent as they stand, so Group Words goes out to the letter as before; once the list differs, the one told beneath stands in its place. So the line of types can leave the prompts' own words whenever the person says, and nothing breaks before he does.
+Left: what a type means is told only with the list, so words that hold the list themselves do not hear of a new meaning. Nobody can change a type on a page yet; that is the fifth change.
+Diagram check: Silver Node and Gold Node are as drawn, Group Words and Join Names do what they did; neither box names where the types come from.
+Substrate: Azure unchanged; Data Explorer unchanged, one small read a minute more while nodes are made; code about 100 lines more, which buy types changed with no deploy; tests 11 cases more, and the try asks a real cluster which made-up types stand.
+
 ### 2027-01-01 · Build 1.2027.101.907 · Memory: Tables For Bronze Nodes
 
 Queue item q-9c598e00ef, step 3, the first of five changes. The Bronze Node prompt will name the things in what somebody said, and how they join, in place of a dictionary; this makes the tables its rows go to, and nothing else. BronzeNodes holds a row for each thing one side named in one turn, and BronzeEdges a row for each join between two of them; both are fed from the Event Hub by a routing function of their own. Nothing writes to either yet, and nothing reads them but the purge.

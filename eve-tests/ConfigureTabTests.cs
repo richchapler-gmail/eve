@@ -746,7 +746,23 @@ public sealed class InstructionsTabTests
         string Offered(string tier) => string.Join(", ", NodeTypeTable.First.Where(type => type.OfferedTo.Contains(tier)).Select(type => type.Name));
         Assert.Contains($": {Offered(NodeTiers.BronzeNodeTier)}.", ThingPrompts.BronzeNode.Words, System.StringComparison.Ordinal);
         Assert.Contains($"one of {Offered(NodeTiers.SilverNodeTier)}, {NodeMaking.OtherType}.", NodeMaking.GroupWords.Words, System.StringComparison.Ordinal);
+        Assert.All(new[] { ThingPrompts.BronzeNode, NodeMaking.GroupWords }, prompt => Assert.Equal(prompt.Words, KnownNodeTypes.BuiltWith.Told(prompt).Sent));
         Assert.All(NodeTypeTable.First.Where(type => type.Means.Length > 0), type => Assert.Contains($"{type.Means[2..]} is an {type.Name}.", ThingPrompts.BronzeNode.Words, System.StringComparison.Ordinal));
+    }
+
+    // A prompt whose words hold the very list of types is sent as it stands, so nothing is said twice; any difference is told beneath it, or a type added would never be used.
+    [Theory]
+    [InlineData("a type, one of person, event, other.", "person,event", false, "the same list")]
+    [InlineData("a type, one of person, event, idea, other.", "person,event", true, "one in the words that is offered no more")]
+    [InlineData("a type, one of person, other.", "person,event", true, "one the words do not have")]
+    [InlineData("a type, one of event, person, event, other.", "person,event", true, "the list inside a longer one")]
+    [InlineData("a type, one of person, event, other, idea.", "person,event", true, "the list with one more behind it")]
+    [InlineData("a type.", "person,event", true, "no list at all")]
+    public void A_prompt_is_told_the_types_its_words_do_not_hold(string words, string types, bool told, string equivalenceClass)
+    {
+        var known = new KnownNodeTypes([.. types.Split(',').Select(name => new NodeTypeTable.NodeType(name, name, string.Empty, false, [NodeTiers.SilverNodeTier]))]);
+
+        Assert.True(told == known.Told(NodeMaking.GroupWords with { Words = words }).Sent.EndsWith(": person, event, other.", System.StringComparison.Ordinal) && (told || known.Told(NodeMaking.GroupWords with { Words = words }).Sent == words), equivalenceClass);
     }
 
     // The chunk prompt is read by its kinds and by NONE, not by names in quotation marks: words that drop one are refused, and new ones that keep them all are not.

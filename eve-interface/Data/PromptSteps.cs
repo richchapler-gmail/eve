@@ -54,6 +54,9 @@ public static class PromptSteps
 
         // When the making it was part of was written; null for one not kept, as a try's is not.
         public DateTime? Made { get; init; }
+
+        // With each word's type by the name it went by then, since a step says what was done and is not read by code.
+        public Step Naming(KnownNodeTypes types) => this with { Words = Words.Select(word => word with { Type = word.Type.Length == 0 ? word.Type : types.NameOf(word.Type) }).ToList() };
     }
 
     // A step as the table keeps it; the names are its columns.

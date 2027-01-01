@@ -40,10 +40,12 @@ public static class ModelPrompts
 
     // get_prompts' answer: every prompt, or the one named, with its words in force, the size it runs on now and what a call costs there. One whose words are kept in the table can be changed, says its version,
     // and, given the versions the person has looked at, by prompt id, whether it is new or changed since.
-    public static JsonObject Answer(string name, Func<ModelJob, (string Size, string? Model)> runsOn, IReadOnlyList<PromptTable.Version> versions, Func<ModelPrompt, JsonObject?>? costOf = null, IReadOnlyDictionary<string, int>? lookedAt = null)
+    public static JsonObject Answer(string name, Func<ModelJob, (string Size, string? Model)> runsOn, IReadOnlyList<PromptTable.Version> versions, Func<ModelPrompt, JsonObject?>? costOf = null, IReadOnlyDictionary<string, int>? lookedAt = null,
+        KnownNodeTypes? types = null)
     {
         PromptTable.Version? NewestOf(PromptTable.Kept? kept) => kept is null ? null : versions.FirstOrDefault(version => version.PromptId == PromptTable.IdOf(kept.Prompt));
-        var listed = Listed(versions);
+        // With the types a node can be told beneath those that name them, as they are sent.
+        var listed = Listed(versions).Select(each => each with { Prompt = (types ?? KnownNodeTypes.BuiltWith).Told(each.Prompt) }).ToList();
         // One renamed is still found by the name it was first given.
         var asked = name.Length == 0 ? listed : listed.Where(each => string.Equals(each.Prompt.Name, name, StringComparison.OrdinalIgnoreCase)).ToList();
         if (asked.Count == 0 && PromptTable.Named(name, versions) is { } renamed)

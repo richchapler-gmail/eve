@@ -57,5 +57,5 @@ public static class ThingPrompts
         fact: edge | old fence | in | Cedar Hill
         fact: edge | Alex | owns | truck
         plan: edge | Alex | may sell | truck
-        """.ReplaceLineEndings("\n"));
+        """.ReplaceLineEndings("\n")) with { TypesFor = NodeTiers.BronzeNodeTier };
 }
