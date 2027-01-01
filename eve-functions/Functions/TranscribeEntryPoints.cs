@@ -345,12 +345,13 @@ public sealed class TranscribeEntryPoints
         }
 
         long rowSent = clock.ElapsedMilliseconds - sending;
-        var (summarized, chunks, summarizeMs, chunkedBy) = await summaries.ConfigureAwait(false);
+        var (summarized, chunks, summarizeMs, chunkedBy, promptSteps) = await summaries.ConfigureAwait(false);
         long summariesDone = clock.ElapsedMilliseconds;
         if (await SendChunksAsync(chunks, cancellationToken).ConfigureAwait(false) is { } chunksError)
             summarized.Add(("ChunksError", chunksError));
         else
             await HandOnAsync(row, channel, chunks, cancellationToken).ConfigureAwait(false);
+        await SendStepsAsync(row, channel, promptSteps, cancellationToken).ConfigureAwait(false);
         // The turn is recorded and answers ok, so without this row a memory never made is known to nobody.
         if (NotRemembered(summarized, JsonKinds.StringOrNull(row["TranscriptId"]) ?? string.Empty) is { } lost)
             await WriteTimingsAsync(row, channel, lost, 0, cancellationToken, maas.Data.LogLevels.Error).ConfigureAwait(false);
@@ -411,7 +412,7 @@ public sealed class TranscribeEntryPoints
                     ["Payload"] = new JsonObject { ["UserDisplayName"] = JsonKinds.Copy(found["UserDisplayName"]) },
                 };
                 string turnId = JsonKinds.StringOrNull(row["TranscriptId"]) ?? string.Empty;
-                var (columns, chunks, _, _) = await SummarizeAsync(row, cancellationToken).ConfigureAwait(false);
+                var (columns, chunks, _, _, promptSteps) = await SummarizeAsync(row, cancellationToken).ConfigureAwait(false);
                 // Both sides or neither: recall keeps a turn's last summarizing, so one side sent alone would hide the other side's old chunks.
                 string errors = string.Join("; ", columns.Where(column => column.Column.EndsWith("Error", StringComparison.Ordinal) && column.Value?.ToString() is { Length: > 0 })
                     .Select(column => $"{column.Column} {column.Value}"));
@@ -419,7 +420,10 @@ public sealed class TranscribeEntryPoints
                     : chunks.Count == 0 ? "no chunks made"
                     : await SendChunksAsync(chunks, cancellationToken).ConfigureAwait(false);
                 if (failed is null)
+                {
+                    await SendStepsAsync(row, ChannelOf(row), promptSteps, cancellationToken).ConfigureAwait(false);
                     Interlocked.Increment(ref redone);
+                }
                 else
                     failures.Add($"{turnId}: {failed}");
             }
@@ -454,13 +458,13 @@ public sealed class TranscribeEntryPoints
 
     // Each speaker's chunks as Chunks rows, each with its own vector, any reason a side made none as an Error column, and how long they took;
     // and which words they were chunked by; nothing when no model is reached. A side that fails makes no chunks and says why, so the turn is still recorded.
-    private async Task<(List<(string Column, JsonNode? Value)> Columns, List<ChunkRecord> Chunks, long Ms, string ChunkedBy)> SummarizeAsync(JsonObject row, CancellationToken cancellationToken,
+    private async Task<(List<(string Column, JsonNode? Value)> Columns, List<ChunkRecord> Chunks, long Ms, string ChunkedBy, IReadOnlyList<PromptSteps.Step> Steps)> SummarizeAsync(JsonObject row, CancellationToken cancellationToken,
         DateTimeOffset? sent = null, JsonArray? before = null)
     {
         var columns = new List<(string Column, JsonNode? Value)>();
         var chunks = new List<ChunkRecord>();
         if (_summarize is null)
-            return (columns, chunks, 0, string.Empty);
+            return (columns, chunks, 0, string.Empty, []);
         var clock = Stopwatch.StartNew();
         string turnId = JsonKinds.StringOrNull(row["TranscriptId"]) ?? string.Empty;
         string userId = JsonKinds.StringOrNull(row["UserId"]) ?? string.Empty;
@@ -475,21 +479,24 @@ public sealed class TranscribeEntryPoints
         // Whichever Bronze Chunk prompts are in use; with none, the turn is recorded and makes no chunks.
         var chunkPrompts = await _chunkPrompts(cancellationToken).ConfigureAwait(false);
         if (chunkPrompts.Count == 0)
-            return (columns, chunks, clock.ElapsedMilliseconds, PromptTable.NoneInUse(PromptTable.BronzeChunk));
+            return (columns, chunks, clock.ElapsedMilliseconds, PromptTable.NoneInUse(PromptTable.BronzeChunk), []);
         var turn = new ChunkQuestions.Turn(person, SaidOf(row), JsonKinds.StringOrNull(row["Response"]) ?? string.Empty,
             await BronzePaddingAsync(row, turnId, userId, said, before, cancellationToken).ConfigureAwait(false))
             { Instruction = chunkPrompts[0] };
+        // A benchmark's history is hundreds of turns no page draws, so what its prompts did isn't kept; a try's own turns are automated too, so it is told by the name it goes by.
+        bool keepsSteps = turnId.Length > 0 && userId.Trim().Length > 0 && JsonKinds.StringOrNull((row["Payload"] as JsonObject)?["UserDisplayName"]) != AutomatedPersona.UserDisplayName;
         var restated = RestateAsync(row, turnId, userId, turn, dated, cancellationToken);
         var sides = await Task.WhenAll(new[] { (ChunkQuestions.OfPerson(turn), "PromptSummary", TranscriptLanes.UserSummaryAuthor), (ChunkQuestions.OfAnswer(turn), "ResponseSummary", TranscriptLanes.EveSummaryAuthor) }.Select(async side =>
         {
             if (side.Item1.Count == 0)
-                return (side.Item2, Error: string.Empty, Chunks: (IReadOnlyList<ChunkRecord>)[]);
+                return (side.Item2, Error: string.Empty, Chunks: (IReadOnlyList<ChunkRecord>)[], Steps: (IReadOnlyList<PromptSteps.Step>)[]);
             // Every piece of a long side is summarized, so chunks are made with no cap; a piece with no fact adds nothing, and the first failure is kept.
             var replies = new List<string>();
+            var did = new BronzeSteps.Side(turnId, side.Item3, []);
             string error = string.Empty;
             foreach (var question in side.Item1)
             {
-                (string pieceReply, string pieceError) = await BronzeSteps.RunAsync((prompt, given, asked) => AskAsync((id, text, token) => _summarize(prompt, id, text, token), prompt, row, turnId, given, asked), chunkPrompts, question.Prompt, cancellationToken).ConfigureAwait(false);
+                (string pieceReply, string pieceError) = await BronzeSteps.RunAsync((prompt, given, asked) => AskAsync((id, text, token) => _summarize(prompt, id, text, token), prompt, row, turnId, given, asked), chunkPrompts, question.Prompt, cancellationToken, keepsSteps ? did : null).ConfigureAwait(false);
                 if (pieceError.Length > 0 && error.Length == 0)
                     error = pieceError;
                 if (TurnSummary.Clean(pieceReply).Length > 0)
@@ -498,10 +505,10 @@ public sealed class TranscribeEntryPoints
             string reply = string.Join("\n", replies);
             // No prose summary is kept beside the chunks: recall reads the chunks alone. decision-recall-reads-chunks-alone
             if (TurnSummary.Clean(reply).Length == 0)
-                return (side.Item2, Error: error, Chunks: (IReadOnlyList<ChunkRecord>)[]);
+                return (side.Item2, Error: error, Chunks: (IReadOnlyList<ChunkRecord>)[], Steps: did.Steps);
             var (made, chunkError) = await EmbedChunksAsync(turnId, userId, side.Item3, reply, dated, cancellationToken).ConfigureAwait(false);
             string errors = string.Join("; ", new[] { error, chunkError }.Where(reason => reason.Length > 0));
-            return (side.Item2, Error: errors, Chunks: made);
+            return (side.Item2, Error: errors, Chunks: made, Steps: BronzeSteps.Keyed(did, reply));
         })).ConfigureAwait(false);
         foreach (var side in sides)
         {
@@ -513,7 +520,7 @@ public sealed class TranscribeEntryPoints
         chunks.AddRange(summaryChunks);
         if (restateError.Length > 0)
             columns.Add(("TurnSummaryError", restateError));
-        return (columns, chunks, clock.ElapsedMilliseconds, PromptTable.ChunkedBy(chunkPrompts[0]) + (chunkPrompts.Count > 1 ? $", then {PromptTable.Used(chunkPrompts.Skip(1).ToList())}" : string.Empty));
+        return (columns, chunks, clock.ElapsedMilliseconds, PromptTable.ChunkedBy(chunkPrompts[0]) + (chunkPrompts.Count > 1 ? $", then {PromptTable.Used(chunkPrompts.Skip(1).ToList())}" : string.Empty), sides.SelectMany(side => side.Steps).ToList());
     }
 
     // Bronze Padding: the person's transcripts just before this one, a plain read and never a model call; a benchmark's turn is never
@@ -656,13 +663,26 @@ public sealed class TranscribeEntryPoints
         }
     }
 
+    // What each Bronze prompt did, sent once its chunks are and never in their way: a send that fails costs the page its numbers for one turn and the turn nothing.
+    private async Task SendStepsAsync(JsonObject row, string? channel, IReadOnlyList<PromptSteps.Step> steps, CancellationToken cancellationToken)
+    {
+        if (steps.Count == 0)
+            return;
+        var encoded = PromptSteps.Rows(JsonKinds.StringOrNull(row["UserId"]) ?? string.Empty, steps, DateTime.UtcNow).Select(step => SendEvent.Encode(step, SendEvent.PromptStepKind)).ToArray();
+        if (await SendAllAsync(encoded, cancellationToken).ConfigureAwait(false) is { } error)
+            await WriteTimingsAsync(row, channel, $"What the Bronze prompts did to a turn was not kept: {error}", 0, cancellationToken, maas.Data.LogLevels.Warn).ConfigureAwait(false);
+    }
+
     // The turn's chunks put on the hub for Chunks, after its row, in one send where the app can; a failed send says why and never
     // unrecords the turn.
     private async Task<string?> SendChunksAsync(IReadOnlyList<ChunkRecord> chunks, CancellationToken cancellationToken)
     {
-        if (chunks.Count == 0)
-            return null;
-        var encoded = chunks.Select(chunk => SendEvent.Encode(chunk, SendEvent.ChunkKind)).ToArray();
+        return chunks.Count == 0 ? null : await SendAllAsync(chunks.Select(chunk => SendEvent.Encode(chunk, SendEvent.ChunkKind)).ToArray(), cancellationToken).ConfigureAwait(false);
+    }
+
+    // Why records were not sent, null when they were.
+    private async Task<string?> SendAllAsync(IReadOnlyList<byte[]> encoded, CancellationToken cancellationToken)
+    {
         try
         {
             if (_sendMany is not null)

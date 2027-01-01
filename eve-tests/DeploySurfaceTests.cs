@@ -745,8 +745,8 @@ public class DeploySurfaceTests
     [InlineData("pull 30", TestInstanceUse.Outcome.Failed)]                                    // a number counted twice
     public void ATryHoldsTheAveragesToTwoMadeUpTurns(string beside, TestInstanceUse.Outcome expected)
         => Assert.Equal(expected, TestInstanceUse.JudgePretendAverages(maas.Data.KustoTable.Read(RoutedKustoScript.Frames(["Name", "Day", "Total", "Count"],
-            $"{TestInstanceUse.PretendAverages.Replace(", ", ",", StringComparison.Ordinal)},{beside}".Split(',').Select(each => each.Split(' '))
-                .Select(each => new System.Text.Json.Nodes.JsonNode?[] { each[0], "2026-12-30T00:00:00Z", double.Parse(each[1], System.Globalization.CultureInfo.InvariantCulture), 1 }).ToArray()))).Outcome);
+            $"{TestInstanceUse.PretendAverages.Replace(", ", ",", StringComparison.Ordinal)},{beside}".Split(',').Select(each => (Name: each[..each.LastIndexOf(' ')], Value: each[(each.LastIndexOf(' ') + 1)..]))
+                .Select(each => new System.Text.Json.Nodes.JsonNode?[] { each.Name, "2026-12-30T00:00:00Z", double.Parse(each.Value, System.Globalization.CultureInfo.InvariantCulture), 1 }).ToArray()))).Outcome);
 
     // In Flight says whether the test copy is up and what it last tried from this line alone, so a try that failed anywhere never reads as passed.
     [Theory]
@@ -860,15 +860,16 @@ public class DeploySurfaceTests
     public void ATryFollowsATurnOnlyForAChangeToWhatFollows(string changedFiles, bool follows)
         => Assert.Equal(follows, TestInstanceUse.Follows(changedFiles));
 
-    // Followed is a line in Logs, a node with its Bronze behind it and both tiers' steps; while any is to land the try waits, and an error said of the turn ends it.
+    // Followed is a line in Logs, a node with its Bronze behind it and each tier's steps; while any is to land the try waits, and an error said of the turn ends it.
     [Theory]
-    [InlineData("INFO", "[\"t1|User|biscuit\"]", "Silver Chunk,Silver Node", TestInstanceUse.Outcome.Answered)] // made, and it leads back
-    [InlineData("INFO", "[]", "Silver Chunk,Silver Node", TestInstanceUse.Outcome.Failed)] // a node with nothing behind it
-    [InlineData("INFO", null, "Silver Chunk,Silver Node", null)] // no node yet
-    [InlineData(null, "[\"t1|User|biscuit\"]", "Silver Chunk,Silver Node", null)] // no line yet
-    [InlineData("INFO", "[\"t1|User|biscuit\"]", "Silver Chunk", null)] // the node prompts' steps not there yet
-    [InlineData("INFO", "[\"t1|User|biscuit\"]", "Silver Chunk,Silver Node,", TestInstanceUse.Outcome.Failed)] // a step that landed with an empty tier
-    [InlineData("INFO", "[\"t1|User|biscuit\"]", "Silver Chunk,Silver Node?", TestInstanceUse.Outcome.Failed)] // a step that landed without its time
+    [InlineData("INFO", "[\"t1|User|biscuit\"]", "Bronze Chunk,Silver Chunk,Silver Node", TestInstanceUse.Outcome.Answered)] // made, and it leads back
+    [InlineData("INFO", "[]", "Bronze Chunk,Silver Chunk,Silver Node", TestInstanceUse.Outcome.Failed)] // a node with nothing behind it
+    [InlineData("INFO", null, "Bronze Chunk,Silver Chunk,Silver Node", null)] // no node yet
+    [InlineData(null, "[\"t1|User|biscuit\"]", "Bronze Chunk,Silver Chunk,Silver Node", null)] // no line yet
+    [InlineData("INFO", "[\"t1|User|biscuit\"]", "Silver Chunk,Silver Node", null)] // Bronze's not there yet
+    [InlineData("INFO", "[\"t1|User|biscuit\"]", "Bronze Chunk,Silver Chunk", null)] // the node prompts' steps not there yet
+    [InlineData("INFO", "[\"t1|User|biscuit\"]", "Bronze Chunk,Silver Chunk,Silver Node,", TestInstanceUse.Outcome.Failed)] // a step that landed with an empty tier
+    [InlineData("INFO", "[\"t1|User|biscuit\"]", "Bronze Chunk,Silver Chunk,Silver Node?", TestInstanceUse.Outcome.Failed)] // a step that landed without its time
     [InlineData("ERROR", null, "", TestInstanceUse.Outcome.Failed)] // given up on
     public void ATryFailsWhenATurnIsNotFollowed(string? level, string? bronze, string tiers, TestInstanceUse.Outcome? expected)
     {
@@ -978,6 +979,25 @@ public class DeploySurfaceTests
 
         Assert.Equal(expected, TestInstanceUse.JudgeTiers(nodes, edges).Outcome);
         Assert.All([TestInstanceUse.TieredNodesQuery, TestInstanceUse.TieredEdgesQuery, TestInstanceUse.MatchedNodesQuery, TestInstanceUse.PretendQueueQuery], query => Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(query)));
+    }
+
+    // The try reads made-up lines silver turned down with each switch by itself: one that comes back while its switch is on fails it.
+    [Theory]
+    [InlineData("stands", TestInstanceUse.Outcome.Answered)]         // the dropped line is gone
+    [InlineData("dropped+stands", TestInstanceUse.Outcome.Failed)]   // it came back
+    public void ATryFailsWhenALineTurnedDownComesBack(string recalled, TestInstanceUse.Outcome expected)
+    {
+        static IReadOnlyList<maas.Data.KustoRow> Read(string[] columns, params System.Text.Json.Nodes.JsonNode?[][] rows) => maas.Data.KustoTable.Read(RoutedKustoScript.Frames(columns, rows));
+        static IReadOnlyList<maas.Data.KustoRow> Said(string lines) => Read(["Chunk"], lines.Split('+').Select(line => new System.Text.Json.Nodes.JsonNode?[] { line + ": its words" }).ToArray());
+        static IReadOnlyList<maas.Data.KustoRow> Named(string words) => Read(["name"], words.Split('+').Select(word => new System.Text.Json.Nodes.JsonNode?[] { word }).ToArray());
+        static IReadOnlyList<maas.Data.KustoRow> Lines(params string[] to) => Read(["SourceId", "TargetId"], to.Select(line => line.Split('>').Select(end => (System.Text.Json.Nodes.JsonNode?)end).ToArray()).ToArray());
+        var on = TestInstanceUse.PretendTurnedDownQueries.Select(each => each.On).ToList();
+
+        Assert.Equal(expected, TestInstanceUse.JudgeTurnedDown([
+            TestInstanceUse.TurnedDownLine(on[0], [Named("plan+boat+kite+lake+unsaid"), Lines("boat>plan", "boat>lake"), Said("chunked again+let back+refused+" + recalled), Said("chunked again+let back+refused+stands")]),
+            TestInstanceUse.TurnedDownLine(on[1], [Named("boat+jest+kite+lake+unsaid"), Lines("jest>boat", "boat>lake"), Said("chunked again+dropped+let back+stands"), Said("chunked again+dropped+let back+stands")]),
+            TestInstanceUse.TurnedDownLine(on[2], [Named("boat+jest+kite+lake+plan+unsaid"), Lines("jest>boat", "boat>plan", "boat>lake"), Said("chunked again+dropped+let back+refused+stands"), Said("chunked again+dropped+let back+refused+stands")])], []).Outcome);
+        Assert.All(TestInstanceUse.PretendTurnedDownQueries.SelectMany(each => each.Queries), query => Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(query)));
     }
 
     // The try reads back the Silver its own run made: one that leads back to no turn, or to another turn's Bronze, fails it.

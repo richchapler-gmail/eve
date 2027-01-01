@@ -567,6 +567,26 @@ public sealed class TranscribeFunctionTests
         Assert.Contains("the hub was busy", error["Message"]!.GetValue<string>(), StringComparison.Ordinal);
     }
 
+    // What each Bronze prompt did to each side is kept a step a row once the chunks are sent; a benchmark's made-up history keeps none, and steps the hub refuses cost the turn nothing.
+    [Theory]
+    [InlineData("Alex", false, 2, "a person's turn")]
+    [InlineData(maas.Data.AutomatedPersona.UserDisplayName, false, 0, "a benchmark's turn")]
+    [InlineData("Alex", true, 2, "steps the hub refuses")]
+    public async Task Embed_turn_keeps_what_each_bronze_prompt_did(string person, bool refused, int steps, string equivalenceClass)
+    {
+        bool IsStep(string record) => JsonNode.Parse(record)!["RecordKind"]?.GetValue<string>() == maas.Data.SendEvent.PromptStepKind;
+        var host = Host(sendFailure: refused ? new InvalidOperationException("the hub was busy") : null, failsToSend: IsStep, summarize: (_, text, _) => Task.FromResult((text.EndsWith("Harold.", StringComparison.Ordinal) ? "NONE" : "fact: Alex's father is Harold", string.Empty)));
+
+        var result = await host.EntryPoints.EmbedTurnAsync(new JsonObject { ["prompt"] = "my father is Harold", ["response"] = "Harold.", ["UserId"] = "person-1", ["UserDisplayName"] = person }, "claude", CancellationToken.None);
+
+        var sent = host.Sent.Select(record => JsonNode.Parse(record)!).ToArray();
+        var kept = sent.Where(record => IsStep(record.ToJsonString())).Select(record => $"{record["UserId"]} {record["Outcome"]} {record["MemoryId"]} {record["BronzeKeys"]!.AsArray().Count}").ToArray();
+        Assert.True(result["ok"]!.GetValue<bool>() && sent.Any(record => record["RecordKind"]?.GetValue<string>() == maas.Data.SendEvent.ChunkKind), equivalenceClass);
+        // A refused send is recorded here at the first of them, where it stops.
+        Assert.Equal(new[] { "person-1 Added U1 1", "person-1 Found Nothing  0" }.Take(refused ? 1 : steps), kept);
+        Assert.Equal(refused ? 1 : 0, sent.Count(record => record["Message"]?.GetValue<string>() is { } said && said.StartsWith("What the Bronze prompts did to a turn was not kept: ", StringComparison.Ordinal)));
+    }
+
     // embed_turn restates the whole turn in one line, a summary chunk at Position 0 beside the person's own, told both sides; a model that
     // finds nothing to keep makes none.
     [Theory]

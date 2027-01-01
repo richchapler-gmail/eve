@@ -110,8 +110,10 @@ public static class ChunkRecall
             .. When(RecallRules.NotKnown, $"| where Author != \"{TranscriptLanes.EveSummaryAuthor}\" or TranscriptId !in (NotKnown)"),
             $"| extend Key = strcat(TranscriptId, \"|\", Author, \"|\", tostring(iff(Author == \"{TranscriptLanes.EveSummaryAuthor}\", Position - {AnswerPositions}, Position)))",
             .. When(RecallRules.Misread, "| extend ChunkText = trim(@\"\\s+\", Chunk) | join kind=leftanti Misread on Key, ChunkText"),
+            // Through nodes the same is left out once it is known which were led to, since this read is planned again at each of its uses there.
+            .. through is not null ? (string[])[] : When(RecallRules.TurnedDown, $"| extend ChunkText = trim(@\"\\s+\", Chunk) | join kind=leftanti ({TurnedDownLines.InForce(userId)}) on Key, ChunkText"),
             $"| project Tier = 2, Chunk, Kind, Created, Evidence = pack_array(Key), TurnIds = pack_array(TranscriptId), Position = tolong(Position), {columns};",
-            .. through is not null ? NodeRecall.PulledLets(through.Asked, each.Select(number => $"P{number}").ToList(), closeness) :
+            .. through is not null ? NodeRecall.PulledLets(through.Asked, each.Select(number => $"P{number}").ToList(), closeness, userId) :
             [
                 $"let Memories = materialize(union Bronze, (Refined | join kind=inner Close on Entity | project Tier, Chunk, Kind, Created, Evidence, TurnIds, Position = tolong(0), {columns}));",
                 // The mean and deviation are of every score, before the low ones go. decision-recall-uses-only-what-the-recall-rule-set-shows

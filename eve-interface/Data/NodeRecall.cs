@@ -37,7 +37,7 @@ public static class NodeRecall
     // The page's rules and no other. Its previously created chunks leave out the message itself, and reading the closest first changes nothing that is packed.
     public static readonly IReadOnlyList<RecallRule> PageRules =
         [RecallRules.CosineSimilarity, RecallRules.Bar, RecallRules.StandsOut, RecallRules.MostPacked, RecallRules.PurerFirst, RecallRules.Hides, RecallRules.NotItself, RecallRules.ClosestRead, RecallRules.IgnoreFigurative,
-        RecallRules.EachPart, RecallRules.OnceOnly];
+        RecallRules.EachPart, RecallRules.OnceOnly, RecallRules.TurnedDown];
 
     // The words of a prompt that have a vector, each once, and how close a node must be to one of them.
     public sealed record Asked(IReadOnlyList<(string Word, string Vector)> Words, double Bar)
@@ -88,7 +88,7 @@ public static class NodeRecall
         [
             string.Join("\n", asked.Words.Select((word, index) => $"let WordVector{index + 1} = dynamic({word.Vector});")),
             $"let OwnTurns = materialize({OwnTurns(userId)});",
-            $"let BronzeNodes = materialize({EveTables.Nodes} | where TranscriptId in (OwnTurns){NodeJudging.Standing}",
+            $"let BronzeNodes = materialize({EveTables.Nodes} | where TranscriptId in (OwnTurns){NodeJudging.StandingWords}",
             $"{InOneTurn});",
             $"let BetterNodes = materialize(union {Current(EveTables.GoldNodes, "GoldNodeId", 0, userId)}, {Current(EveTables.SilverNodes, "SilverNodeId", 1, userId)});",
             "let NodeWords = materialize(union (BronzeNodes | distinct Words), (BetterNodes | distinct Words) | distinct Words);",
@@ -164,7 +164,7 @@ public static class NodeRecall
 
     // Only the memories standing on a chunk of a matched node, a child's against its own words' alone, so its every other score is empty. Gold and Silver
     // are scored once it is known which were led to, since reading every one's vector was a third of a short prompt's wait.
-    public static string[] PulledLets(Asked asked, IReadOnlyList<string> scores, string closeness)
+    public static string[] PulledLets(Asked asked, IReadOnlyList<string> scores, string closeness, string userId)
         =>
         [
             // What silver called no thing leads nowhere, and is left out here since the nodes led to are planned again at each of their dozen uses.
@@ -181,6 +181,9 @@ public static class NodeRecall
             $"| project Entity, {closeness} | summarize {string.Join(", ", scores.Select(score => $"Near{score} = max({score})"))} by Entity;",
             // One with no vector is left out, as it is where every memory is scored.
             $"{Led} | lookup kind=leftouter Close on Entity | where Tier == 2 or isnotnull(Near{scores[0]})",
+            // A line silver turned down comes back by no node, a better one among them; the better memory made of it stands. It is left out last, where it is planned only once.
+            // decision-silver-controls-the-quality-of-bronze
+            $"| extend Key = iff(Tier == 2, tostring(Evidence[0]), \"\"), ChunkText = trim(@\"\\s+\", Chunk) | join kind=leftanti ({TurnedDownLines.InForce(userId)}) on Key, ChunkText",
             $"| project MemoryId = hash(strcat(Tier, \"|\", Chunk, \"|\", Created, \"|\", tostring(Evidence))), Tier, Chunk, Kind, Created, Evidence, TurnIds, Silvers, Position = iff(Tier == 2, Position, 0), Nodes, {string.Join(", ", scores.Select(score => $"{score} = iff(Tier == 2, {score}, Near{score})"))}{Flags(asked)}",
         ];
 

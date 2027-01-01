@@ -433,10 +433,11 @@ public sealed class InstructionsTabTests
         var answered = ConfigureAnswer.SettingQueries.Select((_, index) => (IReadOnlyList<KustoRow>)[SavedThreshold(index + 1)]).ToList();
         string[] queries = [RecallSimilarity.LiveQuery, RecallPackedTurns.LiveQuery,
             RecallRankSetting.BronzePadding.LiveQuery, RecallRankSetting.SilverPaddingBefore.LiveQuery, RecallRankSetting.SilverPaddingAfter.LiveQuery, RecallRankSetting.SilverFollowsBronze.LiveQuery,
-            RecallRankSetting.ThroughNodes.LiveQuery, RecallRankSetting.NodeScore.LiveQuery, RecallRankSetting.GoldOnSchedule.LiveQuery, RecallRankSetting.GoldNodesOnSchedule.LiveQuery];
+            RecallRankSetting.ThroughNodes.LiveQuery, RecallRankSetting.NodeScore.LiveQuery, RecallRankSetting.GoldOnSchedule.LiveQuery, RecallRankSetting.GoldNodesOnSchedule.LiveQuery,
+            RecallRankSetting.DroppedLeftOut.LiveQuery, RecallRankSetting.RefusedLeftOut.LiveQuery];
 
         Assert.Equal(queries, ConfigureAnswer.SettingQueries);
-        Assert.Equal([("similarityThreshold", 1), ("mostPacked", 2), ("bronzePadding", 3), ("silverPaddingBefore", 4), ("silverPaddingAfter", 5), ("silverFollowsBronze", 6), ("recallThroughNodes", 7), ("nodeScore", 8), ("goldOnSchedule", 9), ("goldNodesOnSchedule", 10)],
+        Assert.Equal([("similarityThreshold", 1), ("mostPacked", 2), ("bronzePadding", 3), ("silverPaddingBefore", 4), ("silverPaddingAfter", 5), ("silverFollowsBronze", 6), ("recallThroughNodes", 7), ("nodeScore", 8), ("goldOnSchedule", 9), ("goldNodesOnSchedule", 10), ("leaveOutDropped", 11), ("leaveOutRefused", 12)],
             ConfigureAnswer.Settings(answered).Select(setting => (setting.Key, setting.Value)));
     }
 

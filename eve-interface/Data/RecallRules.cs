@@ -76,6 +76,9 @@ public static class RecallRules
     public static readonly RecallRule Misread = new("Lines Found Wrong", "2026-12-24", RecallRuleWord.NotAsked, "decision-a-misread-chunk-is-mended-in-silver-and-left-out-of-recall",
         (_, _) => "A line found to say what nobody said isn't brought back, nor a model's own thinking that was kept by mistake.");
 
+    public static readonly RecallRule TurnedDown = new("Turned Down By Silver", "2026-12-31", RecallRuleWord.AskedFor, "decision-silver-controls-the-quality-of-bronze",
+        (_, _) => "While Leave Out What Silver Dropped or Leave Out What Silver Refused is on, a Bronze line behind such a memory isn't brought back.");
+
     public static readonly RecallRule NotItself = new("Not This Message", string.Empty, RecallRuleWord.NotAsked, string.Empty,
         (_, _) => "The message being answered isn't brought back to itself.");
 
@@ -85,7 +88,7 @@ public static class RecallRules
     // In the order the page lists them: cosine similarity over the rest, then by whose word each stands on.
     public static readonly IReadOnlyList<RecallRule> All =
     [
-        CosineSimilarity, Bar, StandsOut, MostPacked, PurerFirst, EachPart, IgnoreFigurative, GoldOnce, Hides, EnoughToMeasure, OnceOnly, MostSaidFirst, Questions, NotKnown, TakenBack, Misread, NotItself, ClosestRead,
+        CosineSimilarity, Bar, StandsOut, MostPacked, PurerFirst, EachPart, IgnoreFigurative, GoldOnce, Hides, EnoughToMeasure, OnceOnly, MostSaidFirst, Questions, NotKnown, TakenBack, Misread, TurnedDown, NotItself, ClosestRead,
     ];
 
     // What the parts of a prompt are recalled for: each on its own, or the prompt whole.

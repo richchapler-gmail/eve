@@ -1639,7 +1639,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     }
 
     // Made-up turns of one person that landed in one batch: Rex taken to the lake, then a boat Alex means to sell, with what was said before and three chunks.
-    private static Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> SilverRows(List<string>? asked = null, bool waiting = true)
+    private static Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> SilverRows(List<string>? asked = null, bool waiting = true, string turnedDownBefore = "")
         => (csl, _) =>
         {
             asked?.Add(csl);
@@ -1656,6 +1656,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
                     "{\"TranscriptId\":\"t2\",\"Author\":\"UserSummary\",\"Position\":0,\"Chunk\":\"Alex will sell the boat\"}",
                     "{\"TranscriptId\":\"t2\",\"Author\":\"UserSummary\",\"Position\":1,\"Chunk\":\"Rex slept\"}")
                 : csl.Contains("UserDisplayName", StringComparison.Ordinal) ? Rows("{\"Name\":\"Alex Lee\"}")
+                : csl.StartsWith(EveTables.SilverQuarantine, StringComparison.Ordinal) && turnedDownBefore.Length > 0 ? Rows($"{{\"Key\":\"{turnedDownBefore}\"}}")
                 : Rows();
             return Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(rows));
         };
@@ -1666,10 +1667,10 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     // Each prompt's reply by its name and the matter it is asked about, "Write Memory the boat", or by its name alone; one not named here changes nothing.
     private static maas.Functions.SilverTools SilverMaker(IReadOnlyDictionary<string, string> replies, List<System.Text.Json.Nodes.JsonObject> sent, List<(string Step, string Prompt)>? asked = null, bool embeds = true, List<string>? queries = null, bool waiting = true, IReadOnlyList<PromptTable.Version>? versions = null, Func<DateTimeOffset>? now = null,
         maas.Functions.SilverTools.FollowNodes? nodes = null, maas.Functions.TurnClaims? claims = null, List<string>? sentWords = null, maas.Functions.TurnsSaid? turnsSaid = null,
-        System.Collections.Concurrent.ConcurrentBag<string>? forTurns = null)
+        System.Collections.Concurrent.ConcurrentBag<string>? forTurns = null, string turnedDownBefore = "")
     {
         var times = new Dictionary<string, int>();
-        return new(SilverRows(queries, waiting), (instruction, prompt, turnIds, _) =>
+        return new(SilverRows(queries, waiting, turnedDownBefore), (instruction, prompt, turnIds, _) =>
             {
                 forTurns?.Add(string.Join(",", turnIds));
                 string step = instruction.Name, matter = prompt.Contains("\"about\":\"the lake\"", StringComparison.Ordinal) ? " the lake" : prompt.Contains("\"about\":\"the boat\"", StringComparison.Ordinal) ? " the boat" : string.Empty;
@@ -1698,7 +1699,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     private static System.Text.Json.Nodes.JsonObject? MarkIn(IEnumerable<System.Text.Json.Nodes.JsonObject> sent) => sent.SingleOrDefault(row => row["SilverId"]?.GetValue<string>() == SilverMaking.MarkId);
 
     private static List<string> MemoriesIn(IEnumerable<System.Text.Json.Nodes.JsonObject> sent)
-        => sent.Where(row => row["Chunk"]?.GetValue<string>().Length > 0 && row["BronzeKeys"] is not null).Select(row => $"{row["Chunk"]}|{row["BronzeKeys"]!.ToJsonString()}|{row["TranscriptIds"]!.ToJsonString()}").Order(StringComparer.Ordinal).ToList();
+        => sent.Where(row => row["Chunk"]?.GetValue<string>().Length > 0 && row["BronzeKeys"] is not null && row["Reason"] is null).Select(row => $"{row["Chunk"]}|{row["BronzeKeys"]!.ToJsonString()}|{row["TranscriptIds"]!.ToJsonString()}").Order(StringComparer.Ordinal).ToList();
 
     // Each memory is kept with its own turns, the Bronze its writer named and its vector, and the mark moves past the turns in the same send, so none is made twice.
     [Fact]
@@ -2145,6 +2146,29 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Equal(("joke", bronze), (step.Why, string.Join(",", step.BronzeKeys)));
     }
 
+    // The Bronze lines one making turns down, each with how and why: those behind a memory dropped or refused to the end, never one a kept memory stands on, and one turned down before that now stands is let back.
+    [Theory]
+    [InlineData(""","turns":["T2"],"chunks":["C3"],"dropped":"joke" """, "", "", "t2|UserSummary|1 silver dropped it: joke", "dropped, naming its line")]
+    [InlineData(""","turns":["T2"],"dropped":"joke" """, "", "", "", "dropped, naming none")]
+    [InlineData(""","turns":["T2"],"chunks":["C2"],"dropped":"joke" """, "", "", "", "dropped, on a line a kept memory stands on")]
+    [InlineData(""","turns":["T2"],"chunks":["C3"],"dropped":"joke" """, "the boat", "", "t2|UserSummary|0 silver refused it to the end: nobody said when; t2|UserSummary|1 silver dropped it: joke", "one of each")]
+    [InlineData(""","turns":["T2"],"dropped":"joke" """, "", "t2|UserSummary|1", "t2|UserSummary|1 silver let it stand, read again", "turned down before, and not now")]
+    [InlineData(""","turns":["T2"],"chunks":["C3"],"dropped":"joke" """, "", "t2|UserSummary|1", "t2|UserSummary|1 silver dropped it: joke", "turned down before, and again")]
+    public async Task WhatSilverTurnsDownIsKeptWithWhy(string left, string refused, string before, string expected, string equivalenceClass)
+    {
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+        var replies = new Dictionary<string, string> { ["Select Memories"] = $$"""{"memories":[{"about":"the lake","turns":["T1"]},{"about":"the boat","turns":["T2"]},{"about":"Rex slept"{{left}}}]}""" };
+        if (refused.Length > 0)
+            (replies["Check Details " + refused], replies["Rewrite Memory"]) = (Refuses, Boat);
+
+        await MakeSilver(SilverMaker(replies, sent, turnedDownBefore: before));
+
+        var rows = sent.Where(row => row[SendEvent.RecordKindField]!.GetValue<string>() == SendEvent.SilverQuarantineKind).ToList();
+        Assert.Equal((expected, equivalenceClass), (string.Join("; ", rows.Select(row => $"{row["BronzeKeys"]![0]} {row["Reason"]}").Order(StringComparer.Ordinal)), equivalenceClass));
+        // Each goes by its own line's words and its own turn, so a line written again is read afresh and an erased turn takes its row along.
+        Assert.All(rows, row => Assert.Equal((row["BronzeKeys"]![0]!.ToString() == "t2|UserSummary|0" ? "Alex will sell the boat" : "Rex slept", "[\"t2\"]"), (row["Chunk"]!.ToString(), row["TranscriptIds"]!.ToJsonString())));
+    }
+
     // A reply that can't be read is a step that says so, and leaves the memory's words as they were.
     [Fact]
     public async Task AReplyThatCouldNotBeReadIsAStep()
@@ -2559,6 +2583,27 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Equal(["Rex swam", "Rex swam\n\n<memories>\nfact: Rex swam\n</memories>"], given);
     }
 
+    // What each Bronze prompt did, told by comparing what it was handed with what it gave back, each memory under one id to the key it is kept by.
+    [Theory]
+    [InlineData("fact: Rex swam\nfigurative: Rex is a fish", "Passed U1 U|1, Changed U2 U|2", "a kind alone put right")]
+    [InlineData("figurative: Rex is a fish\nfact: Rex swam far", "Changed U2 U|1, Rewritten U1 U|2", "one reworded and the order turned round")]
+    [InlineData("fact: Rex swam", "Passed U1 U|1, Dropped U2 -", "one taken out")]
+    [InlineData("fact: Rex swam\nopinion: Rex is a fish\nfact: Rex is wet", "Passed U1 U|1, Passed U2 U|2, Added U3 U|3", "one added")]
+    [InlineData("NONE", "Dropped U1 -, Dropped U2 -", "nothing left")]
+    [InlineData("", "Unread  -", "a reply that could not be read")]
+    public async Task ABronzePromptsStepsSayWhatItDid(string reply, string expected, string equivalenceClass)
+    {
+        ModelPrompt second = new("Second", "", JobModels.Chunk, "Words") { Key = "second-first", Place = 20, Version = 3 };
+        var side = new BronzeSteps.Side("t-1", TranscriptLanes.UserSummaryAuthor, []);
+
+        var made = await BronzeSteps.RunAsync((prompt, _, _) => Task.FromResult((prompt == second ? reply : "fact: Rex swam\nopinion: Rex is a fish", "")), [TurnSummary.Instruction, second], "said", CancellationToken.None, side);
+
+        var steps = BronzeSteps.Keyed(side, made.Chunks);
+        Assert.Equal(["Added U1", "Added U2"], steps.Take(2).Select(step => $"{step.Outcome} {step.MemoryId}"));
+        Assert.Equal((expected, equivalenceClass), (string.Join(", ", steps.Skip(2).Select(step => $"{step.Outcome} {step.MemoryId} {(step.BronzeKeys.Count == 0 ? "-" : step.BronzeKeys[0].Replace("t-1|UserSummary", "U", StringComparison.Ordinal))}")), equivalenceClass));
+        Assert.All(steps.Skip(2), step => Assert.Equal(("Bronze Chunk", "second-first", 20, 3, "t-1", true), (step.Tier, step.Prompt, step.Place, step.Version, step.TranscriptIds.Single(), step.Asked is not null)));
+    }
+
     // A prompt added from the page or a chat goes last in its tier unless it is given a place, and one that names a size runs on that size.
     [Theory]
     [InlineData("""{"name":"Say Less","tier":"silver chunk","words":"Shorter."}""", "60 Every Memory in use", "nothing said of where")]
@@ -2667,7 +2712,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
 
         await MakeSilver(SilverMaker(new Dictionary<string, string>(), [], queries: queries));
 
-        Assert.Equal(5, queries.Count);
+        Assert.Equal(6, queries.Count);
         Assert.All(queries.Append(SilverMaking.UnreadCountQuery("u1")), csl => Assert.Empty(KustoReservedWords.ReservedNamesBound(csl)));
         Assert.All(queries.Where(csl => csl != RecallRankSetting.SilverPaddingBefore.LiveQuery), csl => Assert.Contains("\"u1\"", csl, StringComparison.Ordinal));
     }

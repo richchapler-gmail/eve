@@ -757,14 +757,15 @@ public sealed class GraphViewTests
         var pressed = new System.Text.Json.Nodes.JsonObject { ["node"] = "fall" };
         var asked = NodeRecall.Asked.Of([new PromptWord("fall", "noun", new System.Text.Json.Nodes.JsonArray(0.1, 0.2), string.Empty)], 0.7);
 
-        Assert.All([nodes.BuildNodesQuery(), new GraphNodesReader(Nothing).BuildNodesQuery(), nodes.BuildNodeTurnsQuery("fall"), GraphKinds.Query("u1"), OperationalAnswer.NodesQuery(pressed),
-            NodeRecall.MatchedQuery(asked, "u1"), NodeRecall.NearestQuery(asked, "u1")], query => Assert.Contains(NodeJudging.Standing, query, StringComparison.Ordinal));
+        Assert.All([nodes.BuildNodesQuery(), new GraphNodesReader(Nothing).BuildNodesQuery(), nodes.BuildNodeTurnsQuery("fall"), GraphKinds.Query("u1"), OperationalAnswer.NodesQuery(pressed)], query => Assert.Contains(NodeJudging.Standing, query, StringComparison.Ordinal));
+        Assert.All([NodeJudging.Standing, NodeRecall.MatchedQuery(asked, "u1"), NodeRecall.NearestQuery(asked, "u1")], query => Assert.Contains(NodeJudging.StandingWords, query, StringComparison.Ordinal));
         Assert.All([trails.BuildTrailsQuery(), trails.BuildTrailOccurrencesQuery("fall", "ball"), OperationalAnswer.EdgesQuery(pressed)!],
             query => Assert.Contains(NodeJudging.StandingEdges, query, StringComparison.Ordinal));
         Assert.All([(NodeJudging.Standing, "NodeId"), (NodeJudging.StandingEdges, "SourceId"), (NodeJudging.StandingEdges, "TargetId")], each =>
         {
             Assert.Contains(ExcludedWordsTable.LeaveOut(each.Item2), each.Item1, StringComparison.Ordinal);
             Assert.Contains($"on {each.Item2}, TranscriptId, Theirs", each.Item1, StringComparison.Ordinal);
+            Assert.Contains(TurnedDownLines.LeaveOutSaid(each.Item2), each.Item1, StringComparison.Ordinal);
         });
     }
 

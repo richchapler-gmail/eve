@@ -592,6 +592,7 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .flow-foot.joined { border-bottom-left-radius: 0; } .flow-foot.joins { border-bottom-right-radius: 0; } .flow-foot.joins::after { content: ""; position: absolute; top: 0; bottom: 0; left: 100%; width: var(--flow-gap); background: inherit; }
   .flow-effect { flex: none; box-sizing: border-box; width: 100%; padding: 0 0 0 var(--gap-medium); border-left: 2px solid rgba(255, 255, 255, .45); } .flow-effect:is([data-outcome=Dropped], [data-outcome=Refused], [data-outcome="No Thing"]) { border-left-color: #ff9d8f; } .flow-effect:is([data-outcome=Added], [data-outcome=Written], [data-outcome=Rewritten], [data-outcome=Joined]) { border-left-color: #9be3a5; } .flow-effect .given { color: #b9c8d8; } .flow-effect .result { color: #9be3a5; } .flow-effect:is([data-outcome=Dropped], [data-outcome=Refused], [data-outcome="No Thing"], [data-outcome=Unread]) .result { color: #ff9d8f; } .flow-prompt .flow-text { font-size: var(--font-caption); line-height: 1.35; }
   .flow-says { color: var(--flow-quiet); font-size: var(--font-caption); text-transform: lowercase; } .flow-side { color: var(--flow-quiet); font-size: var(--font-caption); margin-top: 2px; }
+  .flow-ran { font-size: var(--font-caption); line-height: 1.3; overflow-wrap: anywhere; } .flow-ran + .flow-ran { margin-top: calc(-1 * var(--gap-small)); }
   .flow-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; user-select: text; cursor: text; } .flow-text.typed { color: var(--flow-quiet); font-size: var(--font-caption); }
   .flow-word { border-bottom: 1px solid var(--flow-word-line); color: var(--flow-word); } .tpill .flow-word { border-bottom: 2px solid #d99a00; color: inherit; font-weight: 600; } .tpill .flow-fixed { color: #2f9e44; } .tpill .words.flow-text { font-size: var(--font-pill); } .tpill.struck .words { text-decoration: line-through; opacity: .75; }
   .flow .tpill.kind { flex: none; max-width: 100%; white-space: normal; } .flow .tpill .words { overflow: visible; overflow-wrap: anywhere; }
@@ -1255,10 +1256,10 @@ __BORROWED__
         <div class="table-footer"><span class="status" id="chunksStatus"></span><span data-pager="chunks"></span></div>
       </div>
       <div class="page-part fill" id="opSpike" hidden>
-        <div class="fill flow-view" id="overviewView" hidden></div><div class="fill flow-view" id="spikeView"></div>
+        <div class="fill flow-view" id="statisticsView" hidden></div><div class="fill flow-view" id="spikeView"></div>
         <div class="turn" id="spikeTimes"></div>
         <div id="spikeFoot"><form id="spikeSaying"><input id="spikeSay" class="filter-control" maxlength="20000" autocomplete="off" placeholder="Try something, as you would say it to eve" aria-label="Words to try"><span data-button="spikeTry"></span><span data-button="spikeBack"></span></form>
-        <div class="table-footer"><span class="status" id="overviewStatus" hidden></span><span class="status" id="spikeStatus"></span><span id="spikePager"><span data-pager="spike"></span></span><span data-refresh="spikeRefresh" data-what="the transcript"></span></div></div>
+        <div class="table-footer"><span class="status" id="statisticsStatus" hidden></span><span class="status" id="spikeStatus"></span><span id="spikePager"><span data-pager="spike"></span></span><span data-refresh="spikeRefresh" data-what="the transcript"></span></div></div>
       </div>
       <div class="page-part fill" id="opCache" hidden>
         <div class="panel fill" id="cacheTable"></div>
@@ -4244,7 +4245,7 @@ const RULE_PICTURES = {
 // A drawing is one of the rules above by its tier's name, or a page of eveDiagram.drawio by its own.
 const INFORMATION = {
   ...Object.fromEntries(Object.keys(RULE_PICTURES).map(name => [name, { heading: `${name} Rules`, pictures: [name], more: "Read Me" }])),
-  "Overview": { heading: "Overview", words: "One turn, start to end: how your prompt was answered across the middle, the memories made of it above, and the things it named below. Press a box on the page to see it in detail.", pictures: ["recall rule set"], more: "Read Me" },
+  "Statistics": { heading: "Statistics", words: "One turn, start to end: how your prompt was answered across the middle, the memories made of it above, and the things it named below. Each tier lists its prompts in the order they run, each with how long a call takes and what comes of it. Press a box on the page to see it in detail.", pictures: ["recall rule set"], more: "Read Me" },
   "Prompt-Response": { heading: "Prompt-Response", words: "How the turn was answered: what was found in memory, how each piece scored, and what was packed for the model that answered.", pictures: ["one prompt", "enrich"], more: "eve-functions" },
   "Chunk Creation": { heading: "Chunk Creation", words: "A chunk is one memory in a sentence or two. Bronze cuts what was said into pieces, Silver keeps what is worth a month and puts it right, and Gold holds the facts of your own life, said once or many times, one for each side of each thing.", pictures: ["Bronze Chunk", "Silver Chunk", "Gold Chunk"], more: "Read Me" },
   "Node Creation": { heading: "Node Creation", words: "A node is one thing you talk about: a person, a place, a pet. Bronze picks out the words, Silver leaves out what names no thing, and Gold puts every name for one thing together.", pictures: ["Bronze Node", "Silver Node", "Gold Node"], more: "Read Me" },
@@ -4258,7 +4259,7 @@ const INFORMATION = {
 };
 // A page has one i, for the tab that is open, hanging off its own corner; a tab with nothing to explain shows none.
 const TAB_INFORMATION = {
-  memoryTabs: { rules: "Overview", recall: "Prompt-Response", chunks: "Chunk Creation", nodes: "Node Creation", raw: "Raw" },
+  memoryTabs: { statistics: "Statistics", recall: "Prompt-Response", chunks: "Chunk Creation", nodes: "Node Creation", raw: "Raw" },
   evaluationTabs: { list: "Evaluations" }
 };
 const informationButton = name => INFORMATION[name] ? buttonPrimitive({ drawn: "information", title: `About ${name}`, sends: false, data: { information: name } }) : "";
@@ -4326,7 +4327,7 @@ async function showInformationPicture(picture) {
 // The side bar has two levels and never a third: only a page of no group has children there, and a page in a group holds tabs of its own.
 const PAGES = [
   { group: "", name: "Dashboard", id: "dashboard", icon: "dashboard", load: loadDashboard },
-  { group: "Memories", name: "Conversations", id: "memory", icon: "talk", load: loadOperational, open: child => openOperationalTab(child || "rules") },
+  { group: "Memories", name: "Conversations", id: "memory", icon: "talk", load: loadOperational, open: child => openOperationalTab(child || "statistics") },
   { group: "Memories", name: "Code", id: "code", icon: "code", load: loadCode },
   { group: "Memories", name: "Documents", id: "documents", icon: "folder", load: () => openDocumentsTab(documentsTab), open: child => openDocumentsTab(child || "directories") },
   { group: "Memories", name: "Photos", id: "photos", icon: "picture", load: loadPhotos, shown: () => photosHeld },
@@ -4537,13 +4538,13 @@ async function runEvaluation(id) {
 // its own since it joins every kind of memory, draws the desktop's own graph page in a frame, fed by get_graph_drawing, and reads a pressed node or edge through get_graph_selection;
 // Raw holds every tier of memory as a row of pills, the turns under Transcripts and each chunk tier's table under its own; the tier tables
 // and Cache are filtered from their headings and paged from their footers.
-// Overview draws what every turn comes to, Recall, Chunks and Nodes one turn, each its own way, and Raw is the turn as it is kept. A link from before the tabs had these names still opens its own.
-const FLOW_TABS = { recall: "recall", chunks: "chunk", nodes: "node" }, OLD_TABS = { transcripts: "raw", spike: "rules", everything: "rules" };
-let operationalTab = "rules";
+// Statistics draws what every turn comes to and each prompt's own numbers, Recall, Chunks and Nodes one turn, each its own way, and Raw is the turn as it is kept. A link from before the tabs had these names still opens its own.
+const FLOW_TABS = { recall: "recall", chunks: "chunk", nodes: "node" }, OLD_TABS = { transcripts: "raw", spike: "statistics", everything: "statistics", rules: "statistics" };
+let operationalTab = "statistics";
 
 function openOperationalTab(tab) {
   tab = OLD_TABS[tab] || tab;
-  operationalTab = tab === "cache" || tab === "raw" || FLOW_TABS[tab] ? tab : "rules"; // the Overview
+  operationalTab = tab === "cache" || tab === "raw" || FLOW_TABS[tab] ? tab : "statistics";
   tab = operationalTab;
   showTab("memoryTabs", tab, {});
   const tiers = tab === "raw";
@@ -4551,11 +4552,11 @@ function openOperationalTab(tab) {
   $("opTranscripts").hidden = !tiers || chunksTier !== "Transcripts";
   $("opChunks").hidden = !tiers || chunksTier === "Transcripts";
   $("opCache").hidden = tab !== "cache";
-  const overview = tab === "rules";
-  $("opSpike").hidden = !FLOW_TABS[tab] && !overview;
-  // What is one turn's own leaves the Overview, Try with it.
-  $("overviewView").hidden = $("overviewStatus").hidden = !overview;
-  ["spikeView", "spikeTimes", "spikeSaying", "spikeStatus", "spikePager"].forEach(id => $(id).hidden = overview);
+  const statistics = tab === "statistics";
+  $("opSpike").hidden = !FLOW_TABS[tab] && !statistics;
+  // What is one turn's own leaves Statistics, Try with it.
+  $("statisticsView").hidden = $("statisticsStatus").hidden = !statistics;
+  ["spikeView", "spikeTimes", "spikeSaying", "spikeStatus", "spikePager"].forEach(id => $(id).hidden = statistics);
   // The turn, or the try, in hand is drawn the new way; the newest is read again once what is in hand has had time to be old.
   if (FLOW_TABS[tab] && $("spikeTry").disabled) { spikeFlow = FLOW_TABS[tab]; if (spikeTurn) showFlow(spikeFlow); return; }
   if (FLOW_TABS[tab] && spikeTurn && (flowOpened || (spikePage && !spikeNewest) || spikeTurn.steps || Date.now() - spikeReadAt < AUTO_REFRESH_MILLISECONDS)) return showFlow(FLOW_TABS[tab]);
@@ -4568,7 +4569,7 @@ function loadOperational() {
     if (chunksTier === "Transcripts") { loadTierCounts(); return loadTurn(); }
     return loadChunks();
   }
-  if (operationalTab === "rules") return loadOverview();
+  if (operationalTab === "statistics") return loadStatistics();
   if (FLOW_TABS[operationalTab]) { spikeFlow = FLOW_TABS[operationalTab]; return loadSpike(); }
   return loadCache();
 }
@@ -4810,7 +4811,7 @@ async function loadTurn(quiet) {
 }
 
 // A turn drawn as the Recall Rule Set is. flowOf says what is in each box and what leads where, from the turn alone, so drawFlow shows only what happened;
-// drawOverview holds every box as an average turn has it. Both are laid out by layFlow.
+// drawStatistics holds every box as an average turn has it. Both are laid out by layFlow.
 const FLOW_BOXES = {
   turn: ["Prompt-Response"], prompt: ["User Prompt"], parse: ["Parse Words"],
   match: ["Match Nodes"], pull: ["Pull Associated"],
@@ -4818,13 +4819,15 @@ const FLOW_BOXES = {
   bronzeChunk: ["Bronze Chunk", "Bronze"], silverChunk: ["Silver Chunk", "Silver"], goldChunk: ["Gold Chunk", "Gold"],
   bronzeNode: ["Bronze Node", "Bronze"], silverNode: ["Silver Node", "Silver"], goldNode: ["Gold Node", "Gold"]
 };
+const FLOW_WIDE = { Bronze: { column: 1, wide: 2 }, Silver: { column: 3, wide: 2 }, Gold: { column: 5, wide: 3 } };
 const FLOWS = Object.fromEntries(Object.entries({
   all: [["", "", "bronzeChunk", "silverChunk", "goldChunk"], ["prompt", "parse", "match", "pull", "score", "merge", "pack", "response"], ["", "", "bronzeNode", "silverNode", "goldNode"]],
   recall: [["prompt", "parse", "match", "pull", "score", "merge", "pack", "response"]],
   chunk: [["turn", "bronzeChunk", "silverChunk", "goldChunk"]],
   node: [["turn", "bronzeNode", "silverNode", "goldNode"]]
 }).map(([drawing, lanes]) => [drawing, lanes.flatMap((lane, row) => lane.map((box, column) => ({ box, lane: row + 1, column: column + 1 })).filter(({ box }) => box))
-  .map(each => ({ ...each, name: FLOW_BOXES[each.box][0], tier: FLOW_BOXES[each.box][1] }))]));
+  // A tier lists its prompts on Statistics, so it is two or three columns wide there, in the room its lane has to spare.
+  .map(each => ({ ...each, name: FLOW_BOXES[each.box][0], tier: FLOW_BOXES[each.box][1] })).map(each => drawing === "all" && each.tier ? { ...each, ...FLOW_WIDE[each.tier] } : each)]));
 // What each prompt of a tier did stands inside that tier's own box. A prompt can run more than once, so it holds every step of it, a memory's together, in the order they ran.
 function flowPrompts(turn) {
   const kept = !turn.steps && turn.made && turn.made.steps || [], boxes = [];
@@ -4967,8 +4970,9 @@ function flowEffects(effects) {
   // What it was handed, what it answered, and what came of that in plain words.
   const said = (name, text, look) => text ? `<div class="flow-side">${name}</div><div class="flow-text ${look || ""}">${escapeText(text)}</div>` : "";
   const effect = (outcome, says, was, why, given) => `<div class="flow-effect" data-outcome="${escapeText(outcome)}">${said("Given", was || given, "given")}${said("Response", [says, why].filter(Boolean).join("\n"))}${said("Result", FLOW_RESULTS[outcome] || outcome, "result")}</div>`;
-  const order = [...new Set(memories.map(each => each.memoryId))];
-  return order.flatMap(id => memories.filter(each => each.memoryId === id && each.outcome !== "Passed")).map(each => effect(each.outcome, each.before && each.before === each.after ? "" : each.after || (each.before ? "" : each.about), each.before, each.why, each.before || !each.after ? "" : each.about)).join("")
+  const order = [...new Set(memories.map(each => each.memoryId))], cut = memories.filter(each => each.tier === "Bronze Chunk" && each.outcome === "Added").length;
+  // What Bronze cut out of what was said is listed whole under What They Made, so here it is only counted.
+  return (cut ? `<div class="flow-says">${cut.toLocaleString()} made</div>` : "") + order.flatMap(id => memories.filter(each => each.memoryId === id && each.outcome !== "Passed" && !(cut && each.outcome === "Added"))).map(each => effect(each.outcome, each.before && each.before === each.after ? "" : each.after || (each.before ? "" : each.about), each.before, each.why, each.before || !each.after ? "" : each.about)).join("")
     + (passed ? `<div class="flow-says">${passed.toLocaleString()} found right and passed on as ${passed === 1 ? "it was" : "they were"}</div>` : "")
     + words.filter(word => word.outcome === "No Thing" || word.outcome === "Unread").map(word => effect(word.outcome, "", word.word, word.why)).join("")
     + effects.filter(effect => effect.words && effect.why).map(effect => `<div class="flow-says">${escapeText(effect.why)}</div>`).join("")
@@ -5083,8 +5087,8 @@ function drawFlow(turn, view, drawing) {
 // A drawing's boxes in their lanes, each with what `inside` puts in it and its time beneath, its lines, and what pointing at a thing or pressing it does.
 function layFlow(view, drawing, flow, inside, says, redrawn) {
   const high = drawing === "all";
-  view.innerHTML = `<div class="flow${redrawn ? "" : " opening"}" data-flow="${drawing}"><svg aria-hidden="true"></svg>` + FLOWS[drawing].map(({ box, name, lane, column, tier }) =>
-    `<section class="flow-box${tier ? " tier-line-" + tier : ""}${!high && FLOW_WORDS.has(box) ? " of-words" : ""}" data-box="${box}" aria-label="${name}"${high ? ` tabindex="0" title="Press to see it in detail"` : ""} style="grid-row:${lane};grid-column:${column};--column:${column - 1}"><div class="flow-name">${name}</div><div class="flow-list">${inside(box)}</div>${flowFoot(box, says)}${RULE_PICTURES[name] ? informationButton(name) : ""}</section>`).join("") + `<svg class="over" aria-hidden="true"></svg></div>`;
+  view.innerHTML = `<div class="flow${redrawn ? "" : " opening"}" data-flow="${drawing}"><svg aria-hidden="true"></svg>` + FLOWS[drawing].map(({ box, name, lane, column, tier, wide }) =>
+    `<section class="flow-box${tier ? " tier-line-" + tier : ""}${!high && FLOW_WORDS.has(box) ? " of-words" : ""}" data-box="${box}" aria-label="${name}"${high ? ` tabindex="0" title="Press to see it in detail"` : ""} style="grid-row:${lane};grid-column:${column}${wide ? ` / span ${wide}` : ""};--column:${column - 1}"><div class="flow-name">${name}</div><div class="flow-list">${inside(box)}</div>${flowFoot(box, says)}${RULE_PICTURES[name] ? informationButton(name) : ""}</section>`).join("") + `<svg class="over" aria-hidden="true"></svg></div>`;
   const drawn = view.firstElementChild;
   flowShown = flow; flowPressed = null;
   let waiting = false;
@@ -5100,10 +5104,10 @@ function layFlow(view, drawing, flow, inside, says, redrawn) {
   flowLines(drawn, flow);
 }
 
-// What each box says on the Overview: the numbers get_turn_averages gives that a line of it needs, then its words. The first number of the first line is the one drawn.
+// What each box says on Statistics: the numbers get_turn_averages gives that a line of it needs, then its words. The first number of the first line is the one drawn.
 // A thing is counted whole, and one that happens less than half the time says so rather than 0; the trend beneath draws the exact number.
 const some = (value, one, many = one) => { const rare = value > 0 && value < .5, whole = Math.round(value); return `${rare ? "under 1" : whole.toLocaleString()} ${rare || whole === 1 ? one : many}`; }, percent = value => `${Math.round(value)}%`;
-const OVERVIEW = {
+const STATISTICS = {
   prompt: [["prompts", count => `${some(count, "prompt", "prompts")} a day`], ["corrected", share => `Spelling corrected in ${percent(share)}`], ["split", count => `${some(count, "child prompt", "child prompts")} each`]],
   parse: [["parse", count => `${some(count, "word", "words")} each`]],
   match: [["match", count => `${some(count, "node", "nodes")} each`], ["matchGold", "matchSilver", "matchBronze", (gold, silver, bronze) => `${some(gold, "Gold")}, ${some(silver, "Silver")}, ${some(bronze, "Bronze")}`]],
@@ -5117,32 +5121,54 @@ const OVERVIEW = {
   goldChunk: [["goldChunks", count => `${some(count, "statement", "statements")} each`]],
   bronzeNode: [["bronzeNodes", count => `${some(count, "node", "nodes")} each`]], silverNode: [["silverNodes", count => `${some(count, "node", "nodes")} each`]], goldNode: [["goldNodes", count => `${some(count, "node", "nodes")} each`]]
 };
-function overviewBox(answer, box) {
-  const held = name => (answer.averages[name] || {}).average, lines = OVERVIEW[box].map(line => ({ names: line.slice(0, -1), words: line.at(-1) })).filter(({ names }) => names.every(name => typeof held(name) === "number"));
-  if (!lines.length) return `<div class="flow-text">None yet</div>`;
+// A tier's prompts in the order they run, from the rows in use, each with how long a call of it takes and what comes of it.
+function statisticsPrompts(answer, box) {
+  const tier = FLOW_BOXES[box][1] && FLOW_BOXES[box][0], prompts = (answer.prompts || []).filter(prompt => prompt.tier === tier && prompt.inUse);
+  if (!tier || !prompts.length) return "";
+  const named = Object.fromEntries(Object.entries(answer.averages).filter(([name]) => name.startsWith(`${tier}|`)).map(([name, held]) => { const [, key, what] = name.split("|"); return [`${promptId(key)}|${what}`, held]; }));
+  const share = (value, what) => value > 0 ? `${value < .5 ? "under 1%" : percent(value)} ${what}${tier === "Gold Node" ? " of its runs" : ""}` : "";
+  return prompts.map((prompt, at) => {
+    const of = what => (named[`${promptId(prompt.key || prompt.name)}|${what}`] || {}).average, took = of("Ms"), made = of("made");
+    const did = [made > 0 ? some(made, "made") : "", share(of("leftOut"), "left out"), share(of("changed"), "changed")].filter(Boolean).join(", ") || "changed nothing";
+    return `<div class="flow-ran"${prompt.cost && prompt.cost.call ? ` title="${escapeText(prompt.cost.call)}"` : ""}>${at + 1}. ${escapeText(prompt.name)}: ${made === undefined ? "not run yet" : `${typeof took === "number" ? `~${flowSeconds(took).replace(" ", "")}, ` : ""}${did}`}</div>`;
+  }).join("");
+}
+// Since when each tier's prompts are counted, where that is under a month: they were kept from different days, and nothing older is guessed.
+const PROMPTS_KEPT_DAYS = 31;
+function statisticsSince(answer) {
+  const days = new Map();
+  Object.entries(answer.averages).filter(([name]) => name.endsWith("|made")).forEach(([name, held]) => { const tier = name.split("|")[0], day = held.line.findIndex(value => value !== null); if (day >= 0) days.set(tier, Math.min(day, days.has(tier) ? days.get(tier) : day)); });
+  const lately = Object.values(FLOW_BOXES).map(([name]) => name).filter(tier => answer.by === "day" && days.has(tier) && answer.days.length - days.get(tier) < PROMPTS_KEPT_DAYS);
+  return [...new Set(lately.map(tier => days.get(tier)))].sort((a, b) => a - b).map(day => ` | ${lately.filter(tier => days.get(tier) === day).join(", ")} prompts: since ${statisticsDay(answer, day)}`).join("");
+}
+function statisticsBox(answer, box) {
+  const held = name => (answer.averages[name] || {}).average, lines = STATISTICS[box].map(line => ({ names: line.slice(0, -1), words: line.at(-1) })).filter(({ names }) => names.every(name => typeof held(name) === "number"));
+  if (!lines.length) return `<div class="flow-text">None yet</div>` + statisticsPrompts(answer, box);
   const { names: [drawn, ...others], words } = lines[0], values = answer.averages[drawn].line, numbers = values.filter(value => value !== null);
   const says = index => words(values[index], ...others.map(name => answer.averages[name].line[index] ?? 0));
-  return lines.map(({ names, words }) => `<div class="flow-text">${escapeText(words(...names.map(held)))}</div>`).join("")
+  return lines.map(({ names, words }) => `<div class="flow-text">${escapeText(words(...names.map(held)))}</div>`).join("") + statisticsPrompts(answer, box)
     + (numbers.length > 1 ? trendLine(values, { look: "flow-trend", width: 100, height: 26, from: Math.min(...numbers), to: Math.max(...numbers), label: `${FLOW_BOXES[box][0]} by ${answer.by}`,
-      title: values.map((value, index) => value === null ? "" : `${overviewDay(answer, index)}: ${says(index)}`).filter(Boolean).join("\n") }) : "");
+      title: values.map((value, index) => value === null ? "" : `${statisticsDay(answer, index)}: ${says(index)}`).filter(Boolean).join("\n") }) : "");
 }
 // A month goes by its name and, in another year, that year, as a day does.
-const overviewDay = (answer, index) => { const day = formatDate(answer.days.at(index) + "T12:00:00"); return answer.by === "month" ? day.replace(/ \d{1,2}(,|$)/, "$1") : day; };
-function drawOverview(answer, view) {
+const statisticsDay = (answer, index) => { const day = formatDate(answer.days.at(index) + "T12:00:00"); return answer.by === "month" ? day.replace(/ \d{1,2}(,|$)/, "$1") : day; };
+function drawStatistics(answer, view) {
   const flow = { links: FLOW_WAYS.map(([from, to]) => ({ from: `${from}:whole`, to: `${to}:whole` })) };
-  layFlow(view, "all", flow, box => overviewBox(answer, box), name => averageTime((answer.averages[`${name}Ms`] || {}).average));
+  layFlow(view, "all", flow, box => statisticsBox(answer, box), name => averageTime((answer.averages[`${name}Ms`] || {}).average));
 }
 // Whole days through last midnight, so it is read once a day and again on Refresh.
-let overviewReadOn = "";
-async function loadOverview(again) {
+let statisticsReadOn = "";
+async function loadStatistics(again) {
   const today = new Date().toDateString();
-  if (overviewReadOn === today && !again) return;
-  await readPage($("overviewStatus"), "the averages", async () => {
-    const answer = await callNewest("get_turn_averages", { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+  if (statisticsReadOn === today && !again) return;
+  await readPage($("statisticsStatus"), "the averages", async () => {
+    // The prompts are worth less than the averages, so a read of them that fails leaves the boxes without their lines.
+    const [answer, { prompts }] = await Promise.all([callNewest("get_turn_averages", { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }), callTool("get_prompts", {}).catch(() => ({}))]);
     if (answer.message) return answer.message;
-    overviewReadOn = today;
-    drawOverview(answer, $("overviewView"));
-    return answer.days.length ? `An average turn, drawn by ${answer.by}: ${overviewDay(answer, 0)} to ${overviewDay(answer, -1)}` : "No whole day of turns yet";
+    answer.prompts = prompts;
+    statisticsReadOn = today;
+    drawStatistics(answer, $("statisticsView"));
+    return answer.days.length ? `An average turn, drawn by ${answer.by}: ${statisticsDay(answer, 0)} to ${statisticsDay(answer, -1)}${statisticsSince(answer)}` : "No whole day of turns yet";
   });
 }
 
@@ -7255,7 +7281,7 @@ const TABS = {
   promptTabs: [["Bronze", "Bronze", "speech"], ["Silver", "Silver", "note"], ["Gold", "Gold", "grade"], ["Team", "Team", "people"], ["Evaluations", "Evaluations", "flask"]],
   benchmarkTabs: [["sets", "Benchmarks", "flask"], ["questions", "Questions", "question"], ["questionSets", "Question Sets", "stack"]],
   evaluationTabs: [["list", "Evaluations", "tasks"], ["run", "Run", "graph"]],
-  memoryTabs: [["rules", "Overview", "road"], ["recall", "Prompt-Response", "search"], ["chunks", "Chunk Creation", "note"], ["nodes", "Node Creation", "nodes"], ["raw", "Raw", "file"], ["cache", "Cache", "database"]],
+  memoryTabs: [["statistics", "Statistics", "road"], ["recall", "Prompt-Response", "search"], ["chunks", "Chunk Creation", "note"], ["nodes", "Node Creation", "nodes"], ["raw", "Raw", "file"], ["cache", "Cache", "database"]],
   documentsTabs: [["directories", "Directories", "folder"], ["rules", "Rules", "law"]],
   documentationTabs: [],
   interfaceTabs: [["spacing", "Spacing", "arrows"], ["pill", "Pill", "tag"], ["gap", "Gap", "columns"], ["filter", "Filter", "filter"], ["menu", "Menu", "expand"], ["button", "Button", "press"], ["tabs", "Tabs", "tabs"], ["sideBar", "Side Bar", "sideBar"], ["photo", "Photo", "picture"], ["font", "Fonts", "letters"], ["colour", "Colours", "brush"]],
@@ -7390,10 +7416,10 @@ $("logsOlder").onclick = () => { if (logsMore && logsOldest) { logsCursors.push(
 $("logsAuto").onclick = () => { if (switchOn($("logsAuto"))) loadLogs(); };
 $("logDetailClose").onclick = () => showLogDetail(null);
 $("turnRefresh").onclick = () => loadTurn();
-$("spikeRefresh").onclick = () => operationalTab === "rules" ? loadOverview(true) : loadSpike();
+$("spikeRefresh").onclick = () => operationalTab === "statistics" ? loadStatistics(true) : loadSpike();
 $("spikeSaying").onsubmit = event => { event.preventDefault(); trySpike(); };
 $("spikeBack").onclick = () => loadSpike();
-["overviewView", "spikeView"].forEach(id => { $(id).addEventListener("wheel", wheelAlong, { passive: false }); letDrag($(id)); });
+["statisticsView", "spikeView"].forEach(id => { $(id).addEventListener("wheel", wheelAlong, { passive: false }); letDrag($(id)); });
 function showFlow(drawing) {
   spikeFlow = drawing;
   drawFlow(spikeTurn, $("spikeView"), spikeFlow);
@@ -7401,7 +7427,7 @@ function showFlow(drawing) {
   $("spikeView").scrollLeft = same ? same.offsetLeft - 16 : 0;
   flowOpened = null;
 }
-// A box of the Overview opens the tab that has it in detail, at that box.
+// A box of Statistics opens the tab that has it in detail, at that box.
 let flowOpened = null;
 function openFlowBox(event) {
   const box = event.target.closest(".flow[data-flow=all] .flow-box");
@@ -7409,8 +7435,8 @@ function openFlowBox(event) {
   flowOpened = box.dataset.box;
   location.hash = "#memory/" + (flowOpened.endsWith("Chunk") ? "chunks" : flowOpened.endsWith("Node") ? "nodes" : "recall");
 }
-$("overviewView").addEventListener("click", openFlowBox);
-$("overviewView").addEventListener("keydown", openFlowBox);
+$("statisticsView").addEventListener("click", openFlowBox);
+$("statisticsView").addEventListener("keydown", openFlowBox);
 $("spikeNewer").onclick = () => { if (spikePage > 0) { spikeNewest = false; spikePage--; loadSpike(); } };
 $("spikeOlder").onclick = () => { if (spikeMore) { spikeNewest = false; spikePage++; loadSpike(); } };
 $("turnNewer").onclick = () => { if (turnPage > 0) { turnPage--; loadTurn(); } };

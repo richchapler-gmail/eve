@@ -228,6 +228,14 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                 type: 'integer'
                 description: 'Gold Nodes On A Schedule: 1 has the clock put each new Silver node with every other name for its thing, from then on, 0 makes none. Only the web page turns it on, since each batch of new nodes then costs a model call or two; a chat may turn it off.'
               }
+              leaveOutDropped: {
+                type: 'integer'
+                description: 'Leave Out What Silver Dropped: 1 leaves out of recall and the graph each Bronze line behind a memory Silver dropped, such as a joke, 0 leaves them in. Nothing is deleted either way.'
+              }
+              leaveOutRefused: {
+                type: 'integer'
+                description: 'Leave Out What Silver Refused: 1 leaves out of recall and the graph each Bronze line behind a memory Silver still refused after writing it again, 0 leaves them in. Nothing is deleted either way.'
+              }
             }
           }
         }
