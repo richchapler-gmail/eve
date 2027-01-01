@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2027-01-01 · Build 1.2027.101.1100 · Memory: Bronze Nodes When On
+### 2027-01-01 · Build 1.2027.101.1116 · Memory: Bronze Nodes When On
 
 Queue item q-9c598e00ef, step 3, the third of five changes. The Bronze Node prompt can be run now, and it is off. Turned on by its switch under Prompts, it is asked about what somebody said as the turn lands, beside Real-Time Chunk, and the things it names and how they join are kept in BronzeNodes and BronzeEdges, with what the prompt did in PromptSteps. Nothing reads those rows yet: the graph, recall, Silver and Gold go by the dictionaries' words as before.
 The person's side alone is read. A new switch under Settings, Packing, Bronze Node Reads Eve, has eve's read too, at about twice the cost, and is off. A benchmark's turns are not read.
