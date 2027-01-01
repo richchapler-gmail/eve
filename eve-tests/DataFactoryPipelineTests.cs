@@ -1595,6 +1595,42 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.True((expected, modelAsked) == (expected.StartsWith("new", StringComparison.Ordinal) ? "new" + made[made.IndexOf(' ')..] : made, asked), $"{equivalenceClass}: {made}, asked {asked}");
     }
 
+    // A common word said again brings in its older Silver that no Gold holds, by the same rule and with no model asked: what is another type, goes by several words or stands in a Gold already is left.
+    [Theory]
+    [InlineData("object", "s5 tabs idea", "s1", "g1 tab:s1,s5,s9", "1 older Silver taken in", "one in another form, called another type")]
+    [InlineData("object", "s5 tab object|s6 tab other", "s1", "g1 tab:s1,s5,s6,s9", "2 older Silver taken in", "two, one of which eve could not tell")]
+    [InlineData("object", "s5 tab+coat object", "s1", "g1 tab:s1,s9", "", "one that went by two words")]
+    [InlineData("object", "s5 tab person", "s1", "g1 tab:s1,s9", "", "a person")]
+    [InlineData("object", "s5 tab object", "s1,s5", "g1 tab:s1,s5,s9", "", "one the Gold holds already")]
+    [InlineData("object", "s5 tab object", "", "new tab:s5,s9", "1 older Silver taken in", "no Gold of the word yet")]
+    [InlineData("person", "s5 tab object", "s1", "new tab:s9", "", "a word said of a person, which brings nothing in")]
+    public async Task ACommonWordSaidAgainBringsInItsOlderSilver(string type, string older, string known, string expected, string said, string equivalenceClass)
+    {
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+        string[] rows = older.Split('|').Select(each => each.Split(' ')).Select(each => SilverOf(each[0], each[1].Split('+')[0], each[2]).Replace($"\"Forms\":[\"{each[1].Split('+')[0]}\"]", $"\"Forms\":[\"{each[1].Replace("+", "\",\"", StringComparison.Ordinal)}\"]", StringComparison.Ordinal)).ToArray();
+        var others = NodeRows(silver: SilverOf("s9", "tab", type), gold: known.Length == 0 ? string.Empty : GoldOf("g1", "tab", "object", known.Split(',')));
+
+        var answer = await NodeMaker((csl, token) => csl.StartsWith("let Held", StringComparison.Ordinal) ? Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(Rows(rows))) : others(csl, token),
+            (_, _) => type == "person" ? """{"nodes":[],"unsure":[]}""" : throw new InvalidOperationException("no model is asked"), sent).MakeGoldNodesAsync(NodesAsked(NodeMaking.NodesField, ["s9"], write: true), CancellationToken.None);
+
+        string made = string.Join("|", Told(sent).Split('|').Select(row => row[..(row.IndexOf(':') + 1)] + string.Join(",", row[(row.IndexOf(':') + 1)..].Split(',').Order(StringComparer.Ordinal))));
+        Assert.True(expected == (expected.StartsWith("new", StringComparison.Ordinal) ? "new" + made[made.IndexOf(' ')..] : made), $"{equivalenceClass}: {made}");
+        Assert.Equal(said.Length > 0, answer!["message"]!.GetValue<string>().Contains("older Silver taken in", StringComparison.Ordinal));
+        Assert.Contains(said, answer["message"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
+    // What was said before stands before what was said just now, since a thing's sentences are taken from the last of its turns.
+    [Fact]
+    public void AnOlderSayingStandsBeforeTheNewOne()
+    {
+        static NodeTiers.SilverNode Silver(string id, int day) => new("u1", id, "tab", ["tab"], "object", [id], [], [id], true, "a-model", new DateTime(2026, 12, day, 0, 0, 0, DateTimeKind.Utc));
+
+        var (known, gone) = NodeMaking.JoinCommon("u1", [Silver("now", 5)], [], new HashSet<string> { "tab" }, "a-model", new DateTime(2026, 12, 6, 0, 0, 0, DateTimeKind.Utc), [Silver("first", 1), Silver("second", 2)]);
+
+        Assert.Equal(["first", "second", "now"], Assert.Single(known).TranscriptIds);
+        Assert.Empty(gone);
+    }
+
     // Two new sayings of a common word not in Gold yet are one node from the start.
     [Fact]
     public async Task ACommonWordSaidTwiceIsMadeOnce()
@@ -1754,7 +1790,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     // Every query names the person at each table of theirs it reads.
     [Fact]
     public void GoldNodesAreLookedForAmongOnePersonsAlone()
-        => Assert.All(new[] { (NodeMaking.DueQuery("u1", DateTimeOffset.UnixEpoch, GoldMaking.Failed.None), 2), (NodeMaking.NearGoldQuery("u1", ["rex", "dog"]), 1), (NodeMaking.SplitQuery("u1"), 1) }, each =>
+        => Assert.All(new[] { (NodeMaking.DueQuery("u1", DateTimeOffset.UnixEpoch, GoldMaking.Failed.None), 2), (NodeMaking.NearGoldQuery("u1", ["rex", "dog"]), 1), (NodeMaking.SplitQuery("u1"), 1), (NodeMaking.OlderQuery("u1", ["tab"]), 2) }, each =>
         {
             Assert.Equal(each.Item2, each.Item1.Split("UserId == \"u1\"").Length - 1);
             Assert.Empty(KustoReservedWords.ReservedNamesBound(each.Item1));

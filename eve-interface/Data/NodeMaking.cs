@@ -191,6 +191,24 @@ public static class NodeMaking
         => $"let Golds = materialize({Current(EveTables.GoldNodes, "GoldNodeId", userId)} | extend Alike = trim_end('s', Words));\n"
             + $"Golds | where Alike in ((Golds | summarize Sharing = count() by Alike | where Sharing > 1 | project Alike)) | top {MostNumbered.ToString(CultureInfo.InvariantCulture)} by Alike asc | project-away Alike";
 
+    // How many older Silver nodes one making takes into Gold; what is left of a word waits until it is said again.
+    public const int MostOlder = 50;
+
+    // The person's current Silver nodes that go by one of these words and are in no Gold node, a word's together and its oldest first, for a word being said again to bring in.
+    public static string OlderQuery(string userId, IReadOnlyList<string> words)
+        => $"let Held = {Current(EveTables.GoldNodes, "GoldNodeId", userId)} | mv-expand SilverNodeId = SilverNodeIds to typeof(string) | distinct SilverNodeId;\n"
+            + $"{Current(EveTables.SilverNodes, "SilverNodeId", userId)} and Words in ({List(words)}) and Type in ({List(CommonTypes)})\n"
+            + $"| join kind=leftanti Held on SilverNodeId | order by Words asc, Made asc | take {MostOlder.ToString(CultureInfo.InvariantCulture)}";
+
+    // The words these nodes go by that are common, in every form of each, for OlderQuery to look by.
+    public static IReadOnlyList<string> CommonWords(IReadOnlyList<NodeTiers.SilverNode> nodes, IReadOnlySet<string> lexicon)
+        => nodes.Where(node => IsCommon(node.Type, node.Words, lexicon)).SelectMany(node => PluralForms.SingularsOf(node.Words).Concat(PluralForms.PluralsOf(node.Words)).Prepend(node.Words))
+            .Distinct(StringComparer.Ordinal).ToList();
+
+    private static IReadOnlyList<string> CommonTypes { get; } = [.. KindsOfThing, OtherType];
+
+    private static bool IsCommon(string type, string word, IReadOnlySet<string> lexicon) => CommonTypes.Contains(type) && !GraphKinds.IsName(word, lexicon);
+
     // Which of these words a lexicon holds; one of letters alone that none does is a name.
     public static string LexiconQuery(IReadOnlyList<string> words) => $"{EveTables.Lexicon} | where Word in~ ({List(words)}) | distinct Word = tolower(Word)";
 
@@ -508,21 +526,26 @@ public static class NodeMaking
     // join, and so is a word whose type eve could not tell, unless another node of it shows what it is.
     public static IReadOnlyList<IReadOnlyList<NodeTiers.GoldNode>> OfOneWord(IReadOnlyList<NodeTiers.GoldNode> nodes, IReadOnlySet<string> lexicon)
     {
-        var common = nodes.Where(node => (KindsOfThing.Contains(node.Type) || node.Type == OtherType) && !GraphKinds.IsName(node.Words, lexicon)).ToList();
+        var common = nodes.Where(node => IsCommon(node.Type, node.Words, lexicon)).ToList();
         return ByWord(Enumerable.Range(0, common.Count).ToList(), common.Select(node => node.Words).ToList())
             .Select(same => (IReadOnlyList<NodeTiers.GoldNode>)same.Select(at => common[at]).ToList())
             .Where(same => same.Count > 1 && same.Any(node => KindsOfThing.Contains(node.Type))).ToList();
     }
 
     // The known things once every common word of these Silver nodes stands in one of them: those that stood apart are put together, and each new Silver of the word is in it.
-    public static (IReadOnlyList<NodeTiers.GoldNode> Known, IReadOnlyList<NodeTiers.GoldNode> Gone) JoinCommon(string userId, IReadOnlyList<NodeTiers.SilverNode> nodes, IReadOnlyList<NodeTiers.GoldNode> known, IReadOnlySet<string> lexicon, string model, DateTime made)
+    // Older Silver of the word that no Gold holds comes in with them, by the same rule; one that went by several words is left, since it would bring names that are not the word's.
+    public static (IReadOnlyList<NodeTiers.GoldNode> Known, IReadOnlyList<NodeTiers.GoldNode> Gone) JoinCommon(string userId, IReadOnlyList<NodeTiers.SilverNode> nodes, IReadOnlyList<NodeTiers.GoldNode> known, IReadOnlySet<string> lexicon, string model, DateTime made,
+        IReadOnlyList<NodeTiers.SilverNode>? older = null)
     {
         var held = known.SelectMany(node => node.SilverNodeIds).ToHashSet(StringComparer.Ordinal);
         var alone = nodes.Where(node => !held.Contains(node.SilverNodeId)).ToList();
         var fresh = MakeGold(userId, Enumerable.Range(0, alone.Count).Select(at => new Group(string.Empty, string.Empty, [at], -1)).ToList(), alone, [], model, made);
+        // Each as if it were made when its Silver was, so its turns come before the newer ones.
+        var before = (older ?? []).Where(node => nodes.All(each => each.SilverNodeId != node.SilverNodeId) && node.Forms.All(form => PluralForms.Same(form, node.Words)))
+            .SelectMany(node => MakeGold(userId, [new Group(string.Empty, string.Empty, [0], -1)], [node], [], model, node.Made)).ToList();
         var (standing, gone) = (known.ToList(), new List<NodeTiers.GoldNode>());
         // A word none of these nodes says is left as it stands, since nothing of it is being made.
-        foreach (var same in OfOneWord([.. known, .. fresh], lexicon).Where(same => same.Any(gold => nodes.Any(node => gold.SilverNodeIds.Contains(node.SilverNodeId, StringComparer.Ordinal)))))
+        foreach (var same in OfOneWord([.. known, .. fresh, .. before], lexicon).Where(same => same.Any(gold => nodes.Any(node => gold.SilverNodeIds.Contains(node.SilverNodeId, StringComparer.Ordinal)))))
         {
             var merged = Merge(same, same.Any(known.Contains) ? same.Where(known.Contains).ToList() : [same[0]], made);
             standing.RemoveAll(same.Contains);

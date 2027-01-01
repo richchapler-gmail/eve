@@ -2,6 +2,16 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2027-01-01 · Build 1.2027.101.809 · Memory: Gold Takes Older Silver
+
+Queue item q-64f17080c0, its last piece. Since 1.2027.101.734 a matched Gold node stands alone, with its Silver behind it, but Silver made before Gold Nodes went on its clock is in no Gold, so table, chunk and node were still listed twice.
+When a common word is said again, its Gold now takes in the older Silver of that word, in any of its forms, as the clock makes the new saying's Gold. No model is asked. It goes by the rule 1.2027.101.717 joins by: an object, an idea or an amount, and a saying whose type could not be told. A person, an animal, a place, an organization, an event and a name are left as they are, and so is an older node that went by several words. At most 50 are taken at a time, a word's oldest first, and what is left waits until the word is said again. Nothing is deleted, and a Silver node is in one Gold node and never two.
+An older saying stands before the newer ones in the Gold it joins, since a thing's sentences are taken from the last of its turns. Improve Names is asked only when a thing gained a name that is no form of one it had; a plural coming in would have asked it for nothing.
+Worked out by this code over the owner's own nodes with nothing kept: table takes 1, chunk 8 and node 9, each ending as one Gold node, with no memory behind them lost.
+Left: an amount is joined with the object of the same word, as the rule has it, so a chunk of money goes with a chunk of cheese.
+Diagram check: Gold Node says a common word is one node with no model asked; GoldAsync and JoinCommon do that for the older sayings too. No other box is touched.
+Substrate: Azure unchanged; Data Explorer unchanged, one more read from the function app for a making that holds a common word; code about 40 lines more; tests 8 cases more, and the try asks a real cluster which made-up Silver is older and in no Gold.
+
 ### 2027-01-01 · Build 1.2027.101.804 · Memory: Thumbs Down, First Piece
 
 Queue item q-980d255039, the first of three pieces: the thumb itself, with no page to press it on yet. A memory the person says is wrong can be turned down by its words, with set_memory_thumb, and is never used again until the thumb is taken back.

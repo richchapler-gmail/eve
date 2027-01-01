@@ -428,8 +428,8 @@ public static class TestInstanceUse
 
     // Made-up nodes in place of the tables: which Silver the clock would take, and which Gold is close enough to it to be looked at.
     private const string PretendNodes = """
-        let SilverNodes = datatable(UserId:string, SilverNodeId:string, Words:string, IsCurrent:bool, Made:datetime)['u1', 's1', 'older than the switch', true, datetime(2026-12-02), 'u1', 's2', 'in a Gold node', true, datetime(2026-12-04),
-            'u1', 's3', 'new', true, datetime(2026-12-04), 'u1', 's4', 'taken apart', true, datetime(2026-12-04), 'u1', 's4', 'taken apart', false, datetime(2026-12-05), 'u2', 's5', 'somebody else', true, datetime(2026-12-04)];
+        let SilverNodes = datatable(UserId:string, SilverNodeId:string, Words:string, Type:string, IsCurrent:bool, Made:datetime)['u1', 's1', 'older than the switch', 'object', true, datetime(2026-12-02), 'u1', 's2', 'in a Gold node', 'object', true, datetime(2026-12-04),
+            'u1', 's3', 'new', 'person', true, datetime(2026-12-04), 'u1', 's4', 'taken apart', 'object', true, datetime(2026-12-04), 'u1', 's4', 'taken apart', 'object', false, datetime(2026-12-05), 'u2', 's5', 'somebody else', 'object', true, datetime(2026-12-04)];
         let GoldNodes = datatable(UserId:string, GoldNodeId:string, Words:string, SilverNodeIds:dynamic, IsCurrent:bool, Made:datetime)['u1', 'close', 'news', dynamic(['s2']), true, datetime(2026-12-05), 'u1', 'far', 'boat', dynamic([]), true, datetime(2026-12-05), 'u1', 'apart', 'boats', dynamic([]), true, datetime(2026-12-05), 'u1', 'joined', 'boat', dynamic([]), false, datetime(2026-12-05),
             'u2', 'theirs', 'new', dynamic([]), true, datetime(2026-12-05)];
         let EntityVectors = datatable(Entity:string, Embedding:dynamic, Created:datetime)['new', dynamic([1.0, 0.0]), datetime(2026-12-04), 'news', dynamic([1.0, 0.2]), datetime(2026-12-04), 'boat', dynamic([0.0, 1.0]), datetime(2026-12-04)];
@@ -440,10 +440,14 @@ public static class TestInstanceUse
     public static string PretendNearNodesQuery { get; } = PretendNodes + NodeMaking.NearGoldQuery("u1", ["new", "a word with no vector"]);
     public static string PretendSplitNodesQuery { get; } = PretendNodes + NodeMaking.SplitQuery("u1");
 
-    public static (Outcome Outcome, string Detail) JudgeGoldNodes(IReadOnlyList<KustoRow> nodes, IReadOnlyList<KustoRow> edges, IReadOnlyList<KustoRow> due, IReadOnlyList<KustoRow> near, IReadOnlyList<KustoRow> split)
+    // Every one's word is asked for, and only the first is a common word's, current, this person's and in no Gold node.
+    public static string PretendOlderNodesQuery { get; } = PretendNodes + NodeMaking.OlderQuery("u1", ["older than the switch", "in a Gold node", "new", "taken apart", "somebody else"]);
+
+    public static (Outcome Outcome, string Detail) JudgeGoldNodes(IReadOnlyList<KustoRow> nodes, IReadOnlyList<KustoRow> edges, IReadOnlyList<KustoRow> due, IReadOnlyList<KustoRow> near, IReadOnlyList<KustoRow> split,
+        IReadOnlyList<KustoRow> older)
     {
-        string found = $"drawn {string.Join(", ", nodes.Select(row => $"{row.Text("name")} {GraphTiers.Named(row.Text("Rank"))} of {string.Join("+", row.Strings("Words").Order(StringComparer.Ordinal))}"))}, {edges.Count} lines; due {string.Join(", ", due.Select(row => row.Text("Words")))}; close {string.Join(", ", near.Select(row => row.Text("GoldNodeId")))}; split {string.Join(", ", split.Select(row => row.Text("GoldNodeId")).Order(StringComparer.Ordinal))}";
-        return (found == "drawn button Gold of button+coat+knob, lamp Bronze of lamp, 0 lines; due new; close close; split apart, far" ? Outcome.Answered : Outcome.Failed, found);
+        string found = $"drawn {string.Join(", ", nodes.Select(row => $"{row.Text("name")} {GraphTiers.Named(row.Text("Rank"))} of {string.Join("+", row.Strings("Words").Order(StringComparer.Ordinal))}"))}, {edges.Count} lines; due {string.Join(", ", due.Select(row => row.Text("Words")))}; close {string.Join(", ", near.Select(row => row.Text("GoldNodeId")))}; split {string.Join(", ", split.Select(row => row.Text("GoldNodeId")).Order(StringComparer.Ordinal))}; older {string.Join(", ", older.Select(row => row.Text("Words")))}";
+        return (found == "drawn button Gold of button+coat+knob, lamp Bronze of lamp, 0 lines; due new; close close; split apart, far; older older than the switch" ? Outcome.Answered : Outcome.Failed, found);
     }
 
     // Recall's read of the nodes over the same made-up graph, with a vector for each word: a knob and a fall are close to a button.

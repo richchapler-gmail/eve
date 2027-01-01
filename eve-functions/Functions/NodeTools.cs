@@ -172,7 +172,7 @@ public sealed class NodeTools
         AnswerInvoke.FailureLog?.Info($"{NodeMaking.GoldFunctionName}: {golds.Count} Gold nodes from {nodes.Count} Silver, {reply.Unsure.Count} unsure, {reply.Problems.Count} wrong numbers, {kept}, on {model}", LogTypes.Function);
         return new JsonObject
         {
-            ["message"] = $"{golds.Count} Gold nodes from {nodes.Count} Silver, {(made.Gone.Count > 0 ? $"{made.Gone.Count} older ones put into them, " : string.Empty)}{reply.Unsure.Count} left apart as unsure, {kept}",
+            ["message"] = $"{golds.Count} Gold nodes from {nodes.Count} Silver, {(made.Gone.Count > 0 ? $"{made.Gone.Count} older ones put into them, " : string.Empty)}{(made.Older > 0 ? $"{made.Older} older Silver taken in, " : string.Empty)}{reply.Unsure.Count} left apart as unsure, {kept}",
             ["written"] = written,
             ["nodes"] = new JsonArray(golds.Select(gold => (JsonNode)Shown(gold, prompts)).ToArray()),
             ["unsure"] = new JsonArray(reply.Unsure.Select(pair => (JsonNode)new JsonObject
@@ -262,6 +262,9 @@ public sealed class NodeTools
     {
         // The last rows of older nodes put into these, which go with them or a thing would stand twice.
         public IReadOnlyList<NodeTiers.GoldNode> Gone { get; init; } = [];
+
+        // How many older Silver nodes came into these with the word they go by.
+        public int Older { get; init; }
     }
 
     // Silver nodes put with what each is another name for, among themselves and the Gold nodes that go by the same name or one close to it, then each that has several given the best of them. Nothing is written here.
@@ -272,7 +275,12 @@ public sealed class NodeTools
             .Select(row => row.Text("GoldNodeId") ?? string.Empty).Where(id => id.Length > 0).ToList();
         var found = (await _query(NodeMaking.GoldQuery(userId, near, nodes.Select(node => node.SilverNodeId).ToList(), names), cancellationToken).ConfigureAwait(false)).Select(NodeMaking.Gold).ToList();
         string model = await _modelFor(JobModels.WholeGold, cancellationToken).ConfigureAwait(false);
-        var (known, gone) = NodeMaking.JoinCommon(userId, nodes, found, await LexiconAsync(nodes.Select(node => node.Words).Concat(found.Select(gold => gold.Words)), cancellationToken).ConfigureAwait(false), model, _now().UtcDateTime);
+        var lexicon = await LexiconAsync(names.Concat(nodes.Select(node => node.Words)).Concat(found.Select(gold => gold.Words)), cancellationToken).ConfigureAwait(false);
+        // A common word said again brings in what was said of it before Gold was made, a few at a time.
+        var common = NodeMaking.CommonWords(nodes, lexicon);
+        var older = common.Count == 0 ? [] : (await _query(NodeMaking.OlderQuery(userId, common), cancellationToken).ConfigureAwait(false)).Select(NodeMaking.Silver)
+            .Where(node => found.All(gold => !gold.SilverNodeIds.Contains(node.SilverNodeId, StringComparer.Ordinal))).ToList();
+        var (known, gone) = NodeMaking.JoinCommon(userId, nodes, found, lexicon, model, _now().UtcDateTime, older);
         // A Silver node already in a Gold one stays there, and brings it what has come behind it since; the model is asked about the rest alone.
         int HeldBy(NodeTiers.SilverNode node) => known.ToList().FindIndex(gold => gold.SilverNodeIds.Contains(node.SilverNodeId, StringComparer.Ordinal));
         var asked = nodes.Where(node => HeldBy(node) < 0).ToList();
@@ -317,7 +325,8 @@ public sealed class NodeTools
                 steps.Add(PromptSteps.NamesJoined(join, golds, asked, known, reply) with { Asked = joinedIn });
 
             // A thing given a name it did not have is asked about; one that goes by what it always did was settled before, and the forms of one word are one name.
-            var gained = Enumerable.Range(0, golds.Count).Where(at => golds[at].Names.Any(name => !PluralForms.Same(name, golds[at].Words)) && golds[at].Names.Count > (found.FirstOrDefault(node => node.GoldNodeId == golds[at].GoldNodeId)?.Names.Count ?? 1)).ToList();
+            var gained = Enumerable.Range(0, golds.Count).Where(at => (found.FirstOrDefault(node => node.GoldNodeId == golds[at].GoldNodeId)?.Names ?? [golds[at].Words]) is var had
+                && golds[at].Names.Any(name => !had.Any(one => PluralForms.Same(name, one)))).ToList();
             if (gained.Count > 0)
             {
                 var given = gained.Select(at => (golds[at].Words, golds[at].Names, golds[at].Type, NodeMaking.Sayings(golds[at].Names, golds[at].TranscriptIds, prompts))).ToList();
@@ -327,7 +336,7 @@ public sealed class NodeTools
                     golds[gained[place]] = golds[gained[place]] with { Words = name };
                 steps.Add(PromptSteps.NamesImproved(improve, before, golds, asked) with { Asked = improvedIn });
             }
-            return new GoldMade(golds, reply, asked, prompts, steps, model, inputTokens, outputTokens, string.Empty) { Gone = gone };
+            return new GoldMade(golds, reply, asked, prompts, steps, model, inputTokens, outputTokens, string.Empty) { Gone = gone, Older = older.Count(node => golds.Any(gold => gold.SilverNodeIds.Contains(node.SilverNodeId, StringComparer.Ordinal))) };
         }
         catch (SilverTools.StepFailed error)
         {
@@ -342,7 +351,7 @@ public sealed class NodeTools
         if (await GoldTools.SinceAsync(_query, RecallRankSetting.GoldNodesOnSchedule, _now(), cancellationToken).ConfigureAwait(false) is not { } since)
             return null;
         var tries = _tries is null ? GoldMaking.Failed.None : await _tries.ReadAsync(cancellationToken).ConfigureAwait(false);
-        var (taken, made, older, unsure, misnumbered, told) = (0, 0, 0, 0, 0, string.Empty);
+        var (taken, made, older, olderSilver, unsure, misnumbered, told) = (0, 0, 0, 0, 0, 0, string.Empty);
         foreach (string userId in (await _query(NodeMaking.PeopleQuery(since), cancellationToken).ConfigureAwait(false)).Select(row => row.Text("UserId") ?? string.Empty).Where(id => id.Length > 0).Distinct(StringComparer.Ordinal))
         {
             if (!more())
@@ -363,12 +372,13 @@ public sealed class NodeTools
             var (written, kept) = await WriteAsync(gold.Nodes.Concat(gold.Gone).Select(node => SendEvent.Encode(node, SendEvent.GoldNodeKind)).ToList(), gold.Nodes.Select(node => node.Words), cancellationToken, PromptSteps.Rows(userId, gold.Steps, _now().UtcDateTime)).ConfigureAwait(false);
             made += written ? gold.Nodes.Count : 0;
             older += written ? gold.Gone.Count : 0;
+            olderSilver += written ? gold.Older : 0;
             unsure += gold.Reply.Unsure.Count;
             misnumbered += gold.Reply.Problems.Count;
             if (kept != "written")
                 told += $"; {kept}";
         }
-        return taken == 0 ? null : $"{taken} Silver nodes put in {made} Gold nodes, {(older > 0 ? $"{older} older ones put into them, " : string.Empty)}{unsure} pairs left apart as unsure{(misnumbered > 0 ? $", {misnumbered} numbers given for another's name and left out" : string.Empty)}{told}";
+        return taken == 0 ? null : $"{taken} Silver nodes put in {made} Gold nodes, {(older > 0 ? $"{older} older ones put into them, " : string.Empty)}{(olderSilver > 0 ? $"{olderSilver} older Silver taken in, " : string.Empty)}{unsure} pairs left apart as unsure{(misnumbered > 0 ? $", {misnumbered} numbers given for another's name and left out" : string.Empty)}{told}";
     }
 
     // MCP tool: a word or a node with its whole line: the Gold and Silver nodes it is in, each Bronze mention behind them, and the chunks and turn each came from.
