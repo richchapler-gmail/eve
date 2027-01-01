@@ -542,7 +542,12 @@ public static class EnrichPrompt
         string Text(JsonObject row, string name) => JsonKinds.PythonText(row[name]).Trim();
 
         var settingsRead = Read(StepSettings, maas.Data.RecallQueries.Settings(overrides), "Reading the recall settings", rows => new JsonObject { ["rows"] = rows.Count });
-        var saidRead = Read(StepSaid, maas.Data.RecallQueries.SaidAgain(userId, currentTurnId), "Reading the prompts said twice", rows => new JsonObject { ["turns"] = rows.Count });
+        // Answers taken back are no rule of recall through nodes, so there no turn is read for them; a try sets both roads side by side and reads them for the other.
+        // decision-recall-goes-through-nodes-to-chunks
+        async Task<IReadOnlyList<JsonObject>> SaidAgainAsync()
+            => throughNodes is not null && Number((await settingsRead.ConfigureAwait(false)).FirstOrDefault() ?? new JsonObject(), "ThroughNodes") >= 1 ? []
+                : await Read(StepSaid, maas.Data.RecallQueries.SaidAgain(userId, currentTurnId), "Reading the prompts said twice", rows => new JsonObject { ["turns"] = rows.Count }).ConfigureAwait(false);
+        var saidRead = SaidAgainAsync();
         // Said as soon as it is read, since the chunks wait on it alone when recall scores every memory.
         if (throughNodes is not null)
             _ = settingsRead.ContinueWith(read => throughNodes.TrySetResult(read.IsCompletedSuccessfully && Number(read.Result.FirstOrDefault() ?? new JsonObject(), "ThroughNodes") >= 1), TaskScheduler.Default);
