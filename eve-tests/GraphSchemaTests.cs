@@ -4322,6 +4322,25 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal("UserSummary|2", TurnMade.Key(TranscriptLanes.UserSummaryAuthor, 2));
     }
 
+    // Struck through with why: a line Silver turned down, unless it was cut again in other words, and the person's own word it called no thing, never the answer's.
+    [Fact]
+    public async Task WhatSilverTurnedDownIsStruckThroughWhereBronzeIsDrawn()
+    {
+        const string rows = """{"Tables":[{"TableName":"Table_0","Columns":[{"ColumnName":"Key"},{"ColumnName":"Chunk"},{"ColumnName":"Reason"}],"Rows":[["t-1|UserSummary|1","Rex runs the bank.","silver dropped it: joke: a tall tale"],["t-1|UserSummary|2","Its older words.","silver dropped it: joke"],["t-1|UserSummary|4","Rex is late.","silver refused it to the end"]]}]}""";
+        var steps = new[] { new PromptSteps.Step("Silver Node", "Judge Words", 10, 1, PromptSteps.Dropped, ["t-1"]) { Words = [new("fall", PromptSteps.NoThing, "something done", "", []), new("rex", "Thing", "", "", [])] } };
+        var made = TurnMade.Of([], [], [], steps, "t-1", KustoTable.Read(rows));
+
+        string drawn = await RunWebInterfaceAsync($$"""
+            (() => { const line = (key, chunk) => ({ tier: "Bronze", key: "UserSummary|" + key, chunk, kind: "statement" }), word = entity => ({ entity, kind: "noun" });
+              const { boxes } = flowOf({ prompt: { text: "", entities: [word("fall"), word("Rex")], chunks: [line(1, "Rex runs the bank. "), line(2, "Its newer words."), line(3, "Rex swam."), line(4, "Rex is late.")] },
+                response: { text: "", entities: [word("fall")], chunks: [] }, path: { matched: [], pulled: [] }, packed: { memories: [], promptChunks: [], notPacked: [], instructions: [] }, made: {{made.ToJsonString()}} });
+              return [...boxes.bronzeChunk, ...boxes.bronzeNode].map(each => each.struck).join("|"); })()
+            """);
+
+        Assert.Equal("turned down by Silver: joke: a tall tale|||turned down by Silver|turned down by Silver: something done||", drawn.Trim('"'));
+        Assert.Contains("startswith_cs " + KustoText.Quote("t-1|"), TurnedDownLines.OfTurnQuery("u", "t-1"), StringComparison.Ordinal);
+    }
+
     // A turn with no steps says why in words, so one made before they were kept never reads as one no prompt worked on.
     [Theory]
     [InlineData("kept", "", "steps there to draw")]
@@ -4884,12 +4903,13 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     public async Task EveryInformationIconOpensSomethingAndEveryDrawingHasOne()
     {
         using var read = JsonDocument.Parse(await RunWebInterfaceAsync(
-            "({ tabs: Object.values(TAB_INFORMATION).flatMap(Object.values), rules: Object.keys(RULE_PICTURES), boxes: Object.values(FLOW_BOXES).map(([name]) => name).filter(name => RULE_PICTURES[name]), entries: Object.keys(INFORMATION), pictures: Object.values(INFORMATION).flatMap(each => each.pictures), more: Object.values(INFORMATION).every(each => DOCUMENTATION.some(([tab]) => tab === each.more)) })"));
+            "({ tabs: Object.values(TAB_INFORMATION).flatMap(Object.values), rules: Object.keys(RULE_PICTURES), across: Object.keys(RULE_PICTURES).filter(name => RULE_PICTURES[name].of), besides: Object.values(RULE_PICTURES).flatMap(each => each.of || []), boxes: Object.values(FLOW_BOXES).map(([name]) => name).filter(name => RULE_PICTURES[name]), entries: Object.keys(INFORMATION), pictures: Object.values(INFORMATION).flatMap(each => each.pictures), more: Object.values(INFORMATION).every(each => DOCUMENTATION.some(([tab]) => tab === each.more)) })"));
         string[] Named(string list) => [.. read.RootElement.GetProperty(list).EnumerateArray().Select(name => name.GetString()!)];
         var places = System.Text.RegularExpressions.Regex.Matches(WebInterface.Page("o", "m", "h"), "data-information-place=\"([^\"]+)\"").Select(match => match.Groups[1].Value);
         var drawings = System.Xml.Linq.XDocument.Load(Path.Combine(RepositoryFolder.FindUpward("eve.slnx")!, "eve-documentation", "eveDiagram.drawio")).Root!.Elements("diagram").Select(page => (string)page.Attribute("name")!);
 
-        Assert.Equal(Named("rules").Order(), Named("boxes").Order());
+        Assert.Equal(Named("rules").Except(Named("across")).Order(), Named("boxes").Order()); // one across tiers has no box of its own, and opens beside theirs
+        Assert.All(Named("besides"), tier => Assert.Contains(tier, Named("boxes")));
         Assert.Equal(Named("entries").Order(), Named("tabs").Concat(places).Concat(Named("boxes")).Order());
         Assert.Equal(drawings.Concat(Named("rules")).Order(), Named("pictures").Distinct().Order());
         Assert.True(read.RootElement.GetProperty("more").GetBoolean());
@@ -4923,6 +4943,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("Silver Chunk", "[{ name: 'Find', tier: 'Silver Chunk', inUse: true }, { name: 'Off', tier: 'Silver Chunk', inUse: false }, { name: '<b>', tier: 'Silver Chunk', inUse: true }, { name: 'Paused', group: 'Silver', paused: true }]", "1. Find|2. <b>", "in their order, one turned off left out, a name's marks as they are")]
     [InlineData("Gold Node", "[{ name: 'Gold Nodes', group: 'Gold Node', inUse: null }]", "1. Gold Nodes", "one that is not in the table of prompts, known by its group")]
     [InlineData("Bronze Node", "[]", "None", "a tier that asks no model")]
+    [InlineData("Quality Cop", "[{ name: 'Find', tier: 'Silver Chunk', inUse: true }, { name: 'Marry', tier: 'Gold Chunk', inUse: true }, { name: 'Judge', tier: 'Silver Node', inUse: true }]", "1. Find|2. Judge", "what two tiers do together, the prompts of both and no other's")]
     [InlineData("Silver Chunk", "null", "Reading", "not read yet")]
     public async Task ARulesDrawingListsThePromptsInUse(string tier, string prompts, string expected, string equivalenceClass)
     {

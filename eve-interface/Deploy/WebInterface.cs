@@ -4148,15 +4148,29 @@ const RULE_PICTURES = {
       ["juniper\ncollie", "a collie is a kind of dog, not her name", "stay apart", false],
       ["alex\nalexander", "close, but two people", "stay apart", false],
       ["vet\ndr. moss", "likely, and never said outright", "stay apart, and listed for you to say", false]],
-    ends: ["The thing itself", "A wrong join mixes two people's memories and nobody sees it, so it joins only what was plainly said. This is where Gold chunks land: the subject is the node, and each topic is one of its attributes."] }
+    ends: ["The thing itself", "A wrong join mixes two people's memories and nobody sees it, so it joins only what was plainly said. This is where Gold chunks land: the subject is the node, and each topic is one of its attributes."] },
+  // Not a tier of its own but what two of them do to Bronze, so it opens from the i of each. What is in force is said by the name of its switch, never as on or off, since a press changes that.
+  "Quality Cop": {
+    tier: "Silver", of: ["Silver Chunk", "Silver Node"],
+    says: "What Silver turns down, Bronze stops remembering.", facts: [["Checks", "each word, and each line a memory is made of"], ["Turned Down", "not matched, not pulled, not on the graph"]], columns: ["bronze chunk id", "transcript id", "reason"],
+    sides: ["Bronze", "What Silver says", "What becomes of it"], from: "Bronze", rows: [
+      ["Alex says Biscuit runs the bank.", "**{Find}**: a joke", "turned down: joke", false],
+      ["Alex is waiting for the kettle.", "**{Find}**: true only that minute", "turned down: momentary", false],
+      ["Alex says okay, that works.", "**{Find}**: nothing to remember", "turned down: worth nothing", false],
+      ["Eve thinks the vet may have moved.", "**{Find}**: a guess", "turned down: guess", false],
+      ["Alex says they are going in June.", "nobody can tell who \"they\" are, and it is still refused once **{Rewrite}** has tried", "turned down: missing key fact", false],
+      ["fall, in \"let an acorn fall\"", "**{Judge Words}**: something done, and no thing", "turned down in that one message; fall the season stays", false],
+      ["Alex plans to fix the fence on Saturday.", "a first try said he had fixed it, and was refused; **{Rewrite}** put it right", "stays, with a Silver memory made of it", true],
+      ["Alex asked if the vet is open on Friday.", "a question, but a memory Silver kept stands on it too", "stays", true]],
+    ends: ["Nothing is deleted", "The line stays in the transcript with the reason beside it, struck through on Chunk Creation or Node Creation, and it comes back when its message is read again and passes. A line Silver says nothing of stays. A word leaves at once; a line leaves while Leave Out What Silver Dropped or Leave Out What Silver Refused is on, under Settings, Packing."] }
 };
-// A drawing is one of the rules above by its tier's name, or a page of eveDiagram.drawio by its own.
+// A drawing is one of the rules above by its tier's name, or a page of eveDiagram.drawio by its own. One that tells of several tiers opens beside each one's own.
 const INFORMATION = {
-  ...Object.fromEntries(Object.keys(RULE_PICTURES).map(name => [name, { heading: `${name} Rules`, pictures: [name], more: "Read Me" }])),
+  ...Object.fromEntries(Object.keys(RULE_PICTURES).filter(name => !RULE_PICTURES[name].of).map(name => [name, { heading: `${name} Rules`, pictures: [name, ...Object.keys(RULE_PICTURES).filter(other => (RULE_PICTURES[other].of || []).includes(name))], more: "Read Me" }])),
   "Statistics": { heading: "Statistics", words: "One turn, start to end: how your prompt was answered across the middle, the memories made of it above, and the things it named below. Each tier lists its prompts in the order they run, each with how long a call takes and what comes of it. Press a box on the page to see it in detail.", pictures: ["recall rule set"], more: "Read Me" },
   "Prompt-Response": { heading: "Prompt-Response", words: "How the turn was answered: what was found in memory, how each piece scored, and what was packed for the model that answered.", pictures: ["one prompt", "enrich"], more: "eve-functions" },
-  "Chunk Creation": { heading: "Chunk Creation", words: "A chunk is one memory in a sentence or two. Bronze cuts what was said into pieces, Silver keeps what is worth a month and puts it right, and Gold holds the facts of your own life, said once or many times, one for each side of each thing.", pictures: ["Bronze Chunk", "Silver Chunk", "Gold Chunk"], more: "Read Me" },
-  "Node Creation": { heading: "Node Creation", words: "A node is one thing you talk about: a person, a place, a pet. Bronze picks out the words, Silver leaves out what names no thing, and Gold puts every name for one thing together.", pictures: ["Bronze Node", "Silver Node", "Gold Node"], more: "Read Me" },
+  "Chunk Creation": { heading: "Chunk Creation", words: "A chunk is one memory in a sentence or two. Bronze cuts what was said into pieces, Silver keeps what is worth a month, puts it right and turns down what is not, and Gold holds the facts of your own life, said once or many times, one for each side of each thing.", pictures: ["Bronze Chunk", "Silver Chunk", "Quality Cop", "Gold Chunk"], more: "Read Me" },
+  "Node Creation": { heading: "Node Creation", words: "A node is one thing you talk about: a person, a place, a pet. Bronze picks out the words, Silver leaves out what names no thing, and Gold puts every name for one thing together.", pictures: ["Bronze Node", "Silver Node", "Quality Cop", "Gold Node"], more: "Read Me" },
   "Raw": { heading: "Raw", words: "Everything ever said, newest first. Type words in any order to find the transcripts that hold all of them, in what you said, what was answered, what was pasted or any memory made from it. Put words in quotation marks to find them just as they stand. Type a day, such as December 22, to find that day. Press one to read it whole.", pictures: ["one call"], more: "eve-functions" },
   "Prompts": { heading: "Prompts", words: "Every prompt eve sends to a model, and where each one runs as a turn is answered and remembered.", pictures: ["prompted"], more: "eve-functions" },
   "Users": { heading: "Who May Use eve", words: "Which parts of eve are on the internet, which are private, and what checks each call.", pictures: ["mcp"], more: "Read Me" },
@@ -4180,11 +4194,11 @@ function placeTabInformation(barId, tab) {
 
 // The rules of one tier: its box, with the prompts it runs, and a row for each example. Prompts not read yet, or that could not be, say so in their place.
 function ruleDrawing(name, prompts, waits) {
-  const picture = RULE_PICTURES[name], tier = name.split(" ")[0], called = words => words.replace(/\{([^}]+)\}/g, (_, key) => ((prompts || []).find(prompt => prompt.key === key) || { name: key }).name);
-  const own = (prompts || []).filter(prompt => (prompt.tier || prompt.group) === name && prompt.inUse !== false && !prompt.paused).map(prompt => prompt.name);
+  const picture = RULE_PICTURES[name], tier = picture.tier || name.split(" ")[0], tiers = picture.of || [name], called = words => words.replace(/\{([^}]+)\}/g, (_, key) => ((prompts || []).find(prompt => prompt.key === key) || { name: key }).name);
+  const own = (prompts || []).filter(prompt => tiers.includes(prompt.tier || prompt.group) && prompt.inUse !== false && !prompt.paused).map(prompt => prompt.name);
   const lines = (heading, all) => `<div class="rule-lines"><b>${heading}</b>${all.map(line => `<div>${escapeText(line)}</div>`).join("")}</div>`;
   const cell = (words, metal) => `<div class="rule-cell${metal ? " tier-line-" + metal : ""}">${boldMarkdown(words)}</div>`;
-  return `<div class="rule-picture"><div class="rule-box tier-line-${tier}"><div class="rule-title"><span>${name.split(" ")[1]}</span>${tierBadge(tier)}</div>`
+  return `<div class="rule-picture"><div class="rule-box tier-line-${tier}"><div class="rule-title"><span>${picture.of ? name : name.split(" ")[1]}</span>${tierBadge(tier)}</div>`
     + picture.facts.map(([fact, value]) => lines(fact, [value])).join("")
     + lines("Prompts", !prompts ? [waits || "Reading"] : own.length ? own.map((prompt, at) => `${at + 1}. ${prompt}`) : ["None"]) + lines("Columns", picture.columns.map(column => "+ " + column)) + `</div>`
     + `<div class="rule-rows"><div class="rule-says">${escapeText(picture.says)}</div>${picture.said ? `<div class="rule-said">“${escapeText(picture.said)}”</div>` : ""}`
@@ -4674,6 +4688,7 @@ const flowKey = words => String(words).trim().toLowerCase().replace(/…$/, "").
 // A place keeps its capitals in a turn and has none as a node, so a word is told by its letters alone.
 const flowWord = word => String(word).toLowerCase();
 
+const flowDown = why => `turned down by Silver${why ? `: ${why}` : ""}`;
 function flowOf(turn) {
   const boxes = Object.fromEntries(Object.keys(FLOW_BOXES).map(box => [box, []])), links = [], known = new Set();
   const add = (box, id, thing) => { const at = `${box}:${id}`; if (!known.has(at)) { known.add(at); boxes[box].push({ id: at, ...thing }); } return at; };
@@ -4681,11 +4696,14 @@ function flowOf(turn) {
   known.add("prompt:whole"); known.add("response:whole");
 
   const words = turn.prompt.entities.map(entity => entity.entity);
+  // What Silver turned down of Bronze, and why: a word by the verdict on it, a line by the row kept of it while its words are the ones that were read.
+  const downWords = new Map(((turn.made || {}).steps || []).filter(step => step.tier === "Silver Node").flatMap(step => step.words || []).filter(word => word.outcome === "No Thing").map(word => [flowWord(word.word), flowDown(word.why)]));
+  const downLine = chunk => { const row = ((turn.made || {}).turnedDown || []).find(each => each.key === chunk.key && each.chunk === String(chunk.chunk).trim()); return row ? flowDown(row.why) : ""; };
   turn.prompt.entities.forEach(entity => {
     const word = flowWord(entity.entity);
     known.add(`prompt:${word}`);
     link(`prompt:${word}`, add("parse", word, { words: entity.entity, badge: entity.kind }));
-    link(`prompt:${word}`, add("bronzeNode", `prompt|${word}`, { words: entity.entity, side: "Prompt" }));
+    link(`prompt:${word}`, add("bronzeNode", `prompt|${word}`, { words: entity.entity, side: "Prompt", struck: downWords.get(word) || "" }));
   });
   turn.response.entities.forEach(entity => link("response:whole", add("bronzeNode", `response|${flowWord(entity.entity)}`, { words: entity.entity, side: "Response" })));
 
@@ -4693,7 +4711,7 @@ function flowOf(turn) {
   const bronze = {};
   for (const [side, name] of [["prompt", "Prompt"], ["response", "Response"]])
     turn[side].chunks.filter(chunk => chunk.tier === "Bronze").forEach(chunk => {
-      const id = add("bronzeChunk", `${side}|${chunk.chunk}`, { words: chunk.chunk, badge: chunk.kind, side: name, out: chunk.kind === "figurative" });
+      const id = add("bronzeChunk", `${side}|${chunk.chunk}`, { words: chunk.chunk, badge: chunk.kind, side: name, out: chunk.kind === "figurative", struck: downLine(chunk) });
       if (chunk.key) bronze[chunk.key] = id;
       link(`${side}:whole`, id);
       // A statement is made from the whole of what was said, so a word's own way to those that hold it is drawn once the word is pointed at.
@@ -4989,7 +5007,7 @@ const STATISTICS = {
   pack: [["memories", "instructions", (memories, instructions) => `${some(memories, "memory", "memories")}, ${some(instructions, "instruction", "instructions")}`]],
   response: [["confidence", share => `${percent(share)} sure`]],
   bronzeChunk: [["bronzeChunks", count => `${some(count, "statement", "statements")} each`]],
-  silverChunk: [["silverChunks", count => `${some(count, "statement", "statements")} each`], ["silverKept", share => `${percent(share)} of what was found is kept`]],
+  silverChunk: [["silverChunks", count => `${some(count, "statement", "statements")} each`], ["silverKept", share => `${percent(share)} of what was found is kept`], ["bronzeTurnedDown", share => `${share > 0 && share < .5 ? "under 1%" : percent(share)} of Bronze turned down`]],
   goldChunk: [["goldChunks", count => `${some(count, "statement", "statements")} each`]],
   bronzeNode: [["bronzeNodes", count => `${some(count, "node", "nodes")} each`]], silverNode: [["silverNodes", count => `${some(count, "node", "nodes")} each`]], goldNode: [["goldNodes", count => `${some(count, "node", "nodes")} each`]]
 };
