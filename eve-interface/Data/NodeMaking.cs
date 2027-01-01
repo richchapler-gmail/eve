@@ -25,6 +25,7 @@ public static class NodeMaking
     // A handful, so a try is read by a person whole and never becomes a pass over a memory.
     public const int MostTurns = 10;
     public const int MostNumbered = 150;
+    public const int MostTakenApart = 10;
     public const int MostShown = 50;
     private const int MostTurnsCounted = 500;
     public const int MaxTokens = 8000;
@@ -407,6 +408,49 @@ public static class NodeMaking
                 group.Type.Length > 0 ? group.Type : OtherType, Both([], behind.Select(mention => mention.BronzeNodeId)), Both([], behind.SelectMany(mention => mention.ChunkIds)),
                 Both([], behind.Select(mention => mention.TranscriptId)), true, model, made);
         }).ToList();
+
+    // Silver nodes that held more than one word, each as its parts, the Gold nodes they stood in without what left, and the ids of those that are one word and stay.
+    public sealed record Apart(IReadOnlyList<NodeTiers.SilverNode> Silver, IReadOnlyList<NodeTiers.GoldNode> Gold, IReadOnlyList<string> Whole);
+
+    // Kept Silver nodes taken apart by word, with no model: the part its first mention is in is its next version, and each other part is a node of its own. One that is a single word is left whole.
+    // A Gold node keeps the part that holds its name and loses what only the others brought it; those stand in no Gold, so Gold reads them as it does any new node.
+    public static Apart TakeApart(IReadOnlyList<NodeTiers.SilverNode> nodes, IReadOnlyList<NodeTiers.GoldNode> golds, IReadOnlyList<NodeTiers.SilverNode> behindGold, IReadOnlyList<KustoRow> chunks, DateTime made)
+    {
+        var parts = new Dictionary<string, IReadOnlyList<NodeTiers.SilverNode>>(StringComparer.Ordinal);
+        foreach (var node in nodes)
+        {
+            var mentions = node.BronzeNodeIds.Select(id => id.Split('|', 3)).Where(id => id.Length == 3).Select(id => new Mention(id[0], id[2], string.Empty, ChunkIds(chunks, id[0], id[2]))).ToList();
+            var words = mentions.Select(mention => mention.Word).ToList();
+            var apart = ByWord(Enumerable.Range(0, words.Count).ToList(), words);
+            if (apart.Count > 1)
+                parts[node.SilverNodeId] = MakeSilver(node.UserId, apart.Select(places => places.Any(at => words[at] == node.Words)
+                    ? new Group(node.Words, node.Type, places, -1) : new Group(string.Empty, string.Empty, places, -1)).ToList(), mentions, node.Model, made);
+        }
+
+        var mended = new List<NodeTiers.GoldNode>();
+        foreach (var gold in golds)
+        {
+            var before = nodes.Where(node => parts.ContainsKey(node.SilverNodeId) && gold.SilverNodeIds.Contains(node.SilverNodeId, StringComparer.Ordinal)).ToList();
+            if (before.Count == 0)
+                continue;
+            var staying = before.ToDictionary(node => node.SilverNodeId, node => parts[node.SilverNodeId].FirstOrDefault(part => part.Forms.Contains(gold.Words, StringComparer.Ordinal))
+                ?? parts[node.SilverNodeId].FirstOrDefault(part => part.Forms.Contains(node.Words, StringComparer.Ordinal)) ?? parts[node.SilverNodeId][0], StringComparer.Ordinal);
+            var others = behindGold.Where(node => gold.SilverNodeIds.Contains(node.SilverNodeId, StringComparer.Ordinal) && !staying.ContainsKey(node.SilverNodeId)).ToList();
+            IReadOnlyList<string> Left(IReadOnlyList<string> held, Func<NodeTiers.SilverNode, IReadOnlyList<string>> of)
+            {
+                var gone = before.SelectMany(of).Except(others.Concat(staying.Values).SelectMany(of), StringComparer.Ordinal).ToHashSet(StringComparer.Ordinal);
+                return Both(held.Where(value => !gone.Contains(value)), staying.Values.SelectMany(of));
+            }
+            var names = Left(gold.Names, node => node.Forms);
+            mended.Add(gold with
+            {
+                Words = names.Contains(gold.Words, StringComparer.Ordinal) ? gold.Words : names[0], Names = names,
+                SilverNodeIds = Both([], gold.SilverNodeIds.Select(id => staying.TryGetValue(id, out var part) ? part.SilverNodeId : id)),
+                BronzeNodeIds = Left(gold.BronzeNodeIds, node => node.BronzeNodeIds), ChunkIds = Left(gold.ChunkIds, node => node.ChunkIds), TranscriptIds = Left(gold.TranscriptIds, node => node.TranscriptIds), Made = made,
+            });
+        }
+        return new Apart(parts.Values.SelectMany(each => each).ToList(), mended, nodes.Where(node => !parts.ContainsKey(node.SilverNodeId)).Select(node => node.SilverNodeId).ToList());
+    }
 
     // Each group as a Gold node, every Silver node in exactly one; one with no other name for it is a Gold node of its own.
     public static IReadOnlyList<NodeTiers.GoldNode> MakeGold(string userId, IReadOnlyList<Group> groups, IReadOnlyList<NodeTiers.SilverNode> nodes, IReadOnlyList<NodeTiers.GoldNode> known, string model, DateTime made)

@@ -1404,6 +1404,61 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.True((expected, problems) == (made, read.Problems.Count), $"{equivalenceClass}: {made}, {string.Join("; ", read.Problems)}");
     }
 
+    // A kept node made of two words comes apart by its own mentions with no model asked, its first word the next version of it, and its Gold node keeps the part it is named for
+    // with everything its other Silver brought. One that is a word and its plural stays whole, and a try writes nothing.
+    [Theory]
+    [InlineData("rex", "dog", "rex", false, "", "rex s1 rex animal|dog new dog other", "rex: rex: s1: t1|User|rex", 0, "a try")]
+    [InlineData("rex", "dog", "rex", true, "", "rex s1 rex animal|dog new dog other", "rex: rex: s1: t1|User|rex", 3, "two words, its Gold named for the first")]
+    [InlineData("rex", "dog", "dog", true, "", "rex s1 rex animal|dog new dog other", "dog: dog: new: t2|User|dog", 3, "its Gold named for the second")]
+    [InlineData("rex", "dog", "rex", true, "dog", "rex s1 rex animal|dog new dog other", "rex: rex,dog: s1,s2: t1|User|rex,t9|User|dog", 3, "another Silver in the Gold says the word that left, so its name and its own mention stay")]
+    [InlineData("dog", "dogs", "dog", true, "", "", "", 0, "a word and its plural are one thing")]
+    public async Task AKeptNodeOfTwoWordsComesApart(string first, string second, string named, bool write, string other, string silver, string gold, int nodeRows, string equivalenceClass)
+    {
+        string held = $$$"""{"UserId":"u1","SilverNodeId":"s1","Words":"{{{first}}}","Forms":["{{{first}}}","{{{second}}}"],"Type":"animal","BronzeNodeIds":["t1|User|{{{first}}}","t2|User|{{{second}}}"],"ChunkIds":["t1|UserSummary|0"],"TranscriptIds":["t1","t2"],"Model":"a-model","Made":"2026-12-03T00:00:00Z"}""";
+        string s1 = NodeMaking.MakeSilver("u1", [new NodeMaking.Group("", "", [0], -1)], [new NodeMaking.Mention("t1", first, "", [])], "", default)[0].SilverNodeId;
+        string beside = other.Length == 0 ? "" : $$"""{"UserId":"u1","SilverNodeId":"s2","Words":"{{other}}","Forms":["{{other}}"],"Type":"animal","BronzeNodeIds":["t9|User|{{other}}"],"ChunkIds":[],"TranscriptIds":["t9"],"Model":"a-model","Made":"2026-12-03T00:00:00Z"}""";
+        string[] own = other.Length == 0 ? [] : ["t9|User|" + other];
+        string stands = new System.Text.Json.Nodes.JsonObject
+        {
+            ["UserId"] = "u1", ["GoldNodeId"] = "g1", ["Words"] = named, ["Names"] = Strings(first, second), ["Type"] = "animal", ["SilverNodeIds"] = other.Length == 0 ? Strings(s1) : Strings(s1, "s2"),
+            ["BronzeNodeIds"] = Strings([$"t1|User|{first}", $"t2|User|{second}", .. own]), ["ChunkIds"] = Strings(), ["TranscriptIds"] = Strings("t1", "t2"), ["Model"] = "a-model", ["Made"] = "2026-12-03T00:00:00Z",
+        }.ToJsonString();
+        static System.Text.Json.Nodes.JsonArray Strings(params string[] values) => new(values.Select(value => (System.Text.Json.Nodes.JsonNode)value!).ToArray());
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+        var rows = NodeRows(gold: stands);
+        string node = held.Replace("\"s1\"", $"\"{s1}\"", StringComparison.Ordinal);
+        // The named node alone when it is asked for, and all of its Gold's Silver when that is.
+        var tools = NodeMaker((csl, token) => csl.StartsWith("SilverNodes", StringComparison.Ordinal)
+            ? Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(csl.Contains("\"s2\"", StringComparison.Ordinal) ? Rows(node, beside) : Rows(node))) : rows(csl, token), (_, _) => throw new InvalidOperationException("no model is asked"), sent);
+
+        var answer = await tools.MakeSilverNodesAsync(NodesAsked(NodeMaking.NodesField, [s1], write), CancellationToken.None);
+
+        string Id(string id) => id == s1 ? "s1" : id == "s2" ? id : "new";
+        string Told(System.Text.Json.Nodes.JsonNode row, string field) => string.Join(",", row[field]!.AsArray().Select(value => value!.GetValue<string>()));
+        string made = string.Join("|", answer!["nodes"]!.AsArray().Select(row => $"{row!["words"]} {Id(row["id"]!.GetValue<string>())} {Told(row, "forms")} {row["type"]}"));
+        string changed = string.Join("|", answer["gold"]!.AsArray().Select(row => $"{row!["words"]}: {Told(row, "names")}: {string.Join(",", row["silverNodeIds"]!.AsArray().Select(id => Id(id!.GetValue<string>())))}: {Told(row, "bronzeNodeIds")}"));
+        int written = sent.Count(row => row[SendEvent.RecordKindField]!.GetValue<string>() is SendEvent.SilverNodeKind or SendEvent.GoldNodeKind);
+        Assert.True((silver, gold, nodeRows, silver.Length == 0 ? 1 : 0) == (made, changed, written, answer["whole"]!.AsArray().Count), $"{equivalenceClass}: {made}; {changed}; {written} written; {answer["message"]}");
+        Assert.Equal(nodeRows > 0, answer["written"]!.GetValue<bool>());
+    }
+
+    // A node that isn't the person's, or nodes and turns at once, is refused by name and nothing is written.
+    [Theory]
+    [InlineData("s9", false, "No current Silver node of yours has the id s9")] // one that isn't there
+    [InlineData("s1", true, "Name either turns or from 1 to 10 Silver nodes")] // both at once
+    public async Task ANodeIsTakenApartOnlyWhenItIsNamedAlone(string id, bool withTurns, string message)
+    {
+        var body = NodesAsked(NodeMaking.NodesField, [id], write: true);
+        if (withTurns)
+            body[NodeMaking.TurnsField] = new System.Text.Json.Nodes.JsonArray("t1");
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+
+        var answer = await NodeMaker(NodeRows(silver: KnownRex), (_, _) => throw new InvalidOperationException("no model is asked"), sent).MakeSilverNodesAsync(body, CancellationToken.None);
+
+        Assert.StartsWith(message, answer!["message"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Empty(sent);
+    }
+
     // A making says which prompt it could not read, or which word: a verdict with no reason eve knows keeps its word and leaves it to be judged again.
     [Theory]
     [InlineData("no JSON", null, 0, "Nothing was made: Judge Words gave an answer that could not be read", "", "a judgment that is not JSON")]

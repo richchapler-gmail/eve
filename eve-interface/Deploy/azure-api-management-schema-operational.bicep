@@ -343,9 +343,6 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
           }
           MakeSilverNodesRequest: {
             type: 'object'
-            required: [
-              'turns'
-            ]
             properties: {
               turns: {
                 type: 'array'
@@ -353,6 +350,13 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                   type: 'string'
                 }
                 description: 'The turns to read, by transcript id, at most ten.'
+              }
+              nodes: {
+                type: 'array'
+                items: {
+                  type: 'string'
+                }
+                description: 'In place of turns, kept Silver nodes to take apart by word, by id, at most ten.'
               }
               write: {
                 type: 'boolean'

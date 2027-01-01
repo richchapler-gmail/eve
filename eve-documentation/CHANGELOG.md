@@ -2,6 +2,15 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2027-01-01 · Build 1.2027.101.0 · Memory: Three Nodes Apart
+
+Queue item q-d1f7d55e98. Since build 1.2026.1231.2208 no Silver node is made of two different words, but three made before it were still kept: a thing and a day, two parts of a page, and two parts of speech. Nothing made a kept node again, so they would have stayed.
+make_silver_nodes takes nodes in place of turns: kept Silver nodes by id, at most ten. Each that holds more than one word comes apart by the rule a new one is held to, PluralForms, with no model asked. The part its first mention is in is its next version, each other part is a node of its own, and the part it was named for keeps its type. A Gold node keeps the part that holds its name, and loses only what no other Silver of it says. Silver and Gold are written in one piece or not at all, and only with write; every version before stays, so one more version undoes it. A part that left stands in no Gold, so the clock reads it as it does any new node.
+It takes a misspelling apart from its word too, which is why it goes by ids and is read before it is written.
+Not done here: the three themselves, which are taken apart by their ids once this is live, since the gateway offers the new field only then.
+Diagram check: the box By hand, an admin alone, on the medallion drawing names make_silver_nodes and now says it takes a kept node of two words apart. Silver Node and Gold Node say how one is made, which is unchanged.
+Substrate: Azure unchanged but for one field of a tool; Data Explorer unchanged; code about 80 lines more; tests 7 cases more.
+
 ### 2026-12-31 · Build 1.2026.1231.2302 · Interface: What's New, Once
 
 Queue item q-86e553dea8. What's New listed many changes twice: a change reaches main as two commits, its work and its build stamp, and as three when main moved and it was stamped again. In BuildNumber.WhatsNew commits of one title are now one line, under the newest build, and the line takes its maker, its category and its sentence from whichever commit has them. Ten are counted after that, a build left with nothing of its own is not shown, and git is asked for 22 stamps where it was 11, so ten builds are still listed. The desktop's panel reads the same function.

@@ -53,12 +53,16 @@ public sealed class NodeTools
 
     private static string? Person(JsonObject body) => GraphDrawing.Text(body, NameAskingUser.UserIdField) is { Length: > 0 } id ? id : null;
 
-    // MCP tool: the Silver nodes the person's words in up to ten named turns would make, mistakes out and the forms of one word together, written only when write is true.
+    // MCP tool: the Silver nodes the person's words in up to ten named turns would make, mistakes out and the forms of one word together, written only when write is true. Given nodes in place of turns, it takes those apart where they hold more than one word.
     public async Task<JsonNode?> MakeSilverNodesAsync(JsonObject body, CancellationToken cancellationToken)
     {
         if (Person(body) is not { } userId)
             return Said("No person was named, so no nodes are made.");
         var turns = OperationalAnswer.Strings(body, NodeMaking.TurnsField).Distinct(StringComparer.Ordinal).ToList();
+        var ids = OperationalAnswer.Strings(body, NodeMaking.NodesField).Distinct(StringComparer.Ordinal).ToList();
+        if (ids.Count > 0)
+            return turns.Count > 0 || ids.Count > NodeMaking.MostTakenApart ? Said($"Name either turns or from 1 to {NodeMaking.MostTakenApart} Silver nodes, by id; nothing was read.")
+                : await TakeApartAsync(userId, ids, Asked(body, NodeMaking.WriteField), cancellationToken).ConfigureAwait(false);
         if (turns.Count is 0 or > NodeMaking.MostTurns)
             return Said($"Name from 1 to {NodeMaking.MostTurns} turns by id; nothing was read.");
 
@@ -83,6 +87,36 @@ public sealed class NodeTools
             }).ToArray()),
             ["unread"] = Listed(made.Problems),
             ["model"] = made.Model, ["inputTokens"] = made.InputTokens, ["outputTokens"] = made.OutputTokens,
+        };
+    }
+
+    // Kept Silver nodes that hold more than one word, taken apart by word with no model asked, and the Gold nodes they stood in. What they were stays as the versions before.
+    private async Task<JsonNode?> TakeApartAsync(string userId, IReadOnlyList<string> ids, bool write, CancellationToken cancellationToken)
+    {
+        async Task<List<NodeTiers.SilverNode>> Named(IReadOnlyList<string> named) => (await _query(NodeMaking.SilverQuery(userId, named, [], []), cancellationToken).ConfigureAwait(false)).Select(NodeMaking.Silver).ToList();
+        var nodes = await Named(ids).ConfigureAwait(false);
+        var missing = ids.Except(nodes.Select(node => node.SilverNodeId), StringComparer.Ordinal).ToList();
+        if (missing.Count > 0)
+            return Said($"No current Silver node of yours has the id {string.Join(" or ", missing)}, so nothing was taken apart.");
+        var golds = (await _query(NodeMaking.GoldQuery(userId, [], ids, []), cancellationToken).ConfigureAwait(false)).Select(NodeMaking.Gold).ToList();
+        var behind = golds.Count == 0 ? [] : await Named(golds.SelectMany(gold => gold.SilverNodeIds).Distinct(StringComparer.Ordinal).ToList()).ConfigureAwait(false);
+        var turns = nodes.SelectMany(node => node.TranscriptIds).Distinct(StringComparer.Ordinal).ToList();
+        var apart = NodeMaking.TakeApart(nodes, golds, behind, await _query(NodeMaking.ChunksQuery(userId, turns), cancellationToken).ConfigureAwait(false), _now().UtcDateTime);
+
+        string kept = "nothing was written";
+        bool written = false;
+        if (write && apart.Silver.Count > 0)
+            (written, kept) = await WriteAsync(apart.Silver.Select(node => SendEvent.Encode(node, SendEvent.SilverNodeKind)).Concat(apart.Gold.Select(node => SendEvent.Encode(node, SendEvent.GoldNodeKind))).ToList(),
+                apart.Silver.Select(node => node.Words).Concat(apart.Gold.Select(node => node.Words)), cancellationToken).ConfigureAwait(false);
+        string did = $"{nodes.Count - apart.Whole.Count} Silver nodes came apart into {apart.Silver.Count}, {apart.Gold.Count} Gold nodes changed with them, {apart.Whole.Count} are one word and stay, {kept}";
+        AnswerInvoke.FailureLog?.Info($"{NodeMaking.SilverFunctionName}: {did}, no model asked", LogTypes.Function);
+        var prompts = await PromptsAsync(userId, apart.Silver.Concat(nodes).SelectMany(node => NodeMaking.LastTurns(node.TranscriptIds)).Concat(apart.Gold.SelectMany(node => NodeMaking.LastTurns(node.TranscriptIds))), cancellationToken).ConfigureAwait(false);
+        return new JsonObject
+        {
+            ["message"] = did, ["written"] = written,
+            ["nodes"] = new JsonArray(apart.Silver.Select(node => (JsonNode)Shown(node, prompts)).ToArray()),
+            ["gold"] = new JsonArray(apart.Gold.Select(node => (JsonNode)Shown(node, prompts)).ToArray()),
+            ["whole"] = Listed(apart.Whole),
         };
     }
 
