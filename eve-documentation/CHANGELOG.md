@@ -2,6 +2,16 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2027-01-01 · Build 1.2027.101.1711 · Deploy: Updates Go Live Again
+
+Queue item q-96acdbc585. New work reaches the live eve again, and a tool whose description is too long for the gateway now stops the build.
+1.2027.101.1649 merged and never went live: the gateway takes a tool's description of 1,000 characters at most, try_recall's had grown to 1,030, and main's deploy stopped at its first step, before it touched the live eve. It is 948 again. What came out, that things and turn together pack a turn by the Tin Node prompt, is said by the field things.
+The Bicep compiler had said so in that round's own green build, as warning BCP332, and nobody read it. That warning is now an error wherever the Bicep is compiled, here and on GitHub. Proven by building with the long description: refused.
+Found: a refused build had written its JSON already, so the same build run again skipped the compile and passed. What a refused build wrote is now deleted; built twice with the long description, it is refused twice.
+Next nearest the line are make_gold_chunks at 941, compare_chunking_models at 930 and make_silver_nodes at 922.
+A test copy never writes the gateway, so the description itself is proven by main's deploy alone.
+Substrate: Azure unchanged, one tool's description shorter; Data Explorer unchanged; code 7 lines more, in the build's own file; tests unchanged.
+
 ### 2027-01-01 · Build 1.2027.101.1649 · Memory: Tin Node In Turns
 
 Queue item q-9add56424d, its step 8 counted and its step 1 built, switched off. enrich_prompt can name the things in what somebody just said by the Tin Node prompt as they wait, and find nodes by those names in place of the dictionaries' words.
