@@ -14,6 +14,10 @@ public static class ChunkingComparison
     public const string TurnsField = "turns";
     public const string TranscriptIdsField = "transcriptIds";
     public const string OwnWordsBeforeField = "ownWordsBefore";
+    public const string ModelsField = "models";
+    // What the models field may say: the live turn's own model alone, or every one worth comparing.
+    public const string LiveModel = "Live";
+    public const string AllModels = "All";
     public const int DefaultTurns = 5;
     public const int MostTurns = 10;
     // Calls in flight at once, so ten turns on three models finish inside the gateway's wait without a burst the API refuses.
@@ -28,6 +32,24 @@ public static class ChunkingComparison
         Variant Of(string size, string thinking, string said)
             => catalog.OfSize(size) is { } sized ? new($"{size}, {sized.DisplayName}, {said}", sized.Model, thinking) : throw new InvalidOperationException($"No model is behind the size {size}.");
         return [Of(ModelSizes.Small, ModelThinking.Off, "thinking off"), Of(ModelSizes.Small, ModelThinking.Low, "low effort"), Of(ModelSizes.Medium, ModelThinking.Low, "low effort")];
+    }
+
+    // The live turn's own, by the model Real-Time Chunk is set to run now, which may be none of the ones compared.
+    public static Variant Live(ModelCatalog catalog, string model)
+        => Variants(catalog).FirstOrDefault(variant => variant.Model == model && variant.Thinking == ModelThinking.Low)
+            ?? new($"{(catalog.SizeOf(model) is { } size && catalog.OfSize(size) is { } sized && sized.Model == model ? $"{size}, {sized.DisplayName}" : model)}, low effort", model, ModelThinking.Low);
+
+    // Whether every model is asked: as the field says, or, left out, only when nothing but the models is being compared, since the bigger one is nearly all a try's cost. Null when the field says neither.
+    public static bool? AsksAll(string? models, bool tryingAChange)
+        => string.IsNullOrWhiteSpace(models) ? !tryingAChange
+            : string.Equals(models.Trim(), AllModels, StringComparison.OrdinalIgnoreCase) ? true
+            : string.Equals(models.Trim(), LiveModel, StringComparison.OrdinalIgnoreCase) ? false : null;
+
+    // What a comparison spent and what the day's came to with it, in figures and in one line; a call on a model with no price must never read as free.
+    public static (decimal? Day, string Says) Spent(decimal? spent, decimal? earlierInDay)
+    {
+        decimal? day = spent + earlierInDay;
+        return (day, $"It spent {(spent is { } own ? CostMoney.Format(own) : "an unknown price")}, and comparisons have spent {(day is { } total ? CostMoney.Format(total) : "an unknown price")} since midnight UTC, without any from the last few minutes");
     }
 
     public sealed record Turn(string TranscriptId, DateTime Said, string Person, string Prompt, string Pasted, string Response, string ConversationId = "");
