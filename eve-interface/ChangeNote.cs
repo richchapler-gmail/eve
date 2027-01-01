@@ -37,6 +37,14 @@ public sealed record ChangeNote(string Title, string Maker, string About)
         };
     }
 
+    // The same change as another of its commits tells it: what this one leaves out, taken from there.
+    public ChangeNote FilledFrom(ChangeNote other) => this with
+    {
+        Maker = Maker.Length > 0 ? Maker : other.Maker,
+        About = About.Length > 0 ? About : other.About,
+        Sentence = Sentence.Length > 0 ? Sentence : other.Sentence,
+    };
+
     // What a change is about where neither its title nor its message says: the team's own subject, or the manager's; nothing for a developer or eve.
     private static string OfMaker(string maker)
         => maker.Split(' ')[0] switch
