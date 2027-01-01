@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2027-01-01 · Build 1.2027.101.240 · Deploy: Parrot And Call Apart
+### 2027-01-01 · Build 1.2027.101.247 · Deploy: Parrot And Call Apart
 
 Queue items q-a0ad3c9d54 and q-edf52fe1c7. A try sends the test copy a made-up spoken call stamped 100, 80 and 60 seconds back, and reads it by those times. The parrot another check tells it of is stamped as it is sent, so once 60 seconds stood between the two it was among the call's rows and was taken for its last saying. Five tries passed with 31 to 53 seconds between them; build 1.2027.101.218, words alone, failed with 62. What stands between is mostly a model's time, so it would have come again.
 JudgeCallRead now passes over a row that is no saying of the call. One that lands twice or out of order still fails, and one still to land is still waited for.
