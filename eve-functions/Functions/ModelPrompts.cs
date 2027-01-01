@@ -16,6 +16,8 @@ public static class ModelPrompts
     private static readonly IReadOnlyList<(string Group, IReadOnlyList<ModelPrompt> Prompts)> InTheCode =
     [
         ("Bronze", []),
+        (PromptTable.TinNode.Group, []),
+        (PromptTable.BronzeNode.Group, []),
         ("Silver", [ChunkRechunking.Instruction]),
         (PromptTable.SilverNode.Group, []),
         ("Gold", [ChunkDistilling.Instruction]),
@@ -36,9 +38,11 @@ public static class ModelPrompts
 
     public static int Length(ModelPrompt prompt) => prompt.Words.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
 
-    // get_prompts' answer: every prompt, or the one named, with its words in force, the size it runs on now and what a call costs there. One whose words are kept in the table can be changed, and says its version.
-    public static JsonObject Answer(string name, Func<ModelJob, (string Size, string? Model)> runsOn, IReadOnlyList<PromptTable.Version> versions, Func<ModelPrompt, JsonObject?>? costOf = null)
+    // get_prompts' answer: every prompt, or the one named, with its words in force, the size it runs on now and what a call costs there. One whose words are kept in the table can be changed, says its version,
+    // and, given the versions the person has looked at, by prompt id, whether it is new or changed since.
+    public static JsonObject Answer(string name, Func<ModelJob, (string Size, string? Model)> runsOn, IReadOnlyList<PromptTable.Version> versions, Func<ModelPrompt, JsonObject?>? costOf = null, IReadOnlyDictionary<string, int>? lookedAt = null)
     {
+        PromptTable.Version? NewestOf(PromptTable.Kept? kept) => kept is null ? null : versions.FirstOrDefault(version => version.PromptId == PromptTable.IdOf(kept.Prompt));
         var listed = Listed(versions);
         // One renamed is still found by the name it was first given.
         var asked = name.Length == 0 ? listed : listed.Where(each => string.Equals(each.Prompt.Name, name, StringComparison.OrdinalIgnoreCase)).ToList();
@@ -58,7 +62,8 @@ public static class ModelPrompts
                 ["tier"] = each.Kept?.Tier.Name, ["tierDoes"] = each.Kept?.Tier.Does, ["position"] = each.Kept?.Position, ["reads"] = each.Kept is null ? null : each.Prompt.Reads, ["ownSize"] = each.Kept?.Size,
                 // Whether it can be moved, turned off or joined by another, and whether it may name a size of its own, as set_prompt would answer.
                 ["movable"] = each.Kept?.Tier.Iterated == true, ["sized"] = each.Kept?.Tier.Sized == true,
-                ["saved"] = each.Kept is not null && versions.FirstOrDefault(version => version.PromptId == PromptTable.IdOf(each.Prompt)) is { } version ? PromptTable.Json(version) : null,
+                ["saved"] = NewestOf(each.Kept) is { } version ? PromptTable.Json(version) : null,
+                ["review"] = lookedAt is not null && NewestOf(each.Kept) is { } newest ? PromptTable.Review(each.Kept!, newest, PromptsLookedAt.Of(lookedAt, newest.PromptId)) : string.Empty,
             }).ToArray()),
         };
         if (asked.Count == 0)

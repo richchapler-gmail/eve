@@ -2,6 +2,14 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2027-01-01 · Build 1.2027.101.714 · Interface: Prompts To Review
+
+Queue item q-fecb5e6d47. Settings, Prompts opens on a first tab, To Review, with a count: every prompt whose newest version the owner has not looked at, newest first, whatever its tier. Each opens to what came and went since the version looked at last, and then its whole words. Copy gives a prompt's words and, marked, what eve's code sends beneath them; Copy All gives every prompt on the tab under its name, with its tier, its version and what it does. Looked At takes one off until it is changed again, and the tab goes when none is left.
+Two prompts are new there, Tin Node and Bronze Node, each in a tier of its own, both switched off. No code runs either, so they can't be turned on: set_prompt refuses it and says why. Their words and their names can be changed. Tin's stands in Bronze's tab until it has one.
+What was looked at is a small list in storage, by prompt and version, so it is the same on a phone; no table has a new column. set_prompt takes it as lookedAt from the page alone, and a chat is refused. A prompt that is only moved, renamed or turned on stays looked at. Every version saved before noon Central on December 31, 2026 counts as looked at, or the first list would have held them all.
+Diagram check: the Recall Rule Set lists each tier that runs, and is unchanged; the two new ones are drawn when something runs them, which the test that reads the drawing now allows.
+Substrate: Azure one blob more in a container there is and one field on set_prompt; Data Explorer two rows in Prompts, written by the deploy; code about 230 lines more; tests 14 cases more and the walk of the Prompts page widened.
+
 ### 2027-01-01 · Build 1.2027.101.620 · Memory: Short Writing Hides None
 
 Queue item q-618d4ef22c, the four small pieces Prompt Kept At Once has waited on since 1.2027.101.541; its switch stays off.
