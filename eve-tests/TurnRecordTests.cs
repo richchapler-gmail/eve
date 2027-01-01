@@ -503,6 +503,12 @@ public sealed class TurnRecordTests
         Assert.Equal(("Async: pending", 0), (pending.Rows[1].Title, pending.Rows[1].Steps.Count));
         // Real-Time ends before Async begins, so each is its own stretch and the gap between them is cut out
         Assert.Equal(new[] { new TimelineStretch(0, 6165), new TimelineStretch(7165, 19665) }, timeline.Stretches());
+        // Silver and Gold have a lane each once their prompts ran: what overlapped is one stretch of work, and a wait of a minute is cut out
+        PromptSteps.Step Asked(string tier, double at, int ms) => new(tier, "Write", 10, 1, PromptSteps.Written, ["t-1"]) { Asked = new(said.UtcDateTime.AddSeconds(at), ms) };
+        var metals = TurnTimingAnalysis.WithPrompts(timeline, [Asked("Silver Chunk", 5, 2000), Asked("Silver Chunk", 5, 2000), Asked("Silver Chunk", 6, 3000), Asked("Silver Node", 14, 1000), Asked("Gold Chunk", 300, 500), Asked("Bronze Chunk", 1, 1)]);
+        Assert.Equal(new[] { "Real-Time: 6.2 s", "Async: 12.5 s", "Silver: 5.0 s", "Gold: 0.5 s" }, metals.Rows.Select(row => row.Title));
+        Assert.Equal(new[] { new TimelineStep("Silver Chunk", 12165, 4000), new TimelineStep("Silver Node", 21165, 1000) }, metals.Rows[2].Steps);
+        Assert.Equal(new[] { new TimelineStretch(0, 6165), new TimelineStretch(7165, 22165), new TimelineStretch(307165, 307665) }, metals.Stretches());
         // with nothing after the turn yet, one stretch to the last step
         Assert.Equal(new[] { new TimelineStretch(0, 6165) }, pending.Stretches());
         // the clock across the middle ticks on whole round seconds, four at most: 2.6 s from 12:53:59.4 ticks 12:54:00, 12:54:01 and 12:54:02
