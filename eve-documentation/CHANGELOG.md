@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2027-01-01 · Build 1.2027.101.900 · Memory: Tables For Bronze Nodes
+### 2027-01-01 · Build 1.2027.101.907 · Memory: Tables For Bronze Nodes
 
 Queue item q-9c598e00ef, step 3, the first of five changes. The Bronze Node prompt will name the things in what somebody said, and how they join, in place of a dictionary; this makes the tables its rows go to, and nothing else. BronzeNodes holds a row for each thing one side named in one turn, and BronzeEdges a row for each join between two of them; both are fed from the Event Hub by a routing function of their own. Nothing writes to either yet, and nothing reads them but the purge.
 NodeTypes holds the types a node can be, each with what it means, which prompts are offered it, and whether one common word of it is the same thing each time, which is what lets Gold join it with no model asked. A deploy gives the table the nine types it lacks and never writes over a row. Those nine were two lists in the code, and are one now: Silver and Gold still go by the code's, word for word the same, until the next change reads the rows.
