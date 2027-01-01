@@ -3162,19 +3162,21 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
 
     // The one line a memory stands on goes with it however it was worded, but only the line its Silver was made from: a turn chunked again may hold another thought there, and its own elsewhere.
     [Theory]
-    [InlineData(ChunkTiers.Silver, 1, 0.4, "Silver+Bronze 1", "its line, there before it")]
-    [InlineData(ChunkTiers.Silver, 3, 0.4, "Silver+Bronze 2", "chunked again: another thought in its place, and its own one place on")]
-    [InlineData(ChunkTiers.Silver, 0, 0.4, "Silver+Bronze 2", "a line whose writing has no time")]
-    [InlineData(ChunkTiers.Silver, 3, 0.9, "Silver+Bronze 1+Bronze 2", "chunked again, and it still says the same")]
-    [InlineData(ChunkTiers.Gold, 3, 0.4, "Gold+Silver+Bronze 2", "a Gold pressed after the turn was chunked again")]
-    [InlineData(ChunkTiers.Gold, 1, 0.4, "Gold+Silver+Bronze 1", "a Gold pressed, its Silver's line there before it")]
-    public void TheLineAMemoryStandsOnIsTheOneItWasMadeFrom(string pressed, int writtenOn, double score, string taken, string equivalenceClass)
+    [InlineData(ChunkTiers.Silver, 1, 0.4, 0.2, "Silver+Bronze 1", "its line, there before it")]
+    [InlineData(ChunkTiers.Silver, 1, 0.4, 0.92, "Silver+Bronze 2", "both there before it, and the place it names is another thought's")]
+    [InlineData(ChunkTiers.Silver, 3, 0.4, 0.2, "Silver", "chunked again, and nothing says the same")]
+    [InlineData(ChunkTiers.Silver, 3, 0.4, 0.92, "Silver+Bronze 2", "chunked again: another thought in its place, and its own one place on")]
+    [InlineData(ChunkTiers.Silver, 0, 0.4, 0.2, "Silver", "a line whose writing has no time")]
+    [InlineData(ChunkTiers.Silver, 3, 0.9, 0.92, "Silver+Bronze 1+Bronze 2", "chunked again, and it still says the same")]
+    [InlineData(ChunkTiers.Gold, 3, 0.4, 0.92, "Gold+Silver+Bronze 2", "a Gold pressed after the turn was chunked again")]
+    [InlineData(ChunkTiers.Gold, 1, 0.4, 0.2, "Gold+Silver+Bronze 1", "a Gold pressed, its Silver's line there before it")]
+    public void TheLineAMemoryStandsOnIsTheOneItWasMadeFrom(string pressed, int writtenOn, double score, double elsewhere, string taken, string equivalenceClass)
     {
         static DateTimeOffset? Day(int day) => day == 0 ? null : new DateTimeOffset(2026, 12, day, 0, 0, 0, TimeSpan.Zero);
         var silver = new MemoryThumbs.Memory(ChunkTiers.Silver, "A boat leaks.", ["t1|UserSummary|1"], ["t1"], 1, Day(2));
         var gold = new MemoryThumbs.Memory(ChunkTiers.Gold, "The boat leaks.", ["t1|UserSummary|1"], ["t1"], 1);
         MemoryThumbs.Memory[] line = [silver, new(ChunkTiers.Bronze, "Alex mentions water coming in", ["t1|UserSummary|1"], ["t1"], score, Day(writtenOn)),
-            new(ChunkTiers.Bronze, "Alex says the boat leaks", ["t1|UserSummary|2"], ["t1"], writtenOn == 1 ? 0.2 : 0.92, Day(writtenOn))];
+            new(ChunkTiers.Bronze, "Alex says the boat leaks", ["t1|UserSummary|2"], ["t1"], elsewhere, Day(writtenOn))];
 
         string took = string.Join("+", MemoryThumbs.Line([pressed == ChunkTiers.Gold ? gold : silver], line).Select(each => each.Tier == ChunkTiers.Bronze ? $"{each.Tier} {each.Keys[0][^1]}" : each.Tier));
 

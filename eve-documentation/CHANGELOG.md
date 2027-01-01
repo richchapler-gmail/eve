@@ -9,6 +9,13 @@ A name the Bronze Node prompt gives is kept as it was written, such as "Alex", a
 The try asks the erase's own question over made-up rows, one text for each thing that can hold one and one that nothing holds, and fails if it would take any but the last. Before, no test ran that question at all.
 Diagram check: no box is touched; no drawing shows what an erase spares.
 Substrate: Azure and Data Explorer unchanged; code about 35 lines more, all but one of them the made-up rows the try reads; tests 3 cases more.
+### 2027-01-01 · Build 1.2027.101.1333 · Memory: Thumb Spares True Lines
+
+Queue item q-980d255039, a mend to 1.2027.101.1307 found by putting the first thumb down again. It took the memory and the Bronze line that says it, and with them a true thought that stood at the place the Silver names, though that line was written before the Silver was made. So the time alone doesn't tell: that Silver was made from another writing of its turn, one place off.
+The one line a Silver stands on alone goes with it, however it is worded, only when no line of that turn says the same. Where one does, that one is its line and the other stays. The rule of time stands beside it.
+Left: a Silver that names the wrong line in a turn where nothing says the same still takes that one line. The answer names it, and one press lets it back.
+Diagram check: no box touched; the thumb has none yet.
+Substrate: Azure and Data Explorer unchanged; code 5 lines more, most of them a made-up memory for the try; tests 2 cases more.
 
 ### 2027-01-01 · Build 1.2027.101.1317 · Memory: Silver Reads Prompt's Names
 

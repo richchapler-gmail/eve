@@ -84,12 +84,13 @@ public static class MemoryThumbs
         => rows.Select(row => new Memory(row.Text("Tier") ?? string.Empty, (row.Text("Chunk") ?? string.Empty).Trim(), row.Strings("Keys"), row.Strings("TranscriptIds"), row.Number("Score") ?? 0, row.Time("Made"))).ToList();
 
     // What goes with the memories pressed: every other on their line that says the same, and the one Bronze line a Silver among them stands on alone, however it is worded. That line goes
-    // only where it was written before the Silver was made; a turn chunked again may hold another thought at the same place. A Gold made of several keeps its others.
+    // only where no line of its turn says the same and it was written before the Silver was made: a turn chunked again may hold another thought there. A Gold made of several keeps its others.
     public static IReadOnlyList<Memory> Line(IReadOnlyList<Memory> pressed, IReadOnlyList<Memory> line)
     {
         var same = pressed.Concat(line.Where(memory => memory.Score >= SaysTheSame)).ToList();
         var alone = same.Where(memory => memory.Tier == ChunkTiers.Silver && memory.Keys.Count == 1).ToLookup(memory => memory.Keys[0], memory => memory.Made, StringComparer.Ordinal);
-        return same.Concat(line.Where(memory => memory.Tier == ChunkTiers.Bronze && alone[memory.Keys[0]].Any(made => memory.Made <= made)))
+        var found = same.Where(memory => memory.Tier == ChunkTiers.Bronze).SelectMany(memory => memory.TranscriptIds).ToHashSet(StringComparer.Ordinal);
+        return same.Concat(line.Where(memory => memory.Tier == ChunkTiers.Bronze && !found.Overlaps(memory.TranscriptIds) && alone[memory.Keys[0]].Any(made => memory.Made <= made)))
             .DistinctBy(memory => (memory.Tier, memory.Chunk, memory.Tier == ChunkTiers.Bronze ? memory.Keys[0] : string.Empty)).ToList();
     }
 
