@@ -4199,6 +4199,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.All(["merge", "pack"], box => Assert.Contains("Silver in place of 3 bronze", spike.GetProperty(box).GetString()));
         // The Bronze words the Silver node was made from are struck through beneath a line from it; a Bronze node said where no Silver was made is matched itself.
         Assert.Equal(["shed1.00Silver > shedBronze struck, shedsBronze struck", "Said where no Silver was made yet", "boat1.00Bronze"], Texts(spike.GetProperty("matched")));
+        Assert.Equal("fob1.00Gold (shedSilver struck (shedBronze struck, shedsBronze struck))", spike.GetProperty("family").GetString());
         Assert.Equal("Gold Chunk none Silver Chunk The shed has a green door matched by shed 1.00 in place of 3 bronze Bronze Chunk The boat is by the dock matched by boat 1.00 the closest of 10", spike.GetProperty("pull").GetString());
         Assert.Equal(["shed", "boat", "Oslo"], Texts(spike.GetProperty("marked")));
         Assert.Equal(["shed", "shed", "The shed has a green door", "The shed has a green door", "The shed has a green door", "The shed has a green door"], Texts(spike.GetProperty("lit")));

@@ -8,7 +8,10 @@ namespace maas.Data;
 
 // A node a parsed word was matched to, and how close it came; for a Bronze one how often it was said with no better node made of it, and for a better one the
 // Bronze words it was made from, which are not matched beside it. A turn kept before those were kept has neither.
-public sealed record PathNode(string Node, string Tier, double Score, int Said = 0, IReadOnlyList<string>? Behind = null);
+public sealed record PathNode(string Node, string Tier, double Score, int Said = 0, IReadOnlyList<string>? Behind = null, IReadOnlyList<PathSilver>? Silver = null);
+
+// A Silver node's word behind a matched Gold one, with the Bronze words it was made from.
+public sealed record PathSilver(string Word, IReadOnlyList<string> Behind);
 
 // A parsed word with every node it was matched to; none when nothing came close enough.
 public sealed record PathWord(string Word, IReadOnlyList<PathNode> Nodes);
@@ -74,7 +77,7 @@ public sealed record RecallPath(IReadOnlyList<PathWord> Words, IReadOnlyList<Pat
         var places = chunks.Select((chunk, place) => (chunk.Key, place)).ToDictionary(pair => pair.Key, pair => pair.place, StringComparer.Ordinal);
         return new JsonObject
         {
-            ["words"] = Each(Words, word => new JsonObject { ["word"] = word.Word, ["nodes"] = Each(word.Nodes, node => new JsonObject { ["node"] = node.Node, ["tier"] = node.Tier, ["score"] = node.Score, ["said"] = node.Said, ["behind"] = Each(node.Behind ?? [], from => JsonValue.Create(from)) }) }),
+            ["words"] = Each(Words, word => new JsonObject { ["word"] = word.Word, ["nodes"] = Each(word.Nodes, node => new JsonObject { ["node"] = node.Node, ["tier"] = node.Tier, ["score"] = node.Score, ["said"] = node.Said, ["behind"] = Each(node.Behind ?? [], from => JsonValue.Create(from)), ["silver"] = Json(node.Silver) }) }),
             ["pulled"] = Each(Pulled.Zip(kept), pair => new JsonObject { ["node"] = pair.First.Node, ["tier"] = pair.First.Tier, ["count"] = Math.Max(pair.First.Count, pair.First.Chunks.Count), ["chunks"] = Each(pair.Second.Where(chunk => places.ContainsKey(chunk.Key)), chunk => JsonValue.Create(places[chunk.Key])) }),
             ["chunks"] = Each(chunks, chunk => Written(chunk)),
         }.ToJsonString();
@@ -95,7 +98,7 @@ public sealed record RecallPath(IReadOnlyList<PathWord> Words, IReadOnlyList<Pat
             return (new RecallPath(
                 read["words"]!.AsArray().Select(word => new PathWord(Text(word, "word"),
                     word!["nodes"]!.AsArray().Select(node => new PathNode(Text(node, "node"), Text(node, "tier"), node!["score"]!.GetValue<double>(), node["said"]?.GetValue<int>() ?? 0,
-                        (node["behind"] as JsonArray ?? []).Select(from => from!.GetValue<string>()).ToList())).ToList())).ToList(),
+                        Strings(node["behind"]), (node["silver"] as JsonArray ?? []).Select(silver => new PathSilver(Text(silver, "word"), Strings(silver!["behind"]))).ToList())).ToList())).ToList(),
                 read["pulled"]!.AsArray().Select(pull => new PathPull(Text(pull, "node"), Text(pull, "tier"),
                     pull!["chunks"]!.AsArray().Select(place => chunks[place!.GetValue<int>()]).ToList(), pull["count"]!.GetValue<int>())).ToList()), string.Empty);
         }
@@ -115,6 +118,10 @@ public sealed record RecallPath(IReadOnlyList<PathWord> Words, IReadOnlyList<Pat
             written["leftOut"] = Json(chunk.LeftOut);
         return written;
     }
+
+    private static List<string> Strings(JsonNode? kept) => (kept as JsonArray ?? []).Select(from => from!.GetValue<string>()).ToList();
+
+    public static JsonArray Json(IReadOnlyList<PathSilver>? silver) => Each(silver ?? [], each => new JsonObject { ["word"] = each.Word, ["behind"] = Each(each.Behind, from => JsonValue.Create(from)) });
 
     // Silver, then Bronze.
     public static JsonArray Json(MemoriesByTier counts) => [counts.Silver, counts.Bronze];
