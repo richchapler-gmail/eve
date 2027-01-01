@@ -33,9 +33,9 @@ public static class CorrectPrompt
     // learned from their prompts; one she has only quoted back to them three times would be.
     public const int LearnedAnswers = 3;
 
-    // Which of the words are the person's own and stay as typed: in their dictionary, the only ones marked Own; written with a capital in their turns,
-    // "blu" for Blu; written in several of eve's answers to them; or part of the name of someone who uses eve. None without a person.
-    // decision-a-persons-own-words-are-never-corrected
+    // Which of the words are the person's own and stay as typed: in their dictionary, the only ones marked Own; written with a capital in what is remembered of their
+    // turns, "blu" for Blu; written in what is remembered of several of eve's answers to them; or the name of someone who uses eve, which each memory of them opens with. None without a person.
+    // decision-a-persons-own-words-are-never-corrected, decision-recall-goes-through-nodes-to-chunks
     public static string? OwnNamesQuery(IReadOnlyCollection<string> words, string? userId)
     {
         var asked = words.Where(word => word.Length > 0).Take(MostOwnNames).ToList();
@@ -46,14 +46,13 @@ public static class CorrectPrompt
         {
             string capital = maas.Data.KustoText.Quote(char.ToUpperInvariant(word[0]) + word[1..]);
             string typed = maas.Data.KustoText.Quote(word);
-            return $"(Said | summarize Names = countif(Prompt has_cs {capital} or Response has_cs {capital}), Answers = countif(Response has_cs {typed}) | where Names > 0 or Answers >= {LearnedAnswers} | project Known = {typed})";
+            return $"(Said | summarize Names = countif(Chunk has_cs {capital}), Answers = dcountif(TranscriptId, Author == '{maas.Data.TranscriptLanes.EveSummaryAuthor}' and Chunk has_cs {typed}) | where Names > 0 or Answers >= {LearnedAnswers} | project Known = {typed})";
         });
         string everyWord = "dynamic([" + string.Join(", ", words.Where(word => word.Length > 0).Select(maas.Data.KustoText.Quote)) + "])";
         string dictionary = $"({maas.Data.DictionaryWordsTable.StandingQuery(userId.Trim())} and Word in ({everyWord}) | project Known = Word, Own = true)";
-        string people = $"({maas.Data.EveTables.Transcripts} | where Timestamp > ago(30d) | distinct Name = tostring(Payload.UserDisplayName) | where isnotempty(Name) | mv-expand Word = {everyWord} to typeof(string) | where Name has Word | distinct Word | project Known = Word)";
+        string people = $"({maas.Data.EveTables.Chunks} | where Created > ago(30d) and Author == '{maas.Data.TranscriptLanes.UserSummaryAuthor}' and Chunk has_any ({everyWord}) | mv-expand Known = array_slice(split(tolower(Chunk), ' '), 0, 1) to typeof(string) | where Known in ({everyWord}) | distinct Known)";
         return string.Join("\n",
-            $"let Said = {maas.Data.EveTables.Transcripts} | where Role == '{maas.Data.TranscriptRoles.Exchange}' and {maas.Data.TranscriptUser.Is(maas.Data.KustoText.Quote(userId.Trim()))}",
-            $"    | where Prompt has_any (dynamic([{any}])) or Response has_any (dynamic([{any}]));",
+            $"let Said = materialize({maas.Data.EveTables.Chunks} | where UserId == {maas.Data.KustoText.Quote(userId.Trim())} and Chunk has_any (dynamic([{any}])) | project TranscriptId, Author, Chunk);",
             "union isfuzzy=true " + string.Join(",\n    ", clauses.Append(dictionary).Append(people)));
     }
 

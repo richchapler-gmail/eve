@@ -812,20 +812,23 @@ public sealed class EnrichFunctionTests
         Assert.Empty(kusto.Queries);
     }
 
-    // Recall uses no transcript: of all it asks, three reads still name the table, the names and words spelling is checked against, the answers taken back and which
-    // were not known, each to go in its turn. The place in the prompt is there since it once sent a fourth. decision-recall-goes-through-nodes-to-chunks
-    [Fact]
-    public async Task Only_three_reads_of_recall_still_name_the_transcripts()
+    // What answers a prompt reads no transcript: not to find, rank or pack, nor to check its spelling or its settings. Recall over every memory, which the live eve no longer
+    // takes, still reads the answers taken back and which were not known. "teh" is a word no lexicon holds, so the person's own words are asked after too. decision-recall-goes-through-nodes-to-chunks
+    [Theory]
+    [InlineData(1, 0)] // through nodes, the live road
+    [InlineData(0, 2)] // over every memory
+    public async Task Nothing_that_answers_a_prompt_reads_a_transcript(int through, int reads)
     {
-        var kusto = new ScriptedKusto { Words = [("frog", "Noun", new JsonArray(0.5)), ("texas", "Location", new JsonArray(0.5))] };
+        var kusto = new ScriptedKusto { Words = [("frog", "Noun", new JsonArray(0.5)), ("texas", "Location", new JsonArray(0.5))], ThroughNodes = through };
 
-        await EnrichPrompt.EnrichCoreAsync(Prompt, null, kusto.QueryAsync, "current", userId: "user-7", embed: kusto.EmbedAsync);
+        var result = await EnrichPrompt.EnrichCoreAsync("is teh frog in Texas", null, kusto.QueryAsync, "current", userId: "user-7", embed: kusto.EmbedAsync);
 
         string[] reading = kusto.Queries.Where(query => System.Text.RegularExpressions.Regex.IsMatch(query, @"\bTranscripts\b")).ToArray();
-        Assert.Equal(3, reading.Length);
-        Assert.Contains(reading, query => query.Contains("UserDisplayName", StringComparison.Ordinal));
-        Assert.Contains(maas.Data.RecallQueries.SaidAgain("user-7", "current"), reading);
-        Assert.Contains(reading, query => query.StartsWith("let PromptVector", StringComparison.Ordinal));
+        Assert.True(reads == reading.Length, string.Join("\n\n", reading));
+        Assert.Equal(reads > 0, reading.Contains(maas.Data.RecallQueries.SaidAgain("user-7", "current")));
+        // The reads it is about were among them: its spelling, its words, its settings and its memories, through nodes or over them all.
+        Assert.All(["DictionaryWords", "parse_nouns(Texts)", "print Bar = ", through == 1 ? "let Near" : "let Spread", "let Latest"], marker => Assert.Contains(kusto.Queries, query => query.Contains(marker, StringComparison.Ordinal)));
+        Assert.Equal(through == 1, !result["steps"]!.AsArray().Any(step => step!["name"]!.GetValue<string>() == EnrichPrompt.StepSaid));
     }
 
     // ---- spelling a float ----
@@ -2343,6 +2346,7 @@ public sealed class EnrichFunctionTests
         public string EmbeddingError { get; init; } = "";
         public List<(string Noun, string Kind, JsonNode? Vector)> Words { get; init; } = [];
         public List<JsonObject> Said { get; init; } = [];
+        public int ThroughNodes { get; init; }
         public ConcurrentQueue<string> Queries { get; } = new();
         public ConcurrentQueue<string> Embedded { get; } = new();
         public List<(string Text, JsonNode Vector)> Cached { get; init; } = [];
@@ -2378,7 +2382,8 @@ public sealed class EnrichFunctionTests
                 : query.Contains("parse_locations(Texts)", StringComparison.Ordinal)
                     ? Words.Where(word => word.Kind == maas.Data.TranscriptEntities.LocationKind).Select(word => new JsonObject { ["Name"] = word.Noun, ["Location"] = "" }).ToList()
                 : query.Contains("print Bar = ", StringComparison.Ordinal)
-                    ? [new JsonObject { ["Bar"] = 0.5, ["Cap"] = 5 }]
+                    ? [new JsonObject { ["Bar"] = 0.5, ["Cap"] = 5, ["ThroughNodes"] = ThroughNodes }]
+                : query.Contains("let Near", StringComparison.Ordinal) ? [new() { [maas.Data.NodeRecall.PathColumn] = new JsonArray("node", "frog", 1, 0, new JsonArray("|frog"), 0.91, 0.1) }]
                 : query.Contains("let Again = Said", StringComparison.Ordinal) ? Copy(Said)
                 : query.StartsWith(maas.Data.InstructionTable.ActiveQuery, StringComparison.Ordinal) ? Copy(Instructions)
                 : [];

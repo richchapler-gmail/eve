@@ -2,6 +2,15 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2027-01-01 · Build 1.2027.101.800 · Memory: No Transcripts In Recall
+
+Queue item q-fc7877fac8, the last of it. Answering a prompt reads no transcript any more, and a test fails if any read of it names the table. Two reads were left, and a third that nobody had listed.
+The prompts said twice were read on every prompt, every turn of the person's with its words, to find answers taken back. That is no rule of recall through nodes, so what it found was thrown away, and when that one read failed the whole prompt was packed with nothing. It is read now only where recall goes over every memory, which the live eve does not do, and in a try that sets both roads side by side.
+The third was the spelling check. A word no lexicon holds was looked for in all the person's turns and answers, to tell a name of theirs from a slip. It is looked for in Chunks instead: a word remembered with a capital, or in three of eve's answers as they are remembered, or the name a memory of somebody opens with, stays as it was typed, and their dictionary counts as before.
+What that may change: a memory holds fewer words than the turn it came from, so a rare word of theirs that no lexicon knows and no memory holds is now mended to a common one where it was left alone. Their dictionary is the way to keep one.
+Diagram check: User Prompt says spelling corrected and Match Nodes reads nodes alone; both are as drawn, and the drawing names no table.
+Substrate: Azure unchanged; Data Explorer unchanged, one read fewer on each prompt; code about 5 lines more; tests 1 case more, and the one that allowed three reads now allows none.
+
 ### 2027-01-01 · Build 1.2027.101.720 · Interface: Prompts To Review
 
 Queue item q-fecb5e6d47. Settings, Prompts opens on a first tab, To Review, with a count: every prompt whose newest version the owner has not looked at, newest first, whatever its tier. Each opens to what came and went since the version looked at last, and then its whole words. Copy gives a prompt's words and, marked, what eve's code sends beneath them; Copy All gives every prompt on the tab under its name, with its tier, its version and what it does. Looked At takes one off until it is changed again, and the tab goes when none is left.
