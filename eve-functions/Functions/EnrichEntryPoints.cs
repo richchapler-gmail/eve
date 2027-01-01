@@ -408,7 +408,7 @@ public sealed class EnrichEntryPoints
         };
         if (JsonKinds.StringOrNull(embedStep?["cacheError"]) is { Length: > 0 } cacheError)
             shown["cacheError"] = cacheError;
-        // The prompt the parse read, kept with the turn so the Transcripts page's Corrected row shows it.
+        // The prompt the parse read, kept with the turn so Prompt-Response shows it.
         if (steps.FirstOrDefault(step => step.Name == EnrichPrompt.StepParse).Detail is { } parseStep && JsonKinds.StringOrNull(parseStep["corrected"]) is { } corrected)
         {
             var fixes = (parseStep["fixes"] as JsonObject ?? new JsonObject()).Select(fix => new KeyValuePair<string, string>(fix.Key, JsonKinds.StringOrNull(fix.Value) ?? string.Empty));

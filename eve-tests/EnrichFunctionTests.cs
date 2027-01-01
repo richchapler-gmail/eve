@@ -334,7 +334,7 @@ public sealed class EnrichFunctionTests
         Assert.Null(shown["turnsWeighed"]);
     }
 
-    // The prompt the parse read is kept with the turn as two bullets of its text, so the Transcripts page's Corrected row can show it.
+    // The prompt the parse read is kept with the turn as two bullets of its text, so Prompt-Response can show it.
     [Theory]
     [InlineData("{\"teh\":\"the\"}", null, "where is the dog", "teh → the", "a word changed")]
     [InlineData("{}", null, "no changes", "", "nothing changed")]

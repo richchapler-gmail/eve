@@ -3616,17 +3616,6 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     public async Task EachScriptOfTheWebInterfaceLoadsOnWhatCameBeforeIt()
         => Assert.Equal(string.Empty, await RunWebInterfaceAsync(string.Empty));
 
-    // What nearly came back is one collapsed box under a turn, its words escaped, and no box when nothing missed.
-    [Theory]
-    [InlineData("[]", "", "nothing missed")]
-    [InlineData("""[{ score: 0.31, text: "a <b> husky", why: "below the cut" }]""", "Not Packed (1) 0.31 a &lt;b> husky: below the cut", "one missed, with markup in it")]
-    public async Task WhatNearlyCameBackIsABoxUnderTheTurn(string missed, string expected, string equivalenceClass)
-    {
-        string said = await RunWebInterfaceAsync($$"""notPackedHtml({{missed}}).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()""");
-
-        Assert.True(JsonSerializer.Deserialize<string>(said) == expected, $"{equivalenceClass}: {said}");
-    }
-
     // A Gold says what it took the place of whenever that is known; a Silver only when it joined several Bronze.
     [Theory]
     [InlineData("\"Gold\", [2, 5]", "2 Silver, 5 Bronze", "both tiers behind it")]
@@ -3637,37 +3626,6 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     public async Task AMemorySaysWhatItTookThePlaceOf(string memory, string expected, string equivalenceClass)
     {
         string said = await RunWebInterfaceAsync($"flowInPlaceOf({memory})");
-
-        Assert.True(JsonSerializer.Deserialize<string>(said) == expected, $"{equivalenceClass}: {said}");
-    }
-
-    // Each half of a turn reads top to bottom as the Recall Rule Set does, and only the prompt is matched, pulled for and packed.
-    [Fact]
-    public async Task ATurnReadsInTheOrderOfTheRecallRuleSet()
-    {
-        string said = await RunWebInterfaceAsync("""
-            (() => {
-                const side = { text: "words", vector: "", entities: [], chunks: [], chunksLabel: "└ Chunked", chunksText: "", corrected: { state: "not applicable" } };
-                const labels = html => [...html.matchAll(/<div class="label[^>]*>([^<]*)</g)].map(found => found[1].replace("└ ", "")).join(", ");
-                return [labels(turnSide(side, "Prompt", false, { state: "Not Used Yet" }, "packed")), labels(turnSide({ ...side, corrected: null }, "Response", true))];
-            })()
-            """);
-
-        Assert.Equal(["Prompt, Corrected, Chunked, Parsed, Matched, Pulled, Packed", "Response, Chunked, Parsed"], JsonSerializer.Deserialize<string[]>(said)!);
-    }
-
-    // Under a node the first few chunks show and the rest are behind a count, which owns up to those that were not kept.
-    [Theory]
-    [InlineData(2, 2, "dog Gold a0 0.50 Bronze a1 0.50 Bronze", "few enough to show")]
-    [InlineData(4, 4, "dog Gold a0 0.50 Bronze a1 0.50 Bronze a2 0.50 Bronze More (1) a3 0.50 Bronze", "one more than shows")]
-    [InlineData(4, 90, "dog Gold a0 0.50 Bronze a1 0.50 Bronze a2 0.50 Bronze More (87) a3 0.50 Bronze 86 further off, counted and not kept", "more than were kept")]
-    [InlineData(0, 0, "dog Gold No chunks", "a node that led nowhere")]
-    public async Task ANodesChunksCollapseBehindTheirCount(int kept, int count, string expected, string equivalenceClass)
-    {
-        string said = await RunWebInterfaceAsync($$"""
-            turnPulled({ state: "", pulled: [{ node: "dog", tier: "Gold", words: [0], count: {{count}}, chunks: Array.from({ length: {{kept}} }, (_, index) => ({ words: "a" + index, tier: "Bronze", score: "0.50" })) }] })
-                .replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()
-            """);
 
         Assert.True(JsonSerializer.Deserialize<string>(said) == expected, $"{equivalenceClass}: {said}");
     }
@@ -4069,7 +4027,6 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("bronze", "bronze-ink")]
     [InlineData("silver", "metal-ink")]
     [InlineData("gold", "metal-ink")]
-    [InlineData("transcripts", "metal-ink")]
     [InlineData("sub-pill", "metal-ink")]
     public void ATiersWordsAreReadOnItsMetal(string fill, string ink)
         => Assert.InRange(Contrast(fill, ink), 4.5, 21);
@@ -4246,7 +4203,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(["shed", "boat", "Oslo"], Texts(spike.GetProperty("marked")));
         Assert.Equal(["shed", "shed", "The shed has a green door", "The shed has a green door", "The shed has a green door", "The shed has a green door"], Texts(spike.GetProperty("lit")));
         Assert.Equal(["shed", "shed", "the shed"], Texts(node.GetProperty("lit")));
-        Assert.All(["sideways", "letGo", "transcriptsLeftAlone"], each => Assert.True(spike.GetProperty(each).GetBoolean(), each));
+        Assert.All(["sideways", "letGo"], each => Assert.True(spike.GetProperty(each).GetBoolean(), each));
         Assert.Equal("[350,true,false]", spike.GetProperty("drag").GetProperty("far").GetRawText());
         Assert.Equal("[200,false,true]", spike.GetProperty("drag").GetProperty("still").GetRawText());
         Assert.Equal("[200,false,false]", spike.GetProperty("drag").GetProperty("text").GetRawText());
@@ -4514,17 +4471,6 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         => Assert.Equal("[[\"Azure\",9,\"Anthropic\",7],[\"Anthropic\",1,\"Azure\",2]]", await RunWebInterfaceAsync(
             "rankedBars([{ name: \"Anthropic\", values: [1, 7] }, { name: \"Azure\", values: [9, 2] }], [\"Mon\", \"Tue\"]).map(place => [place.names[0], place.data[0], place.names[1], place.data[1]])"));
 
-    // A copied memory is whole and can be found again: its words uncut, why it was kept out, and its keys, a few of many.
-    [Fact]
-    public async Task ACopiedMemoryCarriesWhatFindsItAgain()
-    {
-        const string row = "{ Tier: \"Silver\", Kind: \"fact\", Who: \"alex\", Chunk: \"Rex is a dog.\", Reason: \"does not name its subject\", SourceBronze: \"7\", SourceTurns: \"1\", "
-            + "LastTurn: \"2020-12-24T19:00:00Z\", SourceKeys: [1, 2, 3, 4, 5, 6, 7].map(each => \"k\" + each), SourceTurnIds: [\"t1\"] }";
-
-        Assert.Equal(["Silver | fact | alex", "Rex is a dog.", "Kept out: does not name its subject", "Bronze: 7 | Transcripts: 1 | Dec 24, 2020", "Keys: k1, k2, k3, k4, k5 and 2 more", "Transcript ids: t1"],
-            System.Text.Json.JsonSerializer.Deserialize<string>(await RunWebInterfaceAsync($"chunkCopied({row})"))!.Split('\n'));
-    }
-
     // A tool answers to its display name, the function's alone, never to its resource's prefixed name, so a test copy's page that named the resource showed
     // nothing while prod's worked. platform-an-api-management-mcp-tool-is-named-by-its-display-name
     [Theory]
@@ -4748,7 +4694,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("CLOCK_FORMAT = { hour: \"numeric\", minute: \"2-digit\", second: \"2-digit\" }", page, StringComparison.Ordinal);
     }
 
-    // Every page that reads its live data again does so on the one interval, so Transcripts, Logs and Deploy refresh together; a timer of
+    // Every page that reads its live data again does so on the one interval, so Logs and Deploy refresh together; a timer of
     // ten seconds or more written as its own number would be a second interval.
     [Fact]
     public void EveryWebInterfaceAutoRefreshIsTheOneInterval()
@@ -4757,7 +4703,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         var literal = System.Text.RegularExpressions.Regex.Matches(page, @"(?:\}|setTimeout\(\w+),\s*(\d{4,})\);").Select(match => int.Parse(match.Groups[1].Value)).ToList();
         Assert.All(literal, milliseconds => Assert.True(milliseconds < 10000, $"setTimeout {milliseconds}"));
-        Assert.Equal(3, System.Text.RegularExpressions.Regex.Matches(page, @"\}, AUTO_REFRESH_MILLISECONDS\);").Count);
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(page, @"\}, AUTO_REFRESH_MILLISECONDS\);").Count);
     }
 
     // Dark or Light and Zoom sit at the centre of the page's foot, Dark or Light first, so each is found in one place on every page and drawn once.
@@ -4795,7 +4741,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, "words: \"Refresh\""));
         var slots = System.Text.RegularExpressions.Regex.Matches(page, "<span data-refresh=\"(\\w+)\" data-what=\"[^\"]+\"></span>").Select(match => match.Groups[1].Value).ToList();
-        Assert.Equal(19, slots.Distinct().Count());
+        Assert.Equal(18, slots.Distinct().Count());
         Assert.All(slots, id => Assert.Contains($"$(\"{id}\").onclick = ", page, StringComparison.Ordinal));
         Assert.DoesNotMatch(@"<span data-refresh=[^>]*></span>\s*(<button|<span data-(cassette|pager))", page);
         Assert.All(System.Text.RegularExpressions.Regex.Matches(page, @"<span data-refresh=[^>]*></span>\s*<span data-button=""(\w+)""").Select(match => match.Groups[1].Value),
@@ -4834,7 +4780,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         string page = WebInterface.Page("o", "m", "h").Replace(WebInterface.GraphPageJson(), string.Empty, StringComparison.Ordinal);
 
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, "role=\"switch\""));
-        Assert.Equal("[[\"turnAuto\",\"logsAuto\"],[\"questionsUncontested\",\"questionsContested\"]]", await RunWebInterfaceAsync("[Object.keys(SWITCHES), Object.keys(CHECKBOXES)]"));
+        Assert.Equal("[[\"logsAuto\"],[\"questionsUncontested\",\"questionsContested\"]]", await RunWebInterfaceAsync("[Object.keys(SWITCHES), Object.keys(CHECKBOXES)]"));
     }
 
     // Packing's switches pressed in a real browser: one saves alone at its press and a slider not yet saved stays where it was put, a second press while it saves is not taken,
@@ -5121,18 +5067,6 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("callTool(\"get_logs\", Object.assign({ range: \"Last 7 Days\", types: \"scheduled\"", page, StringComparison.Ordinal);
     }
 
-    // Transcripts is one page for every tier: a row of pills, Transcripts to Gold, with no Chunks item beside it; Transcripts shows the
-    // turns, and each other tier its chunks from get_chunks.
-    [Fact]
-    public void TranscriptsIsOnePageOfTierPillsFromTranscriptsToGold()
-    {
-        string page = WebInterface.Page("o", "m", "h");
-
-        Assert.Contains("const CHUNK_STAGES = [\"Transcripts\", \"Bronze\", \"Silver\", \"Gold\"];", page, StringComparison.Ordinal);
-        Assert.Contains("if (chunksTier === \"Transcripts\") { loadTierCounts(); return loadTurn(); }", page, StringComparison.Ordinal);
-        Assert.Contains("callNewest(\"get_chunks\", { page: chunksPage, search: chunksSearch, tier: chunksTier, ...(chunksSort ? { sort: chunksSort } : {}) })", page, StringComparison.Ordinal);
-    }
-
     // Two names in the side bar hold the whole queue between them, so nothing one of eve's own still owns goes unseen.
     [Fact]
     public async Task TheQueueHasTwoNamesAndEveryItemIsUnderOne()
@@ -5256,41 +5190,31 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("input.detail-title { font-size: var(--font-body); min-width: 0; }", page, StringComparison.Ordinal);
     }
 
-    // A chunk is one pill wherever it shows: a packed one's press opens its why, any other's copies its words, and nothing else differs.
-    [Theory]
-    [InlineData("kindPill(\"A shed\", \"plan\", { tier: \"Bronze\" })", "data-copy=\"A shed\"", "Press to copy")]
-    [InlineData("packedPill({ chunk: \"A shed\", kind: \"plan\", why: { tier: \"Bronze\", name: \"M\", numbers: \"\" } }, 0, \"chunk\")", "data-why=\"0\"", "Press for why")]
-    public async Task AChunkIsOnePillWhereverItShows(string drawnBy, string press, string hover)
+    // A chunk is one pill wherever it shows, and a press copies its words.
+    [Fact]
+    public async Task AChunkIsOnePillWhereverItShows()
     {
-        string drawn = System.Text.Json.JsonSerializer.Deserialize<string>(await RunWebInterfaceAsync(drawnBy))!;
+        string drawn = System.Text.Json.JsonSerializer.Deserialize<string>(await RunWebInterfaceAsync("kindPill(\"A shed\", \"plan\", { tier: \"Bronze\" })"))!;
 
-        Assert.Contains(press, drawn, StringComparison.Ordinal);
-        Assert.Contains(hover, drawn, StringComparison.Ordinal);
+        Assert.Contains("data-copy=\"A shed\"", drawn, StringComparison.Ordinal);
+        Assert.Contains("Press to copy", drawn, StringComparison.Ordinal);
         Assert.EndsWith("<span class=\"words\">A shed</span><span class=\"pill kindbox kind-green\">plan</span><span class=\"pill kindbox tier-Bronze\">Bronze</span></span>", drawn, StringComparison.Ordinal);
     }
 
-    // Packed's legend takes no line of its own at a desk, no pill runs beneath it, and on a phone it has its own line; no pill or score runs past
-    // its box, eight Prompt Chunks' among them, each score is beneath its heading, and a sub-item's name is a size smaller than its parent's.
-    [Fact]
-    public async Task PackedsLegendSitsInItsCornerAndItsScoresInTheirBox()
+    // Raw lists what was found with its words marked, from near the first of them, says how many and the day it took the words for, and opens one whole, by its id, on the tab pressed.
+    [Theory]
+    [InlineData("desk")]
+    [InlineData("phone")]
+    public async Task RawFindsATranscriptAndOpensItWhole(string width)
     {
-        using var seen = System.Text.Json.JsonDocument.Parse(await PagesWalked.Value);
+        using var seen = JsonDocument.Parse(await PagesWalked.Value);
 
-        Assert.Equal("""{"besideTheFirstRow":true,"atTheRight":true,"covered":0,"past":0,"wordsSeen":true,"scoresApart":true,"scoresUnderTheirHeadings":true,"smallerSubItem":true}""", seen.RootElement.GetProperty("packed").GetProperty("desk").GetRawText());
-        Assert.Equal("""{"besideTheFirstRow":false,"atTheRight":false,"covered":0,"past":0,"wordsSeen":true,"scoresApart":true,"scoresUnderTheirHeadings":true,"smallerSubItem":true}""", seen.RootElement.GetProperty("packed").GetProperty("phone").GetRawText());
+        Assert.Equal("""
+            {"ready":true,"all":["Transcripts: 1 to 3 of 1,200",0],"found":["Found: 1 to 3 of 53 | On Dec 22","Shed,green,shed / green,shed,green / shed"],"starts":[true,true],"shaded":true,"fits":[true,true],"whole":["All of it, a shed and more",1199,"shed",true],"copied":"Prompt,Pasted,Response","keys":"Copied,Prompt-Response,Chunk Creation,Node Creation","opened":["#memory/chunks",false,"{\"page\":0,\"search\":\"0123456789abcdef0123456789abcdef\",\"made\":true}"],"older":"{\"page\":8,\"made\":true}","none":["Found: 0","No transcript holds that"]}
+            """.Trim(), seen.RootElement.GetProperty("widgets").GetProperty("raw").GetProperty(width).GetRawText());
     }
 
-    // A whole turn is seen without scrolling the page: every box, of words or of pills, grows to three lines and scrolls inside itself, Packed's legend
-    // stays while its list moves, and a page that reads itself again does not lose the reader's place.
-    [Fact]
-    public async Task ATurnFitsItsWindowEachBoxThreeLinesHigh()
-    {
-        using var seen = System.Text.Json.JsonDocument.Parse(await PagesWalked.Value);
-
-        Assert.Equal("""{"lines":"3,3,3,3,whole,whole,3,3,3,3","pastTheFold":0,"legendStays":true,"keepsItsPlace":true}""", seen.RootElement.GetProperty("widgets").GetProperty("turnFits").GetRawText());
-    }
-
-    // A badge, a time or an i that hangs off a corner is seen whole on every page: Benchmarks drew each set's box over the badge of the one above. A set's box says all there is of it.
+    // A badge or an i that hangs off a corner is seen whole on every page: Benchmarks drew each set's box over the badge of the one above. A set's box says all there is of it.
     [Fact]
     public async Task WhatHangsIsNeverCoveredOrCut()
     {
@@ -5308,19 +5232,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         string page = WebInterface.Page("o", "m", "h");
 
         Assert.Contains("const PACKED_ROLE_NAMES = { instruction: \"Instruction\", chunk: \"Chunk\", conversation: \"Conversation\", prompt: \"Prompt\" };", page, StringComparison.Ordinal);
-        Assert.Contains("textPill(text, true, \"instruction\")", page, StringComparison.Ordinal);
-        Assert.Contains("packedPill(memory, index, memoryRole(memory))", page, StringComparison.Ordinal);
         Assert.Contains(".tpill.packed-instruction,", page, StringComparison.Ordinal);
-    }
-
-    // Each packed memory says what matched it beside its Sum, and beneath its scores on a phone, where a column more would run off the page.
-    [Fact]
-    public async Task APackedMemorySaysWhatMatchedIt()
-    {
-        using var seen = System.Text.Json.JsonDocument.Parse(await PagesWalked.Value);
-
-        Assert.Equal("""{"says":"Subject Name: shed | Best For Prompt Chunk 1","right":true,"beneath":false,"inside":true,"headings":["Prompt Chunk 1","Prompt Chunk 2","Sum","Match Reason"]}""", seen.RootElement.GetProperty("matched").GetProperty("desk").GetRawText());
-        Assert.Equal("""{"says":"Subject Name: shed | Best For Prompt Chunk 1","right":false,"beneath":true,"inside":true,"headings":["Prompt Chunk 1","Prompt Chunk 2","Sum"]}""", seen.RootElement.GetProperty("matched").GetProperty("phone").GetRawText());
     }
 
     // A widget's heading is the largest text in it, bold and above the titles it holds, and a row's quiet line is the smallest.
