@@ -34,7 +34,7 @@ $unnamed
 Name each that is part of the change after the three words, by its path; move notes and saved answers out of the repository, and out of any commit that holds them"
 [ ${#given[@]} -eq 0 ] || git add -- "${given[@]}"
 
-commit() { git add -u; git diff --cached --quiet || git commit --quiet -m "$1" -m "About: $area"; }
+commit() { git add -u; git diff --cached --quiet || git commit --quiet -m "$1" -m "$said" -m "About: $area"; }
 commit "$title"
 [ -n "$(git diff --name-only origin/main...HEAD)" ] || stop "nothing is changed"
 

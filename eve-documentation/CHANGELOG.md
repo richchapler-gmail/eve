@@ -2,6 +2,15 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-31 · Build 1.2026.1231.2300 · Interface: What's New, Once
+
+Queue item q-86e553dea8. What's New listed many changes twice: a change reaches main as two commits, its work and its build stamp, and as three when main moved and it was stamped again. In BuildNumber.WhatsNew commits of one title are now one line, under the newest build, and the line takes its maker, its category and its sentence from whichever commit has them. Ten are counted after that, a build left with nothing of its own is not shown, and git is asked for 22 stamps where it was 11, so ten builds are still listed. The desktop's panel reads the same function.
+Found with it: since changes began landing as merges, the sentence beneath a title was missing from most of them, because tools/finish-change.sh wrote it on the pull request alone. It is now in the commit too. Those already on main keep their title alone.
+Read on main's own history: ten builds, ten changes, none twice.
+Not seen: the page itself, signed in.
+Diagram check: no box draws What's New, so none was touched.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 15 lines more; tests 3 cases more.
+
 ### 2026-12-31 · Build 1.2026.1231.2208 · Memory: Wrong Numbers Join Nothing
 
 Queue item q-1f87d0e471. The two prompts that put words together answer with numbers, and the small model now and then gives the number of another line, so two things with nothing to do with each other became one on the graph. Counted over every Silver and Gold node kept: three Silver nodes hold two different things, all from Group Words, and no Gold join of Join Names' own is wrong, though tries of it have been.

@@ -41,6 +41,9 @@ public static class BuildNumber
                 builds[^1] = builds[^1] with { Build = version.Groups[1].Value };
         }
 
+        // A change lands as its work and its build stamp, and is stamped again when main moves, so one title is one line, under its newest build.
+        var saidAs = commits.ToLookup(commit => Title(commit.Subject));
+        var listed = new HashSet<string>(StringComparer.Ordinal);
         var releases = new List<WhatsNewRelease>();
         for (int index = 0; index < builds.Count && releases.Count < WhatsNewReleases; index++)
         {
@@ -48,13 +51,14 @@ public static class BuildNumber
             int until = index + 1 < builds.Count ? commits.FindIndex(commit => commit.Hash == builds[index + 1].Hash) : commits.Count;
             if (from < 0 || until < 0 || until < from)
                 break;
-            var shown = commits.Skip(from).Take(until - from)
+            var titles = commits.Skip(from).Take(until - from)
                 .Where(commit => commit.Subject.Length > 0 && !commit.Subject.StartsWith("BACKLOG", StringComparison.Ordinal) && !GitComplaint(commit.Subject))
-                .Take(WhatsNewCount).ToArray();
-            var titles = shown.Select(commit => PullRequestTag.Replace(BuildTag.Replace(commit.Subject, string.Empty), string.Empty)).ToArray();
+                .Select(commit => Title(commit.Subject)).Where(listed.Add).ToArray().Take(WhatsNewCount).ToArray();
+            if (titles.Length == 0)
+                continue;
             var changes = titles.Select(title => "• " + title).ToArray();
-            var notes = shown.Zip(titles, (commit, title) => ChangeNote.Read(title, commit.Beneath)).ToArray();
-            var pullRequests = shown.Select(commit => PullRequestTag.Match(commit.Subject)).Where(tag => tag.Success).Select(tag => tag.Groups[1].Value).Distinct();
+            var notes = titles.Select(title => saidAs[title].Select(commit => ChangeNote.Read(title, commit.Beneath)).Aggregate((newer, older) => newer.FilledFrom(older))).ToArray();
+            var pullRequests = titles.SelectMany(title => saidAs[title]).Select(commit => PullRequestTag.Match(commit.Subject)).Where(tag => tag.Success).Select(tag => tag.Groups[1].Value).Distinct();
             releases.Add(new WhatsNewRelease(builds[index].Build.Length > 0 ? builds[index].Build : "unknown build", builds[index].At, changes) { PullRequests = string.Join(", ", pullRequests), Notes = notes });
         }
         return releases;
@@ -63,6 +67,8 @@ public static class BuildNumber
     // A commit's subject names its build, before or after its words, which the release's heading already shows, and ends with its pull request.
     private static readonly System.Text.RegularExpressions.Regex BuildTag = new(@"^Build [0-9.]+:\s*|\s*\(build [0-9.]+\)", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
     private static readonly System.Text.RegularExpressions.Regex PullRequestTag = new(@"\s*\((#\d+)\)\s*$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    private static string Title(string subject) => PullRequestTag.Replace(BuildTag.Replace(subject, string.Empty), string.Empty);
 
     private static readonly System.Text.RegularExpressions.Regex VersionLine = new("Version=\"([0-9.]+)\"", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 

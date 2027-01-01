@@ -268,6 +268,30 @@ public sealed class SignedInUserAccessTests
         Assert.Equal(new[] { new ChangeNote("Icons", "Developer 4", "Interface"), new ChangeNote("No word", "", "") }, BuildNumber.WhatsNew(log)[0].Notes);
     }
 
+    // A change reaches main as its work and its build stamp, and is stamped again when main moves: one line, under the newest build, saying what any of them says.
+    [Theory]
+    [InlineData("@C\tb2\tMemory: Kites (build 1.2026.1231.917)\nAbout: Memory\n@C\tc2\tMemory: Kites\nA kite is kept once.\nBy: Vigil\n")]                              // the stamp and the work
+    [InlineData("@C\tb2\tMemory: Kites (build 1.2026.1231.917)\nAbout: Memory\n@C\tb1\tMemory: Kites (build 1.2026.1231.900) (#7)\nA kite is kept once.\nBy: Vigil\n")] // stamped twice, the older a build of its own
+    public void WhatsNewListsAChangeOnceUnderItsNewestBuild(string commits)
+    {
+        const string stamps = "@M\tb2\t2026-12-31T09:17:00-06:00\n+  Version=\"1.2026.1231.917\"\n@M\tb1\t2026-12-31T09:00:00-06:00\n+  Version=\"1.2026.1231.900\"\n";
+
+        var releases = BuildNumber.WhatsNew(stamps + commits + (commits.Contains("@C\tb1", StringComparison.Ordinal) ? "" : "@C\tb1\tMemory: Boats\n"));
+
+        Assert.Equal("1.2026.1231.917", releases[0].Build);
+        Assert.Equal(new[] { new ChangeNote("Kites", "Vigil", "Memory") { Sentence = "A kite is kept once." } }, releases[0].Notes);
+        Assert.DoesNotContain("• Memory: Kites", releases.Skip(1).SelectMany(release => release.Changes));
+    }
+
+    // Ten are counted after a change's commits are joined, so a release whose every change has two commits still lists ten.
+    [Fact]
+    public void WhatsNewCountsChangesAndNotTheirCommits()
+    {
+        string commits = string.Concat(Enumerable.Range(0, 12).Select(change => $"@C\t{(change == 0 ? "b1" : "s" + change)}\tKite {change} (build 1.2026.1231.917)\n@C\tw{change}\tKite {change}\n"));
+
+        Assert.Equal(Enumerable.Range(0, BuildNumber.WhatsNewCount).Select(change => $"• Kite {change}"), BuildNumber.WhatsNew("@M\tb1\t2026-12-31T09:17:00-06:00\n+  Version=\"1.2026.1231.917\"\n" + commits)[0].Changes);
+    }
+
     // Nothing is shown when the build had no git, or git said only that it could not answer.
     [Theory]
     [InlineData("")]                            // built without git

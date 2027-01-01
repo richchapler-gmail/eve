@@ -19,7 +19,7 @@ public static partial class ReleaseNotes
         if (root is null)
             return [];
         string folder = Path.Combine(root, "eve-interface");
-        string builds = Git(folder, "log", "--no-merges", "-n", "11", "--format=@M%x09%H%x09%cI", "--unified=0", "-p", "--", "Package.appxmanifest");
+        string builds = Git(folder, "log", "--no-merges", "-n", "22", "--format=@M%x09%H%x09%cI", "--unified=0", "-p", "--", "Package.appxmanifest");
         string commits = Git(folder, "log", "--no-merges", "-n", "150", "--format=@C%x09%H%x09%s%n%b");
         return builds.Length == 0 || commits.Length == 0 ? [] : BuildNumber.WhatsNew(builds + "\n" + commits);
     }
