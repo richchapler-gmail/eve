@@ -157,7 +157,7 @@ public static class NodeMaking
     // What the person's side of each turn was kept as, its last writing alone. A Bronze node's chunks are looked up here, since a turn's words land before its chunks do.
     public static string ChunksQuery(string userId, IReadOnlyList<string> turns)
         => Chunks.LatestWrite($"{EveTables.Chunks} | where UserId == {KustoText.Quote(userId)} and TranscriptId in ({List(turns)}) and Author == '{TranscriptLanes.UserSummaryAuthor}' and isnotempty(Chunk)"
-                + " | project TranscriptId, Position, Chunk, Written = ingestion_time()")
+                + " | project TranscriptId, Position, Chunk, Write, Written = ingestion_time()")
             + " | summarize arg_max(Written, Chunk) by TranscriptId, Position | project TranscriptId, Position, Chunk | order by TranscriptId asc, Position asc";
 
     // The chunks of the word's own turn that say it, by the key a chunk goes by everywhere.

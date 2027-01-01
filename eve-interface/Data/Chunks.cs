@@ -7,7 +7,11 @@ namespace maas.Data;
 // and its own vector, so recall can match one chunk rather than a turn's whole summary. decision-a-summary-is-kept-a-chunk-a-row-in-one-table
 // Author is TranscriptLanes' UserSummary or EveSummary, as TranscriptEntities names a summary's speaker.
 public sealed record ChunkRecord(
-    string TranscriptId, string UserId, string Author, int Position, string Chunk, IReadOnlyList<double> Embedding, System.DateTimeOffset Created, string Kind);
+    string TranscriptId, string UserId, string Author, int Position, string Chunk, IReadOnlyList<double> Embedding, System.DateTimeOffset Created, string Kind)
+{
+    // Which writing of its turn this is, the same on every row of one writing however far apart they land; a later writing's is higher.
+    public long Write { get; init; }
+}
 
 // One chunk as Transcripts shows it: its place, its words, its kind, its vector's first numbers and its tier, Bronze unless Re-Chunk or Distill made it.
 public sealed record ChunkShown(int Position, string Chunk, string VectorStart, string Kind = ChunkKinds.Statement)
@@ -64,15 +68,18 @@ public static class ChunkKinds
 
 public static class Chunks
 {
-    // A turn summarized again keeps only its last summarizing's chunks: every row carries the turn's own time as Created, so a rewrite is told apart
-    // by when it landed, and a row from a run more than LatestWriteWindow before the turn's last is an earlier run's. Rows with no landing time are all kept.
+    // A turn summarized again keeps only its last writing's chunks, the rows of its highest Write. One kept before rows had a Write goes by when it landed: a row
+    // more than LatestWriteWindow before the turn's last is an earlier writing's, and rows with no landing time are all kept. decision-a-turns-chunks-carry-the-number-of-their-writing
     public const string LatestWriteWindow = "10m";
 
-    // The rows of a Chunks expression that extends Written = ingestion_time(), narrowed to each turn's last summarizing; the expression is written
+    // The number a writing that begins now takes.
+    public static long WriteAt(System.DateTimeOffset begun) => begun.ToUnixTimeMilliseconds();
+
+    // The rows of a Chunks expression that holds Write and extends Written = ingestion_time(), narrowed to each turn's last writing; the expression is written
     // twice rather than named, so it can stand inside a lookup's parentheses.
     public static string LatestWrite(string source)
-        => $"{source} | join kind=inner ({source} | summarize LastWritten = max(Written) by TranscriptId) on TranscriptId"
-            + $" | where isnull(LastWritten) or Written >= LastWritten - {LatestWriteWindow}";
+        => $"{source} | join kind=inner ({source} | summarize LastWritten = max(Written), LastWrite = max(Write) by TranscriptId) on TranscriptId"
+            + $" | where iff(coalesce(LastWrite, 0) > 0, Write == LastWrite, isnull(LastWritten) or Written >= LastWritten - {LatestWriteWindow})";
 
     // A page's list of one speaker's chunks as Data Explorer packs it, in their place order; anything unreadable reads as none.
     public static IReadOnlyList<ChunkShown> Read(string? json)

@@ -2854,6 +2854,8 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
             [maas.Functions.NameAskingUser.UserIdField] = "u1", [KeptJokes.KindField] = kind, [KeptJokes.KeysField] = new System.Text.Json.Nodes.JsonArray("t1|EveSummary|1", "t9|EveSummary|1"),
         }, CancellationToken.None);
 
+        // Filed again is a writing of its own, so its rows are read in place of the old ones.
+        Assert.All(sent.Where(row => row[SendEvent.RecordKindField]!.GetValue<string>() == SendEvent.ChunkKind), row => Assert.Equal(Chunks.WriteAt(new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero)), row["Write"]!.GetValue<long>()));
         Assert.Equal([$"1:{filed}:[0.1,0.2]:u1", "2:fact:[0.3,0.4]:u1"], sent.Where(row => row[SendEvent.RecordKindField]!.GetValue<string>() == SendEvent.ChunkKind)
             .Select(row => $"{row["Position"]}:{row["Kind"]}:{row["Embedding"]!.ToJsonString()}:{row["UserId"]}"));
         Assert.Equal(silverEnded, sent.Count(row => row[SendEvent.RecordKindField]!.GetValue<string>() == SendEvent.SilverChunkKind && !row["IsCurrent"]!.GetValue<bool>()));
@@ -3168,9 +3170,9 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     {
         string only = "| where UserId == \"alex-1\"";
 
-        // Bronze, Silver, its quarantine and Gold, each narrowed before it is joined to the rest.
-        Assert.Equal(4, ChunkTiers.PageQuery(0, 50, "", ChunkTiers.Everyone, "", "alex-1").Split(only).Length - 1);
-        Assert.Equal(4, ChunkTiers.CountQuery("alex-1").Split(only).Length - 1);
+        // Bronze, read twice to find each turn's last writing, Silver, its quarantine and Gold, each narrowed before it is joined to the rest.
+        Assert.Equal(5, ChunkTiers.PageQuery(0, 50, "", ChunkTiers.Everyone, "", "alex-1").Split(only).Length - 1);
+        Assert.Equal(5, ChunkTiers.CountQuery("alex-1").Split(only).Length - 1);
         Assert.Contains(TranscriptUser.Is("\"alex-1\""), ChunkTiers.CountQuery("alex-1"));
         Assert.Contains(only, ChunkTiers.PageQuery(0, 50, "", ChunkTiers.Gold, "", "alex-1"));
     }

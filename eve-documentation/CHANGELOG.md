@@ -2,6 +2,15 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2027-01-01 · Build 1.2027.101.442 · Memory: One Writing, One Number
+
+Queue item q-2824e91dee, the first of its two changes. A turn can be made into memories more than once, and only the last making counts. Until now that was told by the clock: a row that landed more than ten minutes before the turn's last was an older making's. Each row of Chunks now carries Write, the number of the making it belongs to, and the highest is the current one, so two halves of one turn stay together however far apart they land, and a turn made again takes the old one's place at once. Nothing the owner sees changes today. It has to be live before his words can be kept the moment they are said, which is the second change.
+Rows kept before this have no number and are read by when they landed, as they were. embed_turn and mark_jokes write it. Recall, find_answer, Silver, nodes and the pages read it through the one rule, Chunks.LatestWrite.
+Found with it: the Chunks page and its counts kept the tail of an older making when the newer one made fewer chunks. They now show the last making alone, so Bronze's count may fall a little.
+⚠️ Big change, a column on a table. To back it out, revert the rest and leave the column, which nothing else reads.
+Diagram check: Bronze Chunk and Pull Associated keep their names and what they do; the drawing names no column of Chunks, and is unchanged.
+Substrate: Azure unchanged; Data Explorer one column more on Chunks; code about 15 lines more; tests 1 more and three widened, and the try's made-up turn has an answer that lands five hours after its prompt and a line written over.
+
 ### 2027-01-01 · Build 1.2027.101.502 · Memory: Her Words Kept Once
 
 Queue item q-d7bc679315, its second step. When Bronze cuts eve's answer into memories it is shown the turn before, only to tell what "she" or "it" was. It was shown 600 characters of her own last answer, and kept lines of that answer a second time, as if just said. It is shown 200 now (ChunkQuestions.MostOwnWordsBefore). The person's side still sees all it did, since a "yes" may be to her last words.

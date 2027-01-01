@@ -38,7 +38,7 @@ public static class WhereWeAre
     public static string AskedQuery(string userId, string turnId = "")
         => string.Join("\n",
             $"let Recent = materialize({EveTables.Chunks} | where Created > ago({(int)AskedWithin.TotalMinutes}m) and UserId == {KustoText.Quote(userId)} and TranscriptId != {KustoText.Quote(turnId)}",
-            "| project TranscriptId, Author, Position, Chunk, Kind, Created, Written = ingestion_time());",
+            "| project TranscriptId, Author, Position, Chunk, Kind, Created, Write, Written = ingestion_time());",
             $"let Latest = materialize({Chunks.LatestWrite("Recent")}",
             "| summarize arg_max(Written, Chunk, Kind, Created) by TranscriptId, Author, Position);",
             $"Latest | where Author == {KustoText.Quote(TranscriptLanes.EveSummaryAuthor)}",

@@ -56,7 +56,7 @@ public static class EarlierAnswers
             $"let Mine = materialize({EveTables.Chunks}",
             $"| where UserId == {KustoText.Quote(userId)} and Author == {KustoText.Quote(TranscriptLanes.UserSummaryAuthor)}{(before is { } asked ? $" and Created < {KustoText.Time(asked)}" : string.Empty)}",
             "| extend Written = ingestion_time(), Similarity = series_cosine_similarity(Embedding, QuestionVector)",
-            "| project TranscriptId, Written, Created, Kind, Chunk, Similarity);",
+            "| project TranscriptId, Write, Written, Created, Kind, Chunk, Similarity);",
             $"let Closest = materialize({Chunks.LatestWrite("Mine")}",
             $"| where {ChunkKinds.Recalled("Kind")} and Similarity >= {Near.ToString("0.0#", CultureInfo.InvariantCulture)}",
             "| summarize arg_max(Similarity, Chunk, Created) by TranscriptId",
