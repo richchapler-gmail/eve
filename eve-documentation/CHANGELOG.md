@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2027-01-01 · Build 1.2027.101.1012 · Memory: Types From Their Rows
+### 2027-01-01 · Build 1.2027.101.1010 · Memory: Types From Their Rows
 
 Queue item q-9c598e00ef, step 3, the second of five changes. The types a node can be, such as person and place, are rows of NodeTypes since 1.2027.101.907, and nothing read them. Silver, Gold, the Prompts page and a try on it read them now, through one reader that keeps them a minute, so a type added, renamed or retired in the table is in use within a minute and with no deploy. Nothing a person sees differs while the rows are the nine eve was built with.
 A node keeps its type's id, and the name is looked up when the node is shown or a prompt is asked about it. Whether one common word is the same thing each time is the type's own row to say, and a retired type still says it for the nodes that have it. A read that fails gives the last types read, or those eve was built with, and says so in Logs.
