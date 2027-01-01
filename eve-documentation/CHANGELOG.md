@@ -2,6 +2,14 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2027-01-01 · Build 1.2027.101.828 · Memory: Known Number Among New
+
+Queue item q-4750a6a50f, a mend to 1.2027.101.746 found by measuring it live. With one run of numbers Join Names gives the right number with the right name, but a small model writes the known thing's number among the new ones, "3 vigil and 14 vigil", and not as the known one beside them. That was built to join nothing, so names joined to the node they have 9 times of 12, where the two lists that both counted from 1 had given 10.
+No number stands for two things any more, so what such a reply means is plain, and it is read so: the new one is that known thing. Given two known nodes that share a name, it is the first; two that share none are two things, so neither is joined and it is told. Two groups that are each the same known thing are one group, where the whole reply was thrown away.
+Two known things in one group are still not joined to each other; make_gold_nodes with split asks about those on purpose.
+Diagram check: Gold Node is as drawn; only how a reply is read changed.
+Substrate: Azure and Data Explorer unchanged; code about 20 lines more; tests 5 cases more.
+
 ### 2027-01-01 · Build 1.2027.101.809 · Memory: Gold Takes Older Silver
 
 Queue item q-64f17080c0, its last piece. Since 1.2027.101.734 a matched Gold node stands alone, with its Silver behind it, but Silver made before Gold Nodes went on its clock is in no Gold, so table, chunk and node were still listed twice.

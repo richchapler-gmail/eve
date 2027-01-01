@@ -1538,19 +1538,24 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     [InlineData("""{"nodes":[{"numbers":[{"number":3,"word":"rex"},{"number":4,"word":"dog"},{"number":5,"word":"bella"}]}]}""", "rex+dog|boat", 1, "one wrong among three, so the two right stay")]
     [InlineData("""{"nodes":[{"numbers":[{"number":5,"word":"boat"}],"known":{"number":1,"word":"canoe"}}]}""", "boat=1|rex|dog", 0, "a thing known before")]
     [InlineData("""{"nodes":[{"numbers":[{"number":5,"word":"boat"}],"known":{"number":2,"word":"canoe"}}]}""", "boat|rex|dog", 1, "the number of another known thing")]
-    [InlineData("""{"nodes":[{"numbers":[{"number":1,"word":"sloop"},{"number":5,"word":"boat"}]}]}""", "boat|rex|dog", 1, "a known thing's number and name among the new ones")]
+    [InlineData("""{"nodes":[{"numbers":[{"number":1,"word":"sloop"},{"number":5,"word":"boat"}]}]}""", "boat=1|rex|dog", 0, "a known thing's number and name among the new ones, which is where a small model puts it")]
+    [InlineData("""{"nodes":[{"numbers":[{"number":1,"word":"sloop"},{"number":2,"word":"shed"},{"number":5,"word":"boat"}]}]}""", "boat|rex|dog", 1, "two known things with it that share no name, so neither")]
+    [InlineData("""{"nodes":[{"numbers":[{"number":1,"word":"sloop"},{"number":3,"word":"sloops"},{"number":6,"word":"boat"}]}]}""", "boat=1|rex|dog", 0, "two known nodes of one name with it, so the first", "sloops")]
+    [InlineData("""{"nodes":[{"numbers":[{"number":2,"word":"shed"},{"number":5,"word":"boat"}],"known":{"number":1,"word":"sloop"}}]}""", "boat=1|rex|dog", 0, "one among them and another given as the known one, which stands")]
+    [InlineData("""{"nodes":[{"numbers":[{"number":5,"word":"boat"}],"known":{"number":1,"word":"sloop"}},{"numbers":[{"number":1,"word":"sloop"},{"number":3,"word":"rex"}]}]}""", "boat+rex=1|dog", 0, "two groups that are each the same known thing")]
+    [InlineData("""{"nodes":[{"numbers":[{"number":1,"word":"sloop"},{"number":2,"word":"shed"}]}]}""", "rex|dog|boat", 0, "known things alone, which are not its to join")]
     [InlineData("""{"nodes":[{"numbers":[{"number":5,"word":"boat"}],"known":{"number":3,"word":"rex"}}]}""", "boat|rex|dog", 1, "a new thing's number and name given as the known one")]
     [InlineData("""{"nodes":[],"unsure":[{"numbers":[{"number":3,"word":"rex"},{"number":5,"word":"dog"}],"why":"maybe"}]}""", "rex|dog|boat", 1, "a pair that isn't the one it names, so nobody is asked")]
     [InlineData("""{"nodes":[{"numbers":[3,4]}]}""", null, 0, "numbers with no names, which nothing shows to be right")]
     [InlineData("""{"nodes":[{"numbers":[{"number":3,"word":"rex"},{"number":9,"word":"dog"}]}]}""", null, 0, "a number never given")]
     [InlineData("""{"nodes":[{"numbers":[{"number":3,"word":"rex"}]},{"numbers":[{"number":3,"word":"rex"},{"number":4,"word":"dog"}]}]}""", null, 0, "a number in two groups")]
-    public void ANumberJoinsOnlyWithItsOwnName(string reply, string? expected, int problems, string equivalenceClass)
+    public void ANumberJoinsOnlyWithItsOwnName(string reply, string? expected, int problems, string equivalenceClass, string? alsoKnown = null)
     {
         static NodeTiers.SilverNode Silver(string id, params string[] forms) => new("u1", id, forms[0], forms, "object", [], [], [], true, "a-model", DateTime.UnixEpoch);
         static NodeTiers.GoldNode Gold(string id, params string[] names) => new("u1", id, names[0], names, "object", [], [], [], [], true, "a-model", DateTime.UnixEpoch);
         IReadOnlyList<NodeTiers.SilverNode> nodes = [Silver("s1", "rex"), Silver("s2", "dog", "puppy"), Silver("s3", "boat")];
 
-        var read = NodeMaking.ReadGold(reply, nodes, [Gold("g1", "sloop", "canoe"), Gold("g2", "shed")]);
+        var read = NodeMaking.ReadGold(reply, nodes, [Gold("g1", "sloop", "canoe"), Gold("g2", "shed"), .. alsoKnown is null ? [] : new[] { Gold("g3", alsoKnown) }]);
 
         string? made = read is null ? null : string.Join("|", read.Groups.Select(group => string.Join("+", group.Places.Select(at => nodes[at].Words)) + (group.Known >= 0 ? $"={group.Known + 1}" : string.Empty)));
         Assert.True((expected, problems) == (made, read?.Problems.Count ?? 0), $"{equivalenceClass}: {made}, {string.Join("; ", read?.Problems ?? [])}");
