@@ -6,6 +6,8 @@
   <PropertyGroup>
     <BicepJsonFolder>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(BaseIntermediateOutputPath)', 'bicep'))</BicepJsonFolder>
     <BicepSourceFolder>$(MSBuildThisFileDirectory)eve-interface/Deploy</BicepSourceFolder>
+    <!-- The gateway refuses a tool description over 1,000 characters, and only on the deploy of main. platform-the-gateway-takes-a-tool-description-of-1000-characters -->
+    <MSBuildWarningsAsErrors>$(MSBuildWarningsAsErrors);BCP332</MSBuildWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Azure.Bicep.MSBuild" Version="0.49.2" PrivateAssets="all" />
@@ -18,6 +20,11 @@
     <Error Condition="'$(BicepPath)' == '' or !Exists('$(BicepPath)')" Text="The Bicep CLI was not found at '$(BicepPath)'; Azure.Bicep.CommandLine for this platform sets it." />
     <MakeDir Directories="$(BicepJsonFolder)" />
     <Exec Command="&quot;$(BicepPath)&quot; build --pattern &quot;*.bicep&quot; --outdir &quot;$(BicepJsonFolder)&quot;" WorkingDirectory="$(BicepSourceFolder)" />
+    <OnError ExecuteTargets="ForgetCompiledBicep" />
+  </Target>
+  <!-- A refused build has written its JSON already, so left there the next build would skip the compile and pass. -->
+  <Target Name="ForgetCompiledBicep">
+    <RemoveDir Directories="$(BicepJsonFolder)" />
   </Target>
   <Target Name="EmbedCompiledBicep" BeforeTargets="BeforeBuild" AfterTargets="CompileBicep">
     <ItemGroup>
