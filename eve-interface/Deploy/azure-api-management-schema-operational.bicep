@@ -347,6 +347,14 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                 type: 'boolean'
                 description: 'True to time the search through nodes part by part as well, each up to and including that part and then whole; it takes up to a minute. Not read with turn.'
               }
+              things: {
+                type: 'boolean'
+                description: 'True to name the things in the words six ways side by side, in place of what comes back: by the dictionaries, by the Tin Node prompt alone, and by it with their words, the person\'s own nodes or both to go by; each with the nodes its names match, its cost and its wait. nodeScore is how close a match must be; turn and timed are not read.'
+              }
+              unsaved: {
+                type: 'string'
+                description: 'With things, words not saved yet to try in place of Tin Node\'s own: a JSON object such as {"Tin Node": "..."}.'
+              }
               timeZone: {
                 type: 'string'
                 description: 'The person\'s time zone, such as America/Chicago, for the times in what is packed; read with turn alone.'

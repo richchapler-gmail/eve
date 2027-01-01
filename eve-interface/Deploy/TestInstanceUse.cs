@@ -486,6 +486,38 @@ public static class TestInstanceUse
     // Recall's read of the nodes over the same made-up graph, with a vector for each word: a knob and a fall are close to a button.
     private static readonly NodeRecall.Asked PretendAsked = NodeRecall.Asked.Of([new PromptWord("button", "noun", new JsonArray(1.0, 0.0), string.Empty), new PromptWord("coat", "noun", new JsonArray(0.0, 1.0), string.Empty)], 0.7);
 
+    // The nodes nearest a whole prompt: a Gold by a name it also goes by, a Silver of its own, one a Gold holds, one taken apart, one with no vector and another person's.
+    public static string PretendOfferedQuery { get; } = """
+        let SilverNodes = datatable(UserId:string, SilverNodeId:string, Words:string, Type:string, Forms:dynamic, IsCurrent:bool, Made:datetime)['u1', 's1', 'skiff', 'object', dynamic(['skiff']), true, datetime(2026-12-01), 'u1', 's2', 'dock', 'place', dynamic(['dock', 'docks']), true, datetime(2026-12-01),
+            'u1', 's3', 'gull', 'animal', dynamic(['gull']), true, datetime(2026-12-01), 'u1', 's3', 'gull', 'animal', dynamic(['gull']), false, datetime(2026-12-02), 'u1', 's4', 'fog', 'other', dynamic(['fog']), true, datetime(2026-12-01), 'u2', 's5', 'dock', 'place', dynamic(['pier']), true, datetime(2026-12-03)];
+        let GoldNodes = datatable(UserId:string, GoldNodeId:string, Words:string, Type:string, Names:dynamic, SilverNodeIds:dynamic, IsCurrent:bool, Made:datetime)['u1', 'g1', 'Marigold', 'object', dynamic(['Marigold', 'skiff']), dynamic(['s1']), true, datetime(2026-12-05)];
+        let EntityVectors = datatable(Entity:string, Embedding:dynamic)['skiff', dynamic([1.0, 0.0]), 'marigold', dynamic([0.0, 1.0]), 'docks', dynamic([0.6, 0.8]), 'gull', dynamic([1.0, 0.0]), 'pier', dynamic([1.0, 0.0])];
+
+        """ + TinNaming.NearestQuery("u1", "[1.0,0.0]");
+
+    public static (Outcome Outcome, string Detail) JudgeOffered(IReadOnlyList<KustoRow> rows)
+    {
+        string found = TinNaming.Given("Ash", "The boat is out.", [], TinNaming.ReadNearest(rows, KnownNodeTypes.BuiltWith)).Split("\n\n")[0].ReplaceLineEndings(" / ");
+        return (found == "Talked about before: / #1 Marigold (also skiff), object / #2 dock (also docks), place" ? Outcome.Answered : Outcome.Failed, found);
+    }
+
+    // The newcomer's own words named by a real model each way; which way names best is for a person's own prompts to show.
+    public static Call TryThings(string ship, string person) => new(NodeRecall.FunctionName, new JsonObject { ["userId"] = person, [NodeRecall.PromptField] = Question(ship), [TinNaming.ThingsField] = true });
+
+    public static (Outcome Outcome, string Detail) JudgeTryThings(int status, string body, string ship)
+    {
+        var verdict = Judge(status, body);
+        if (verdict.Outcome != Outcome.Answered)
+            return verdict;
+        if (OutputOf(body) is not JsonObject output || output["ways"] is not JsonArray ways)
+            return (Outcome.Failed, $"200, without the ways: {OneLine(OutputOf(body)?.ToString())}");
+        var each = ways.OfType<JsonObject>().Select(way => (Way: way["way"]?.ToString(), Wait: way["wait"]?.ToString(), Error: way["error"]?.ToString() ?? string.Empty,
+            Names: (way["things"] as JsonArray ?? []).Select(thing => $"{thing?["name"]}{(thing?["node"]?.ToString() is { Length: > 0 } node ? $" to {node}" : string.Empty)}").ToList())).ToList();
+        string told = string.Join("; ", each.Select(way => $"{way.Way} {way.Wait} ms: {(way.Error.Length > 0 ? way.Error : string.Join(", ", way.Names))}"));
+        return each.Count == TinNaming.Ways.Count && each.All(way => way.Error.Length == 0) && each.Any(way => way.Way == TinNaming.Ways[1].Name && way.Names.Any(name => name.Contains(ship, StringComparison.OrdinalIgnoreCase)))
+            ? (Outcome.Answered, told) : (Outcome.Failed, $"200, without the {ship} named by the model alone: {told}");
+    }
+
     public static string MatchedNodesQuery { get; } = PretendGraph + """
         let Chunks = datatable(UserId:string, TranscriptId:string)['u1', 't1', 'u1', 't2', 'u2', 't3'];
         let EntityVectors = datatable(Entity:string, Embedding:dynamic)['button', dynamic([1, 0]), 'knob', dynamic([1, 0]), 'light', dynamic([1, 0]), 'coat', dynamic([0, 1]), 'jacket', dynamic([0, 1]), 'lamp', dynamic([0.6, 0.8]), 'fall', dynamic([1, 0])];

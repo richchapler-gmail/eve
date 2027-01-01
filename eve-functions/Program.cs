@@ -81,7 +81,8 @@ public static class Program
             provider.GetRequiredService<NonRetryingKustoClient>(),
             new EmbedTexts(embed.EmbedAsync),
             provider.GetRequiredService<SendEvent>().SendAsync,
-            promptsKept: provider.GetRequiredService<PromptsKept>(), keepsPrompts: SwitchOn(provider, RecallRankSetting.PromptKept)));
+            promptsKept: provider.GetRequiredService<PromptsKept>(), keepsPrompts: SwitchOn(provider, RecallRankSetting.PromptKept),
+            tryThings: (body, token) => provider.GetRequiredService<TryTinNode>().RunAsync(body, token)));
 
         // read_logs reads what the Logs page reads, through the same client every Data Explorer read uses.
         services.AddSingleton(provider => ReadLogs.Over(provider.GetRequiredService<NonRetryingKustoClient>()));
@@ -406,11 +407,11 @@ public static class Program
         // The words typed on the Prompts page, put through the same steps; what it is given can write a Costs row and nothing else.
         services.AddSingleton(provider => new TryPrompts(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), provider.GetRequiredService<PromptTools>().InForceAsync,
             provider.GetRequiredService<JobModelTools>().RunsOnAsync, DataExplorerCalls.Rates(provider.GetRequiredService<NonRetryingKustoClient>()),
-            async (model, maxTokens, instruction, given, token) =>
-            {
-                var (text, error, usage) = await ModelWithEveryTokenThrough(provider, model, maxTokens, PromptTrial.Caller, ModelThinking.Low)(instruction, given, token).ConfigureAwait(false);
-                return new TryPrompts.Reply(text, error, Tokens(usage, "inputTokens"), Tokens(usage, "cacheWriteInputTokens"), Tokens(usage, "cacheReadInputTokens"), Tokens(usage, "outputTokens"));
-            }, new EmbedTexts(embed.EmbedAsync), types: provider.GetRequiredService<NodeTypeReader>().ReadAsync));
+            TryAsk(provider, ModelThinking.Low), new EmbedTexts(embed.EmbedAsync), types: provider.GetRequiredService<NodeTypeReader>().ReadAsync));
+        // try_recall's things: haiku with thinking off, as a person waiting would have it.
+        services.AddSingleton(provider => new TryTinNode(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), (query, token) => provider.GetRequiredService<EnrichEntryPoints>().QueryRowsAsync(query, token),
+            provider.GetRequiredService<PromptTools>().InForceAsync, provider.GetRequiredService<JobModelTools>().RunsOnAsync, DataExplorerCalls.Rates(provider.GetRequiredService<NonRetryingKustoClient>()),
+            TryAsk(provider, ModelThinking.Off), new EmbedTexts(embed.EmbedAsync), provider.GetRequiredService<NodeTypeReader>().ReadAsync));
         services.AddSingleton(provider => new Metadata(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>())));
         services.AddSingleton(provider => new ConfigureTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
         services.AddSingleton(provider => new BenchmarkTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
@@ -465,6 +466,14 @@ public static class Program
             return (text, error, Tokens(usage, "inputTokens"), Tokens(usage, "outputTokens"));
         };
     }
+
+    // A try's call, under its own name in Costs, with every token it used.
+    static TryPrompts.Ask TryAsk(IServiceProvider provider, string thinking)
+        => async (model, maxTokens, instruction, given, token) =>
+        {
+            var (text, error, usage) = await ModelWithEveryTokenThrough(provider, model, maxTokens, PromptTrial.Caller, thinking)(instruction, given, token).ConfigureAwait(false);
+            return new TryPrompts.Reply(text, error, Tokens(usage, "inputTokens"), Tokens(usage, "cacheWriteInputTokens"), Tokens(usage, "cacheReadInputTokens"), Tokens(usage, "outputTokens"));
+        };
 
     private static long Tokens(System.Text.Json.Nodes.JsonObject? usage, string name) => usage?[name] is System.Text.Json.Nodes.JsonValue value && value.TryGetValue(out long count) ? count : 0;
 

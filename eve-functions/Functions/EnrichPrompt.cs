@@ -385,7 +385,7 @@ public static class EnrichPrompt
 
     // The prompt's nouns and places from parse_nouns and parse_locations, the same functions enrich_prompt calls, read at once; a word both find
     // is a place, until the winnowing after parsing decides it.
-    private static async Task<(List<(string Noun, string Kind, string Location)> Terms, string Corrected)> ParsePromptAsync(
+    internal static async Task<(List<(string Noun, string Kind, string Location)> Terms, string Corrected)> ParsePromptAsync(
         string original, string userId, QueryRows kusto, EnrichClock clock, CancellationToken cancellationToken)
     {
         long started = clock.Start(StepParse);

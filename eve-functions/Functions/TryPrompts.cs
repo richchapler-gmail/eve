@@ -13,7 +13,12 @@ namespace maas.Functions;
 // decision-a-try-runs-the-real-prompts-and-keeps-nothing
 public sealed class TryPrompts
 {
-    public sealed record Reply(string Text, string Error, long InputTokens = 0, long CacheWriteTokens = 0, long CacheReadTokens = 0, long OutputTokens = 0);
+    public sealed record Reply(string Text, string Error, long InputTokens = 0, long CacheWriteTokens = 0, long CacheReadTokens = 0, long OutputTokens = 0)
+    {
+        // Null when the model has no price.
+        public decimal? Cost(CostRateTable rates, string model, DateTimeOffset at)
+            => rates.Resolve(model, at)?.Price((int)(InputTokens - CacheWriteTokens - CacheReadTokens), (int)CacheWriteTokens, (int)CacheReadTokens, (int)OutputTokens);
+    }
 
     public delegate Task<Reply> Ask(string model, int maxTokens, string instruction, string given, CancellationToken cancellationToken);
 
@@ -110,8 +115,7 @@ public sealed class TryPrompts
             var askedAt = DateTime.UtcNow;
             var clock = System.Diagnostics.Stopwatch.StartNew();
             var reply = await _ask(model, maxTokens, prompt, given, token).ConfigureAwait(false);
-            decimal? cost = priced.Resolve(model, _now())?.Price((int)(reply.InputTokens - reply.CacheWriteTokens - reply.CacheReadTokens), (int)reply.CacheWriteTokens, (int)reply.CacheReadTokens, (int)reply.OutputTokens);
-            return new PromptTrial.Call(PromptTrial.KeyOf(prompt, given), prompt.Name, given, reply.Text, reply.Error, cost, clock.ElapsedMilliseconds, askedAt.ToString("O", CultureInfo.InvariantCulture));
+            return new PromptTrial.Call(PromptTrial.KeyOf(prompt, given), prompt.Name, given, reply.Text, reply.Error, reply.Cost(priced, model, _now()), clock.ElapsedMilliseconds, askedAt.ToString("O", CultureInfo.InvariantCulture));
         });
 
         var (silver, gold) = (new JsonArray(), new JsonObject { ["memories"] = new JsonArray(), ["message"] = string.Empty });

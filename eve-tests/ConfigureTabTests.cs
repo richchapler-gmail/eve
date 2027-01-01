@@ -1054,6 +1054,52 @@ public sealed class InstructionsTabTests
 
     private static string WordRows(string[] words) => $$"""{"Tables":[{"TableName":"T","Columns":[{"ColumnName":"NodeId"}],"Rows":[{{string.Join(",", words.Select(word => $"[\"{word}\"]"))}}]}]}""";
 
+    private static readonly IReadOnlyList<TinNaming.Offered> TinOffered = [new(1, "Marigold", ChunkTiers.Gold, "object", ["boat"]), new(2, "lake", ChunkTiers.Silver, "place", [])];
+
+    // A reply is read a name to a line, a number only as the node offered by it, or a small model's slip would put a memory under a thing nobody named.
+    [Theory]
+    [InlineData("Rex\nlake", "Rex, lake")] // names alone
+    [InlineData("- #1\n#2 lake.", "Marigold*, lake*")] // picked by number, with what a model adds around it
+    [InlineData("#9\nRex", "Rex")] // a number nothing was offered by
+    [InlineData("401\n401", "401")] // a thing called by a number, said twice
+    [InlineData("NONE", "")] // nothing to name
+    public void A_reply_is_read_as_names_and_picked_nodes(string reply, string named)
+        => Assert.Equal(named, string.Join(", ", TinNaming.Read(reply, TinOffered).Select(each => each.Name + (each.Picked is null ? "" : "*"))));
+
+    // Each way is shown its own lists alone and told how to use them, a list's wait is added to the call's, and one failed call leaves the others standing.
+    [Fact]
+    public async System.Threading.Tasks.Task Tin_node_is_tried_every_way_at_once()
+    {
+        const string said = "Is Marigold at the lake?";
+        var asked = new List<(string Words, string Given)>();
+        var trier = new maas.Functions.TryTinNode(
+            (query, _) => System.Threading.Tasks.Task.FromResult<IReadOnlyList<KustoRow>>(query.Contains("let Golds", System.StringComparison.Ordinal)
+                ? KustoTable.Read("""{"Tables":[{"TableName":"T","Columns":[{"ColumnName":"Words"},{"ColumnName":"Tier"},{"ColumnName":"Type"},{"ColumnName":"Names"}],"Rows":[["Marigold",0,"object",["boat"]]]}]}""") : []),
+            (query, _) => System.Threading.Tasks.Task.FromResult<IReadOnlyList<System.Text.Json.Nodes.JsonObject>>(query == RecallQueries.ParseNouns(said) ? [new() { ["Noun"] = "lake" }]
+                : query.Contains("let AllNodes", System.StringComparison.Ordinal) ? [new() { ["Word"] = 1, ["Node"] = "pond", ["Tier"] = 1, ["Score"] = 0.8 }] : []),
+            _ => System.Threading.Tasks.Task.FromResult<IReadOnlyList<PromptTable.Version>>([]), _ => System.Threading.Tasks.Task.FromResult<System.Func<ModelJob, (string, string?)>>(_ => ("Small", "claude-haiku-5-5")),
+            _ => System.Threading.Tasks.Task.FromResult(new CostRateTable([new CostRate("claude-haiku-5-5", System.DateTimeOffset.UnixEpoch, 1m, 2m, 0.1m, 5m)])),
+            (_, _, words, given, _) =>
+            {
+                lock (asked)
+                    asked.Add((words, given));
+                bool nodes = given.Contains("#1 Marigold (also boat), object", System.StringComparison.Ordinal), maybes = given.Contains("Maybes: lake", System.StringComparison.Ordinal);
+                return System.Threading.Tasks.Task.FromResult(nodes && maybes ? new maas.Functions.TryPrompts.Reply("", "overloaded") : new maas.Functions.TryPrompts.Reply(nodes ? "#1" : maybes ? "Marigold\nlake" : "Marigold", "", 1000, 0, 0, 10));
+            },
+            (texts, _) => System.Threading.Tasks.Task.FromResult<IReadOnlyList<maas.Functions.TextEmbedding>>(texts.Select(_ => new maas.Functions.TextEmbedding([0.1, 0.2], string.Empty)).ToList()), _ => System.Threading.Tasks.Task.FromResult(KnownNodeTypes.BuiltWith));
+
+        var answer = await trier.RunAsync(new() { ["userId"] = "a1b2", ["prompt"] = said, ["nodeScore"] = 0.7 }, default);
+
+        Assert.Equal(["Dictionaries: lake", "Tin Node Alone: Marigold", "Tin Node, Dictionaries Joined After: Marigold, lake", "Tin Node Shown Dictionaries: Marigold, lake", "Tin Node Shown Their Nodes: Marigold picked", "Tin Node Shown Both: overloaded"],
+            answer["ways"]!.AsArray().Select(way => $"{way!["way"]}: {string.Join(", ", way["things"]!.AsArray().Select(thing => $"{thing!["name"]}{(thing["picked"]!.GetValue<bool>() ? " picked" : "")}"))}{way["error"]}"));
+        Assert.Equal(4, asked.Count);
+        Assert.All(asked, call => Assert.Equal((call.Given.Contains("Maybes:", System.StringComparison.Ordinal), call.Given.Contains("Talked about before:", System.StringComparison.Ordinal)),
+            (call.Words.Contains("\"Maybes\"", System.StringComparison.Ordinal), call.Words.Contains("\"Talked about before\"", System.StringComparison.Ordinal))));
+        // Words that can't be read back are refused before any model is paid.
+        Assert.True((await trier.RunAsync(new() { ["userId"] = "a1b2", ["prompt"] = said, ["unsaved"] = """{"Find":"words"}""" }, default))["refused"]!.GetValue<bool>());
+        Assert.Equal(4, asked.Count);
+    }
+
     // A try as the page makes one: each ask hands back every reply so far, until it is done.
     private static async System.Threading.Tasks.Task<(System.Text.Json.Nodes.JsonObject Answer, int Asks)> TryAsync(maas.Functions.TryPrompts trier, string said, string unsaved = "{}", string replies = "[]")
     {
