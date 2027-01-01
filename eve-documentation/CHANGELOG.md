@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2027-01-01 · Build 1.2027.101.613 · Memory: Short Writing Hides None
+### 2027-01-01 · Build 1.2027.101.620 · Memory: Short Writing Hides None
 
 Queue item q-618d4ef22c, the four small pieces Prompt Kept At Once has waited on since 1.2027.101.541; its switch stays off.
 A turn made into memories a second time goes to the hub in one batch, which takes all of it or none, where it used to go in as many as it took. Only the newest making is read, so half of one would have hidden the whole one before it. That is redo_outdated_turns and a turn made again over its prompt's chunks; one too large for a batch still goes in parts, and Logs says so.
