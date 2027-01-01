@@ -401,7 +401,7 @@ public static class TestInstanceUse
         let NodeVerdicts = datatable(UserId:string, NodeId:string, TranscriptId:string, IsThing:bool, Judged:datetime)['u1', 'fall', 't1', false, datetime(2026-12-03)];
         let SilverNodes = datatable(UserId:string, SilverNodeId:string, Words:string, BronzeNodeIds:dynamic, IsCurrent:bool, Made:datetime)['u1', 's1', 'button', dynamic(['t1|User|knob', 't2|User|button']), true, datetime(2026-12-04),
             'u1', 's2', 'light', dynamic(['t2|User|lamp']), true, datetime(2026-12-04), 'u1', 's2', 'light', dynamic(['t2|User|lamp']), false, datetime(2026-12-05), 'u2', 's3', 'jacket', dynamic(['t1|User|coat', 't2|User|coat']), true, datetime(2026-12-04)] | extend ChunkIds = dynamic([]);
-        let GoldNodes = datatable(UserId:string, GoldNodeId:string, Words:string, BronzeNodeIds:dynamic, IsCurrent:bool, Made:datetime)[] | extend ChunkIds = dynamic([]);
+        let GoldNodes = datatable(UserId:string, GoldNodeId:string, Words:string, BronzeNodeIds:dynamic, IsCurrent:bool, Made:datetime)[] | extend ChunkIds = dynamic([]), SilverNodeIds = dynamic(['s1']);
 
         """;
 
@@ -454,14 +454,25 @@ public static class TestInstanceUse
 
         """ + NodeRecall.MatchedQuery(PretendAsked, "u1");
 
+    // The same once a Gold node holds that Silver one and goes by another name, which no word is close to.
+    public static string GoldMatchedNodesQuery { get; } = MatchedNodesQuery.Replace("GoldNodeId:string, Words:string, BronzeNodeIds:dynamic, IsCurrent:bool, Made:datetime)[]",
+        "GoldNodeId:string, Words:string, BronzeNodeIds:dynamic, IsCurrent:bool, Made:datetime)['u1', 'g1', 'fob', dynamic(['t1|User|knob', 't2|User|button']), true, datetime(2026-12-05)]", StringComparison.Ordinal);
+
     // A saying is left to the matched node it was made from, though the two are different words; one whose better node was taken apart stands for itself. A word judged no thing is eve's saying of it alone.
-    public static (Outcome Outcome, string Detail) JudgeMatchedNodes(IReadOnlyList<KustoRow> rows)
+    public static (Outcome Outcome, string Detail) JudgeMatchedNodes(IReadOnlyList<KustoRow> silver, IReadOnlyList<KustoRow> gold)
+    {
+        const string others = "coat Bronze  2 at 0/1, fall Bronze  1 at 1/0", lamp = "lamp Bronze  1 at 0.6/0.8";
+        string matched = $"{MatchedAs(silver)}; {MatchedAs(gold)}";
+        return matched == $"button Silver button+knob 0 at 1/0, {others}, {lamp}; {others}, fob Gold button+knob behind button 0 at 1/0, {lamp}"
+            ? (Outcome.Answered, "a Silver node matched in place of the two words it was made from, a Gold one in place of both by what its Silver was called, and each other word as often as it was said, but for the saying judged no thing")
+            : (Outcome.Failed, $"the nodes matched wrong: {matched}");
+    }
+
+    private static string MatchedAs(IReadOnlyList<KustoRow> rows)
     {
         var nodes = new NodeRecall.Matches(PretendAsked, rows.Select(row => new JsonObject { [NodeRecall.PathColumn] = row.Text(NodeRecall.PathColumn) }).ToList()).Nodes;
-        string matched = string.Join(", ", nodes.OrderBy(node => node.Node, StringComparer.Ordinal).Select(node => $"{node.Node} {node.Tier} {string.Join("+", node.Behind.Order(StringComparer.Ordinal))} {node.Said} at {string.Join("/", node.Scores)}"));
-        return matched == "button Silver button+knob 0 at 1/0, coat Bronze  2 at 0/1, fall Bronze  1 at 1/0, lamp Bronze  1 at 0.6/0.8"
-            ? (Outcome.Answered, "a Silver node matched in place of the two words it was made from, and each other word as often as it was said, but for the saying judged no thing")
-            : (Outcome.Failed, $"the nodes matched wrong: {matched}");
+        return string.Join(", ", nodes.OrderBy(node => node.Node, StringComparer.Ordinal).Select(node => $"{node.Node} {node.Tier} {string.Join("+", node.Behind.Order(StringComparer.Ordinal))}"
+            + $"{string.Concat(node.Silver.Select(silver => $" behind {silver.Word}"))} {node.Said} at {string.Join("/", node.Scores)}"));
     }
 
     // Made-up items in place of the queue, each named for what was done to it on December 3, so a real cluster says which of them is a change.

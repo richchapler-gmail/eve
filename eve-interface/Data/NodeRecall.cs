@@ -73,9 +73,6 @@ public static class NodeRecall
     // Read from Chunks, since a turn with none leads to no memory, and a prompt kept before its answer has chunks and no row in Transcripts.
     private static string OwnTurns(string userId) => $"{EveTables.Chunks} | where UserId == {KustoText.Quote(userId)} | distinct TranscriptId";
 
-    // A saying of theirs a better node was made from, by the id that node keeps of it.
-    private static string Saying => $"strcat(TranscriptId, \"|{TranscriptLanes.UserAuthor}|\", Words)";
-
     // Such an id among a better node's keys, where a chunk's names the summary's side instead.
     private static string IsSaying => $"Key contains_cs \"|{TranscriptLanes.UserAuthor}|\"";
 
@@ -91,7 +88,12 @@ public static class NodeRecall
             $"let OwnTurns = materialize({OwnTurns(userId)});",
             $"let BronzeNodes = materialize({EveTables.Nodes} | where TranscriptId in (OwnTurns){NodeJudging.StandingWords}",
             $"{InOneTurn});",
-            $"let BetterNodes = materialize(union {Current(EveTables.GoldNodes, "GoldNodeId", 0, userId)}, {Current(EveTables.SilverNodes, "SilverNodeId", 1, userId)});",
+            $"let GoldNow = materialize({EveTables.GoldNodes} | where UserId == {KustoText.Quote(userId)} | summarize arg_max(Made, IsCurrent, Words, BronzeNodeIds, SilverNodeIds) by GoldNodeId | where IsCurrent);",
+            // A Silver node a Gold one holds is that Gold's own: it goes by the Gold's name, in Home, and brings it the word it was said by, in Behind. Gold holds all its Silver does, since nothing is added to a kept Silver node.
+            "let BetterNodes = materialize(union (GoldNow | project Tier = 0, Home = Words, Behind = \"\", Words, BronzeNodeIds),",
+            $"  ({EveTables.SilverNodes} | where UserId == {KustoText.Quote(userId)} | summarize arg_max(Made, IsCurrent, Words, BronzeNodeIds) by SilverNodeId | where IsCurrent",
+            "  | lookup kind=leftouter (GoldNow | mv-expand SilverNodeId = SilverNodeIds to typeof(string) | summarize Held = take_any(Words) by SilverNodeId) on SilverNodeId",
+            "  | project Tier = iff(isempty(Held), 1, 0), Home = iff(isempty(Held), Words, Held), Behind = iff(isempty(Held), \"\", Words), Words, BronzeNodeIds));",
             "let NodeWords = materialize(union (BronzeNodes | distinct Words), (BetterNodes | distinct Words) | distinct Words);",
             $"let Near = materialize({EveTables.EntityVectors} | where Entity in (NodeWords)",
             $"| project Entity, {string.Join(", ", Numbers(asked).Select(at => $"W{at} = round(coalesce(series_cosine_similarity(Embedding, WordVector{at}), 0.0), 4)"))}",
@@ -101,49 +103,63 @@ public static class NodeRecall
     // The nodes close enough to a word, a row for each tier a node stands in, with how close it is to every word. It is a read of its own, before the memories':
     // Data Explorer plans a kept name again wherever it is used, and every word's whole vector was planned with it. platform-a-kept-name-is-still-unfolded-wherever-it-is-used
     public static string MatchedQuery(Asked asked, string userId)
-        => string.Join("\n",
+    {
+        string close = $"({string.Join(" or ", Numbers(asked).Select(at => $"W{at} >= {Bar(asked)}"))})";
+        return string.Join("\n",
             [
                 .. NodeLets(asked, userId),
-                $"Near | where {string.Join(" or ", Numbers(asked).Select(at => $"W{at} >= {Bar(asked)}"))}",
-                "| join kind=inner (union (BronzeNodes | extend NodeTier = 2, BronzeNodeIds = dynamic([\"\"])), (BetterNodes | project Words, NodeTier = Tier, BronzeNodeIds)) on $left.Entity == $right.Words",
+                // Each node with the sayings it stands on, in one read since the closeness is worked out again wherever it is named. What eve said is keyed by her side, which no better node is made from.
+                $"union (BronzeNodes | project Words, Home = Words, NodeTier = 2, Behind = \"\", Keys = pack_array(strcat(TranscriptId, iff(Theirs, \"|{TranscriptLanes.UserAuthor}|\", \"|{TranscriptLanes.EveAuthor}|\"), Words))),",
+                "  (BetterNodes | project Words, Home, NodeTier = Tier, Behind, Keys = BronzeNodeIds)",
+                $"| lookup kind=leftouter Near on $left.Words == $right.Entity | where NodeTier < 2 or {close} | mv-expand Key = Keys to typeof(string)",
+                // A better node is as close as the closest word it goes by, its Silver's among them, so one renamed is still found by what it was called.
+                $"| summarize {string.Join(", ", Numbers(asked).Select(at => $"W{at} = max(W{at})"))}, Sayings = make_set(strcat(Behind, \"|\", Key)) by Words = Home, NodeTier | where {close}",
+                "| mv-expand Each = Sayings to typeof(string) | parse Each with Behind \"|\" Key",
                 // A better node has a row for each saying behind it and a Bronze one a row for each saying, so sorted by the saying a taken one stands right under what took it.
                 // Once a better node matches, those are left to it. decision-recall-uses-only-what-the-recall-rule-set-shows
-                $"| mv-expand Key = BronzeNodeIds to typeof(string) | extend Key = iff(NodeTier == 2 and Theirs, {Saying}, Key)",
-                "| sort by Key asc, NodeTier asc | where not(NodeTier == 2 and Theirs and Key == prev(Key))",
-                // Each better node with the Bronze words it was made from, and each Bronze one with how often it was said with no better node made of it.
-                $"| summarize Said = countif(NodeTier == 2), Behind = make_set_if(tostring(split(Key, \"|\")[2]), NodeTier < 2) by Words, NodeTier, {Scores(asked)}",
+                "| sort by Key asc, NodeTier asc | where not(NodeTier == 2 and Key == prev(Key))",
+                // Each better node with the words it was made from, a Silver node's before the Bronze one's, and each Bronze one with how often it was said with no better node made of it.
+                $"| summarize Said = countif(NodeTier == 2), Behind = make_set_if(strcat(Behind, \"|\", tostring(split(Key, \"|\")[2])), NodeTier < 2) by Words, NodeTier, {Scores(asked)}",
                 $"| project {PathColumn} = pack_array(\"node\", Words, NodeTier, Said, Behind, {Scores(asked)})",
             ]);
+    }
 
     // The nodes a prompt's words matched, as that read gave them.
     public sealed record Matches(Asked Asked, IReadOnlyList<JsonObject> Rows)
     {
-        public IReadOnlyList<(string Node, string Tier, IReadOnlyList<double> Scores, int Said, IReadOnlyList<string> Behind)> Nodes { get; } =
-            Rows.Select(row => All(row[PathColumn])).Where(line => line.Count > 0 && line[0]!.ToString() == "node")
-                .Select(node => (node[1]!.ToString(), NodeRecall.Tier(node[2]?.ToString()), (IReadOnlyList<double>)node.Skip(5).Select(Score).ToList(), (int)Score(node[3]), (IReadOnlyList<string>)All(node[4]).Select(word => word!.ToString()).ToList())).ToList();
+        public IReadOnlyList<(string Node, string Tier, IReadOnlyList<double> Scores, int Said, IReadOnlyList<string> Behind, IReadOnlyList<PathSilver> Silver)> Nodes { get; } =
+            Rows.Select(row => All(row[PathColumn])).Where(line => line.Count > 0 && line[0]!.ToString() == "node").Select(node =>
+            {
+                var behind = All(node[4]).Select(pair => pair!.ToString().Split('|', 2)).Select(pair => (Silver: pair.Length == 2 ? pair[0] : string.Empty, Bronze: pair[^1])).ToList();
+                return (node[1]!.ToString(), NodeRecall.Tier(node[2]?.ToString()), (IReadOnlyList<double>)node.Skip(5).Select(Score).ToList(), (int)Score(node[3]), (IReadOnlyList<string>)behind.Select(each => each.Bronze).Distinct(StringComparer.Ordinal).ToList(),
+                    (IReadOnlyList<PathSilver>)behind.Where(each => each.Silver.Length > 0).GroupBy(each => each.Silver, StringComparer.Ordinal).Select(same => new PathSilver(same.Key, same.Select(each => each.Bronze).ToList())).ToList());
+            }).ToList();
 
-        // Each matched node once, whatever tiers it stands in, with whether each child's own words are close to it.
-        public IReadOnlyList<(string Node, IReadOnlyList<bool> Children)> Names
-            => Nodes.GroupBy(node => node.Node, StringComparer.Ordinal)
-                .Select(same => (same.Key, (IReadOnlyList<bool>)Asked.Children.Select(words => words.Any(word => same.First().Scores[word] >= Asked.Bar)).ToList())).ToList();
+        // Each matched node once in its tier, with whether each child's own words are close to it.
+        public IReadOnlyList<(string Node, int Rank, IReadOnlyList<bool> Children)> Names
+            => Nodes.Select(node => (node.Node, Rank(node.Tier), (IReadOnlyList<bool>)Asked.Children.Select(words => words.Any(word => node.Scores[word] >= Asked.Bar)).ToList())).ToList();
     }
+
+    private static int Rank(string tier) => tier switch { ChunkTiers.Gold => 0, ChunkTiers.Silver => 1, _ => 2 };
 
     // Before any memory is read: where each matched node leads, and which children it leads there for.
     public static string[] LedLets(Matches matches, string userId)
     {
         var names = matches.Names;
-        string named = string.Join(", ", names.Select(name => KustoText.Quote(name.Node)));
+        string named = string.Join(", ", names.Select(name => name.Node).Distinct(StringComparer.Ordinal).Select(KustoText.Quote));
+        // One word can be matched in one tier and not in another, where only a better node's other name was close.
+        string tiered = string.Join(", ", names.Select(name => KustoText.Quote($"{name.Rank.ToString(CultureInfo.InvariantCulture)}|{name.Node}")));
         bool children = matches.Asked.Children.Count > 0;
         return
         [
-            .. children ? [$"let Matched = datatable(Words: string{string.Concat(matches.Asked.Children.Select((_, child) => $", C{child + 1}: long"))})[{string.Join(", ", names.Select(name => $"{KustoText.Quote(name.Node)}{string.Concat(name.Children.Select(close => close ? ", 1" : ", 0"))}"))}];"] : (string[])[],
+            .. children ? [$"let Matched = datatable(Words: string, NodeTier: int{string.Concat(matches.Asked.Children.Select((_, child) => $", C{child + 1}: long"))})[{string.Join(", ", names.Select(name => $"{KustoText.Quote(name.Node)}, {name.Rank.ToString(CultureInfo.InvariantCulture)}{string.Concat(name.Children.Select(close => close ? ", 1" : ", 0"))}"))}];"] : (string[])[],
             // In one read: a better node's row for each chunk it leads to, and one for each saying it was made from, which cancels the Bronze row of that saying.
             $"let {LedNodes} = materialize(union ({EveTables.Nodes} | where NodeId in ({named}) and TranscriptId in (({OwnTurns(userId)})){ExcludedWordsTable.LeaveOut("NodeId")}",
             $"  | project Words = NodeId, NodeTier = 2, TranscriptId, {TheirSide}, Key = \"\", Taken = false),",
             $"  (union {Current(EveTables.GoldNodes, "GoldNodeId", 0, userId, $" and Words in ({named})")}, {Current(EveTables.SilverNodes, "SilverNodeId", 1, userId, $" and Words in ({named})")}",
             "  | mv-expand Key = array_concat(ChunkIds, BronzeNodeIds) to typeof(string)",
             $"  | project Words = iff({IsSaying}, tostring(split(Key, \"|\")[2]), Words), NodeTier = iff({IsSaying}, 2, Tier), TranscriptId = tostring(split(Key, \"|\")[0]), Theirs = {IsSaying}, Key = iff({IsSaying}, \"\", Key), Taken = {IsSaying})",
-            $"  | summarize Takes = countif(Taken) by Words, NodeTier, TranscriptId, Theirs, Key | where Takes == 0{(children ? " | join kind=inner Matched on Words" : string.Empty)});",
+            $"  | summarize Takes = countif(Taken) by Words, NodeTier, TranscriptId, Theirs, Key | where Takes == 0 and strcat(NodeTier, \"|\", Words) in ({tiered}){(children ? " | join kind=inner Matched on Words, NodeTier" : string.Empty)});",
         ];
     }
 
@@ -228,7 +244,7 @@ public static class NodeRecall
                 Evidence = All(each.Memory.Row["Evidence"]).Select(key => key!.ToString()).ToArray(),
                 TurnIds = each.Memory.Tier == 2 ? [] : each.Turns.Select(id => id!.ToString()).ToArray(),
             }).Where(chunk => chunk.Chunk.Length > 0).ToArray();
-        return (kept, spreads, new RecallPath(PathWords(matches), PathPulls(pulled)));
+        return (kept, spreads, new RecallPath(PathWords(matches), PathPulls(pulled, matches)));
     }
 
     // The mean and deviation are of every score, before the low ones go. decision-recall-uses-only-what-the-recall-rule-set-shows
@@ -239,10 +255,17 @@ public static class NodeRecall
     }
 
     // Each matched node's memories, the closest few with a count of all; each is scored by the child it is closest to.
-    private static List<PathPull> PathPulls(IReadOnlyList<PulledMemory> pulled)
-        => pulled.SelectMany(memory => All(memory.Row["Nodes"]).Select(node => (Node: node!.ToString(), Memory: memory))).GroupBy(each => each.Node, StringComparer.Ordinal)
+    private static List<PathPull> PathPulls(IReadOnlyList<PulledMemory> pulled, Matches matches)
+        => pulled.SelectMany(memory => Leading(All(memory.Row["Nodes"]).Select(node => node!.ToString()).ToList(), matches).Select(node => (Node: node, Memory: memory))).GroupBy(each => each.Node, StringComparer.Ordinal)
             .OrderBy(node => node.Key[2..], StringComparer.Ordinal).ThenBy(node => node.Key, StringComparer.Ordinal)
             .Select(node => new PathPull(node.Key[2..], Tier(node.Key[..1]), node.OrderByDescending(each => each.Memory.Closest).Take(RecallPath.MostChunksKept).Select(each => each.Memory.Shown).ToList(), node.Count())).ToList();
+
+    // The nodes a memory is shown under: a Silver word that stands behind a Gold which led to it too is that Gold's.
+    private static IEnumerable<string> Leading(IReadOnlyList<string> nodes, Matches matches)
+    {
+        var behind = matches.Nodes.Where(node => node.Tier == ChunkTiers.Gold && nodes.Contains($"0|{node.Node}", StringComparer.Ordinal)).SelectMany(node => node.Silver).Select(silver => $"1|{silver.Word}").ToHashSet(StringComparer.Ordinal);
+        return nodes.Where(node => !behind.Contains(node));
+    }
 
     private static double Score(JsonNode? value) => double.Parse(value!.ToString(), CultureInfo.InvariantCulture);
 
@@ -253,14 +276,15 @@ public static class NodeRecall
     // The nodes each word matched, closest first.
     private static List<PathWord> PathWords(Matches matches)
         => matches.Asked.Words.Select((word, index) => new PathWord(word.Word, matches.Nodes.Where(node => node.Scores[index] >= matches.Asked.Bar).OrderByDescending(node => node.Scores[index])
-            .Select(node => new PathNode(node.Node, node.Tier, node.Scores[index], node.Said, node.Behind)).ToList())).ToList();
+            .Select(node => new PathNode(node.Node, node.Tier, node.Scores[index], node.Said, node.Behind, node.Silver)).ToList())).ToList();
 
     // Each word's nearest nodes, Gold first on a tie, with how many nodes stand at each line.
     public static string NearestQuery(Asked asked, string userId)
         => string.Join("\n",
             [
                 .. NodeLets(asked, userId),
-                "let AllNodes = materialize(union (BronzeNodes | distinct Words | extend Tier = 2), (BetterNodes | distinct Words, Tier) | join kind=inner Near on $left.Words == $right.Entity);",
+                "let AllNodes = materialize(union (BronzeNodes | distinct Words | extend Home = Words, Tier = 2), (BetterNodes | distinct Words, Home, Tier) | join kind=inner Near on $left.Words == $right.Entity",
+                $"| summarize {string.Join(", ", Numbers(asked).Select(at => $"W{at} = max(W{at})"))} by Words = Home, Tier);",
                 "union",
                 string.Join(",\n", Numbers(asked).Select(at =>
                     $"  (AllNodes | project Word = {at}, Node = Words, Tier, Score = W{at} | order by Score desc, Tier asc | take {MostShown.ToString(CultureInfo.InvariantCulture)}),\n"

@@ -11,6 +11,15 @@ What that may change: a memory holds fewer words than the turn it came from, so 
 Diagram check: User Prompt says spelling corrected and Match Nodes reads nodes alone; both are as drawn, and the drawing names no table.
 Substrate: Azure unchanged; Data Explorer unchanged, one read fewer on each prompt; code about 5 lines more; tests 1 case more, and the one that allowed three reads now allows none.
 
+### 2027-01-01 · Build 1.2027.101.734 · Memory: Gold Takes Silver
+
+Queue item q-64f17080c0. Table, chunks, nodes and bronze were each matched twice for one prompt, once as Gold and once as the Silver that Gold was made from. Where Gold holds a Silver node, the Gold alone is matched now, and is as close as the closest word it goes by, its Silver's among them: a Gold named otherwise is found by what it was called before. Silver no Gold holds is matched as it was.
+On Prompt-Response a matched Gold is drawn with its Silver crossed out behind it, and each Silver with its Bronze crossed out behind that, one line joining the three. A turn kept before this is drawn as it was.
+A memory led to by a Gold is no longer hung on its Silver's word as well, so what each node pulled is counted once. Every memory pulled before is still pulled: Gold holds every saying and chunk of its Silver, and nothing is added to a Silver node once it is kept, so there is nothing more behind one to follow.
+A node is now led from in the tier it was matched in, since one word can be close as Gold and not as Bronze.
+Not here: the crossed-out Silver on the Recall Rule Set, which is eve's to draw.
+Diagram check: Match Nodes says 1st Gold, 2nd Silver, 3rd Bronze and no Bronze with a Silver made from it; the code now does the same for a Silver with a Gold made from it, which the drawing does not say yet. Pull Associated is as drawn.
+Substrate: Azure unchanged; Data Explorer unchanged, the read that matches nodes 84 steps once unfolded where its limit was 75, and the memories' read as it was; code about 60 lines more; tests 1 more and four widened, and the try asks a real cluster to match a Gold node by its Silver's word.
 ### 2027-01-01 · Build 1.2027.101.720 · Interface: Prompts To Review
 
 Queue item q-fecb5e6d47. Settings, Prompts opens on a first tab, To Review, with a count: every prompt whose newest version the owner has not looked at, newest first, whatever its tier. Each opens to what came and went since the version looked at last, and then its whole words. Copy gives a prompt's words and, marked, what eve's code sends beneath them; Copy All gives every prompt on the tab under its name, with its tier, its version and what it does. Looked At takes one off until it is changed again, and the tab goes when none is left.
