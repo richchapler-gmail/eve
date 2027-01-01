@@ -251,7 +251,7 @@ public sealed class PurgeMemoryTests
         return (purge, sent, queries);
     }
 
-    // Transcripts and Graph for one user read their turns, delete those turns' rows table by table with Transcripts last, then the nouns no one else
+    // Transcripts and Graph for one user read their turns and the prompts kept before any answer, delete those turns' rows table by table with the two that say whose they are last, then the nouns no one else
     // said, then the texts kept for speed that no turn's nouns hold any more, by hash.
     [Fact]
     public async Task AUsersTranscriptsAndGraphPurgeDeletesTheirTurnsWithTranscriptsLastAndThenTheirNouns()
@@ -273,13 +273,13 @@ public sealed class PurgeMemoryTests
                 ".delete table GoldChunks records <| GoldChunks | where array_length(set_intersect(TranscriptIds, dynamic([\"turn-1\", \"turn-2\"]))) > 0",
                 ".delete table GoldComparisons records <| GoldComparisons | where array_length(set_intersect(TranscriptIds, dynamic([\"turn-1\", \"turn-2\"]))) > 0",
                 ".delete table PromptSteps records <| PromptSteps | where array_length(set_intersect(TranscriptIds, dynamic([\"turn-1\", \"turn-2\"]))) > 0",
-                ".delete table PackedPrompts records <| PackedPrompts | where UserId == \"ash\"",
                 ".delete table Nodes records <| Nodes | where TranscriptId in (\"turn-1\", \"turn-2\")",
                 ".delete table NodeVerdicts records <| NodeVerdicts | where TranscriptId in (\"turn-1\", \"turn-2\")",
                 ".delete table SilverNodes records <| SilverNodes | where array_length(set_intersect(TranscriptIds, dynamic([\"turn-1\", \"turn-2\"]))) > 0",
                 ".delete table GoldNodes records <| GoldNodes | where array_length(set_intersect(TranscriptIds, dynamic([\"turn-1\", \"turn-2\"]))) > 0",
                 ".delete table Edges records <| Edges | where TranscriptId in (\"turn-1\", \"turn-2\")",
                 ".delete table TranscriptEntities records <| TranscriptEntities | where TranscriptId in (\"turn-1\", \"turn-2\")",
+                ".delete table PackedPrompts records <| PackedPrompts | where UserId == \"ash\"",
                 ".delete table Transcripts records <| Transcripts | where TranscriptId in (\"turn-1\", \"turn-2\")",
                 ".delete materialized-view NodeFirstAndLastSeen records <| NodeFirstAndLastSeen | where Id in (\"dog\")",
                 ".delete table EventHubRecords records <| EventHubRecords | where tostring(Record.RecordKind) == 'entityvector'",
@@ -408,14 +408,14 @@ public sealed class PurgeMemoryTests
 
         await purge.PurgeAsync(maas.Purge.PurgeWhose.UsersStartingWith("tr-1a2b"), CancellationToken.None);
 
-        Assert.Equal("Transcripts | where iff(isempty(UserId), tostring(Payload.UserId), UserId) startswith \"tr-1a2b\" | summarize by Id = TranscriptId", Assert.Single(queries));
+        Assert.Equal("union (Transcripts | where iff(isempty(UserId), tostring(Payload.UserId), UserId) startswith \"tr-1a2b\" | project TranscriptId), (PackedPrompts | where UserId startswith \"tr-1a2b\" and isnotempty(TranscriptId) | project TranscriptId) | summarize by Id = TranscriptId", Assert.Single(queries));
         Assert.All(sent, command => Assert.StartsWith(".delete table", command));
     }
 
     // A user id is quoted, so one with a quote in it cannot end the literal.
     [Fact]
     public void AUsersTurnsAreFoundByTheirQuotedId()
-        => Assert.Equal("Transcripts | where (UserId == \"o'brien\" or (isempty(UserId) and tostring(Payload.UserId) == \"o'brien\")) | summarize by Id = TranscriptId",
+        => Assert.Equal("union (Transcripts | where (UserId == \"o'brien\" or (isempty(UserId) and tostring(Payload.UserId) == \"o'brien\")) | project TranscriptId), (PackedPrompts | where UserId == \"o'brien\" and isnotempty(TranscriptId) | project TranscriptId) | summarize by Id = TranscriptId",
             maas.Purge.PurgeRecordedData.UserTurnsQuery("o'brien"));
 
     // A function app built without a way to read transcripts says so rather than purging everyone instead.

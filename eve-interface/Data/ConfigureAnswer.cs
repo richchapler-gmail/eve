@@ -75,6 +75,7 @@ public static class ConfigureAnswer
         RecallRankSetting.SilverFollowsBronze.LiveQuery, RecallRankSetting.ThroughNodes.LiveQuery, RecallRankSetting.NodeScore.LiveQuery,
         RecallRankSetting.GoldOnSchedule.LiveQuery, RecallRankSetting.GoldNodesOnSchedule.LiveQuery,
         RecallRankSetting.DroppedLeftOut.LiveQuery, RecallRankSetting.RefusedLeftOut.LiveQuery,
+        RecallRankSetting.PromptKept.LiveQuery,
     ];
 
     public static IReadOnlyList<Setting> Settings(IReadOnlyList<IReadOnlyList<KustoRow>> live)
@@ -110,6 +111,8 @@ public static class ConfigureAnswer
                 "On, a Bronze line behind a memory Silver dropped, such as a joke, isn't brought back or drawn on the graph. Nothing is deleted. Off, it is.") with { Control = Switch },
             Padding(RefusedKey, "Leave Out What Silver Refused", RecallRankSetting.RefusedLeftOut, RecallRankSetting.RefusedLeftOut.Read(live[11]),
                 "On, a Bronze line behind a memory Silver still refused after writing it again isn't brought back or drawn on the graph. Nothing is deleted. Off, it is.") with { Control = Switch },
+            Padding(PromptKeptKey, "Prompt Kept At Once", RecallRankSetting.PromptKept, RecallRankSetting.PromptKept.Read(live[12]),
+                "On, what you say starts becoming a memory as you say it, and is kept even if no answer comes. Off, it waits for the answer.") with { Control = Switch },
         ];
     }
 
@@ -118,6 +121,7 @@ public static class ConfigureAnswer
     public const string GoldNodesKey = "goldNodesOnSchedule";
     public const string DroppedKey = "leaveOutDropped";
     public const string RefusedKey = "leaveOutRefused";
+    public const string PromptKeptKey = "promptKeptAtOnce";
 
     // Turned on by a press on the page alone, as each spends by itself from then on.
     public static IReadOnlyList<string> OnlyFromThePage { get; } = [GoldKey, GoldNodesKey];
@@ -165,6 +169,7 @@ public static class ConfigureAnswer
                 GoldNodesKey => Rank(RecallRankSetting.GoldNodesOnSchedule, typed),
                 DroppedKey => Rank(RecallRankSetting.DroppedLeftOut, typed),
                 RefusedKey => Rank(RecallRankSetting.RefusedLeftOut, typed),
+                PromptKeptKey => Rank(RecallRankSetting.PromptKept, typed),
                 _ => null,
             };
             if (problem is not null)

@@ -449,6 +449,7 @@ public static class TestInstanceUse
     private static readonly NodeRecall.Asked PretendAsked = NodeRecall.Asked.Of([new PromptWord("button", "noun", new JsonArray(1.0, 0.0), string.Empty), new PromptWord("coat", "noun", new JsonArray(0.0, 1.0), string.Empty)], 0.7);
 
     public static string MatchedNodesQuery { get; } = PretendGraph + """
+        let Chunks = datatable(UserId:string, TranscriptId:string)['u1', 't1', 'u1', 't2', 'u2', 't3'];
         let EntityVectors = datatable(Entity:string, Embedding:dynamic)['button', dynamic([1, 0]), 'knob', dynamic([1, 0]), 'light', dynamic([1, 0]), 'coat', dynamic([0, 1]), 'jacket', dynamic([0, 1]), 'lamp', dynamic([0.6, 0.8]), 'fall', dynamic([1, 0])];
 
         """ + NodeRecall.MatchedQuery(PretendAsked, "u1");
@@ -569,7 +570,31 @@ public static class TestInstanceUse
         => $"{ChunkRechunking.CurrentRows} | where UserId == {KustoText.Quote(UserId)} and Rechunked >= {KustoText.Time(since)} and Subject == '' | project Chunk, BronzeKeys, TranscriptIds | order by Chunk asc";
 
     // Silver Follows Bronze on the copy, turned on for the one turn that tries it and off again, since a turn followed is not left for the learning run.
-    public static Call FollowBronze(bool on) => new(ConfigureAnswer.SetEnrichSettingsFunctionName, new JsonObject { ["silverFollowsBronze"] = on ? 1 : 0, ["goldOnSchedule"] = on ? 1 : 0, ["goldNodesOnSchedule"] = on ? 1 : 0 }, SignedInFrom(OwnerPress.FromPage));
+    public static Call FollowBronze(bool on) => new(ConfigureAnswer.SetEnrichSettingsFunctionName, new JsonObject { ["silverFollowsBronze"] = on ? 1 : 0, ["goldOnSchedule"] = on ? 1 : 0, ["goldNodesOnSchedule"] = on ? 1 : 0, [ConfigureAnswer.PromptKeptKey] = on ? 1 : 0 }, SignedInFrom(OwnerPress.FromPage));
+
+    // The words of that turn said before they are answered, as a chat says them, and what was kept of them: its chunks and its nouns by whose they are, and how many numbers its chunks carry.
+    public static Call SayFirst() => new("enrich_prompt", new JsonObject { ["userId"] = UserId, ["channel"] = CostChannels.Automated, ["prompt"] = Joke().Body["prompt"]!.DeepClone() });
+
+    public static string KeptFirstQuery(DateTimeOffset since) => string.Join("\n",
+        $"let Kept = toscalar({EveTables.PackedPrompts} | where UserId == {KustoText.Quote(UserId)} and Created >= {KustoText.Time(since)} and isnotempty(TranscriptId) | top 1 by Created desc | project TranscriptId);",
+        $"union ({EveTables.Transcripts} | where TranscriptId == Kept | summarize Held = count() by What = 'turns'),",
+        $"  ({EveTables.Chunks} | where TranscriptId == Kept | summarize Held = count() by What = strcat('chunks ', Author)),",
+        $"  ({EveTables.Chunks} | where TranscriptId == Kept | summarize Held = count_distinct(Write) by What = 'writings'),",
+        $"  ({EveTables.Nodes} | where TranscriptId == Kept | summarize Held = count_distinct(NodeId) by What = strcat('nodes ', Author)),",
+        // A noun found both as it was said and as the turn landed would stand twice.
+        $"  ({EveTables.TranscriptEntities} | where TranscriptId == Kept | summarize Times = count() by Author, Entity, Kind | summarize Held = max(Times) by What = strcat('times ', Author))");
+
+    // Null while it is still to land. Before the answer there is the person's side and no turn; after it one turn, both sides and one writing, each noun once.
+    public static (Outcome Outcome, string Detail)? JudgeKeptFirst(IReadOnlyList<KustoRow> rows, bool answered)
+    {
+        int Held(string what) => rows.Where(row => row.Text("What") == what).Select(row => row.Int("Held")).FirstOrDefault();
+        string told = string.Join(", ", rows.Select(row => $"{row.Text("What")} {row.Int("Held")}").Order(StringComparer.Ordinal));
+        bool person = Held($"chunks {TranscriptLanes.UserSummaryAuthor}") > 0 && Held($"nodes {TranscriptLanes.UserAuthor}") > 0 && Held($"times {TranscriptLanes.UserAuthor}") > 0;
+        if (!answered)
+            return !person ? null : Held("turns") == 0 ? (Outcome.Answered, $"what was said was kept before its answer: {told}") : (Outcome.Failed, $"a prompt not answered yet has a turn: {told}");
+        return !person || Held("turns") == 0 || Held($"chunks {TranscriptLanes.EveSummaryAuthor}") == 0 || Held($"nodes {TranscriptLanes.EveAuthor}") == 0 ? null
+            : Held("turns") == 1 && Held("writings") == 1 && Held($"times {TranscriptLanes.UserAuthor}") == 1 ? (Outcome.Answered, $"its answer joined it: {told}") : (Outcome.Failed, $"a prompt and its answer are not one turn: {told}");
+    }
 
     // What the clock kept since: the look backs, and each Gold node by its name.
     public static string ClockedQuery(DateTimeOffset since)
@@ -702,7 +727,7 @@ public static class TestInstanceUse
     }
 
     // What follow_bronze runs, by file.
-    private static readonly string[] FollowingFiles = ["BronzeSteps.cs", "SilverFunctions.cs", "SilverTools.cs", "SilverMaking.cs", "NodeTools.cs", "NodeMaking.cs", "NodeJudging.cs", "TurnClaims.cs", "TurnsSaid.cs", "KeptList.cs", "PromptSteps.cs", "BoxTimes.cs", "TurnAverages.cs"];
+    private static readonly string[] FollowingFiles = ["BronzeSteps.cs", "SilverFunctions.cs", "SilverTools.cs", "SilverMaking.cs", "NodeTools.cs", "NodeMaking.cs", "NodeJudging.cs", "TurnClaims.cs", "TurnsSaid.cs", "PromptsKept.cs", "TranscribeEntryPoints.cs", "KeptList.cs", "PromptSteps.cs", "BoxTimes.cs", "TurnAverages.cs"];
 
     // Made-up memories again: of those written since the clock was given Gold to make, only the ones in no Gold, not looked back from since, or once in vain while a Gold wanted two, and not let go, one that has failed behind the rest.
     public static string PretendDueQuery => PretendMemories + GoldMaking.DueQuery("u1", new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero), new GoldMaking.Failed(["s3"], ["s5"], []));

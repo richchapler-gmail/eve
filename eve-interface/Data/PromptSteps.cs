@@ -60,9 +60,9 @@ public static class PromptSteps
     public sealed record Row(string UserId, IReadOnlyList<string> TranscriptIds, DateTime Made, int Step, string Tier, string Prompt, int Place, int? Version, string Outcome, string MemoryId, string About,
         string Before, string After, string Kind, string Why, IReadOnlyList<string> BronzeKeys, IReadOnlyList<Word> Words, DateTime? AskedAt, int? Milliseconds);
 
-    // One making's steps, numbered from 1 in the order they ran.
-    public static IReadOnlyList<Row> Rows(string userId, IReadOnlyList<Step> steps, DateTime made)
-        => steps.Select((step, at) => new Row(userId, step.TranscriptIds, made, at + 1, step.Tier, step.Prompt, step.Place, step.Version, step.Outcome, step.MemoryId, step.About,
+    // One making's steps, numbered in the order they ran, from 1 or after those of it already sent.
+    public static IReadOnlyList<Row> Rows(string userId, IReadOnlyList<Step> steps, DateTime made, int after = 0)
+        => steps.Select((step, at) => new Row(userId, step.TranscriptIds, made, after + at + 1, step.Tier, step.Prompt, step.Place, step.Version, step.Outcome, step.MemoryId, step.About,
             step.Before, step.After, step.Kind, step.Why, step.BronzeKeys, step.Words, step.Asked?.AskedAt, step.Asked?.Milliseconds)).ToList();
 
     // A step of the prompt at work on a talk's memories.

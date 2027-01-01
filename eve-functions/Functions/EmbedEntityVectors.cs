@@ -59,7 +59,8 @@ public sealed class EmbedEntityVectors
         return RunAsync(turnIds, userId, wait, cancellationToken);
     }
 
-    public async Task<JsonObject> RunAsync(IReadOnlyCollection<string>? turnIds, string? userId, TimeSpan wait, CancellationToken cancellationToken)
+    // An author named waits for that side of the turns to land.
+    public async Task<JsonObject> RunAsync(IReadOnlyCollection<string>? turnIds, string? userId, TimeSpan wait, CancellationToken cancellationToken, string author = "")
     {
         var clock = Stopwatch.StartNew();
         long landedMs = 0;
@@ -67,10 +68,10 @@ public sealed class EmbedEntityVectors
         {
             if (turnIds is { Count: > 0 } && wait > TimeSpan.Zero)
             {
-                bool landed = await WaitForLandedAsync(turnIds, wait < LongestWait ? wait : LongestWait, cancellationToken).ConfigureAwait(false);
+                bool landed = await WaitForLandedAsync(turnIds, wait < LongestWait ? wait : LongestWait, author, cancellationToken).ConfigureAwait(false);
                 landedMs = clock.ElapsedMilliseconds;
                 // A turn in Transcripts with no rows in TranscriptEntities said no noun or place, which is nothing to embed rather than a failure.
-                if (!landed && !await AllTranscribedAsync(turnIds, cancellationToken).ConfigureAwait(false))
+                if (!landed && !await AllTranscribedAsync(turnIds, author, cancellationToken).ConfigureAwait(false))
                     return Failed("land", $"{turnIds.Count} turn(s) were not in Transcripts after {wait.TotalSeconds:0} s, so their nouns and places could not be embedded", clock);
             }
 
@@ -138,18 +139,18 @@ public sealed class EmbedEntityVectors
         }
     }
 
-    private async Task<bool> AllTranscribedAsync(IReadOnlyCollection<string> turnIds, CancellationToken cancellationToken)
+    private async Task<bool> AllTranscribedAsync(IReadOnlyCollection<string> turnIds, string author, CancellationToken cancellationToken)
     {
-        var rows = await _query(TranscriptEntities.TranscribedQuery(turnIds), cancellationToken).ConfigureAwait(false);
+        var rows = await _query(TranscriptEntities.TranscribedQuery(turnIds, author), cancellationToken).ConfigureAwait(false);
         return rows.Count > 0 && JsonKinds.TryReadInteger(rows[0]["Landed"], out long landed) && landed >= turnIds.Distinct(StringComparer.Ordinal).Count();
     }
 
-    private async Task<bool> WaitForLandedAsync(IReadOnlyCollection<string> turnIds, TimeSpan wait, CancellationToken cancellationToken)
+    private async Task<bool> WaitForLandedAsync(IReadOnlyCollection<string> turnIds, TimeSpan wait, string author, CancellationToken cancellationToken)
     {
         int wanted = turnIds.Distinct(StringComparer.Ordinal).Count();
         for (var waited = TimeSpan.Zero; ; waited += LandedPoll)
         {
-            var rows = await _query(TranscriptEntities.LandedQuery(turnIds), cancellationToken).ConfigureAwait(false);
+            var rows = await _query(TranscriptEntities.LandedQuery(turnIds, author), cancellationToken).ConfigureAwait(false);
             if (rows.Count > 0 && JsonKinds.TryReadInteger(rows[0]["Landed"], out long landed) && landed >= wanted)
                 return true;
             if (waited + LandedPoll > wait)

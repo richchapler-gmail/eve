@@ -2845,8 +2845,8 @@ public sealed class ServiceTests
         Assert.Equal(["ItemId"], Ids("QueueItems"));
         Assert.Empty(Ids("ExcludedWords"));
         Assert.Equal(["TranscriptId"], Ids("Chunks"));
-        // The person a row belongs to is no turn, so the tables that say only that, or nothing, are the ones named as out of an erase's reach.
-        Assert.Empty(Ids("PackedPrompts"));
+        // Most packed prompts name no turn, so that table is named as out of an erase's reach beside the one that never does.
+        Assert.Equal(["TranscriptId"], Ids("PackedPrompts"));
         Assert.Equal(["EntityVectors", "PackedPrompts"], maas.DeployFromGitHub.LoadBackupCopy.TablesNoEraseIsKnownIn);
         // A memory made from turns goes when any turn behind it was erased.
         Assert.Contains("TranscriptIds", Ids("SilverChunks"));

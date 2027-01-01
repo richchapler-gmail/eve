@@ -119,7 +119,7 @@ public sealed class DeployDataExplorerTable : IDeployStep
                 return view.Showing([.. evidence]);
         }
 
-        if (table.UpdatePolicy is { } policy)
+        foreach (var policy in table.UpdatePolicies)
         {
             var declared = table.Commands.Single(command => command.Command.StartsWith(".create-or-alter function", StringComparison.Ordinal)
                 && DataExplorerTables.FunctionNameOf(command.Command) == policy.Function);

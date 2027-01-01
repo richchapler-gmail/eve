@@ -81,6 +81,11 @@ public static class Chunks
         => $"{source} | join kind=inner ({source} | summarize LastWritten = max(Written), LastWrite = max(Write) by TranscriptId) on TranscriptId"
             + $" | where iff(coalesce(LastWrite, 0) > 0, Write == LastWrite, isnull(LastWritten) or Written >= LastWritten - {LatestWriteWindow})";
 
+    // One side of one writing of a turn, each place once.
+    public static string WritingQuery(string userId, string transcriptId, string author, long write)
+        => $"{EveTables.Chunks} | where UserId == {KustoText.Quote(userId)} and TranscriptId == {KustoText.Quote(transcriptId)} and Author == {KustoText.Quote(author)} and Write == {write.ToString(System.Globalization.CultureInfo.InvariantCulture)}"
+            + " | summarize take_any(Chunk, Kind, Created) by Position | order by Position asc";
+
     // A page's list of one speaker's chunks as Data Explorer packs it, in their place order; anything unreadable reads as none.
     public static IReadOnlyList<ChunkShown> Read(string? json)
     {

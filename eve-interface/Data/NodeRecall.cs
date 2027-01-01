@@ -70,7 +70,8 @@ public static class NodeRecall
     private static string Current(string table, string id, int tier, string userId, string named = "")
         => $"({table} | where UserId == {KustoText.Quote(userId)} | summarize arg_max(Made, IsCurrent, Words, ChunkIds, BronzeNodeIds) by {id} | where IsCurrent{named} | project Tier = {tier}, Words, ChunkIds, BronzeNodeIds)";
 
-    private static string OwnTurns(string userId) => $"{EveTables.Transcripts} | where {TranscriptUser.Is(KustoText.Quote(userId))} | distinct TranscriptId";
+    // Read from Chunks, since a turn with none leads to no memory, and a prompt kept before its answer has chunks and no row in Transcripts.
+    private static string OwnTurns(string userId) => $"{EveTables.Chunks} | where UserId == {KustoText.Quote(userId)} | distinct TranscriptId";
 
     // A saying of theirs a better node was made from, by the id that node keeps of it.
     private static string Saying => $"strcat(TranscriptId, \"|{TranscriptLanes.UserAuthor}|\", Words)";

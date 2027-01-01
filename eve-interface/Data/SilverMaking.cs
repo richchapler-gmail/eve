@@ -243,7 +243,9 @@ public static class SilverMaking
         "let AtMark = Marks | where Through == Since | mv-expand TranscriptId = TranscriptIds to typeof(string) | distinct TranscriptId;",
         $"let Unread = materialize({EveTables.Chunks} | where UserId == {KustoText.Quote(userId)} and Created > Since - {LookBack} and isnotempty(Chunk) and {ChunkKinds.Meant("Kind")} and not({Chunks.TalksToItself("Chunk")})",
         "  | extend Written = ingestion_time() | summarize Written = min(Written), Said = min(Created) by TranscriptId",
-        $"  | where Written >= Since and Written < ago({Settled}) and TranscriptId !in (AtMark) and TranscriptId !in (Alone));");
+        $"  | where Written >= Since and Written < ago({Settled}) and TranscriptId !in (AtMark) and TranscriptId !in (Alone)",
+        // A prompt kept before its answer is half a turn, and one marked as read would turn its answer away.
+        $"    and TranscriptId in (({Mine(userId)} | project TranscriptId)));");
 
     // The next of them to read, first landed first, each beside how many wait in all.
     public static string UnreadQuery(string userId) => string.Join("\n", Unread(userId),

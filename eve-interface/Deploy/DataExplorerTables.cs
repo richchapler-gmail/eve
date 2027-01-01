@@ -34,7 +34,13 @@ public sealed record DataExplorerTableDefinition(
     IReadOnlyList<string> Columns,
     IReadOnlyList<(string Description, string Command)> Commands,
     IReadOnlyList<string> Requires,
-    (string Source, string Function)? UpdatePolicy);
+    (string Source, string Function)? UpdatePolicy)
+{
+    // A second table this one is fed from, beside the first.
+    public (string Source, string Function)? AlsoFedFrom { get; init; }
+
+    public IReadOnlyList<(string Source, string Function)> UpdatePolicies => new[] { UpdatePolicy, AlsoFedFrom }.OfType<(string Source, string Function)>().ToList();
+}
 
 public sealed record DataExplorerFunctionDefinition(
     string Name,
@@ -58,6 +64,9 @@ public static class DataExplorerTables
     // A landed turn's entities are found in Data Explorer from what the hub delivered; their vectors are made by the function app's
     // embed_entity_vectors and only routed here. decision-every-embedding-is-made-in-the-function-app
     public const string TranscriptEntitiesFunction = "find_transcript_entities";
+    // The same for a prompt kept before its answer, whose words stand in PackedPrompts until the turn has a row.
+    public const string PromptEntitiesFunction = "find_prompt_entities";
+    public const string PromptNodesFunction = EveTables.PromptNodesFunction;
     public const string EntityVectorsFunction = "route_entity_vectors";
     public const string PackedPromptsFunction = "route_packed_prompts";
     public const string ChunksFunction = "route_chunks";
@@ -155,7 +164,7 @@ public static class DataExplorerTables
             var commands = seededBy is null
                 ? script.Where(entry => entry.Owner == name || partners.Contains(entry.Owner)).Select(entry => (Describe(entry.Command), entry.Command)).ToList()
                 : script.Where(entry => entry.Owner == name && entry.Command.StartsWith($".create-merge table {name} ", StringComparison.Ordinal)).Select(entry => (Describe(entry.Command), entry.Command)).ToList();
-            (string, string)? policy = null;
+            (string, string)? policy = null, also = null;
 
             if (RoutedTables.TryGetValue(name, out var route))
             {
@@ -166,8 +175,9 @@ public static class DataExplorerTables
             else if (name == EveTables.TranscriptEntities)
             {
                 commands.Add(PolicyFunction(TranscriptEntitiesFunction, "Each new turn's nouns and places as it said them, a row each, found once a turn.", TranscriptEntitiesFromTranscriptsBody()));
-                commands.Add(UpdatePolicyCommand(EveTables.TranscriptEntities, EveTables.Transcripts, TranscriptEntitiesFunction));
-                policy = (EveTables.Transcripts, TranscriptEntitiesFunction);
+                commands.Add(PolicyFunction(PromptEntitiesFunction, "The same of each prompt kept before its answer.", PromptEntitiesBody()));
+                commands.Add(UpdatePolicyCommand(EveTables.TranscriptEntities, (EveTables.Transcripts, TranscriptEntitiesFunction), (EveTables.PackedPrompts, PromptEntitiesFunction)));
+                (policy, also) = ((EveTables.Transcripts, TranscriptEntitiesFunction), (EveTables.PackedPrompts, PromptEntitiesFunction));
             }
             else if (name == EveTables.Prompts)
             {
@@ -177,8 +187,9 @@ public static class DataExplorerTables
             else if (name == EveTables.Nodes)
             {
                 commands.Add(PolicyFunction(NodesFunction, "The nouns of every new Exchange.", NodesBody()));
-                commands.Add(UpdatePolicyCommand(EveTables.Nodes, EveTables.Transcripts, NodesFunction));
-                policy = (EveTables.Transcripts, NodesFunction);
+                commands.Add(PolicyFunction(PromptNodesFunction, "The nouns of every prompt kept before its answer.", PromptNodesBody()));
+                commands.Add(UpdatePolicyCommand(EveTables.Nodes, (EveTables.Transcripts, NodesFunction), (EveTables.PackedPrompts, PromptNodesFunction)));
+                (policy, also) = ((EveTables.Transcripts, NodesFunction), (EveTables.PackedPrompts, PromptNodesFunction));
             }
             else if (name == EveTables.Edges)
             {
@@ -188,7 +199,7 @@ public static class DataExplorerTables
             }
 
             var definition = Table(name, DataExplorerTableKind.Script, GraphSchemaScript.DeclaredTableColumns(name), commands, policy);
-            tables.Add(definition with { Requires = seededBy is null ? definition.Requires.Where(required => !partners.Contains(required)).ToArray() : [.. definition.Requires, seededBy] });
+            tables.Add(definition with { AlsoFedFrom = also, Requires = seededBy is null ? definition.Requires.Where(required => !partners.Contains(required)).ToArray() : [.. definition.Requires, seededBy] });
         }
 
         tables.Add(Table(EveTables.LexiconTreebank, DataExplorerTableKind.TreebankWords, Split(WordListPublication.ExpectedWordSchema), [], null));
@@ -353,13 +364,24 @@ public static class DataExplorerTables
             + "}";
     }
 
-    // A new turn's nouns and places, found by the rules Nodes is written by, a turn already found finding nothing.
+    // A turn whose prompt's words were taken from PackedPrompts as it was said, so its own row gives eve's side alone.
+    private const string PromptNotTaken = "not(coalesce(tobool(Payload.PromptKept), false))";
+
+    // The prompts kept before their answers, as the texts nouns and places are found in.
+    private static readonly string PromptTexts = $"let Texts = {EveTables.PackedPrompts} | where isnotempty(TranscriptId) | project TranscriptId, Author = \"{TranscriptLanes.UserAuthor}\", Text = Prompt;\n";
+
+    // A new turn's nouns and places, found by the rules Nodes is written by, a side already found finding nothing.
     public static string TranscriptEntitiesFromTranscriptsBody()
+        => EntitiesBody($"let Texts = union ({EveTables.Transcripts} | where {PromptNotTaken} | project TranscriptId, Author = \"{TranscriptLanes.UserAuthor}\", Text = Prompt), ({EveTables.Transcripts} | project TranscriptId, Author = \"{TranscriptLanes.EveAuthor}\", Text = Response);\n");
+
+    public static string PromptEntitiesBody() => EntitiesBody(PromptTexts);
+
+    private static string EntitiesBody(string texts)
         => "{\n"
-            + $"let Texts = union ({EveTables.Transcripts} | project TranscriptId, Author = \"{TranscriptLanes.UserAuthor}\", Text = Prompt), ({EveTables.Transcripts} | project TranscriptId, Author = \"{TranscriptLanes.EveAuthor}\", Text = Response);\n"
+            + texts
             + EntitiesFound()
             + "Found\n"
-            + $"| where TranscriptId !in (({EveTables.TranscriptEntities} | where TranscriptId in ((Texts | distinct TranscriptId)) | distinct TranscriptId))\n"
+            + $"| join kind=leftanti ({EveTables.TranscriptEntities} | where TranscriptId in ((Texts | distinct TranscriptId)) | distinct TranscriptId, Author) on TranscriptId, Author\n"
             + "| project TranscriptId, Author, Entity, Kind, Created = now()\n"
             + "}";
 
@@ -481,7 +503,14 @@ public static class DataExplorerTables
     // it by, as "European" is Europe; a word that is both is a node by each, and readers count a node's turns, so it is not weighed twice.
     public static string NodesBody()
     {
-        return "{\n" + ExchangeTexts + "\n" + NounsAndPlacesNamed()
+        return NodesOf(ReplaceExactly(ExchangeTexts, "(Exchanges | project TranscriptId, Author = \"" + TranscriptLanes.UserAuthor + "\"", $"(Exchanges | where {PromptNotTaken} | project TranscriptId, Author = \"{TranscriptLanes.UserAuthor}\"", 1) + "\n");
+    }
+
+    public static string PromptNodesBody() => NodesOf(PromptTexts);
+
+    private static string NodesOf(string texts)
+    {
+        return "{\n" + texts + NounsAndPlacesNamed()
             + "union (NounsNamed | project NodeId = Noun, TranscriptId, Author),\n"
             + "    (PlacesNamed | project NodeId = tolower(Location), TranscriptId, Author | distinct NodeId, TranscriptId, Author)\n"
             + "| project NodeId, TranscriptId, Created = now(), Author\n}";
@@ -577,9 +606,11 @@ public static class DataExplorerTables
     private static (string, string) PolicyFunction(string name, string docstring, string body)
         => ($"declaring {name}", $".create-or-alter function with (folder = \"ingestion\", docstring = \"{docstring}\", skipvalidation = true) {name}() {body}");
 
-    private static (string, string) UpdatePolicyCommand(string table, string source, string function)
-        => ($"feeding {table} from {source} through {function}",
-            $".alter table {table} policy update @'[{{\"IsEnabled\": true, \"Source\": \"{source}\", \"Query\": \"{function}()\", \"IsTransactional\": false, \"PropagateIngestionProperties\": false}}]'");
+    private static (string, string) UpdatePolicyCommand(string table, string source, string function) => UpdatePolicyCommand(table, (source, function));
+
+    private static (string, string) UpdatePolicyCommand(string table, params (string Source, string Function)[] fedFrom)
+        => ($"feeding {table} from {string.Join(" and ", fedFrom.Select(each => $"{each.Source} through {each.Function}"))}",
+            $".alter table {table} policy update @'[{string.Join(", ", fedFrom.Select(each => $"{{\"IsEnabled\": true, \"Source\": \"{each.Source}\", \"Query\": \"{each.Function}()\", \"IsTransactional\": false, \"PropagateIngestionProperties\": false}}"))}]'");
 
     // ---- reading what the database holds -----------------------------------------------------------
 
