@@ -13,6 +13,8 @@ public sealed record ChunkQuestion(string Instruction, string Prompt);
 public static class ChunkQuestions
 {
     public const string Eve = "Eve";
+    // Enough of her own last answer to name what "she" or "it" was; shown 600, she kept its lines again as if said now, and shown none she lost the names.
+    public const int MostOwnWordsBefore = 200;
 
     // A turn as it is asked about: who said it, what they typed and attached, the answer, and the exchanges just before it.
     public sealed record Turn(string Person, string Said, string Response, IReadOnlyList<ChunkRechunking.PriorTurn> Before)
@@ -21,7 +23,7 @@ public static class ChunkQuestions
         public string Instruction { get; init; } = TurnSummary.Instruction;
 
         // How much of her own earlier answers eve's side is shown. The person's side always sees them whole, since his yes is to what she said.
-        public int OwnWordsBefore { get; init; } = ChunkRechunking.MostCharactersPerTurn;
+        public int OwnWordsBefore { get; init; } = MostOwnWordsBefore;
     }
 
     // What the person said, a piece at a time; none when it says nothing worth a model call.

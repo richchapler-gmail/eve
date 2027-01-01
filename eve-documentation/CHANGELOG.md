@@ -19,6 +19,15 @@ Found with it: the Chunks page and its counts kept the tail of an older making w
 ⚠️ Big change, a column on a table. To back it out, revert the rest and leave the column, which nothing else reads.
 Diagram check: Bronze Chunk and Pull Associated keep their names and what they do; the drawing names no column of Chunks, and is unchanged.
 Substrate: Azure unchanged; Data Explorer one column more on Chunks; code about 15 lines more; tests 1 more and three widened, and the try's made-up turn has an answer that lands five hours after its prompt and a line written over.
+
+### 2027-01-01 · Build 1.2027.101.502 · Memory: Her Words Kept Once
+
+Queue item q-d7bc679315, its second step. When Bronze cuts eve's answer into memories it is shown the turn before, only to tell what "she" or "it" was. It was shown 600 characters of her own last answer, and kept lines of that answer a second time, as if just said. It is shown 200 now (ChunkQuestions.MostOwnWordsBefore). The person's side still sees all it did, since a "yes" may be to her last words.
+Measured on ten real turns before it was built: at 600, about twelve such lines on one turn, in five runs of five; at 200, none on that turn in three runs, and the names held; with none of it shown, a name was lost in three runs of three. Nine turns it was not tuned on lost nothing that could be found.
+compare_chunking_models falls back to the same 200, so what it says a live turn is shown stays true, and it may still be asked for up to 600.
+Not here: two turns whose leak is on the person's side, which this can't reach. One more line in Real-Time Chunk mends most of that, and its words are the owner's to approve.
+Diagram check: Bronze Chunk says "padding: 1 prior turn", and it still reads one; the drawing is unchanged.
+Substrate: Azure unchanged; Data Explorer unchanged; code 2 lines more; tests 2 cases more, one theory widened.
 ### 2027-01-01 · Build 1.2027.101.443 · Memory: Quality Cop, Drawn
 
 Queue item q-a344e6f88c. What Silver turns down, Bronze stops remembering, and now it can be seen. A drawing called Quality Cop opens beside Silver's rules, from the i on Silver Chunk and on Silver Node and from both Creation tabs: a joke, one for the moment, one worth nothing, a guess, one with a fact missing and a word that was no thing, each turned down with why; then one refused and written again right, and one a kept memory stands on, which both stay.
