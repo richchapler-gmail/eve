@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2027-01-01 · Build 1.2027.101.1215 · Memory: Silver Reads Prompt's Names
+### 2027-01-01 · Build 1.2027.101.1306 · Memory: Silver Reads Prompt's Names
 
 Queue item q-9c598e00ef, step 3, the fourth of five changes. What the Bronze Node prompt names in a turn can be read now, and it is off. A new switch under Settings, Packing, Bronze Nodes From The Prompt, has Silver, recall, the graph and the lists made from it go by those names for each side of a turn the prompt has read, and by the dictionaries' words for every other. Off, every query is sent as it was, but for one more setting read with recall's others.
 Where nodes are read from is one rule, BronzeRows, which everyone who reads Nodes or Edges asks. A side's highest writing counts, a side where the prompt found nothing has no words at all, and what was denied is drawn as it was said, so "not owns" is never "owns".
