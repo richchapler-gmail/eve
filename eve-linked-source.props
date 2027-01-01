@@ -606,6 +606,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\NodeJudging.cs" Link="Graph\NodeJudging.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\NodeTiers.cs" Link="Graph\NodeTiers.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\NodeTypeTable.cs" Link="Graph\NodeTypeTable.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\BronzeNodeMaking.cs" Link="Graph\BronzeNodeMaking.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\KnownNodeTypes.cs" Link="Graph\KnownNodeTypes.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\NodeMaking.cs" Link="Graph\NodeMaking.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PromptSteps.cs" Link="Graph\PromptSteps.cs" />
@@ -785,6 +786,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\SilverTools.cs" Link="Functions\Functions\SilverTools.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\GoldTools.cs" Link="Functions\Functions\GoldTools.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\TurnClaims.cs" Link="Functions\Functions\TurnClaims.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\MakeBronzeNodes.cs" Link="Functions\Functions\MakeBronzeNodes.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\PromptsKept.cs" Link="Functions\Functions\PromptsKept.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\TurnsSaid.cs" Link="Functions\Functions\TurnsSaid.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\KeptList.cs" Link="Functions\Functions\KeptList.cs" />

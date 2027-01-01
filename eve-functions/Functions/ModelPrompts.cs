@@ -63,7 +63,7 @@ public static class ModelPrompts
                 ["changeable"] = each.Kept is not null, ["tried"] = each.Kept is { InUse: true, Tier.Tried: true }, ["inUse"] = each.Kept?.InUse,
                 ["tier"] = each.Kept?.Tier.Name, ["tierDoes"] = each.Kept?.Tier.Does, ["position"] = each.Kept?.Position, ["reads"] = each.Kept is null ? null : each.Prompt.Reads, ["ownSize"] = each.Kept?.Size,
                 // Whether it can be moved, turned off or joined by another, and whether it may name a size of its own, as set_prompt would answer.
-                ["movable"] = each.Kept?.Tier.Iterated == true, ["sized"] = each.Kept?.Tier.Sized == true,
+                ["movable"] = each.Kept?.Tier.Iterated == true, ["switched"] = each.Kept?.Tier.Switched == true, ["sized"] = each.Kept?.Tier.Sized == true,
                 ["saved"] = NewestOf(each.Kept) is { } version ? PromptTable.Json(version) : null,
                 ["review"] = lookedAt is not null && NewestOf(each.Kept) is { } newest ? PromptTable.Review(each.Kept!, newest, PromptsLookedAt.Of(lookedAt, newest.PromptId)) : string.Empty,
             }).ToArray()),

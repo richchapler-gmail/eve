@@ -382,6 +382,55 @@ public sealed class TranscribeFunctionTests
         Assert.Equal(told, sent.Any(record => record.ToJsonString().Contains("too large for one send", StringComparison.Ordinal)));
     }
 
+    // While Bronze Node is in use a turn's things are named beside its memories, in rows of one writing with what the prompt did, and while it is off nobody is asked. A side that can't be read keeps nothing,
+    // so the dictionary's words stand for it, and the turn and its memories are kept all the same.
+    [Theory]
+    [InlineData("on", 1, "User biscuit animal,User alex person", "User alex owns biscuit", "INFO", "the person's side alone")]
+    [InlineData("both", 2, "User biscuit animal,User alex person,Eve -1", "User alex owns biscuit", "INFO", "eve's side too, and nothing in it, which is one row")]
+    [InlineData("off", 0, "", "", "", "no such prompt in use")]
+    [InlineData("refused", 1, "", "", "WARN", "a model that did not answer")]
+    [InlineData("history", 0, "", "", "", "a benchmark's turn")]
+    public async Task A_turns_things_are_named_while_the_prompt_is_in_use(string how, int asks, string nodes, string edges, string level, string equivalenceClass)
+    {
+        var sent = new List<JsonNode>();
+        var batches = new List<int>();
+        int asked = 0;
+        var kusto = new RoutedKustoScript().Reply(_ => true, 200, RoutedKustoScript.Frames(["Name"], [["Alex"]]));
+        var credential = new ScopeEchoCredential();
+        var prompt = maas.Data.ThingPrompts.BronzeNode with { Version = 2, Place = 10 };
+        var named = new MakeBronzeNodes(_ => Task.FromResult<IReadOnlyList<maas.Data.ModelPrompt>>(how == "off" ? [] : [prompt]), _ => Task.FromResult(how == "both"), _ => Task.FromResult(maas.Data.KnownNodeTypes.BuiltWith), _ => "a-model",
+            (sending, _, text, _) =>
+            {
+                Interlocked.Increment(ref asked);
+                Assert.Equal(prompt.Words, sending.Sent);
+                return Task.FromResult(how == "refused" ? (string.Empty, "the model refused") : text.Contains("Speaking: Eve", StringComparison.Ordinal) ? ("NONE", string.Empty)
+                    : ("fact: node | Biscuit | animal\nfact: node | Alex | person\nfact: edge | Alex | owns | Biscuit\nfact: edge | Alex | is | proud", string.Empty));
+            });
+        var entryPoints = new TranscribeEntryPoints(new NonRetryingKustoClient(new HttpClient(kusto), credential, KustoUri, "evededb"), credential, new HttpClient(new FunctionHttpScript()),
+            new FunctionSettings(KustoUri, "evededb", "https://evekv.vault.azure.net/", "eve-anthropic-key", "eveevhns.servicebus.windows.net", "records", "Functions.Invoke"),
+            (bytes, _) => { lock (sent) sent.Add(JsonNode.Parse(bytes)!); return Task.CompletedTask; }, new ScriptedFoundry(_ => [0.5, 0.5, 0.5]).Embed(credential),
+            summarize: (_, _, _, _) => Task.FromResult(("fact: Alex's parrot turned nine", string.Empty)),
+            sendWhole: (records, _) => { lock (sent) { batches.Add(records.Count); sent.AddRange(records.Select(bytes => JsonNode.Parse(bytes)!)); } return Task.FromResult(true); }, bronzeNodes: named);
+        var turn = new JsonObject { ["TurnId"] = "t-1", ["UserId"] = "u1", ["UserDisplayName"] = how == "history" ? maas.Data.AutomatedPersona.UserDisplayName : "Alex Lee", ["Prompt"] = "My parrot Biscuit turned nine today.", ["Response"] = "Happy birthday to Biscuit." };
+
+        var answer = await entryPoints.EmbedTurnAsync(new JsonObject { ["turn"] = turn }, "claude", CancellationToken.None);
+
+        List<JsonNode> Rows(string kind) => sent.Where(record => record["RecordKind"]!.GetValue<string>() == kind).ToList();
+        string Text(JsonNode row, string name) => row[name]!.ToString();
+        var things = Rows(maas.Data.SendEvent.BronzeNodeKind);
+        Assert.True(answer["ok"]!.GetValue<bool>() && Rows(maas.Data.SendEvent.ChunkKind).Count == 2, $"{equivalenceClass}: {answer}");
+        Assert.Equal((asks, nodes, edges, equivalenceClass), (asked, string.Join(",", things.Select(row => Text(row, "Author") + (row["Position"]!.GetValue<int>() < 0 ? " -1" : $" {Text(row, "NodeId")} {Text(row, "TypeId")}"))),
+            string.Join(",", Rows(maas.Data.SendEvent.BronzeEdgeKind).Select(row => $"{Text(row, "Author")} {Text(row, "SourceId")} {Text(row, "Type")} {Text(row, "TargetId")}")), equivalenceClass));
+        Assert.All(things, row => Assert.Equal(("u1", "t-1", "a-model", Text(things[0], "Write")), (Text(row, "UserId"), Text(row, "TranscriptId"), Text(row, "Model"), Text(row, "Write"))));
+        var steps = Rows(maas.Data.SendEvent.PromptStepKind).Where(row => Text(row, "Tier") == "Bronze Node").ToList();
+        Assert.Equal(asks, steps.Count);
+        Assert.Equal(asks > 0 ? [things.Count + Rows(maas.Data.SendEvent.BronzeEdgeKind).Count + steps.Count] : Array.Empty<int>(), batches);
+        var line = Rows(maas.Data.SendEvent.LogKind).SingleOrDefault(row => Text(row, "Message").StartsWith("Named ", StringComparison.Ordinal));
+        Assert.Equal(level, line is null ? "" : Text(line, "Level"));
+        if (how == "on")
+            Assert.Matches(@"^Named 2 things and 1 joins in \d+ ms, 1 joins dropped, 1 things in no memory, prompts Bronze Node 2$", Text(line!, "Message"));
+    }
+
     private static (TranscribeEntryPoints EntryPoints, PromptsKept Prompts, List<JsonNode> Sent, Func<int> Asks, List<int> Whole) KeepingHost(string how)
     {
         var whole = new List<int>();

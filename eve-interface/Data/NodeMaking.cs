@@ -159,7 +159,7 @@ public static class NodeMaking
                 + " | project UserId, TranscriptId, Position, Chunk, Write, Written = ingestion_time()")
             + " | summarize arg_max(Written, Chunk) by TranscriptId, Position | project TranscriptId, Position, Chunk | order by TranscriptId asc, Position asc";
 
-    // The chunks of the word's own turn that say it, by the key a chunk goes by everywhere.
+    // The chunks of the word's own turn that say it, by the key a chunk goes by everywhere. A dictionary's word is always one that was said; once the prompt's names are read, BronzeNodeMaking.ChunksOf is the rule.
     public static IReadOnlyList<string> ChunkIds(IReadOnlyList<KustoRow> chunks, string transcriptId, string word)
         => chunks.Where(row => row.Text("TranscriptId") == transcriptId && NodeJudging.Saying(row.Text("Chunk") ?? string.Empty, word).Length > 0)
             .Select(ChunkId).ToList();

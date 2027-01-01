@@ -27,6 +27,7 @@ public static class JobModels
     // What a prompt runs on that is no choice of the page's: Silver, its nodes and Gold run Small, and each evaluation names what answers.
     public static ModelJob WholeSilver { get; } = new("wholeSilver", "Whole Silver", "Makes whole Silver memories of what was said, every quarter hour.");
     public static ModelJob WholeGold { get; } = new("wholeGold", "Whole Gold", "Joins the memories that say the same thing into one, for a few named by hand.");
+    public static ModelJob BronzeNodes { get; } = new("bronzeNodes", "Bronze Nodes", "Names the things in what was said and how they join, once it is answered.");
     public static ModelJob SilverNodes { get; } = new("silverNodes", "Silver Nodes", "Takes out the words that name no thing and puts together the forms of one, for a few turns at a time.");
     public static ModelJob Judge { get; } = new("modelJudge", "Judge", "Grades each evaluation's answers. " + JudgeSays);
 
@@ -57,7 +58,7 @@ public static class JobModels
             .GroupBy(row => row.Text("Id")!, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => new Choice(catalog.SizeOf(group.First().Text("Text"))!, group.First().Time("Timestamp"), group.First().Text("Source") ?? string.Empty), StringComparer.Ordinal);
 
-    private static bool HeldSmall(ModelJob job) => job == WholeSilver || job == WholeGold || job == SilverNodes;
+    private static bool HeldSmall(ModelJob job) => job == WholeSilver || job == WholeGold || job == BronzeNodes || job == SilverNodes;
 
     // The exact model a job runs: Small for one held there, the one behind its chosen size, or the one Deploy All set while none is chosen. A judge runs the model its size's family holds judges to, so a newer one never slips in under old scores.
     public static string ModelFor(ModelJob job, IReadOnlyDictionary<string, Choice> choices, ModelCatalog catalog, Func<ModelJob, string> deployed)

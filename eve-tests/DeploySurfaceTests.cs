@@ -882,6 +882,23 @@ public class DeploySurfaceTests
         Assert.All([TestInstanceUse.FollowedLinesQuery(DateTimeOffset.UnixEpoch), TestInstanceUse.FollowedStepsQuery(DateTimeOffset.UnixEpoch), TestInstanceUse.FollowedNodesQuery(DateTimeOffset.UnixEpoch)], query => Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(query)));
     }
 
+    // What the Bronze Node prompt named on a copy is read from its tables, and a row with an empty column, a side that isn't read or a join to nothing fails the try.
+    [Theory]
+    [InlineData("step,,Added,3,,,900;node,User,biscuit,animal,,m,5;node,User,pretend person,person,,m,5;edge,User,pretend person,fact owns,biscuit,m,5", TestInstanceUse.Outcome.Answered)] // two things and a join
+    [InlineData("step,,Added,3,,,900", null)] // its rows still to land
+    [InlineData("node,User,biscuit,animal,,m,5", null)] // its step still to land
+    [InlineData("step,,Unread,0,,,900", TestInstanceUse.Outcome.Failed)] // no reply that could be read
+    [InlineData("step,,Added,1,,,900;node,User,biscuit,,,m,5", TestInstanceUse.Outcome.Failed)] // a thing with no type
+    [InlineData("step,,Added,1,,,900;node,Eve,biscuit,animal,,m,5", TestInstanceUse.Outcome.Failed)] // her side, which is off
+    [InlineData("step,,Added,1,,,900;node,User,biscuit,animal,,m,5;edge,User,biscuit,fact chewed,perch,m,5", TestInstanceUse.Outcome.Failed)] // a join to no node
+    public void ATryReadsWhatTheBronzeNodePromptNamed(string rows, TestInstanceUse.Outcome? expected)
+    {
+        var read = maas.Data.KustoTable.Read(RoutedKustoScript.Frames(["What", "Author", "Source", "Verb", "Target", "Model", "Write"], rows.Split(';').Select(row => row.Split(',').Select((cell, at) => at == 6 ? (System.Text.Json.Nodes.JsonNode?)long.Parse(cell) : cell).ToArray()).ToArray()));
+
+        Assert.Equal(expected, TestInstanceUse.JudgeNamed(read)?.Outcome);
+        Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(TestInstanceUse.NamedQuery(DateTimeOffset.UnixEpoch)));
+    }
+
     // A change that called true memories misread passed its try, since the copy had nothing left to read: a run that read nothing proves nothing.
     [Theory]
     [InlineData(0, TestInstanceUse.Outcome.Failed)]   // nothing new had been said to it

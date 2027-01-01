@@ -29,6 +29,11 @@ public sealed class RecallRankSetting
         "silverFollowsBronze", "Silver following Bronze", 0.0, 0.0, 1.0,
         "One makes a turn's Silver as soon as its Bronze lands, its memories by the Silver Chunk prompts in use and its nodes by Silver Node's two; zero makes none.", HeuristicStages.Chunk, whole: true);
 
+    // Whether the Bronze Node prompt reads eve's side too; the person's alone names things better and costs half.
+    public static RecallRankSetting BronzeNodeReadsEve { get; } = new(
+        "bronzeNodeReadsEve", "Bronze Node reading eve", 0.0, 0.0, 1.0,
+        "One has the Bronze Node prompt, while it is in use, name the things in what eve answered as well as in what was said to her; zero leaves hers to the dictionary.", HeuristicStages.Chunk, whole: true);
+
     // Whether what is said is kept before it is answered: a row like the others, so turning it off is no deploy. decision-a-prompt-is-kept-the-moment-it-is-said
     public static RecallRankSetting PromptKept { get; } = new(
         "promptKeptAtOnce", "keeping a prompt at once", 0.0, 0.0, 1.0,

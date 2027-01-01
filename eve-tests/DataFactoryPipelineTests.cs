@@ -1423,6 +1423,14 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
 
         Assert.Equal(3, reads);
         Assert.Contains("the last ones read", Assert.Single(warned), StringComparison.Ordinal);
+
+        // Rows that were never read are never called the last ones read, however often it fails.
+        warned.Clear();
+        reader = new((_, _) => throw new InvalidOperationException("busy"), () => now, warned.Add);
+        await Recipe();
+        now += TimeSpan.FromMinutes(1);
+        await Recipe();
+        Assert.Equal(2, warned.Count(line => line.Contains("those eve was built with", StringComparison.Ordinal)));
     }
 
     // One number a reply gets wrong costs that word alone, which stands as a node of its own, and is said; only a reply that is not whole makes nothing.
@@ -2916,7 +2924,66 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
             Assert.Contains("nothing runs", PromptTable.Change(new() { ["inUse"] = true }, kept, saved, DateTimeOffset.UnixEpoch).Refusal, StringComparison.Ordinal);
             Assert.True(PromptTable.Change(new() { ["words"] = "Name less." }, kept, saved, DateTimeOffset.UnixEpoch).Version is { Off: true, Words: "Name less." });
         }
-        Assert.Equal(["Tin Node", "Bronze Node"], PromptTable.All.Where(kept => !kept.Tier.Runs && !kept.InUse).Select(kept => kept.Prompt.Name));
+        Assert.Equal(["Tin Node"], PromptTable.All.Where(kept => !kept.Tier.Runs && !kept.InUse).Select(kept => kept.Prompt.Name));
+    }
+
+    // A tier with one prompt of its own can have it turned on and off, and nothing else of it set; one whose steps the code names can't.
+    [Theory]
+    [InlineData("Bronze Node", """{"inUse":true}""", "on", "its switch")]
+    [InlineData("Bronze Node", """{"inUse":true,"position":20}""", "whether they are in use", "a place it doesn't have")]
+    [InlineData("Group Words", """{"inUse":false}""", "only their words and their names", "a step the code names")]
+    public void OnlyAPromptWithASwitchIsTurnedOn(string name, string body, string expected, string equivalenceClass)
+    {
+        var kept = PromptTable.Named(name, [])!;
+        var (version, refusal) = PromptTable.Change(System.Text.Json.Nodes.JsonNode.Parse(body)!.AsObject(), kept, [new(PromptTable.IdOf(kept.Prompt), 1, kept.Written, "deploy", "", kept.Prompt.Words) { Off = !kept.InUse }], DateTimeOffset.UnixEpoch);
+
+        Assert.True(version is null ? refusal!.Contains(expected, StringComparison.Ordinal) : expected == (version.Off ? "off" : "on") && PromptTable.InUse(kept.Tier, [version]).Count == 1, $"{equivalenceClass}: {refusal}");
+        Assert.Empty(PromptTable.InUse(PromptTable.BronzeNode, []));
+    }
+
+    // A Bronze Node reply is read a line at a time: each thing once, a join only between two things it gave, and what it leaves out said with why; one that can't be read at all is never kept as nothing found.
+    [Theory]
+    [InlineData("fact: node | Rex | animal\nfact: node | Cedar Hill | place\nfact: edge | Rex | lives in | Cedar Hill", "rex:animal, cedar hill:place / fact rex lives in cedar hill / ", "two things and a join")]
+    [InlineData("- fact: node | Rex | wizard\n* fact: node | rex | animal", "rex:other /  / ", "marks before a line, a type there isn't, and one thing named twice")]
+    [InlineData("fact: node | Rex | animal\nplan: edge | Alex | may sell | Rex", "rex:animal /  / Alex is no node it gave", "a join with one end")]
+    [InlineData("fact: node | Rex | animal\nfact: node | boat | object\nopinion: edge | rex | Not Likes | Boat\nopinion: edge | Rex | not likes | boat", "rex:animal, boat:object / opinion rex not likes boat / ", "one said not to be so, said twice in other letters")]
+    [InlineData("fact: node | Rex | animal\nmaybe: edge | Rex | is | Rex\nfact: node", "rex:animal /  / it could not be read, it could not be read", "a way of saying there isn't, and a line cut short")]
+    [InlineData("NONE", " /  / ", "nothing found")]
+    [InlineData("Here are the things you talked about.", "unread", "no line to read")]
+    [InlineData("", "unread", "no answer at all")]
+    public void ABronzeNodeReplyIsReadLineByLine(string reply, string expected, string equivalenceClass)
+    {
+        var read = BronzeNodeMaking.Read([reply], KnownNodeTypes.BuiltWith);
+
+        string said = read is null ? "unread" : string.Join(" / ", string.Join(", ", read.Nodes.Select(node => $"{node.NodeId}:{node.TypeId}")),
+            string.Join(", ", read.Edges.Select(edge => $"{edge.Kind} {edge.SourceId} {(edge.Denied ? "not " : "")}{edge.Type} {edge.TargetId}")), string.Join(", ", read.Replies[0].Where(word => word.Outcome == PromptSteps.Dropped).Select(word => word.Why)));
+        Assert.True(expected == said, $"{equivalenceClass}: {said}");
+    }
+
+    // A long side is asked in pieces, and a join may reach from one to a thing another gave; one piece unread loses the side, or half of it would look whole.
+    [Fact]
+    public void AJoinReachesAcrossThePiecesOfALongSide()
+    {
+        const string first = "fact: node | Rex | animal\nfact: edge | Rex | chewed | fence", second = "fact: node | fence | object";
+
+        Assert.Equal((1, 0), BronzeNodeMaking.Read([first, second], KnownNodeTypes.BuiltWith) is { } read ? (read.Edges.Count, read.JoinsDropped) : default);
+        Assert.Null(BronzeNodeMaking.Read([first, "I can't say."], KnownNodeTypes.BuiltWith));
+    }
+
+    // A node stands on the memories that say its name, or else on those that say the most of its words, since the prompt may name a thing in words nobody said.
+    [Theory]
+    [InlineData("picture", "0", "its name said")]
+    [InlineData("hand picture", "0", "in no memory by that name, and one says both words")]
+    [InlineData("glass hands", "0,2", "none says both, so each that says one, a plural as its singular")]
+    [InlineData("Alex's kids", "3", "the speaker's own name counts for nothing")]
+    [InlineData("Eve", "", "the one spoken to")]
+    [InlineData("red tin cup", "", "no word long enough to go by")]
+    [InlineData("Designing Oslo", "", "nothing of it in any memory")]
+    public void ANodeStandsOnTheMemoriesThatSayTheMostOfIt(string name, string expected, string equivalenceClass)
+    {
+        string[] chunks = ["Alex wants a picture of the hand", "Alex likes tea", "Alex broke a glass", "Alex's kid is nine"];
+
+        Assert.Equal((expected, equivalenceClass), (string.Join(",", BronzeNodeMaking.ChunksOf(name, chunks, "Alex Lee")), equivalenceClass));
     }
 
     // A step that never answered leaves the turns to the next run, nothing written and the mark where it stood; one memory's unreadable reply loses that memory alone, or it would hold back every turn after it.
