@@ -805,7 +805,7 @@ public sealed class GraphViewTests
         Assert.Equal(GraphKinds.You, GraphKinds.Of(person, GraphKinds.DrawnUnder(under.Length == 0 ? new Dictionary<string, string>() : new Dictionary<string, string> { ["alex"] = under }, read)!));
     }
 
-    // A word's icon is white on its tier's metal; the person's own and what a photo made stay as they were.
+    // A word's icon is its tier's pastel, ringed and marked in that metal's dark shade; the person's own and what a photo made stay as they were.
     [Theory]
     [InlineData(GraphKinds.Noun, true)]
     [InlineData(GraphKinds.Location, true)]
@@ -816,7 +816,7 @@ public sealed class GraphViewTests
     {
         var kind = GraphKinds.All.Single(each => each.Name == name);
 
-        Assert.All(TierMetals.All, metal => Assert.Equal(onMetal, kind.SvgOn(metal).Contains(metal.Colour, StringComparison.Ordinal) && kind.SvgOn(metal).Contains("fill='#ffffff'", StringComparison.Ordinal)));
+        Assert.All(TierMetals.All, metal => Assert.Equal(onMetal, kind.SvgOn(metal).Contains(metal.Colour, StringComparison.Ordinal) && kind.SvgOn(metal).Contains($"fill='{metal.Edge}'", StringComparison.Ordinal)));
         Assert.Equal(onMetal, kind.SvgOn(TierMetals.Gold) != kind.Svg);
     }
 

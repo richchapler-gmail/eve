@@ -288,7 +288,7 @@
 
     function readMetals(list) {
         var read = Object.create(null);
-        (list || []).forEach(function (metal) { read[metal.tier] = { color: metal.color, light: metal.light, dark: metal.dark }; });
+        (list || []).forEach(function (metal) { read[metal.tier] = { color: metal.color }; });
         return read;
     }
 
@@ -325,15 +325,9 @@
                 ctx.clip();
                 ctx.drawImage(image, 0, 0, 256, 256);
                 ctx.restore();
-                var metal = metals[tiers[id]], rim = "#FFFFFF";
-                if (metal) {
-                    rim = ctx.createLinearGradient(40, 20, 216, 236);
-                    rim.addColorStop(0, metal.light);
-                    rim.addColorStop(0.45, metal.color);
-                    rim.addColorStop(1, metal.dark);
-                }
+                var metal = metals[tiers[id]];
                 ctx.lineWidth = metal ? 16 : 10;
-                ctx.strokeStyle = rim;
+                ctx.strokeStyle = metal ? metal.color : "#FFFFFF";
                 ctx.stroke();
                 texture.needsUpdate = true;
                 material.visible = true;

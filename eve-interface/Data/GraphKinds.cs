@@ -16,12 +16,8 @@ public sealed record GraphKind(string Name, string Words, string Badge, string S
     // The plain one-colour icon the lists of work wear, on one quiet ground: decision-each-change-says-what-it-is-about
     public string Svg => Picture("<circle cx='24' cy='24' r='23' fill='#e8eef6'/>", "fill='#23446e'");
 
-    // White on the metal, with a thin edge of the metal's own dark, since white alone is lost on silver and gold.
-    public string SvgOn(TierMetal metal) => !OnMetal ? Svg : Picture(
-        "<defs><radialGradient id='metal' cx='.34' cy='.26' r='.82'>"
-        + $"<stop offset='0' stop-color='{metal.Light}'/><stop offset='.42' stop-color='{metal.Colour}'/><stop offset='1' stop-color='{metal.Dark}'/></radialGradient></defs>"
-        + "<circle cx='24' cy='24' r='23.5' fill='url(#metal)'/>",
-        $"fill='#ffffff' stroke='{metal.Dark}' stroke-width='1.3' stroke-linejoin='round' paint-order='stroke'");
+    // The metal's pastel, ringed and marked in its own dark shade, so the tiers are told apart on near black at their smallest.
+    public string SvgOn(TierMetal metal) => !OnMetal ? Svg : Picture($"<circle cx='24' cy='24' r='22.5' fill='{metal.Colour}' stroke='{metal.Edge}' stroke-width='3'/>", $"fill='{metal.Edge}'");
 
     private string Picture(string ground, string ink)
         => $"<svg xmlns='http://www.w3.org/2000/svg' width='128' height='128' viewBox='0 0 48 48'>{ground}<g {ink} transform='translate(12 12) scale(1.5)'>{Shapes}</g></svg>";
