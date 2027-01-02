@@ -950,18 +950,16 @@ public static class TestInstanceUse
     // The newest turn as the page draws it, whose averages are the only thing that runs BoxTimes.AverageQuery.
     public static Call DrawTimes() => new(TranscriptTurnView.FunctionName, new JsonObject { ["userId"] = UserId, [TurnMade.Asked] = true });
 
-    // A read that fails is said in Logs and drawn as not timed, so a try that looked at the turn alone would pass it. A turn is chunked within two minutes, and a call's saying is not one of them.
+    // A read that fails is said in Logs and drawn as not timed, so a try that looked at the turn alone would pass it.
     public static (Outcome Outcome, string Detail) JudgeTimes(int status, string body)
     {
         var verdict = Judge(status, body);
         if (verdict.Outcome != Outcome.Answered)
             return verdict;
         var averages = (OutputOf(body) as JsonObject)?[BoxTimes.AverageField] as JsonObject;
-        var missing = BoxTimes.Names.Where(name => name is not (BoxTimes.Match or BoxTimes.TinNode) && averages?[name] is null).ToList();
+        var missing = BoxTimes.Steps.Select(step => step.Name).Append(BoxTimes.Response).Where(name => name is not (BoxTimes.Match or BoxTimes.TinNode) && averages?[name] is null).ToList();
         string told = $"the average times of a drawn turn, {averages?.ToJsonString() ?? "none"}";
-        return missing.Count > 0 ? (Outcome.Failed, $"{told}, without {string.Join(", ", missing)}")
-            : averages![BoxTimes.BronzeChunk]!.GetValue<long>() > 120_000 ? (Outcome.Failed, $"{told}, with Bronze longer than any turn waits")
-            : (Outcome.Answered, told);
+        return missing.Count > 0 ? (Outcome.Failed, $"{told}, without {string.Join(", ", missing)}") : (Outcome.Answered, told);
     }
 
     // What Statistics draws, which nothing else on a try runs. A copy's own earlier days are what it reads, and one just made has none.
@@ -993,35 +991,38 @@ public static class TestInstanceUse
             "Not packed, the next 1:", "  0.4000, a saved statement from December 1: \"The barn is red\"; meaning 0.4000; under the 0.5 bar", "Took 900 ms", "• name things: 400 ms (1–401)", "• match nodes: 200 ms (1–201)", "• query chunks: 600 ms (201–801)",
             $"• {PromptCorrection.CorrectedLabel}: Is the shed green? Is the barn?", $"• {PromptCorrection.WordsLabel}: teh{PromptCorrection.Arrow}the", $"• {RecallPath.Label}: {path.Line()}", "• nouns: shed | barn", "• locations: oslo (city)");
         string nothing = string.Join("\n", "Hello", "Took 200 ms", "• name things: 1500 ms (1–1501)", $"• {TinNaming.StoodLabel}: it took longer than 1.5 s", "• query chunks: 100 ms (1–101)", $"• {PromptCorrection.CorrectedLabel}: {PromptCorrection.NoChanges}");
-        string rows = $"let {EveTables.PackedPrompts} = datatable(UserId:string, Prompt:string, PackedPrompt:string, Created:datetime) [{string.Join(", ", new[] { whole, nothing }.Select(text => $"{KustoText.Quote(PretendUser)}, '', {KustoText.Quote(text)}, {KustoText.Time(now)}"))}];\n";
-        // One making of each: a prompt whose one answer made two, its second step delivered twice, one that changed one of two, one that left out a word of two with no clock kept, and one told by its runs.
+        string rows = $"let {EveTables.PackedPrompts} = datatable(UserId:string, Prompt:string, PackedPrompt:string, Created:datetime) [{string.Join(", ", new[] { whole, nothing }.Select(text => $"{KustoText.Quote(PretendUser)}, 'Is the shed green?', {KustoText.Quote(text)}, {KustoText.Time(text == whole ? now : now.AddSeconds(-5))}"))}];\n";
+        // One making of each: a prompt whose one answer made two, its second step delivered twice, one asked while that was at work and again long after it that changed one of two, one that left out a word of two with no clock kept, and one told by its runs.
         const string words = """[{"Outcome":"No Thing"},{"Outcome":"Thing"}]""", joined = """[{"Outcome":"Passed"},{"Outcome":"Joined"}]""";
-        var steps = new (string Tier, int Step, string Prompt, string Outcome, int? Milliseconds, string Words)[]
+        var steps = new (string Tier, int Step, string Prompt, string Outcome, int After, int? Milliseconds, string Words)[]
         {
-            (PromptTable.BronzeChunk.Name, 1, "First", PromptSteps.Added, 2000, "[]"), (PromptTable.BronzeChunk.Name, 2, "First", PromptSteps.Added, 2000, "[]"), (PromptTable.BronzeChunk.Name, 2, "First", PromptSteps.Added, 2000, "[]"),
-            (PromptTable.BronzeChunk.Name, 3, "Second", PromptSteps.Passed, 500, "[]"), (PromptTable.BronzeChunk.Name, 4, "Second", PromptSteps.Changed, 500, "[]"),
-            (PromptTable.SilverNode.Name, 1, "Judge", PromptSteps.Dropped, null, words), (PromptTable.GoldNode.Name, 1, "Join", PromptSteps.Joined, 900, joined),
+            (PromptTable.BronzeChunk.Name, 1, "First", PromptSteps.Added, 0, 2000, "[]"), (PromptTable.BronzeChunk.Name, 2, "First", PromptSteps.Added, 0, 2000, "[]"), (PromptTable.BronzeChunk.Name, 2, "First", PromptSteps.Added, 0, 2000, "[]"),
+            (PromptTable.BronzeChunk.Name, 3, "Second", PromptSteps.Passed, 1, 500, "[]"), (PromptTable.BronzeChunk.Name, 4, "Second", PromptSteps.Changed, 60, 500, "[]"),
+            (PromptTable.SilverNode.Name, 1, "Judge", PromptSteps.Dropped, 0, null, words), (PromptTable.GoldNode.Name, 1, "Join", PromptSteps.Joined, 0, 900, joined),
         };
         rows += $"let {EveTables.PromptSteps} = datatable(UserId:string, Made:datetime, Tier:string, Step:int, Prompt:string, Outcome:string, AskedAt:datetime, Milliseconds:int, Words:dynamic, MemoryId:string, After:string) ["
             + string.Join(", ", steps.Select(step => $"{KustoText.Quote(PretendUser)}, {KustoText.Time(now)}, {KustoText.Quote(step.Tier)}, {KustoText.Int(step.Step)}, {KustoText.Quote(step.Prompt)}, {KustoText.Quote(step.Outcome)}, "
-                + $"{(step.Milliseconds is null ? "datetime(null)" : KustoText.Time(now))}, {(step.Milliseconds is { } took ? KustoText.Int(took) : "int(null)")}, dynamic({step.Words}), '', ''")) + "];\n";
+                + $"{(step.Milliseconds is null ? "datetime(null)" : KustoText.Time(now.AddSeconds(step.After)))}, {(step.Milliseconds is { } took ? KustoText.Int(took) : "int(null)")}, dynamic({step.Words}), '', ''")) + "];\n";
         // Four lines of one turn: one turned down, one turned down and then let back, and two nobody spoke of. Made-up rows were never taken in, so when they were said stands in for it.
         string line(int place) => $"{KustoText.Quote(PretendUser)}, 't1', '{TranscriptLanes.UserSummaryAuthor}', {KustoText.Int(place)}, 'line {place}', {KustoText.Time(now)}";
         string read(int place, string reason, int minute) => $"{KustoText.Quote(PretendUser)}, dynamic(['t1|{TranscriptLanes.UserSummaryAuthor}|{place}']), 'line {place}', '{reason}', {KustoText.Time(now.AddMinutes(minute))}";
         rows += $"let {EveTables.Chunks} = datatable(UserId:string, TranscriptId:string, Author:string, Position:int, Chunk:string, Created:datetime) [{string.Join(", ", Enumerable.Range(0, 4).Select(line))}];\n"
             + $"let {EveTables.SilverQuarantine} = datatable(UserId:string, BronzeKeys:dynamic, Chunk:string, Reason:string, Rechunked:datetime) [{read(0, TurnedDownLines.Dropped, 1)}, {read(1, TurnedDownLines.Dropped, 1)}, {read(1, TurnedDownLines.Stands, 2)}];\n";
-        string query = TurnAverages.Query(PretendUser, now.AddDays(1), null).Replace("extend Written = ingestion_time()", "extend Written = Created", StringComparison.Ordinal);
+        // The first of the two, answered four seconds after the later of two Packed Prompts made for its words, and one nothing was packed for.
+        rows += $"let {EveTables.Transcripts} = datatable(TranscriptId:string, UserId:string, Prompt:string, Payload:dynamic, Timestamp:datetime) [{string.Join(", ", new[] { ("t1", "Is the shed green? ", 4), ("t2", "Is the barn?", 9) }
+            .Select(turn => $"'{turn.Item1}', {KustoText.Quote(PretendUser)}, {KustoText.Quote(turn.Item2)}, dynamic({{\"Confidence\":90}}), {KustoText.Time(now.AddSeconds(turn.Item3))}"))}];\n";
+        string query = TurnAverages.Query(PretendUser, now.AddDays(1), null).Replace("extend Written = ingestion_time()", "extend Written = Created", StringComparison.Ordinal).Replace("min(ingestion_time())", "min(Timestamp)", StringComparison.Ordinal);
         return query.Insert(query.IndexOf('\n', StringComparison.Ordinal) + 1, rows);
     }
 
-    // What the two come to, by hand; Silver's times are left out, since a line in Logs names no person and so is everybody's.
+    // What they come to, by hand.
     public const string PretendAverages = "Bronze Chunk|First|Ms 2000, Bronze Chunk|First|changed 0, Bronze Chunk|First|leftOut 0, Bronze Chunk|First|made 2, "
         + "Bronze Chunk|Second|Ms 500, Bronze Chunk|Second|changed 50, Bronze Chunk|Second|leftOut 0, Bronze Chunk|Second|made 0, Gold Node|Join|Ms 900, Gold Node|Join|changed 100, Gold Node|Join|leftOut 0, Gold Node|Join|made 0, "
-        + "Silver Node|Judge|changed 0, Silver Node|Judge|leftOut 50, Silver Node|Judge|made 0, bronzeChunks 4, bronzeTurnedDown 25, closest 0.8, corrected 50, instructions 1, kept 1, match 2, matchBronze 1, matchGold 0, matchMs 200, matchSilver 1, memories 1.5, missed 0.5, parse 1.5, passed 0.7, pull 10, queryMs 350, scored 0.6, split 1.5, tinLate 50, tinLed 1, tinNamed 3, tinNodeMs 950";
+        + "Silver Node|Judge|changed 0, Silver Node|Judge|leftOut 50, Silver Node|Judge|made 0, bronzeChunkMs 2500, bronzeChunks 4, bronzeTurnedDown 25, closest 0.8, confidence 90, corrected 50, goldNodeMs 900, instructions 1, kept 1, match 2, matchBronze 1, matchGold 0, matchMs 200, matchSilver 1, memories 1.5, missed 0.5, parse 1.5, passed 0.7, prompts 2, pull 10, queryMs 350, responseMs 4000, scored 0.6, split 1.5, tinLate 50, tinLed 1, tinNamed 3, tinNodeMs 950";
 
     public static (Outcome Outcome, string Detail) JudgePretendAverages(IReadOnlyList<KustoRow> rows)
     {
-        string read = Said((TurnAverages.Of(rows)["averages"] as JsonObject ?? []).Where(each => each.Key != TurnAverages.TimeOf(BoxTimes.SilverChunk) && each.Key != TurnAverages.TimeOf(BoxTimes.SilverNode)));
+        string read = Said(TurnAverages.Of(rows)["averages"] as JsonObject ?? []);
         return read == PretendAverages ? (Outcome.Answered, "two made-up turns, four prompts' steps, and four lines with one turned down, come to what they hold") : (Outcome.Failed, $"two made-up turns came to {read} and not {PretendAverages}");
     }
 

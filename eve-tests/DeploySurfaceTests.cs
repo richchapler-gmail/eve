@@ -720,12 +720,11 @@ public class DeploySurfaceTests
         Assert.Equal(expected, TestInstanceUse.JudgeReadBack(200, envelope, said).Outcome);
     }
 
-    // The averages are left out of a drawn turn when their read fails, and Bronze's once counted the minutes a call's saying waited to be sent.
+    // The averages are left out of a drawn turn when their read fails.
     [Theory]
-    [InlineData("""{"embed":1,"words":2,"query":3,"pack":0,"bronzeChunk":36000,"silverChunk":5,"silverNode":6}""", TestInstanceUse.Outcome.Answered)] // every time told
-    [InlineData("""{"embed":1,"words":2,"query":3,"pack":0,"bronzeChunk":36000,"silverChunk":5}""", TestInstanceUse.Outcome.Failed)]                     // one source gave no row
-    [InlineData("""{"embed":1,"words":2,"query":3,"pack":0,"bronzeChunk":183000,"silverChunk":5,"silverNode":6}""", TestInstanceUse.Outcome.Failed)]    // a call's sayings counted
-    [InlineData("null", TestInstanceUse.Outcome.Failed)]                                                                                               // the read failed
+    [InlineData("""{"embed":1,"words":2,"query":3,"pack":0,"response":5}""", TestInstanceUse.Outcome.Answered)] // every time told
+    [InlineData("""{"embed":1,"words":2,"query":3,"pack":0}""", TestInstanceUse.Outcome.Failed)]                // one source gave no row
+    [InlineData("null", TestInstanceUse.Outcome.Failed)]                                                                // the read failed
     public void ATryFailsWhenTheAverageTimesAreNotRead(string averages, TestInstanceUse.Outcome expected)
         => Assert.Equal(expected, TestInstanceUse.JudgeTimes(200, maas.Functions.InvokeEnvelope.Succeeded(new System.Text.Json.Nodes.JsonObject
             { [maas.Data.BoxTimes.AverageField] = System.Text.Json.Nodes.JsonNode.Parse(averages) }).ToJsonString()).Outcome);
@@ -740,10 +739,10 @@ public class DeploySurfaceTests
         => Assert.Equal(expected, TestInstanceUse.JudgeAverages(200, maas.Functions.InvokeEnvelope.Succeeded(new System.Text.Json.Nodes.JsonObject
             { ["days"] = System.Text.Json.Nodes.JsonNode.Parse(days), ["averages"] = System.Text.Json.Nodes.JsonNode.Parse(averages) }).ToJsonString()).Outcome);
 
-    // Two made-up turns are held to what they come to by hand, whatever everybody's Silver took that day.
+    // Two made-up turns are held to what they come to by hand.
     [Theory]
-    [InlineData("silverChunkMs 20798,silverNodeMs 31845", TestInstanceUse.Outcome.Answered)] // everybody's times beside them
-    [InlineData("pull 30", TestInstanceUse.Outcome.Failed)]                                    // a number counted twice
+    [InlineData("pull 10", TestInstanceUse.Outcome.Answered)] // what they come to
+    [InlineData("pull 30", TestInstanceUse.Outcome.Failed)]   // a number counted twice
     public void ATryHoldsTheAveragesToTwoMadeUpTurns(string beside, TestInstanceUse.Outcome expected)
         => Assert.Equal(expected, TestInstanceUse.JudgePretendAverages(maas.Data.KustoTable.Read(RoutedKustoScript.Frames(["Name", "Day", "Total", "Count"],
             $"{TestInstanceUse.PretendAverages.Replace(", ", ",", StringComparison.Ordinal)},{beside}".Split(',').Select(each => (Name: each[..each.LastIndexOf(' ')], Value: each[(each.LastIndexOf(' ') + 1)..]))

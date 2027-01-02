@@ -2,6 +2,21 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2027-01-02 · Build 1.2027.102.732 · Interface: One Honest Timeline
+
+Queue items q-b561467637, q-1d58c54017, q-3d01eff832 and point 8 of q-3d4d679f95, one change since all four are how time is told and drawn on Prompt-Response, Chunk Creation, Node Creation and Statistics.
+Every time is in seconds to a hundredth, from one function: the blue bars, the prompts, Statistics' tables, the timeline and a try on Prompts. What is too short for that says under 0.01 s.
+The timeline has one scale from the press to the last memory made, and two rows, Real-Time and Async. A wait of a second or more is left as wide as it was, with what it was and how long in it where there is room and on rollover always. Where a step starts before another ends it lies over the lower part of it. No clock times, no cut, no row for Silver, and no bar leaves the strip.
+Found: most of Bronze Chunk's long bar was waiting. On four of the person's turns its prompts worked 5 to 10 seconds, after 10 to 30 had gone by before the first was asked, and the rows took as long again to land. So the bar and the box show its work alone, and the wait before it is drawn as one. Statistics' average for it falls from about 31 seconds to what its prompts take, and is counted from the day their calls were first timed; Silver's is read the same way, and the two readings of Logs for it are gone.
+Response says how long the answer took, from the Packed Prompt handed over to the answer's arrival. Bronze Node says how long after the turn landed its rows did. Gold's two boxes have their prompts' time once there is one, and an empty bar until then. Nothing new is kept for any of them.
+Newest Making Alone was live already, since 1.2027.101.310, Every Prompt Shown; nothing was left to build.
+Merge shares its time with Pack, as the page has it: the two are one step in enrich_prompt.
+A step that began over ten minutes after everything before it is told in the legend, with how much later, and not drawn.
+Left: a turn from before Bronze's calls were timed still shows its waits as its work, since nothing tells them apart.
+Diagram check: no box is added, moved or renamed; the drawing gives no time but embed's, which this does not touch.
+Tests: 5,651 cases before, 5,646 after: five went with the cuts, an average that is not read there any more and a reading nothing called, and what is new is told by cases that were there. The walk of the drawings reads every time they write, 256 of them, and finds none written another way. Drawn with four real turns at a desk's width in Dark and Light and a phone's.
+Substrate: Azure and Data Explorer unchanged; code 29 lines fewer; tests 5 lines more and 5 cases fewer.
+
 ### 2027-01-02 · Build 1.2027.102.642 · Interface: Filter As You Go
 
 Queue items q-d5bfa4c8f6, q-880da34b17 and q-73482699e3, one change since all three are what a press does and what a box holds on Prompt-Response, Chunk Creation and Node Creation.

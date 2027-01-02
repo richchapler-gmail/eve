@@ -26,6 +26,7 @@ public static class TranscriptPageQuery
 | extend RowResponse = iif(Role == '{TranscriptRoles.Exchange}', Response, '')
 | summarize
     Timestamp = min(Timestamp),
+    Landed = min(ingestion_time()),
     ConversationId = max(ConversationId),
     TurnId = max(TranscriptId),
     Prompt = max(RowPrompt),
@@ -61,6 +62,7 @@ TranscriptPage
 | lookup kind=leftouter ({PageChunks}) on TurnId
 | extend SummarizedAt = ChunkedAt
 | lookup kind=leftouter ({PageEntities}) on TurnId
+| extend NodesMadeInMs = iif(NodesMade < Landed + 10m, max_of(0.0, (NodesMade - Landed) / 1ms), real(null))
 | lookup kind=leftouter ({PageTiers}) on TurnId
 | lookup kind=leftouter ({EveTables.Costs}
     | where Caller == '{CostCallers.Submit}' and isnotempty(TranscriptId)
@@ -70,7 +72,7 @@ TranscriptPage
 | project Timestamp, ConversationId, ExchangeId, TurnId, Prompt, Pasted, PackedPrompt, Response, PackerVersion, PackedPromptChars, UserDisplayName, UserId, PromptInterpretationKey, Model, Confidence, Channel, Analyze,
     AppVersion, Source, PromptToAnswerMs, TimingSpans, BeforeTheClock, InputTokens, CacheReadTokens, OutputTokens,
     PromptVector, ResponseVector, PromptVectorStart, ResponseVectorStart, SummarizedAt, PromptChunks, ResponseChunks, TurnSummary, PackedPromptAt,
-    PromptEntities, ResponseEntities, PromptTiers, ResponseTiers";
+    PromptEntities, ResponseEntities, NodesMadeInMs, PromptTiers, ResponseTiers";
     }
 
     // A turn whose row has no Packed Prompt, as a claude.ai turn's never does, shows what enrich_prompt kept for the same person in the half hour
@@ -111,13 +113,13 @@ TranscriptPage
     // made for it, or missing, as when the Event Hub refused it.
     private static readonly string PageEntities = $@"{EveTables.TranscriptEntities}
     | where TranscriptId in ((TranscriptPage | project TurnId)) and Author in ('{TranscriptLanes.UserAuthor}', '{TranscriptLanes.EveAuthor}')
-    | summarize Said = min(Created) by TranscriptId, Author, Entity, Kind
+    | summarize Said = min(Created), Written = max(ingestion_time()) by TranscriptId, Author, Entity, Kind
     | join kind=leftouter ({EveTables.EntityVectors} | summarize arg_min(Created, Embedding) by Entity | project Entity, Vectored = Created, Embedding) on Entity
     | extend Cache = case(isnull(Vectored), '{TranscriptEntities.Missing}', Vectored < Said, '{TranscriptEntities.Cached}', '{TranscriptEntities.Embedded}')
     | extend VectorStart = iif(array_length(Embedding) > 2, strcat(round(todouble(Embedding[0]), 4), ', ', round(todouble(Embedding[1]), 4), ', ', round(todouble(Embedding[2]), 4), ', ...'), '')
     | extend Item = bag_pack('Entity', Entity, 'Kind', Kind, 'Cache', Cache, 'VectorStart', VectorStart)
     | summarize PromptEntities = make_list_if(Item, Author == '{TranscriptLanes.UserAuthor}'),
-        ResponseEntities = make_list_if(Item, Author == '{TranscriptLanes.EveAuthor}') by TurnId = TranscriptId";
+        ResponseEntities = make_list_if(Item, Author == '{TranscriptLanes.EveAuthor}'), NodesMade = maxif(Written, Author == '{TranscriptLanes.EveAuthor}') by TurnId = TranscriptId";
 
     // A vector's first two numbers as the Cache page shows them, empty where there is no vector.
     private static string VectorStart(string column)

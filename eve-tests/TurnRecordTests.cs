@@ -39,13 +39,6 @@ public sealed class TurnRecordTests
             ["Rows"] = new JsonArray(rows.Select(row => (JsonNode?)row).ToArray())
         }).ToJsonString();
 
-    // Where a turn's time went reads longest stage first, each with its seconds.
-    [Fact]
-    public void ATurnsBreakdownReadsLongestStageFirst()
-    {
-        Assert.Equal("Deliver 3.0 s · Enrich 2.0 s · Submit 2.0 s · Analyze 1.0 s · Synthesize 0.5 s", TurnTimingAnalysis.Breakdown(Turn()));
-    }
-
     // A test turn recorded on the function app's clock, its stages minutes in, draws and totals from its first stage, as it happened.
     [Fact]
     public void ATurnRecordedOnTheWrongClockIsReadFromItsFirstStage()
@@ -490,43 +483,33 @@ public sealed class TurnRecordTests
         Assert.Equal(6165, TurnTimingAnalysis.BarMs(turn)); // no answer on its clock, so the page scales the bar to its last step's end
         Assert.Empty(TurnTimingAnalysis.FromEnrichSteps("how many dogs"));
         var said = new DateTimeOffset(2026, 12, 7, 14, 0, 0, TimeSpan.Zero);
-        var timeline = TurnTimingAnalysis.Timeline(turn, said, said.AddSeconds(12.5), packedPromptAt: said.AddSeconds(-1));
+        TurnTimeline Timeline(DateTimeOffset? landed, params PromptSteps.Step[] steps) => TurnTimingAnalysis.Timeline(turn, said, landed, packedPromptAt: said.AddSeconds(-4), steps);
+        (string, long, long)[] Steps(IReadOnlyList<TimelineStep> steps) => steps.Select(step => (step.Name, step.StartMs, step.Ms)).ToArray();
+        var timeline = Timeline(said.AddSeconds(12.5));
 
-        Assert.Equal(said.AddSeconds(-1).AddMilliseconds(-6165), timeline.Start); // real time ends when the Packed Prompt was kept
-        Assert.Equal(new[] { "Real-Time: 6.2 s", "Async: 12.5 s" }, timeline.Rows.Select(row => row.Title));
-        // a step that began inside the one before is drawn from its end, so recall turns keeps only what it ran past embed prompt
-        Assert.Equal(new[] { ("embed prompt", 0L, 1293L), ("recall turns", 1293L, 1L), ("query transcripts", 1314L, 2340L), ("pack prompt", 6125L, 40L) },
-            timeline.Rows[0].Steps.Select(step => (step.Name, step.StartMs, step.Ms)));
-        // Async starts when the turn was recorded, on the same clock
-        Assert.Equal(("chunk and embed", 7165L, 12500L), timeline.Rows[1].Steps.Select(step => (step.Name, step.StartMs, step.Ms)).Single());
-        var pending = TurnTimingAnalysis.Timeline(turn, said, null, null);
-        Assert.Equal(("Async: pending", 0), (pending.Rows[1].Title, pending.Rows[1].Steps.Count));
-        // Real-Time ends before Async begins, so each is its own stretch and the gap between them is cut out
-        Assert.Equal(new[] { new TimelineStretch(0, 6165), new TimelineStretch(7165, 19665) }, timeline.Stretches());
-        // Silver and Gold have a lane each once their prompts ran: what overlapped is one stretch of work, and a wait of a minute is cut out
+        Assert.Equal(said.AddSeconds(-4).AddMilliseconds(-6165), timeline.Start); // real time ends when the Packed Prompt was kept
+        Assert.Equal(new (string, long?)[] { ("Real-Time", 6165), ("Async", 12500) }, timeline.Rows.Select(row => (row.Name, row.Ms)));
+        // a step that began inside the one before it keeps its own start and end, so the chart and its box give it one time
+        Assert.Equal(new[] { ("embed prompt", 0L, 1293L), ("recall turns", 15L, 1279L), ("query transcripts", 1314L, 2340L), ("pack prompt", 6125L, 40L) }, Steps(timeline.Rows[0].Steps));
+        Assert.Equal(new[] { new TimelineGap("Waiting", 3654, 2471), new TimelineGap("Answering", 6165, 4000) }, timeline.Rows[0].Gaps);
+        // Before Bronze's calls were timed, all that is known is when its chunks landed after the answer
+        Assert.Equal(new[] { ("Bronze Chunk", 10165L, 12500L) }, Steps(timeline.Rows[1].Steps));
+        var pending = Timeline(null);
+        Assert.Equal(("pending", null, 10165L), (pending.Rows[1].None, pending.Rows[1].Ms, pending.EndMs));
+
+        // Timed, each tier stands where its prompts were at work, and no longer until its rows landed: calls side by side or nearly end to end are one stretch, a wait of a second is a gap, and the scale ends with the last of them.
         PromptSteps.Step Asked(string tier, double at, int ms) => new(tier, "Write", 10, 1, PromptSteps.Written, ["t-1"]) { Asked = new(said.UtcDateTime.AddSeconds(at), ms) };
-        var metals = TurnTimingAnalysis.WithPrompts(timeline, [Asked("Silver Chunk", 5, 2000), Asked("Silver Chunk", 5, 2000), Asked("Silver Chunk", 6, 3000), Asked("Silver Node", 14, 1000), Asked("Gold Chunk", 300, 500), Asked("Bronze Chunk", 1, 1)]);
-        Assert.Equal(new[] { "Real-Time: 6.2 s", "Async: 12.5 s", "Silver: 5.0 s", "Gold: 0.5 s" }, metals.Rows.Select(row => row.Title));
-        Assert.Equal(new[] { new TimelineStep("Silver Chunk", 12165, 4000), new TimelineStep("Silver Node", 21165, 1000) }, metals.Rows[2].Steps);
-        Assert.Equal(new[] { new TimelineStretch(0, 6165), new TimelineStretch(7165, 22165), new TimelineStretch(307165, 307665) }, metals.Stretches());
-        // with nothing after the turn yet, one stretch to the last step
-        Assert.Equal(new[] { new TimelineStretch(0, 6165) }, pending.Stretches());
-        // the clock across the middle ticks on whole round seconds, four at most: 2.6 s from 12:53:59.4 ticks 12:54:00, 12:54:01 and 12:54:02
-        var clock = new DateTimeOffset(2026, 12, 8, 12, 53, 59, 400, TimeSpan.Zero);
-        Assert.Equal(new double[] { 600, 1600, 2600 }, TurnTimingAnalysis.TickOffsets(clock, 2600));
-        // and a 40 s stretch steps by 15 s, so it never crowds
-        Assert.Equal(new double[] { 600, 15600, 30600 }, TurnTimingAnalysis.TickOffsets(clock, 40000));
-        // a turn whose enrich_prompt record never landed says so rather than 0.0 s
-        Assert.Equal("Real-Time: none", TurnTimingAnalysis.Timeline(new RecordedTurnTiming(null, []), said, null, null).Rows[0].Title);
+        var metals = Timeline(said.AddSeconds(90), Asked("Silver Chunk", 9, 2000), Asked("Silver Chunk", 9, 2000), Asked("Silver Chunk", 11.5, 3000), Asked("Silver Node", 14, 1000), Asked("Gold Chunk", 300, 500), Asked("Bronze Chunk", 5, 4000));
+        Assert.Equal(new[] { ("Bronze Chunk", 15165L, 4000L), ("Silver Chunk", 19165L, 5500L), ("Silver Node", 24165L, 1000L), ("Gold Chunk", 310165L, 500L) }, Steps(metals.Rows[1].Steps));
+        Assert.Equal(new[] { new TimelineGap("Waiting to start", 10165, 5000), new TimelineGap("Waiting", 25165, 285000) }, metals.Rows[1].Gaps);
+        Assert.Equal((295500L, 310665L, 0), (metals.Rows[1].Ms, metals.EndMs, metals.Later.Count));
+        // What was made over ten minutes after everything before it is told and not drawn, so a memory made the next day leaves the turn large enough to see.
+        var nextDay = Timeline(null, Asked("Bronze Chunk", 5, 4000), Asked("Gold Chunk", 86_400, 500), Asked("Gold Node", 86_401, 500));
+        Assert.Equal((19165L, "Gold Chunk,Gold Node"), (nextDay.EndMs, string.Join(",", nextDay.Later.Select(step => step.Name))));
+        Assert.Equal("later", Timeline(null, Asked("Gold Chunk", 86_400, 500)).Rows[1].None);
+        // a turn whose enrich_prompt record never landed says so rather than giving no time
+        Assert.Equal("none", TurnTimingAnalysis.Timeline(new RecordedTurnTiming(null, []), said, null, null).Rows[0].None);
     }
-
-    // The time cut at the timeline's double slash fits a narrow gap in full: seconds under a minute, then whole minutes, then hours.
-    [Theory]
-    [InlineData(600, "0.6 s")] // under a minute
-    [InlineData(365_300, "6 min")] // minutes, rounded
-    [InlineData(3_900_000, "1 h 5 min")] // over an hour
-    public void A_cut_in_the_timeline_reads_in_its_largest_unit(long ms, string shown)
-        => Assert.Equal(shown, TurnTimingAnalysis.Short(ms));
 
     // A bar chart's hover names the part under the pointer, the parts laid end to end across the bar's width: 60, 30, 10.
     [Theory]

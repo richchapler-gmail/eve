@@ -66,7 +66,7 @@ public static class TurnAverages
         return string.Join("\n",
         [
             "set query_results_cache_max_age = time(1d);",
-            $"let Turns = materialize({EveTables.Transcripts} | where {Within("Timestamp")} and {TranscriptUser.Is(user)} | summarize At = min(Timestamp), Kept = min(ingestion_time()), Prompted = max(iff(isnotempty(Prompt), 1, 0)), Confidence = max(todouble(Payload.Confidence)) by TranscriptId);",
+            $"let Turns = materialize({EveTables.Transcripts} | where {Within("Timestamp")} and {TranscriptUser.Is(user)} | summarize At = min(Timestamp), Kept = min(ingestion_time()), Prompted = max(iff(isnotempty(Prompt), 1, 0)), Words = take_anyif({BoxTimes.AsHash("Prompt")}, isnotempty(Prompt)), Confidence = max(todouble(Payload.Confidence)) by TranscriptId);",
             $"let Packed = {EveTables.PackedPrompts} | where {Within("Created")} and UserId == {user} and PackedPrompt has 'query chunks'",
             $"  | extend Spelling = extract(@'• {PromptCorrection.CorrectedLabel}: ?(.*)', 1, PackedPrompt), Nouns = trim(' ', extract(@'• nouns: ?(.*)', 1, PackedPrompt)), Locations = trim(' ', extract(@'• locations: ?(.*)', 1, PackedPrompt)),",
             $"      Tin = PackedPrompt matches regex @'• {BoxTimes.NameThingsStep}: \\d+ ms', Stood = extract(@\"• {TinNaming.StoodLabel}: ?(.*)\", 1, PackedPrompt), Matched = tostring(todynamic(extract(@'• {RecallPath.Label}: ?(.*)', 1, PackedPrompt)).words),",
@@ -85,8 +85,11 @@ public static class TurnAverages
             $"  (Turns | where Prompted == 1 | summarize Value = todouble(count()) by At = startofday(datetime_utc_to_local(At, {KustoText.Quote(zone)})) | project At = datetime_local_to_utc(At, {KustoText.Quote(zone)}), Name = '{Prompts}', Value),",
             "  (Turns | project At, Name = 'confidence', Value = Confidence),",
             $"  ({EveTables.Chunks} | where {Within("Created")} and UserId == {user} | summarize At = min(Created), Value = todouble(count()) by TranscriptId | project At, Name = 'bronzeChunks', Value),",
-            // Written over a minute after it was said, a turn was one of a spoken call, and its wait was the call's.
-            $"  (Turns | where Kept < At + 1m | join kind=inner ({EveTables.Chunks} | where {Within("Created")} and UserId == {user} | project TranscriptId, Written = ingestion_time()) on TranscriptId | where Written between (At .. 10m) | summarize Landed = min(Written) by TranscriptId, At | project At, Name = '{TimeOf(BoxTimes.BronzeChunk)}', Value = todouble((Landed - At) / 1ms)),",
+            $"  ({BoxTimes.AnswersQuery("Turns", $"{EveTables.PackedPrompts} | where {Within("Created")} and UserId == {user}")} | extend Name = '{TimeOf(BoxTimes.Response)}'),",
+            // The dictionaries' nodes are made as a turn lands, until a prompt first made them.
+            $"  ({EveTables.TranscriptEntities} | where {Within("Created")} and Author == '{TranscriptLanes.EveAuthor}' | project TranscriptId, Written = ingestion_time() | join kind=inner (Turns | project TranscriptId, At, Kept) on TranscriptId | where Written < Kept + 10m",
+            $"    | summarize Value = max_of(0.0, (max(Written) - min(Kept)) / 1ms) by TranscriptId, At | where At < coalesce(toscalar(Steps | where Tier == '{PromptTable.BronzeNode.Name}' | summarize min(Made)), datetime(9999-12-31)) | project At, Name = '{TimeOf(BoxTimes.BronzeNode)}', Value),",
+            $"  ({BoxTimes.WorkQuery("Steps")}),",
             // A turn's own mark is a row with no words, so a turn that left nothing worth remembering counts as none.
             Made(EveTables.SilverChunks, "Rechunked", "SilverId", "silverChunks", $"isnotempty(SilverId) and isempty(Subject) and (isnotempty(Chunk) or SilverId startswith '{SilverMaking.MarkIdOf(string.Empty)}')") + ",",
             Made(EveTables.GoldChunks, "Distilled", "GoldId", "goldChunks", "isnotempty(GoldId)") + ",",
@@ -106,9 +109,7 @@ public static class TurnAverages
             $"  (Steps | where Outcome !in ('{PromptSteps.FoundNothing}', '{PromptSteps.Unread}') | mv-expand Word = iff(Tier != '{PromptTable.GoldNode.Name}' and array_length(Words) > 0, Words, dynamic([{{}}]))",
             "    | extend Did = iff(isempty(Word.Outcome), Outcome, tostring(Word.Outcome))",
             $"    | mv-expand What = dynamic(['{PromptLeftOut}', '{PromptChanged}']) to typeof(string)",
-            $"    | project At = Made, Name = strcat(Named, What), Value = iff(Did {In(LeavesOut)} and What == '{PromptLeftOut}' or Did {In(Changes)} and What == '{PromptChanged}', 100.0, 0.0)),",
-            $"  ({EveTables.Logs} | where {Within("Timestamp")} and Message startswith \"{SilverMaking.FollowFunctionName}: turn\" and Message has \"Silver written\"",
-            $"    | project At = Timestamp, Each = bag_pack('{TimeOf(BoxTimes.SilverChunk)}', {BoxTimes.SilverChunkMilliseconds}, '{TimeOf(BoxTimes.SilverNode)}', {BoxTimes.SilverNodeMilliseconds}) | mv-expand Each | extend Name = tostring(bag_keys(Each)[0]) | project At, Name, Value = todouble(Each[Name]))",
+            $"    | project At = Made, Name = strcat(Named, What), Value = iff(Did {In(LeavesOut)} and What == '{PromptLeftOut}' or Did {In(Changes)} and What == '{PromptChanged}', 100.0, 0.0))",
             "| where isfinite(Value)",
             $"| summarize Total = sum(Value), Count = count() by Name, Day = startofday(datetime_utc_to_local(At, {KustoText.Quote(zone)}))",
         ]);

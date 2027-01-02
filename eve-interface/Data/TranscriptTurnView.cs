@@ -26,7 +26,7 @@ public static class TranscriptTurnView
         bool hasPacked = exchange.PackedPrompt.Length > 0;
         var (sent, notSent) = PackedPromptReport.Halves(PackedPromptReport.WithoutHeading(exchange.PackedPrompt));
         var memories = PackedMemories.Read(sent);
-        var timeline = TurnTimingAnalysis.WithPrompts(TurnTimingAnalysis.Timeline(exchange.Timing, exchange.Timestamp, exchange.SummarizedAt, exchange.PackedPromptAt), steps ?? []);
+        var timeline = TurnTimingAnalysis.Timeline(exchange.Timing, exchange.Timestamp, exchange.SummarizedAt, exchange.PackedPromptAt, steps);
         var scoreLines = RecallScoreLines.Read(notSent);
         var scores = scoreLines.Select(line => (Place: Place(line), Score: Score(line, memories))).ToList();
 
@@ -72,7 +72,7 @@ public static class TranscriptTurnView
                 ["notPacked"] = new JsonArray(RecallScoreLines.ReadNotPacked(notSent).Select(line => (JsonNode?)new JsonObject { ["score"] = line.Score, ["text"] = line.Text, ["why"] = line.Why, ["tier"] = line.Tier }).ToArray())
             },
             ["timeline"] = Timeline(timeline),
-            [BoxTimes.Field] = BoxTimes.Of(exchange),
+            [BoxTimes.Field] = BoxTimes.Of(exchange, timeline),
             ["footer"] = new JsonArray(string.IsNullOrWhiteSpace(exchange.Analyze) ? []
                 : [new JsonObject { ["header"] = TurnTimingAnalysis.DisplayName(TurnTimings.Analyze), ["value"] = exchange.Analyze }])
         };
@@ -174,38 +174,29 @@ public static class TranscriptTurnView
 
     private static string Two(double? value) => value is double number ? number.ToString("0.00", CultureInfo.InvariantCulture) : "not kept";
 
-    // The clock as the desktop's chart draws it: each row's steps, each stretch drawn at its own scale, the ticks of each, and each step's colour,
-    // biggest step first through the chart hues.
+    // The clock as the page draws it: one scale, each row's steps and waits on it, and each step's colour, biggest step first through the chart hues. A step carries the name
+    // its box's time goes by, and the page alone writes a time in words.
     private static JsonObject Timeline(TurnTimeline timeline)
     {
         var colours = new Dictionary<TimelineStep, int>(ReferenceEqualityComparer.Instance);
-        foreach (var (step, index) in timeline.Rows.SelectMany(row => row.Steps).OrderByDescending(step => step.Ms).Select((step, index) => (step, index)))
+        foreach (var (step, index) in timeline.Rows.SelectMany(row => row.Steps).Concat(timeline.Later).OrderByDescending(step => step.Ms).Select((step, index) => (step, index)))
             colours[step] = index;
+        JsonArray Steps(IReadOnlyList<TimelineStep> steps) => new(steps.Select(step => (JsonNode?)new JsonObject
+        {
+            ["name"] = step.Name, ["time"] = BoxTimes.NameOf(step.Name), ["startMs"] = step.StartMs, ["ms"] = step.Ms,
+            ["color"] = "#" + ChartHues.Hue(colours[step]).ToString("X6", CultureInfo.InvariantCulture)
+        }).ToArray());
         return new JsonObject
         {
             ["start"] = Utc(timeline.Start),
+            ["saidMs"] = timeline.SaidMs,
+            ["endMs"] = timeline.EndMs,
             ["rows"] = new JsonArray(timeline.Rows.Select(row => (JsonNode?)new JsonObject
             {
-                ["title"] = row.Title,
-                ["steps"] = new JsonArray(row.Steps.Select(step => (JsonNode?)new JsonObject
-                {
-                    ["name"] = step.Name, ["startMs"] = step.StartMs, ["ms"] = step.Ms, ["seconds"] = TurnTimingAnalysis.Seconds(step.Ms),
-                    ["color"] = "#" + ChartHues.Hue(colours[step]).ToString("X6", CultureInfo.InvariantCulture)
-                }).ToArray())
+                ["name"] = row.Name, ["ms"] = row.Ms, ["none"] = row.None, ["steps"] = Steps(row.Steps),
+                ["gaps"] = new JsonArray(row.Gaps.Select(gap => (JsonNode?)new JsonObject { ["what"] = gap.What, ["startMs"] = gap.StartMs, ["ms"] = gap.Ms }).ToArray())
             }).ToArray()),
-            ["stretches"] = new JsonArray(timeline.Stretches().Select((stretch, index) =>
-            {
-                long length = Math.Max(1, stretch.ToMs - stretch.FromMs);
-                var start = timeline.Start.AddMilliseconds(stretch.FromMs);
-                var previous = index > 0 ? timeline.Stretches()[index - 1] : null;
-                return (JsonNode?)new JsonObject
-                {
-                    ["fromMs"] = stretch.FromMs, ["toMs"] = stretch.ToMs,
-                    ["cut"] = previous is null ? "" : "+" + TurnTimingAnalysis.Short(stretch.FromMs - previous.ToMs),
-                    ["ticks"] = new JsonArray(TurnTimingAnalysis.TickOffsets(start, length).Select(ms => (JsonNode?)JsonValue.Create(ms)).ToArray()),
-                    ["start"] = Utc(start)
-                };
-            }).ToArray())
+            ["later"] = Steps(timeline.Later)
         };
     }
 

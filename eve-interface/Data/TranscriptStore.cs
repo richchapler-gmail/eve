@@ -147,6 +147,7 @@ public sealed class TranscriptStore
                 UserId = row.Text("UserId") ?? string.Empty,
                 SummarizedAt = row.Time("SummarizedAt"),
                 PackedPromptAt = row.Time("PackedPromptAt"),
+                NodesMadeInMs = WholeOrNull(row.Number("NodesMadeInMs")),
                 Pasted = row.Text("Pasted") ?? string.Empty,
                 PromptChunks = Chunks.Read(row.Raw("PromptChunks")),
                 TurnSummary = row.Text("TurnSummary") ?? string.Empty,
@@ -216,6 +217,9 @@ public sealed record TranscriptExchange(
     public string UserId { get; init; } = string.Empty;
     // When the turn's first chunk landed, so how long chunking takes is measured from the turns themselves.
     public DateTimeOffset? SummarizedAt { get; init; }
+
+    // From the turn landing to the nodes of its answer landing after it; null where it has none, or they were made over again.
+    public long? NodesMadeInMs { get; init; }
 
     // What was pasted or attached with the prompt, as send_event was given it; empty when nothing was.
     public string Pasted { get; init; } = string.Empty;
