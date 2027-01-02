@@ -225,7 +225,8 @@ public static class QueueTable
 
     // What's Next: the items eve takes up next, or one name's own, open, not in flight, with nothing open beneath them and nothing they wait on still
     // undone, each with why it stands where it does: what stops eve, what is due, the owner's priorities in his order, then the rest, and within each the most
-    // important first; a person's by where they dragged it, then soonest due. The one list the Dashboard, the Queue page and the hourly run read.
+    // important first. A person's leaves out what isn't due yet, and is what is due, oldest day first, then the rest by where they dragged it.
+    // The one list the Dashboard, the Queue page and the hourly run read.
     // decision-whats-next-is-due-then-his-priorities, decision-finished-work-that-waits-on-proof-is-waiting
     public static IReadOnlyList<(QueueItem Item, string Because)> Next(IReadOnlyList<QueueItem> latest, int count, DateTimeOffset now, string owner = Eve)
     {
@@ -241,7 +242,7 @@ public static class QueueTable
         (int Place, string Due, string Because) Stand(QueueItem item)
         {
             if (!IsEves(item.Owner))
-                return (0, "", "");
+                return QueueRecurrence.IsDue(item, now) ? (-1, item.Due, "") : (0, "", "");
             if (ErrorTriage.StopsEve(item))
                 return (-2, "", StopsEve);
             if (QueueRecurrence.IsDue(item, now))
@@ -251,6 +252,7 @@ public static class QueueTable
         }
         return open.Where(item => item.Subject != EpicSubject && !parents.Contains(item.ItemId) && canStart(item) && !IsInFlight(item.Progress)
                 && (item.Recurrence.Length == 0 || (IsEves(item.Owner) && QueueRecurrence.IsDue(item, now)))
+                && (IsEves(item.Owner) || item.Due.Length == 0 || QueueRecurrence.IsDue(item, now))
                 // A holdup is eve's own to clear, never a piece of work for a developer to take.
                 && item.Subject != Bottlenecks.Subject)
             .Select(item => (Item: item, Stand: Stand(item)))

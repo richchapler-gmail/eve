@@ -3024,6 +3024,12 @@ let dashboard = null;
 
 // A phone shows one column, and only the twelve-column layout is kept, so a move there never narrows the widgets on a wide page.
 const WIDGET_COLUMNS = { breakpointForWindow: true, breakpoints: [{ w: 700, c: 1 }] };
+// Where a widget new to an arranged page goes: its neighbor's size, at its right, at its left where the right has no room, else beneath it.
+function besideNeighbor(at) {
+  const x = at.x + 2 * at.w <= 12 ? at.x + at.w : at.x >= at.w ? at.x - at.w : at.x;
+  return { x: x, y: x === at.x ? at.y + at.h : at.y, w: at.w, h: at.h };
+}
+
 function addWidgets(element, key, widgets) {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(key) || "{}"); } catch (error) { saved = {}; }
@@ -3031,17 +3037,19 @@ function addWidgets(element, key, widgets) {
   const grid = GridStack.init({ column: 12, cellHeight: Math.max(60, Math.floor(element.clientHeight / rows)), margin: 5, float: false }, element); // 5 a side, the 10 between panels everywhere
   grid.removeAll();
   let arrived = false;
-  // One that belongs at the top is placed last, so it pushes down what was kept there before it.
-  [...widgets].sort((a, b) => (a.top && !saved[a.id] ? 1 : 0) - (b.top && !saved[b.id] ? 1 : 0)).forEach(widget => {
+  // One that belongs at the top, or beside a neighbor already placed, is placed last, so it pushes down what was kept there before it.
+  const pushes = widget => !saved[widget.id] && (widget.top || saved[widget.beside]) ? 1 : 0;
+  [...widgets].sort((a, b) => pushes(a) - pushes(b)).forEach(widget => {
     // A widget taken off and added again arrives small too, not where it was before.
     const known = widget.arrived ? null : saved[widget.id];
-    const position = known || widget.position;
+    const beside = !known && !widget.arrived && saved[widget.beside] ? besideNeighbor(saved[widget.beside]) : null;
+    const position = known || beside || widget.position;
     // gridstack writes a widget's content as text, so the widget's markup is set on its content element after it is placed.
     // A widget of cards or pills is locked to its height, so it never shrinks its contents into a scroll.
     const fixed = widget.fixed ? { noResize: true, minH: widget.position.h, maxH: widget.position.h } : {};
-    const placed = known ? { x: position.x, y: position.y } : widget.top ? { x: 0, y: 0 } : { autoPosition: true };
+    const placed = known || beside ? { x: position.x, y: position.y } : widget.top ? { x: 0, y: 0 } : { autoPosition: true };
     const item = grid.addWidget({ id: widget.id, ...placed, w: position.w, h: widget.fixed ? widget.position.h : position.h, ...fixed });
-    if (widget.arrived) arrived = true;
+    if (widget.arrived || beside) arrived = true;
     const content = item.querySelector(".grid-stack-item-content");
     content.classList.add("panel", "widget");
     content.innerHTML = `<div class="panel-title"><span>${escapeText(widget.title)}</span><span class="heading-status" id="${widget.id}Status"></span>${widget.remove ? buttonPrimitive({ drawn: "cancel", title: `Take ${widget.title} off the dashboard`, data: { remove: "" } }) : ""}</div><div class="${widget.body}" id="${widget.id}"></div>`;
@@ -5736,9 +5744,11 @@ const DASHBOARD_WIDGETS = [
   { id: "dashboardJobs", title: "Spend by Job", about: "Each of the last five days' model spend by the job that paid for it, from Spend", body: "chart", position: { w: 8, h: 6 },
     draw: async () => drawJobChart($("dashboardJobs"), await readDashboardCost()) },
   { id: "whatsNew", title: "What's New", about: "The latest releases", body: "fill scroll", position: { w: 4, h: 6 }, draw: async () => drawQueueWidget($("whatsNew"), whatsNewWidget) },
-  { id: "dashboardNext", title: "What's Next", about: "The five items eve takes up next, in the order she builds them, from the Queue", body: "fill scroll", position: { w: 6, h: 3 },
+  { id: "dashboardNext", title: "What's Next (Team)", about: "The five items eve and her team take up next, in the order they build them, from the Queue", body: "fill scroll", position: { w: 4, h: 3 },
     draw: async () => drawQueueWidget($("dashboardNext"), whatsNextWidget()) },
-  { id: "dashboardInFlight", title: "In Flight", about: "What eve is at work on now, how long it has run and how long it has left, from the Queue", body: "fill scroll", position: { w: 6, h: 3 },
+  { id: "dashboardMine", title: "What's Next (Me)", about: "Five things of your own, what is due first, from the Queue", body: "fill scroll", position: { w: 4, h: 3 }, beside: "dashboardNext",
+    draw: async () => drawQueueWidget($("dashboardMine"), whatsNextWidget(QUEUE_ME)) },
+  { id: "dashboardInFlight", title: "In Flight", about: "What eve is at work on now, how long it has run and how long it has left, from the Queue", body: "fill scroll", position: { w: 4, h: 3 },
     draw: async () => drawQueueWidget($("dashboardInFlight"), inFlightWidget()) },
   { id: "dashboardBurndown", title: "Queue Activity", about: "What each of the last seven days added and closed, eve's items and yours, and the total left, from the Queue", body: "chart", position: { w: 8, h: 6 },
     draw: async () => drawQueueActivity($("dashboardBurndown"), await callTool("get_queue_items", { burndown: QUEUE_ACTIVITY_DAYS, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone })) },
@@ -5769,17 +5779,19 @@ const DASHBOARD_WIDGETS = [
       $("dashboardBenchmarks").innerHTML = sets.map(set => `<div class="widget-line">${setBadge(set)} ${escapeText(set.title)} <span class="dim">${Number(set.loaded || 0).toLocaleString()} of ${Number(set.published || 0).toLocaleString()} loaded</span></div>`).join("");
     } }
 ];
-const DASHBOARD_DEFAULT = ["waitingAsks", "dashboardTeam", "dashboardNext", "dashboardInFlight", "dashboardCost", "dashboardJobs", "whatsNew"];
+const DASHBOARD_DEFAULT = ["waitingAsks", "dashboardTeam", "dashboardNext", "dashboardMine", "dashboardInFlight", "dashboardCost", "dashboardJobs", "whatsNew"];
 // A widget added from Add Widget arrives a third of the page wide and two rows high, for the owner to size; the default dashboard keeps its sizes.
 const NEW_WIDGET_SIZE = { w: 4, h: 2 };
 let dashboardAdded = null;
 
-// A dashboard chosen before one of these was a widget is given it once, and one taken off after that stays off.
-const GIVEN_ONCE = [["eve.dashboard.waitingAsks", "waitingAsks"], ["eve.dashboard.team", "dashboardTeam"]];
+// A dashboard chosen before one of these was a widget is given it once, and one taken off after that stays off; one that names a neighbor
+// is given only where that neighbor is, and right after it.
+const GIVEN_ONCE = [["eve.dashboard.waitingAsks", "waitingAsks"], ["eve.dashboard.team", "dashboardTeam"], ["eve.dashboard.mine", "dashboardMine", "dashboardNext"]];
 function withGivenOnce(chosen) {
   const missing = GIVEN_ONCE.filter(([key]) => !localStorage.getItem(key));
   if (!missing.length) return chosen;
-  const given = missing.map(([, id]) => id).filter(id => !chosen.includes(id)).concat(chosen);
+  const given = missing.filter(([, id]) => !chosen.includes(id)).reduceRight((kept, [, id, neighbor]) =>
+    neighbor ? kept.flatMap(each => each === neighbor ? [each, id] : [each]) : [id, ...kept], chosen);
   saveDashboardChosen(given);
   return given;
 }
@@ -5996,12 +6008,16 @@ function progressParts(progress) {
   return { stands: (closing ? progress.slice(0, closing.index) : progress || "").trim(), pull: (closing && closing[1]) || "" };
 }
 
+// A due day is Central, as the queue's own order reads it; by UTC's day, what is due today read as past due from six in the evening.
+// Swedish writes a day as a due is written, year first.
+const isPastDue = (due, now) => due < new Intl.DateTimeFormat("sv-SE", { timeZone: CENTRAL }).format(now);
+
 // An item as a row a Queue Pill draws: who when owner is asked for, where it stands or, in flight, its stage and time, then what a tree's row
 // needs and a list does without, and its pull request.
 function queueItemRow(item, options) {
   options = options || {};
   const { stands, pull } = progressParts(item.progress), ranks = options.ranks;
-  const late = item.due && item.due < new Date().toISOString().slice(0, 10) && item.status !== "Done";
+  const late = item.due && isPastDue(item.due, new Date()) && item.status !== "Done";
   const due = item.due ? "Due: " + formatDate(item.due + "T12:00") : ranks ? "Due: ???" : "";
   const pending = (item.waitsOn || []).some(id => queueAll.some(each => each.itemId === id));
   const title = titleParts(item.title, subjectWord(item.subject)), forThem = ownersPart(item.description).owner;
@@ -6476,7 +6492,7 @@ async function drawQueueWidget(element, widget, refreshing) {
   if (now !== element.queueRows || !refreshing) {
     element.queueRows = now;
     if (widget.draw && rows.length) widget.draw(element, rows);
-    else element.innerHTML = `<div class="queue-list">${rows.map(row => `<div class="queue-node">${queuePill(row)}</div>`).join("") || `<div class="note">${escapeText(widget.empty || "Nothing open")}</div>`}</div>`;
+    else element.innerHTML = `<div class="queue-list">${rows.map(row => row.note ? `<div class="note">${escapeText(row.note)}</div>` : `<div class="queue-node">${queuePill(row)}</div>`).join("") || `<div class="note">${escapeText(widget.empty || "Nothing open")}</div>`}</div>`;
     if (!widget.draw) element.querySelectorAll("[data-open]").forEach(pill => pill.onclick = () => (widget.press || openQueueRow)(pill.dataset.open, pill));
     element.querySelectorAll(".in-flight-time").forEach(showInFlightTime);
     if ($("queueRows").contains(element)) showQueueChosen();
@@ -6523,13 +6539,18 @@ function drawActive(container) {
 }
 
 // What's Next, on the Dashboard and on Active: the items get_queue_items gives as next, eve's in the order she builds, the one list the hourly runs read too,
-// or the person's own, so each shows what will be done.
+// or the person's own, what is due first. Theirs holds nothing dated later, so with no dated one in it nothing is due, and it says so.
 const WHATS_NEXT_COUNT = 5;
-const whatsNextWidget = whose => ({ read: async () => {
+const NOTHING_DUE = "Nothing due";
+function whatsNextRows(items, eves) {
+  const rows = items.map(item => queueItemRow(item, { owner: eves }));
+  return eves || !items.length || items.some(item => item.due) ? rows : [{ note: NOTHING_DUE }, ...rows];
+}
+const whatsNextWidget = whose => ({ empty: whose === QUEUE_ME ? NOTHING_DUE : "", read: async () => {
   const eves = whose !== QUEUE_ME;
   const answer = await callTool("get_queue_items", Object.assign({ next: WHATS_NEXT_COUNT }, eves ? {} : { owner: "Owner" }));
   queueYou = answer.you || queueYou;
-  return (answer.items || []).map(item => queueItemRow(item, { owner: eves }));
+  return whatsNextRows(answer.items || [], eves);
 } });
 
 const loggedThisWeek = (types, search) => callTool("get_logs", { range: "Last 7 Days", types: types, search: search, offsetMinutes: -new Date().getTimezoneOffset() });

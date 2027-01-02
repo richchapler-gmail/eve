@@ -1901,6 +1901,56 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(new[] { "dragged-first", "important" }, QueueTable.Next(dragged, 2, now, "Owner").Select(next => next.Item.ItemId));
     }
 
+    // A person's own What's Next is what is due, the oldest day first, then what has no day; what is dated later and what comes back wait for the list.
+    [Theory]
+    [InlineData("2026-12-20", "", 0, "past due, before a later day and whatever they dragged to the top")]
+    [InlineData("2026-12-21", "", 2, "due today, after what is past due and in its place among today's")]
+    [InlineData("", "", 3, "with no day, after everything due")]
+    [InlineData("2026-12-22", "", -1, "due tomorrow, so not yet")]
+    [InlineData("2026-12-20", "weekly on Sunday", -1, "recurring, which has a list of its own")]
+    public void APersonsWhatsNextIsWhatIsDueThenWhatHasNoDay(string due, string recurrence, int place, string equivalenceClass)
+    {
+        var now = DateTimeOffset.Parse("2026-12-21T18:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
+        QueueItem Item(string id, double priority, string day, string again = "") => new(id, DateTimeOffset.UnixEpoch, "eve", "Owner", "personal", id, "", priority, "Open", "", again) { Due = day };
+        QueueItem[] latest = [Item("q-dragged", 9, "") with { Position = 0 }, Item("q-asked", 5, due, recurrence), Item("q-past", 7, "2026-12-20"), Item("q-today", 1, "2026-12-21") with { SavedAt = DateTimeOffset.UnixEpoch.AddDays(-1) }];
+
+        var next = QueueTable.Next(latest, 10, now, "Owner").Select(each => each.Item.ItemId).ToList();
+
+        Assert.True(next.IndexOf("q-asked") == place, $"{equivalenceClass}: {string.Join(", ", next)}");
+    }
+
+    // One drawing behind the team's list and the reader's own, and only theirs says in words that nothing on it is due.
+    [Theory]
+    [InlineData("false", "[{ itemId: \"q-1\", due: \"2026-12-20\" }]", "[\"q-1\"]", "something due")]
+    [InlineData("false", "[{ itemId: \"q-1\" }]", "[\"Nothing due\",\"q-1\"]", "only what has no day")]
+    [InlineData("false", "[]", "[]", "nothing at all, which the list's own empty words say")]
+    [InlineData("true", "[{ itemId: \"q-1\" }]", "[\"q-1\"]", "the team's, where no day is usual")]
+    public async Task OnlyTheReadersOwnWhatsNextSaysNothingIsDue(string eves, string items, string expected, string equivalenceClass)
+    {
+        string shown = await RunWebInterfaceAsync($"whatsNextRows({items}.map(item => ({{ owner: \"Owner\", status: \"Open\", title: \"Personal: Errand\", ...item }})), {eves}).map(row => row.note || row.id)");
+
+        Assert.True(expected == shown, $"{equivalenceClass}: {shown}");
+    }
+
+    // Past due is told by Central's day, as the queue's order is: at seven in the evening there it is already tomorrow in UTC.
+    [Theory]
+    [InlineData("2027-01-01", "false", "due today, in the evening")]
+    [InlineData("2026-12-31", "true", "due yesterday")]
+    public async Task WhatIsPastDueIsToldByCentralsDay(string due, string late, string equivalenceClass)
+        => Assert.True(late == await RunWebInterfaceAsync($"isPastDue(\"{due}\", new Date(\"2027-01-02T01:00:00Z\"))"), equivalenceClass);
+
+    // A widget new to an arranged dashboard stands beside the one it belongs with, which keeps its place and its size.
+    [Theory]
+    [InlineData("{ x: 0, y: 2, w: 6, h: 3 }", "[6,2,6,3]", "at its right")]
+    [InlineData("{ x: 6, y: 2, w: 6, h: 3 }", "[0,2,6,3]", "at its left, where the right is the page's edge")]
+    [InlineData("{ x: 2, y: 2, w: 8, h: 3 }", "[2,5,8,3]", "beneath, where neither side has room")]
+    public async Task ANewWidgetStandsBesideItsNeighbor(string neighbor, string expected, string equivalenceClass)
+    {
+        string shown = await RunWebInterfaceAsync($"(() => {{ const at = besideNeighbor({neighbor}); return [at.x, at.y, at.w, at.h]; }})()");
+
+        Assert.True(expected == shown, $"{equivalenceClass}: {shown}");
+    }
+
     // What is due comes before every priority, the oldest day first, and says so; a day not come, an hour not come and a recurring item with no day don't.
     [Theory]
     [InlineData("2026-12-27", "", "2026-12-27T06:00:00Z", true, "due from midnight Central on its day")]
@@ -4605,13 +4655,15 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True(expected == shown, $"{equivalenceClass}: {shown}");
     }
 
-    // What waits for a yes joins a dashboard arranged before it was a widget, once, and one taken off stays off.
+    // What waits for a yes joins a dashboard arranged before it was a widget, once, and one taken off stays off; the reader's own What's Next joins
+    // right after the team's, where that is.
     [Theory]
-    [InlineData("null", "[\"waitingAsks\",\"dashboardTeam\",\"whatsNew\"]", "a dashboard from before it was a widget")]
-    [InlineData("\"given\"", "[\"whatsNew\"]", "taken off since")]
-    public async Task WhatWaitsForAYesIsGivenOnce(string given, string expected, string equivalenceClass)
+    [InlineData("null", "\"whatsNew\"", "[\"waitingAsks\",\"dashboardTeam\",\"whatsNew\"]", "a dashboard from before it was a widget")]
+    [InlineData("\"given\"", "\"dashboardNext\", \"whatsNew\"", "[\"dashboardNext\",\"whatsNew\"]", "taken off since")]
+    [InlineData("null", "\"dashboardTeam\", \"dashboardNext\", \"whatsNew\"", "[\"waitingAsks\",\"dashboardTeam\",\"dashboardNext\",\"dashboardMine\",\"whatsNew\"]", "the team's What's Next is on it")]
+    public async Task WhatWaitsForAYesIsGivenOnce(string given, string chosen, string expected, string equivalenceClass)
     {
-        string shown = await RunWebInterfaceAsync($"(() => {{ localStorage = {{ getItem: () => {given}, setItem: () => {{}} }}; return withGivenOnce([\"whatsNew\"]); }})()");
+        string shown = await RunWebInterfaceAsync($"(() => {{ localStorage = {{ getItem: () => {given}, setItem: () => {{}} }}; return withGivenOnce([{chosen}]); }})()");
 
         Assert.True(expected == shown, $"{equivalenceClass}: {shown}");
     }
