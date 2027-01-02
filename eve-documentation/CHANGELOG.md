@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2027-01-02 · Build 1.2027.102.1047 · Interface: Boxes That Read Alike
+### 2027-01-02 · Build 1.2027.102.1054 · Interface: Boxes That Read Alike
 
 Queue items q-2cfd5b6f27, q-cd1922d8d9 and q-d482ca05fc, one change since all three are how a turn is read on Prompt-Response, Chunk Creation and Node Creation.
 What is pressed stays pressed until it is taken off: empty ground lets go of nothing, a press further left takes nothing off, and each transcript keeps its own through the visit. Each wears a check, and the row that names them stands at the right of the tabs, so no box moves for it.
