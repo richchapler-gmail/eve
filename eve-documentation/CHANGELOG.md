@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2027-01-02 · Build 1.2027.102.115 · Interface: Dashboard Columns
+### 2027-01-02 · Build 1.2027.102.123 · Interface: Dashboard Columns
 
 Queue item q-572566d195. The Dashboard has a Columns choice beside Add Widget: Auto, 2, 3, 4, 5 or 6. Auto goes by the page's width, about 380 pixels a column, and follows the window as it is made wider or narrower.
 Choosing a count lays the widgets evenly in it, in the order they read and each as tall as it was. A widget as wide as the page stays so. After that each is moved and sized by hand as before. Each count keeps its own layout, so four and back to three loses nothing, and one added under another count stands at the foot.
