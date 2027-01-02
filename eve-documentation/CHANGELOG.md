@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2027-01-02 · Build 1.2027.102.400 · Memory: Thumb On The Pages
+### 2027-01-02 · Build 1.2027.102.406 · Memory: Thumb On The Pages
 
 Queue item q-980d255039. On Prompt-Response and Chunk Creation every memory has a small thumb. Pressed, the memory is struck out at once wherever its words stand on the page, with an undo beneath it and room for why, and eve never uses it again.
 The page calls set_memory_thumb, which was live and had no button. Two things in that tool had to be right first: an undo pressed in the half minute before the thumb has landed found nothing to let back and the thumb then stood, so it now looks for the same memories again and writes the newer row; and why, given after the press, is kept on everything that press took and on nothing else.
