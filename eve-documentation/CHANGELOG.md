@@ -8,10 +8,11 @@ Queue item q-f702fdbe1e. Things that were only named in one breath and became on
 make_silver_nodes, which takes a Silver node apart by word, takes a Gold node's id as well. The Gold node keeps the Silver that says the word it goes by, in any form, and everything behind it; the rest leaves it and is read as any new node is. No model is asked, no Silver changes, what the node was stays as the version before, and nothing is written unless it is told to. Silver and Gold named together are refused, since taking one apart changes the other.
 Found: six of the seven nodes that hold different things came from one asking of Join Names, over one pasted list, and it ran two minutes before #1056 was published, while the known things and the new ones both counted from 1. Since then 26 askings over 321 Silver nodes joined two different words once, and the sentence says they are one. So the cause was mended already.
 Tried and left alone: showing each sentence once where many things were said in it. On a test copy, four made-up lists, six askings each, three layouts: no wrong join in any of them, as it is now included, and every right one found.
+A Gold node has the id of its first Silver. Where that Silver is the one that leaves, what stays now goes by its own first Silver's id and the old id is closed, or the next making would have given the one that left the same id and one would have written over the other. Found when the change was read, in one of the six. Taking a Silver node apart, which was live, had the same fault where the Gold node was named for the later word, and one piece of code mends both.
 It has not been run over the owner's memory.
 Diagram check: Gold Node and Silver Node are as they were, since nothing that runs by itself changed.
-Tests: one more, of three cases.
-Substrate: Azure and Data Explorer unchanged; code 45 lines more; tests 3 cases more.
+Tests: two more, of five cases.
+Substrate: Azure and Data Explorer unchanged; code 55 lines more; tests 5 cases more.
 
 ### 2027-01-01 · Build 1.2027.101.2031 · Interface: Tin Node Drawn
 

@@ -131,7 +131,7 @@ public sealed class NodeTools
         string kept = "nothing was written";
         bool written = false;
         if (write && apart.Silver.Count > 0)
-            (written, kept) = await WriteAsync(apart.Silver.Select(node => SendEvent.Encode(node, SendEvent.SilverNodeKind)).Concat(apart.Gold.Select(node => SendEvent.Encode(node, SendEvent.GoldNodeKind))).ToList(),
+            (written, kept) = await WriteAsync(apart.Silver.Select(node => SendEvent.Encode(node, SendEvent.SilverNodeKind)).Concat(apart.Gold.Concat(apart.Gone).Select(node => SendEvent.Encode(node, SendEvent.GoldNodeKind))).ToList(),
                 apart.Silver.Select(node => node.Words).Concat(apart.Gold.Select(node => node.Words)), cancellationToken).ConfigureAwait(false);
         string did = $"{nodes.Count - apart.Whole.Count} Silver nodes came apart into {apart.Silver.Count}, {apart.Gold.Count} Gold nodes changed with them, {apart.Whole.Count} are one word and stay, {kept}";
         AnswerInvoke.FailureLog?.Info($"{NodeMaking.SilverFunctionName}: {did}, no model asked", LogTypes.Function);
@@ -142,7 +142,7 @@ public sealed class NodeTools
             ["message"] = did, ["written"] = written,
             ["nodes"] = new JsonArray(apart.Silver.Select(node => (JsonNode)Shown(node, prompts, types)).ToArray()),
             ["gold"] = new JsonArray(apart.Gold.Select(node => (JsonNode)Shown(node, prompts, types)).ToArray()),
-            ["whole"] = Listed(apart.Whole),
+            ["gone"] = Listed(apart.Gone.Select(node => node.GoldNodeId)), ["whole"] = Listed(apart.Whole),
         };
     }
 
@@ -152,11 +152,12 @@ public sealed class NodeTools
         var made = _now().UtcDateTime;
         var apart = golds.Select(gold => NodeMaking.TakeGoldApart(gold, behind, made)).ToList();
         var changed = apart.Where(each => each.Left.Count > 0).Select(each => each.Gold).ToList();
+        var gone = apart.SelectMany(each => each.Gone).ToList();
         var left = apart.SelectMany(each => each.Left).ToList();
         string kept = "nothing was written";
         bool written = false;
         if (write && changed.Count > 0)
-            (written, kept) = await WriteAsync(changed.Select(node => SendEvent.Encode(node, SendEvent.GoldNodeKind)).ToList(), changed.Select(node => node.Words), cancellationToken).ConfigureAwait(false);
+            (written, kept) = await WriteAsync(changed.Concat(gone).Select(node => SendEvent.Encode(node, SendEvent.GoldNodeKind)).ToList(), changed.Select(node => node.Words), cancellationToken).ConfigureAwait(false);
         string did = $"{left.Count} Silver nodes left {changed.Count} Gold nodes and stand by themselves, {golds.Count - changed.Count} are one word and stay, {kept}";
         AnswerInvoke.FailureLog?.Info($"{NodeMaking.SilverFunctionName}: {did}, no model asked", LogTypes.Function);
         var types = await _types(cancellationToken).ConfigureAwait(false);
@@ -166,7 +167,7 @@ public sealed class NodeTools
             ["message"] = did, ["written"] = written,
             ["nodes"] = new JsonArray(left.Select(node => (JsonNode)Shown(node, prompts, types)).ToArray()),
             ["gold"] = new JsonArray(changed.Select(node => (JsonNode)Shown(node, prompts, types)).ToArray()),
-            ["whole"] = Listed(apart.Where(each => each.Left.Count == 0).Select(each => each.Gold.GoldNodeId)),
+            ["gone"] = Listed(gone.Select(node => node.GoldNodeId)), ["whole"] = Listed(apart.Where(each => each.Left.Count == 0).Select(each => each.Gold.GoldNodeId)),
         };
     }
 

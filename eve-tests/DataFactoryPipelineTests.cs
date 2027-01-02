@@ -1530,6 +1530,38 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Equal((written, gold.Length == 0 ? 1 : 0), (sent.Count(row => row[SendEvent.RecordKindField]!.GetValue<string>() is SendEvent.GoldNodeKind or SendEvent.SilverNodeKind), answer["whole"]!.AsArray().Count));
     }
 
+    // A Gold node has its first Silver's id. When that Silver is what leaves, the next making gives it the same id, and one of the two would write over the other.
+    [Theory]
+    [InlineData(false, "a Gold node named for its second Silver")]
+    [InlineData(true, "a Gold node of one Silver, named for that one's second word")]
+    public async Task WhatLeavesAGoldNodeAndWhatStaysHaveTheirOwnIds(bool oneSilver, string equivalenceClass)
+    {
+        var said = new[] { "rake", "spade" }.Select((word, at) => new NodeMaking.Mention($"t{at + 1}", word, "", [])).ToList();
+        NodeMaking.Group Of(params int[] places) => new("", "object", places, -1);
+        var silver = NodeMaking.MakeSilver("u1", oneSilver ? [Of(0, 1)] : [Of(0), Of(1)], said, "a-model", DateTime.UnixEpoch).ToList();
+        var was = NodeMaking.MakeGold("u1", [new("", "", [.. Enumerable.Range(0, silver.Count)], -1)], silver, [], "a-model", DateTime.UnixEpoch)[0] with { Words = "spade" };
+        static string Row(object node, string kind) => System.Text.Encoding.UTF8.GetString(SendEvent.Encode(node, kind));
+        string gold = Row(was, SendEvent.GoldNodeKind), rows = string.Join("\n", silver.Select(node => Row(node, SendEvent.SilverNodeKind)));
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+        List<System.Text.Json.Nodes.JsonObject> Kept(string kind) => sent.Where(row => row[SendEvent.RecordKindField]!.GetValue<string>() == kind).ToList();
+        // No model joins the two again, and no Silver has a Gold node's id.
+        maas.Functions.NodeTools Tools() => NodeMaker((csl, token) => !oneSilver && csl.StartsWith("SilverNodes", StringComparison.Ordinal) && csl.Contains($"\"{was.GoldNodeId}\"", StringComparison.Ordinal)
+            ? Task.FromResult<IReadOnlyList<KustoRow>>([]) : NodeRows(rows, gold)(csl, token), (_, _) => """{"nodes":[],"unsure":[]}""", sent);
+
+        var answer = await Tools().MakeSilverNodesAsync(NodesAsked(NodeMaking.NodesField, [oneSilver ? silver[0].SilverNodeId : was.GoldNodeId], write: true), CancellationToken.None);
+        var apart = Kept(SendEvent.GoldNodeKind);
+        var left = Kept(SendEvent.SilverNodeKind).Select(row => row.ToJsonString()).Concat(rows.Split('\n')).First(row => row.Contains("\"Words\":\"rake\"", StringComparison.Ordinal));
+        string leftId = System.Text.Json.Nodes.JsonNode.Parse(left)!["SilverNodeId"]!.GetValue<string>();
+        (rows, gold) = (left, apart.Single(row => row["IsCurrent"]!.GetValue<bool>()).ToJsonString());
+        await Tools().MakeGoldNodesAsync(NodesAsked(NodeMaking.NodesField, [leftId], write: true), CancellationToken.None);
+
+        // Each id's last row, as the graph reads them.
+        var standing = Kept(SendEvent.GoldNodeKind).GroupBy(row => row["GoldNodeId"]!.GetValue<string>()).Select(same => same.Last()).Where(row => row["IsCurrent"]!.GetValue<bool>()).ToList();
+        string told = string.Join("|", standing.Select(row => $"{row["Words"]}: {string.Join(",", row["Names"]!.AsArray())}: {string.Join(",", row["TranscriptIds"]!.AsArray())}").Order(StringComparer.Ordinal));
+        Assert.True(told == "rake: rake: t1|spade: spade: t2", $"{equivalenceClass}: {told}");
+        Assert.Equal((was.GoldNodeId, was.GoldNodeId), (answer!["gone"]!.AsArray().Single()!.GetValue<string>(), standing.Single(row => row["Words"]!.GetValue<string>() == "rake")["GoldNodeId"]!.GetValue<string>()));
+    }
+
     // A node that isn't the person's, or nodes and turns at once, is refused by name and nothing is written.
     [Theory]
     [InlineData("s9", false, "No current Silver or Gold node of yours has the id s9")] // one that isn't there
