@@ -53,6 +53,7 @@
     <EmbeddedResource Include="Assets\Graph\render-errors.js" LogicalName="eve.Graph.render-errors.js" />
     <EmbeddedResource Include="Import\PosLexicon\pos-word-tags.json" LogicalName="eve.Import.PosLexicon.pos-word-tags.json" />
     <EmbeddedResource Include="Import\PosLexicon\wordnet-word-tags.json" LogicalName="eve.Import.PosLexicon.wordnet-word-tags.json" />
+    <EmbeddedResource Include="Import\PosLexicon\wordnet-word-families.json" LogicalName="eve.Import.PosLexicon.wordnet-word-families.json" />
     <!-- Copied rather than embedded, so the file the app reads is the file in the repo. A manifest
          that gets reviewed when it changes has to be the one actually consulted; embedding it makes
          a stale copy possible. -->

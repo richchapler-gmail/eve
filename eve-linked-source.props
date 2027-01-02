@@ -42,6 +42,7 @@
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\eve-graph-schema.kql" LogicalName="eve.Deploy.eve-graph-schema.kql" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)eve-interface\Import\PosLexicon\pos-word-tags.json" LogicalName="eve.Import.PosLexicon.pos-word-tags.json" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)eve-interface\Import\PosLexicon\wordnet-word-tags.json" LogicalName="eve.Import.PosLexicon.wordnet-word-tags.json" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)eve-interface\Import\PosLexicon\wordnet-word-families.json" LogicalName="eve.Import.PosLexicon.wordnet-word-families.json" />
   </ItemGroup>
 
   <!--
@@ -612,6 +613,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\BronzeRows.cs" Link="Graph\BronzeRows.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\KnownNodeTypes.cs" Link="Graph\KnownNodeTypes.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\NodeMaking.cs" Link="Graph\NodeMaking.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\WordFamilies.cs" Link="Graph\WordFamilies.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\EdgeMaking.cs" Link="Graph\EdgeMaking.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\NodeTypeBadges.cs" Link="Graph\NodeTypeBadges.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PromptSteps.cs" Link="Graph\PromptSteps.cs" />
