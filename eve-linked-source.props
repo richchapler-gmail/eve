@@ -612,6 +612,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\BronzeRows.cs" Link="Graph\BronzeRows.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\KnownNodeTypes.cs" Link="Graph\KnownNodeTypes.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\NodeMaking.cs" Link="Graph\NodeMaking.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\EdgeMaking.cs" Link="Graph\EdgeMaking.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\NodeTypeBadges.cs" Link="Graph\NodeTypeBadges.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PromptSteps.cs" Link="Graph\PromptSteps.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\NodeRecall.cs" Link="Graph\NodeRecall.cs" />

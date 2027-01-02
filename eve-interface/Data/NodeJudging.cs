@@ -113,7 +113,10 @@ public static class NodeJudging
     public sealed record Reading(IReadOnlyDictionary<int, string> Wrong, IReadOnlyList<int> Unread, IReadOnlyList<string> Problems);
 
     // Null only when the reply is not the whole JSON asked for, so one cut short marks nothing. An entry that can't be read costs its own word alone.
-    public static Reading? Read(string reply, IReadOnlyList<string> words)
+    public static Reading? Read(string reply, IReadOnlyList<string> words) => Read(reply, words, Instruction.Name, Reasons);
+
+    // The same for any numbered things judged by reasons of their own.
+    public static Reading? Read(string reply, IReadOnlyList<string> words, string prompt, IReadOnlyList<string> reasons)
     {
         if (ChunkDistilling.Whole(reply)?["wrong"] is not JsonArray listed)
             return null;
@@ -123,15 +126,15 @@ public static class NodeJudging
         foreach (var each in listed)
         {
             if (each is not JsonObject one || one["number"] is not JsonValue value || !value.TryGetValue(out int number))
-                problems.Add($"{Instruction.Name} listed a word with no number");
+                problems.Add($"{prompt} listed one with no number");
             else if (number < 1 || number > words.Count)
-                problems.Add($"{Instruction.Name} listed number {number.ToString(CultureInfo.InvariantCulture)}, which it was never given");
-            else if (Reasons.FirstOrDefault(reason => reason == ChunkDistilling.Text(one["why"])) is { } why)
+                problems.Add($"{prompt} listed number {number.ToString(CultureInfo.InvariantCulture)}, which it was never given");
+            else if (reasons.FirstOrDefault(reason => reason == ChunkDistilling.Text(one["why"])) is { } why)
                 wrong.TryAdd(number - 1, why);
             else
             {
                 unread.Add(number - 1);
-                problems.Add($"{Instruction.Name} gave \"{words[number - 1]}\" a reason that is none of {string.Join(", ", Reasons)}");
+                problems.Add($"{prompt} gave \"{words[number - 1]}\" a reason that is none of {string.Join(", ", reasons)}");
             }
         }
         return new Reading(wrong, unread.Where(at => !wrong.ContainsKey(at)).Distinct().ToList(), problems);

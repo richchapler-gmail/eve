@@ -26,7 +26,7 @@ public static class BoxTimes
     public const string Response = "response";
 
     // Each tier's prompts at work, by the tier's own name; its waits are on the timeline and not in its time. decision-a-turns-time-is-drawn-on-one-scale
-    private static readonly IReadOnlyList<PromptTable.Tier> Tiers = [PromptTable.BronzeChunk, PromptTable.BronzeNode, PromptTable.SilverChunk, PromptTable.SilverNode, PromptTable.GoldChunk, PromptTable.GoldNode];
+    private static readonly IReadOnlyList<PromptTable.Tier> Tiers = [PromptTable.BronzeChunk, PromptTable.BronzeNode, PromptTable.SilverChunk, PromptTable.SilverNode, PromptTable.SilverEdge, PromptTable.GoldChunk, PromptTable.GoldNode];
     public static readonly string BronzeChunk = OfTier(PromptTable.BronzeChunk.Name), BronzeNode = OfTier(PromptTable.BronzeNode.Name);
 
     public static IReadOnlyList<string> Names => [.. Steps.Select(step => step.Name), Response, .. Tiers.Select(tier => OfTier(tier.Name))];

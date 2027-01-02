@@ -645,7 +645,12 @@ public static class TestInstanceUse
         let BronzeNodes = datatable(UserId:string, TranscriptId:string, Author:string, Position:int, NodeId:string, Words:string, TypeId:string, Model:string, Created:datetime, Write:long)['u1', 't2', 'User', 1, 'first time', 'first time', 'other', 'm', datetime(2026-12-02), 1,
             'u1', 't2', 'User', 1, 'hand picture', 'hand picture', 'object', 'm', datetime(2026-12-02), 2, 'u1', 't2', 'User', 2, 'truck', 'truck', 'object', 'm', datetime(2026-12-02), 2, 'u1', 't2', 'User', 3, 'alex', 'Alex', 'person', 'm', datetime(2026-12-02), 2, 'u1', 't3', 'User', -1, '', '', '', 'm', datetime(2026-12-03), 1];
         let BronzeEdges = datatable(UserId:string, TranscriptId:string, Author:string, Position:int, SourceId:string, Type:string, TargetId:string, Kind:string, Denied:bool, Model:string, Created:datetime, Write:long)['u1', 't2', 'User', 2, 'first time', 'has', 'truck', 'fact', false, 'm', datetime(2026-12-02), 1,
-            'u1', 't2', 'User', 4, 'alex', 'owns', 'truck', 'fact', true, 'm', datetime(2026-12-02), 2];
+            'u1', 't2', 'User', 4, 'alex', 'owns', 'truck', 'fact', true, 'm', datetime(2026-12-02), 2, 'u1', 't2', 'User', 5, 'alex', 'has', 'truck', 'fact', true, 'm', datetime(2026-12-02), 2,
+            'u1', 't2', 'User', 6, 'alex', 'sells', 'truck', 'question', false, 'm', datetime(2026-12-02), 2, 'u1', 't2', 'User', 7, 'hand picture', 'in', 'truck', 'fact', false, 'm', datetime(2026-12-02), 2];
+        let SilverEdges = datatable(UserId:string, SilverEdgeId:string, SourceId:string, Type:string, TargetId:string, Denied:bool, BronzeEdgeIds:dynamic, TranscriptIds:dynamic, IsCurrent:bool, Reason:string, Said:datetime, Made:datetime)[
+            'u1', 'e1', 'alex', 'an older version', 'truck', true, dynamic(['t2|User|alex|not owns|truck']), dynamic(['t2']), true, '', datetime(2026-12-02), datetime(2026-12-03),
+            'u1', 'e1', 'alex', 'owns', 'truck', true, dynamic(['t2|User|alex|not owns|truck', 't2|User|alex|not has|truck']), dynamic(['t2']), true, '', datetime(2026-12-02), datetime(2026-12-04),
+            'u1', 'e2', 'alex', 'sells', 'truck', false, dynamic(['t2|User|alex|sells|truck']), dynamic(['t2']), false, 'asked', datetime(2026-12-02), datetime(2026-12-04)];
         let NodeVerdicts = datatable(UserId:string, NodeId:string, TranscriptId:string, IsThing:bool, Reason:string, Judged:datetime)[];
         let SilverNodes = datatable(UserId:string, SilverNodeId:string, Words:string, BronzeNodeIds:dynamic, IsCurrent:bool, Made:datetime, ChunkIds:dynamic)[];
         let GoldNodes = datatable(UserId:string, GoldNodeId:string, Words:string, BronzeNodeIds:dynamic, IsCurrent:bool, Made:datetime, ChunkIds:dynamic)[] | extend SilverNodeIds = dynamic([]);
@@ -676,9 +681,9 @@ public static class TestInstanceUse
     public static (Outcome Outcome, string Detail) JudgePretendNamed(IReadOnlyList<IReadOnlyList<KustoRow>> read)
     {
         static string All(IEnumerable<string?> each) => string.Join("+", each.Order(StringComparer.Ordinal));
-        string found = $"drawn {All(read[0].Select(row => row.Text("name")))}, {All(read[1].Select(row => $"{row.Text("SourceId")} {row.Text("Type")} {row.Text("TargetId")}"))}; for Silver {All(read[2].Select(row => $"{row.Text("NodeId")}{(row.Bool(BronzeRows.ByPromptColumn) == true ? " by the prompt" : string.Empty)}"))}; "
+        string found = $"drawn {All(read[0].Select(row => row.Text("name")))}, {All(read[1].Select(row => $"{row.Text("SourceId")} {row.Text("Type")} {row.Text("TargetId")}{(row.Number("RelationshipCount") is > 1 ? " twice" : string.Empty)}"))}; for Silver {All(read[2].Select(row => $"{row.Text("NodeId")}{(row.Bool(BronzeRows.ByPromptColumn) == true ? " by the prompt" : string.Empty)}"))}; "
             + $"matched {MatchedAs(read[3])}; led to {All(read[4].Select(row => (row.Text("Chunk") ?? string.Empty).Split(':')[0]))}";
-        return (found == "drawn alex+boat+hand picture+truck, alex not owns truck+boat on lake; for Silver alex by the prompt+boat+hand picture by the prompt+truck by the prompt; matched boat Bronze  1 at 0/1, hand picture Bronze  1 at 1/0, truck Bronze  1 at 0/1; led to both words+its name+on the lake"
+        return (found == "drawn alex+boat+hand picture+truck, alex not owns truck+boat on lake+hand picture in truck; for Silver alex by the prompt+boat+hand picture by the prompt+truck by the prompt; matched boat Bronze  1 at 0/1, hand picture Bronze  1 at 1/0, truck Bronze  1 at 0/1; led to both words+its name+on the lake"
             ? Outcome.Answered : Outcome.Failed, found);
     }
 
@@ -878,6 +883,34 @@ public static class TestInstanceUse
 
     public const string NamedThing = "biscuit";
 
+    // Judge Edges the same way, and a turn that says one thing outright, asks one and teases one, told while both are on.
+    public static Call JudgeEdges(bool on) => new(PromptTable.SetFunctionName, new JsonObject { [PromptTable.NameField] = EdgeMaking.JudgeEdges.Name, [PromptTable.InUseField] = on }, SignedInFrom(OwnerPress.FromPage));
+
+    public static Call SayJoins() => new("send_event", new JsonObject
+    {
+        ["UserId"] = UserId, ["Channel"] = CostChannels.Automated, ["confidence"] = 100, ["UserDisplayName"] = "Pretend Person",
+        ["prompt"] = "My sister Dana owns the blue truck, and the truck belongs to her outright. Does Sam still own the canoe? Ha, and my parrot Biscuit runs the bank now, of course.", ["response"] = "Noted.",
+    });
+
+    public static string JoinsQuery(DateTimeOffset since)
+        => $"union ({EveTables.SilverEdges} | where UserId == {KustoText.Quote(UserId)} and Made >= {KustoText.Time(since)} | summarize arg_max(Made, *) by SilverEdgeId),\n"
+            + $"  ({EveTables.PromptSteps} | where UserId == {KustoText.Quote(UserId)} and Made >= {KustoText.Time(since)} and Tier == '{NodeTiers.SilverEdgeTier}' | project Prompt, Took = tolong(Milliseconds))\n| order by SourceId asc, TargetId asc, Type asc";
+
+    // Null while none has landed, or what the prompts did has not, which Statistics reads just after. What was said outright stands between two Silver nodes, and nothing that was only asked or teased does; whether Bronze gave those two at all is its model's to say.
+    public static (Outcome Outcome, string Detail)? JudgeJoins(IReadOnlyList<KustoRow> landed)
+    {
+        var steps = landed.Where(row => row.Text("Prompt") is { Length: > 0 }).ToList();
+        var rows = landed.Except(steps).ToList();
+        if (rows.Count == 0 || steps.All(step => step.Number("Took") is null))
+            return null;
+        bool Has(KustoRow row, string word) => $"{row.Text("SourceId")} {row.Text("TargetId")}".Contains(word, StringComparison.OrdinalIgnoreCase);
+        var standing = rows.Where(row => row.Bool("IsCurrent") == true).ToList();
+        bool right = standing.Any(row => Has(row, "dana") && Has(row, "truck")) && !standing.Any(row => Has(row, "canoe") || Has(row, "bank"))
+            && rows.All(row => row.Strings("BronzeEdgeIds").Count > 0 && row.Strings("TranscriptIds").Count > 0 && (row.Bool("IsCurrent") == true ? row.Text("FromNodeId") is { Length: > 0 } && row.Text("ToNodeId") is { Length: > 0 } : row.Text("Reason") is { Length: > 0 }));
+        return (right ? Outcome.Answered : Outcome.Failed, $"Silver edges by {string.Join(" and ", steps.Select(step => $"{step.Text("Prompt")} in {step.Number("Took"):0} ms"))}: " + string.Join(", ", rows.Select(row => $"{row.Text("SourceId")} {(row.Bool("Denied") == true ? BronzeNodeMaking.NotWord : string.Empty)}{row.Text("Type")} {row.Text("TargetId")}"
+            + (row.Bool("IsCurrent") == true ? $" from {row.Strings("BronzeEdgeIds").Count}" : $" turned down, {row.Text("Reason")}"))));
+    }
+
     // What that prompt made of the turn, from the tables themselves, since a row whose fields missed its columns lands empty and says nothing.
     public static string NamedQuery(DateTimeOffset since)
     {
@@ -974,7 +1007,8 @@ public static class TestInstanceUse
     }
 
     // The same through tomorrow's midnight, so what this try itself said is in it: a turn has kept some of them only lately.
-    public static string AveragesOfTodayQuery(DateTimeOffset now) => TurnAverages.Query(UserId, now.AddDays(1), null);
+    // Asked afresh, or a day's second try reads the first one's answer and proves nothing.
+    public static string AveragesOfTodayQuery(DateTimeOffset now) => TurnAverages.Query(UserId, now.AddDays(1), null).Replace(TurnAverages.KeptADay, string.Empty, StringComparison.Ordinal);
 
     public static (Outcome Outcome, string Detail) JudgeAveragesOfToday(IReadOnlyList<KustoRow> rows) => JudgeAverages(TurnAverages.Of(rows), TurnAverages.Names.Where(name => !name.StartsWith("gold", StringComparison.Ordinal) && !NotOnACopy.Contains(name, StringComparer.Ordinal)));
 

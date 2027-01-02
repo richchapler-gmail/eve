@@ -5133,12 +5133,12 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     public async Task EveryInformationIconOpensSomethingAndEveryDrawingHasOne()
     {
         using var read = JsonDocument.Parse(await RunWebInterfaceAsync(
-            "({ tabs: Object.values(TAB_INFORMATION).flatMap(Object.values), rules: Object.keys(RULE_PICTURES), across: Object.keys(RULE_PICTURES).filter(name => RULE_PICTURES[name].of), besides: Object.values(RULE_PICTURES).flatMap(each => each.of || []), boxes: Object.values(FLOW_BOXES).map(([name]) => name).filter(name => RULE_PICTURES[name]), steps: Object.values(FLOW_BOXES).map(([name]) => name).filter(name => INFORMATION[name] && INFORMATION[name].box), entries: Object.keys(INFORMATION), pictures: Object.values(INFORMATION).flatMap(each => each.pictures), more: Object.values(INFORMATION).every(each => DOCUMENTATION.some(([tab]) => tab === each.more)) })"));
+            "({ tabs: Object.values(TAB_INFORMATION).flatMap(Object.values), rules: Object.keys(RULE_PICTURES), across: Object.keys(RULE_PICTURES).filter(name => RULE_PICTURES[name].of), besides: Object.values(RULE_PICTURES).flatMap(each => each.of || []), boxes: [...new Set([...Object.values(FLOW_BOXES).map(([name]) => name), ..." + JsonSerializer.Serialize(PromptTable.Tiers.Select(tier => tier.Name)) + "])].filter(name => RULE_PICTURES[name]), steps: Object.values(FLOW_BOXES).map(([name]) => name).filter(name => INFORMATION[name] && INFORMATION[name].box), entries: Object.keys(INFORMATION), pictures: Object.values(INFORMATION).flatMap(each => each.pictures), more: Object.values(INFORMATION).every(each => DOCUMENTATION.some(([tab]) => tab === each.more)) })"));
         string[] Named(string list) => [.. read.RootElement.GetProperty(list).EnumerateArray().Select(name => name.GetString()!)];
         var places = System.Text.RegularExpressions.Regex.Matches(WebInterface.Page("o", "m", "h"), "data-information-place=\"([^\"]+)\"").Select(match => match.Groups[1].Value);
         var drawings = System.Xml.Linq.XDocument.Load(Path.Combine(RepositoryFolder.FindUpward("eve.slnx")!, "eve-documentation", "eveDiagram.drawio")).Root!.Elements("diagram").Select(page => (string)page.Attribute("name")!);
 
-        Assert.Equal(Named("rules").Except(Named("across")).Order(), Named("boxes").Order()); // one across tiers has no box of its own, and opens beside theirs
+        Assert.Equal(Named("rules").Except(Named("across")).Order(), Named("boxes").Order()); // its i stands on a tier's drawn box or on its panel under Prompts; one across tiers has neither, and opens beside theirs
         Assert.All(Named("besides"), tier => Assert.Contains(tier, Named("boxes")));
         Assert.Equal(Named("entries").Order(), Named("tabs").Concat(places).Concat(Named("boxes")).Concat(Named("steps")).Order());
         Assert.Equal(drawings.Concat(Named("rules")).Order(), Named("pictures").Distinct().Order());

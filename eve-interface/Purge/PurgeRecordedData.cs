@@ -42,7 +42,7 @@ public static class PurgeRecordedData
     public static readonly PurgeGroup Graph = new(
         "Graph",
         "the nouns, links and places taken from past turns, and their vectors",
-        [EveTables.Nodes, EveTables.NodeVerdicts, EveTables.BronzeNodes, EveTables.BronzeEdges, EveTables.SilverNodes, EveTables.GoldNodes, EveTables.Edges, EveTables.TranscriptEntities, EveTables.EntityVectors]);
+        [EveTables.Nodes, EveTables.NodeVerdicts, EveTables.BronzeNodes, EveTables.BronzeEdges, EveTables.SilverNodes, EveTables.SilverEdges, EveTables.GoldNodes, EveTables.Edges, EveTables.TranscriptEntities, EveTables.EntityVectors]);
 
     public static readonly PurgeGroup Logs = new(
         "Logs",
@@ -166,7 +166,7 @@ public static class PurgeRecordedData
         // A call that made memory from several turns goes when any of them goes, as that memory does.
         EveTables.Costs => $"TranscriptId in ({quotedIds}) or array_length(set_intersect(TranscriptIds, dynamic([{quotedIds}]))) > 0",
         // A Silver or Gold chunk or node goes when any turn behind it goes, since its words came from that turn too; it is made again from what is left.
-        EveTables.SilverChunks or EveTables.SilverQuarantine or EveTables.GoldChunks or EveTables.GoldComparisons or EveTables.SilverNodes or EveTables.GoldNodes or EveTables.PromptSteps => $"array_length(set_intersect(TranscriptIds, dynamic([{quotedIds}]))) > 0",
+        EveTables.SilverChunks or EveTables.SilverQuarantine or EveTables.GoldChunks or EveTables.GoldComparisons or EveTables.SilverNodes or EveTables.SilverEdges or EveTables.GoldNodes or EveTables.PromptSteps => $"array_length(set_intersect(TranscriptIds, dynamic([{quotedIds}]))) > 0",
         _ => null
     };
 
@@ -182,7 +182,7 @@ public static class PurgeRecordedData
             EveTables.Transcripts or EveTables.Nodes or EveTables.NodeVerdicts or EveTables.BronzeNodes or EveTables.BronzeEdges or EveTables.Edges or EveTables.TranscriptEntities or EveTables.Chunks or EveTables.TurnConfigurations or EveTables.Logs => "isnotempty(TranscriptId)" + (any ? $" and TranscriptId !in ({kept})" : string.Empty),
             EveTables.Costs => any ? $"(isnotempty(TranscriptId) and TranscriptId !in ({kept})) or array_length(set_difference(TranscriptIds, dynamic([{kept}]))) > 0"
                 : "isnotempty(TranscriptId) or array_length(TranscriptIds) > 0",
-            EveTables.SilverChunks or EveTables.SilverQuarantine or EveTables.GoldChunks or EveTables.GoldComparisons or EveTables.SilverNodes or EveTables.GoldNodes or EveTables.PromptSteps => any ? $"array_length(set_difference(TranscriptIds, dynamic([{kept}]))) > 0" : "true",
+            EveTables.SilverChunks or EveTables.SilverQuarantine or EveTables.GoldChunks or EveTables.GoldComparisons or EveTables.SilverNodes or EveTables.SilverEdges or EveTables.GoldNodes or EveTables.PromptSteps => any ? $"array_length(set_difference(TranscriptIds, dynamic([{kept}]))) > 0" : "true",
             _ => null
         };
     }
@@ -357,7 +357,7 @@ public static class PurgeRecordedData
         [EveTables.EventHubRecords, EveTables.TurnConfigurations, EveTables.Chunks, EveTables.Nodes, EveTables.NodeVerdicts, EveTables.BronzeNodes, EveTables.BronzeEdges, EveTables.Edges, EveTables.TranscriptEntities, EveTables.Transcripts];
 
     // Silver and Gold made from these turns alone go; one that also stands on the person's words stays, for distilling again.
-    public static readonly IReadOnlyList<string> ScheduledDistilledTables = [EveTables.SilverChunks, EveTables.SilverQuarantine, EveTables.GoldChunks, EveTables.GoldComparisons, EveTables.SilverNodes, EveTables.GoldNodes, EveTables.PromptSteps];
+    public static readonly IReadOnlyList<string> ScheduledDistilledTables = [EveTables.SilverChunks, EveTables.SilverQuarantine, EveTables.GoldChunks, EveTables.GoldComparisons, EveTables.SilverNodes, EveTables.SilverEdges, EveTables.GoldNodes, EveTables.PromptSteps];
 
     // A distilled row whose every turn is among these, named in one command so no row is judged against part of the list.
     public static string WhollyFromPredicate(IReadOnlyList<string> turnIds)
