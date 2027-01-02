@@ -5408,9 +5408,11 @@ const flowBoxOf = id => id.slice(0, id.indexOf(":"));
 // What is left of each box: one to the right of a press holds only what goes with it, with either of two pressed in one box and with both of two in different ones.
 // The box pressed in and those to its left stay whole, and what is pressed stays where it is whatever is pressed further left.
 function flowLeft(flow, order, pressed) {
-  const left = {}, still = [], from = {}, goes = [];
+  // In Nodes a word and what it landed on are one row, so a press on either keeps both, or the row could not be drawn.
+  const left = {}, still = [], from = {}, goes = [], kept = new Set(pressed);
+  flow.links.filter(link => link.inside).forEach(({ from: word, to: node }) => { if (pressed.includes(word)) kept.add(node); if (pressed.includes(node)) kept.add(word); });
   order.forEach(box => {
-    const narrowed = [...goes], stays = id => pressed.includes(id) || narrowed.every(set => set.has(id));
+    const narrowed = [...goes], stays = id => kept.has(id) || narrowed.every(set => set.has(id));
     if (narrowed.length) left[box] = stays;
     const own = pressed.filter(id => flowBoxOf(id) === box);
     if (!own.length) return;

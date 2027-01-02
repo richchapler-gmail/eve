@@ -11,10 +11,10 @@ emptyPrimitive says not applicable in a dashed box wherever there is nothing, an
 idlePrimitive is where nothing was happening: on the timeline a dashed box with a break through it, one width however long, with what was waited on and its real time; the steps share the rest on one scale.
 pagerPrimitive is every pair that pages back and on, with drawn arrows. Chart, Idle, Popup and Box have tabs on Primitives.
 In Nodes a word stands once with its matches beside it, where it stood once a match. On Statistics a tier counts chunks or nodes a turn, and not statements, and each small chart has an x and a y axis at zero. The foot of a narrow box is no longer cut by its i. Instructions says For nowhere.
-Found and mended before it went out: the check's own drawing was taken for the one the lines are drawn in, so they went nowhere once something was pressed.
+Found and mended before it went out: the check's own drawing was taken for the one the lines are drawn in, so they went nowhere once something was pressed; and a node pressed before a word that does not lead to it stopped the page, so a press in Nodes now keeps both halves of its row.
 Diagram check: no box is added, moved or renamed; the drawing says what leads to what, and these say how it is read.
 Tests: 5,679 cases before, 5,682 after: the small chart's, the pending words' and the walk, which now holds the halves level, the lines clear of the prompts, each way a press is kept or taken off, the check, the waits broken out and the charts bar by bar. Drawn with a made-up turn at a desk's width in Dark and Light.
-Substrate: Azure and Data Explorer unchanged; code 78 lines more; tests 12 lines more.
+Substrate: Azure and Data Explorer unchanged; code 80 lines more; tests 15 lines more.
 
 ### 2027-01-02 · Build 1.2027.102.855 · Interface: Charts, Popups, Search
 

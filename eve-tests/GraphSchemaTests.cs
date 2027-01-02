@@ -4357,6 +4357,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal("""["",true,0]""", pressed.GetProperty("back").GetRawText());
         Assert.Equal("[0,50]", pressed.GetProperty("scrolled").GetRawText());
         Assert.Equal(("", "shed ×,Clear", 2), (pressed.GetProperty("taken").GetString(), pressed.GetProperty("ground").GetString(), pressed.GetProperty("checks").GetInt32()));
+        // A node pressed, then a word that doesn't lead to it: both halves of each row pressed stay, or the press would stop the page.
+        Assert.Equal(["Oslo ×,boat ×,Clear", "boat » boat noun 1.00 Bronze shed » boat noun 0.72 Bronze Oslo » matched nothing"], Texts(pressed.GetProperty("apart")));
         // Drawn again, the same turn keeps its presses, each drawing its own, another turn has none, and back on the first they are there; a page opened afresh has what its address says, on that turn alone.
         Assert.Equal(("shed ×,Clear", "", "/shed ×,Clear"), (pressed.GetProperty("again").GetString(), pressed.GetProperty("tab").GetString(), pressed.GetProperty("another").GetString()));
         Assert.Equal(["Produced Nodes Prompt shed boat Oslo", "Produced Nodes shed oslo"], Texts(pressed.GetProperty("side")));
