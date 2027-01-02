@@ -306,7 +306,7 @@ public sealed class EnrichEntryPoints
     [
         (maas.Data.PromptCorrection.CorrectedKey, maas.Data.PromptCorrection.CorrectedLabel), (maas.Data.PromptCorrection.WordsKey, maas.Data.PromptCorrection.WordsLabel),
         (maas.Data.RecallPath.Key, maas.Data.RecallPath.Label),
-        ("nouns", "nouns"), (NameThings.WhyKey, "the dictionaries' words stood"), ("locations", "locations"), ("turns", "turns"), ("embedding", "vector"),
+        ("nouns", "nouns"), (NameThings.WhyKey, maas.Data.TinNaming.StoodLabel), ("locations", "locations"), ("turns", "turns"), ("embedding", "vector"),
         ("recallError", "recall failed"), (WhereErrorKey, "where we are not read"), (ChunksErrorKey, "memories not read"), ("instructionError", "instructions not read"), ("nounError", "nouns not read"),
         ("locationError", "locations not read"), ("embeddingError", "vector not made"), ("cacheError", "cache"), ("packedPromptError", "packed prompt not kept"),
     ];

@@ -2,6 +2,16 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2027-01-01 · Build 1.2027.101.2045 · Interface: Tin Node Drawn
+
+Queue items q-9add56424d and q-ad83793b51. The pages show what Tin Node named while you waited, and it is never asked once the answer has gone on without it.
+Node Creation has a Tin Node box left of Bronze Node: the things it named as they were typed, each leading to the same word in Bronze, and how long it took. On Prompt-Response its names stand in Nodes in place of the parsed words, under a small heading with its time. Where it was late or failed both say so, and that the dictionaries' words stood in. Statistics has its box too, with the things named for each prompt, how many lead to a node and how often it was too late; while it is switched off the box says Off.
+When the read of the prompt's words outlasts the 1.5 seconds the turn goes on, and the model is not asked when that read comes back at last. A call already begun is left to finish, so what it cost is written.
+Nothing new is kept: all of it is read from the text a turn keeps already. Tin Node stays switched off, so every turn so far reads "off when this was said".
+Found: a line between two boxes, one right beneath the other, was drawn around behind the lower one, and goes straight down now.
+Diagram check: Tin Node is dashed, left of Bronze Node, with its ways from User Prompt and to Nodes and Bronze Node, as the Memory Rule Set has it; Nodes is as it was.
+Substrate: Azure and Data Explorer unchanged, one query with four numbers more; code 50 lines more; tests 5 cases more.
+
 ### 2027-01-01 · Build 1.2027.101.1955 · Memory: Tin Node's One Limit
 
 Queue item q-0b73723796. A slow read or a long paste never holds up an answer while eve finds the things that were said.

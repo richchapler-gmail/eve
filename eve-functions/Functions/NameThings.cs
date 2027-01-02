@@ -26,9 +26,13 @@ public sealed class NameThings(Func<CancellationToken, Task<IReadOnlyList<ModelP
     public async Task<Named?> RunAsync(string prompt, string turnId, CancellationToken cancellationToken)
     {
         string late = "reading the prompt";
+        bool over = false;
         async Task<Named?> NameAsync()
         {
             if ((await prompts(cancellationToken).ConfigureAwait(false)).FirstOrDefault() is not { } kept)
+                return null;
+            // The turn went on without an answer, so none is paid for.
+            if (Volatile.Read(ref over))
                 return null;
             if (prompt.Length > PromptTrial.MostCharacters)
                 return new([], $"{prompt.Length:N0} characters were said, and it is asked about {PromptTrial.MostCharacters:N0} at most");
@@ -42,6 +46,7 @@ public sealed class NameThings(Func<CancellationToken, Task<IReadOnlyList<ModelP
         }
         catch (TimeoutException)
         {
+            Volatile.Write(ref over, true);
             return new([], $"{late} took longer than {(limit ?? Limit).TotalSeconds:0.##} s");
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)

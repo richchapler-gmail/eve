@@ -42,6 +42,7 @@ public static class TranscriptTurnView
                 exchange.ResponseEntities, exchange.ResponseChunks, exchange.ResponseTiers,
                 missing, summarizing, TranscriptLanes.EveSummaryAuthor),
             ["made"] = made,
+            ["tin"] = hasPacked && TinNaming.Read(exchange.PackedPrompt) is { } tin ? new JsonObject { ["names"] = Strings(tin.Names), ["why"] = tin.Why } : null,
             ["path"] = Path(exchange.PackedPrompt, hasPacked, types ?? NodeTypeBadges.None),
             // Each memory packed carries its own why, its score line, so the page shows it on the pill rather than in a box of its own.
             ["packed"] = new JsonObject

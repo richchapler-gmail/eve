@@ -46,6 +46,23 @@ public static class TinNaming
         new("Tin Node Shown Both", Asked: true, Words: true, Nodes: true),
     ];
 
+    // A turn's kept line that says why the dictionaries' words were used in place of its own.
+    public const string StoodLabel = "the dictionaries' words stood";
+
+    // What it did on one turn: the names its memories were found by, or why the dictionaries' words were used.
+    public sealed record OnTurn(IReadOnlyList<string> Names, string Why);
+
+    // Read from the text enrich_prompt keeps, which times it on every turn it was asked; null on one where it was off.
+    public static OnTurn? Read(string? kept)
+    {
+        var lines = (kept ?? string.Empty).ReplaceLineEndings("\n").Split('\n').Select(line => line.Trim()).ToList();
+        string Value(string label) => lines.LastOrDefault(line => line.StartsWith($"• {label}: ", StringComparison.Ordinal)) is { } line ? line[(label.Length + 4)..].Trim() : string.Empty;
+        if (!Regex.IsMatch(Value(BoxTimes.NameThingsStep), @"^\d+ ms \(", RegexOptions.CultureInvariant))
+            return null;
+        return Value(StoodLabel) is { Length: > 0 } why ? new([], why)
+            : new([.. new[] { "nouns", "locations" }.SelectMany(label => Value(label).Split(" | ", StringSplitOptions.RemoveEmptyEntries)).Select(name => name.Split(" → ")[0].Trim()).Distinct(StringComparer.Ordinal)], string.Empty);
+    }
+
     private const string MaybesHeading = "Maybes:";
     private const string OfferedHeading = "Talked about before:";
 

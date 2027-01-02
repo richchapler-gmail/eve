@@ -20,7 +20,9 @@ public static class TurnAverages
     public const string Prompts = "prompts";
     public const string KeptOfFound = "silverKept";
     public const string BronzeTurnedDown = "bronzeTurnedDown";
-    public static readonly IReadOnlyList<string> Names = ["corrected", "split", "parse", "match", "matchGold", "matchSilver", "matchBronze", "pull", "closest", "scored", "passed", "kept", "missed", "memories", "instructions",
+    // Of the turns Tin Node was asked on: the things it named, how many of them led to a node, and the percent it was too late for.
+    public const string TinNamed = "tinNamed", TinLed = "tinLed", TinLate = "tinLate";
+    public static readonly IReadOnlyList<string> Names = ["corrected", "split", "parse", TinNamed, TinLed, TinLate, "match", "matchGold", "matchSilver", "matchBronze", "pull", "closest", "scored", "passed", "kept", "missed", "memories", "instructions",
         Prompts, "confidence", "bronzeChunks", "silverChunks", KeptOfFound, BronzeTurnedDown, "goldChunks", "bronzeNodes", "silverNodes", "goldNodes", .. BoxTimes.Names.Select(TimeOf)];
 
     public static string TimeOf(string box) => box + "Ms";
@@ -46,6 +48,9 @@ public static class TurnAverages
             "'corrected', iff(isempty(Spelling) or Spelling startswith 'not checked', real(null), iff(Spelling startswith 'no changes', 0.0, 100.0))",
             "'split', todouble(max_of(1, array_length(set_union(todynamic(strcat('[', strcat_array(extract_all(@'(?m)^\\s*Prompt Chunk (\\d+): ', PackedPrompt), ','), ']')), dynamic([])))))",
             "'parse', todouble(array_length(set_difference(set_union(split(Nouns, ' | '), split(Locations, ' | ')), dynamic(['']))))",
+            $"'{TinNamed}', iff(Tin and isempty(Stood), todouble(array_length(set_difference(set_union(split(Nouns, ' | '), split(Locations, ' | ')), dynamic([''])))), real(null))",
+            $"'{TinLed}', iff(Tin and isempty(Stood) and isnotempty(Matched), todouble(countof(Matched, '\"nodes\":[') - countof(Matched, '\"nodes\":[]')), real(null))",
+            $"'{TinLate}', iff(Tin, iff(Stood has 'took longer than', 100.0, 0.0), real(null))",
             "'match', iff(isempty(Pulled), real(null), todouble(countof(Pulled, '\"count\":')))",
             .. new[] { ChunkTiers.Gold, ChunkTiers.Silver, ChunkTiers.Bronze }.Select(tier => $"'match{tier}', iff(isempty(Pulled), real(null), todouble(countof(Pulled, '\"tier\":\"{tier}\"')))"),
             "'pull', iff(isempty(Pulled), real(null), todouble(array_sum(todynamic(strcat('[', strcat_array(extract_all(@'\"count\":(\\d+)', Pulled), ','), ']')))))",
@@ -64,6 +69,7 @@ public static class TurnAverages
             $"let Turns = materialize({EveTables.Transcripts} | where {Within("Timestamp")} and {TranscriptUser.Is(user)} | summarize At = min(Timestamp), Kept = min(ingestion_time()), Prompted = max(iff(isnotempty(Prompt), 1, 0)), Confidence = max(todouble(Payload.Confidence)) by TranscriptId);",
             $"let Packed = {EveTables.PackedPrompts} | where {Within("Created")} and UserId == {user} and PackedPrompt has 'query chunks'",
             $"  | extend Spelling = extract(@'• {PromptCorrection.CorrectedLabel}: ?(.*)', 1, PackedPrompt), Nouns = trim(' ', extract(@'• nouns: ?(.*)', 1, PackedPrompt)), Locations = trim(' ', extract(@'• locations: ?(.*)', 1, PackedPrompt)),",
+            $"      Tin = PackedPrompt matches regex @'• {BoxTimes.NameThingsStep}: \\d+ ms', Stood = extract(@\"• {TinNaming.StoodLabel}: ?(.*)\", 1, PackedPrompt), Matched = tostring(todynamic(extract(@'• {RecallPath.Label}: ?(.*)', 1, PackedPrompt)).words),",
             $"      Pulled = tostring(todynamic(extract(@'• {RecallPath.Label}: ?(.*)', 1, PackedPrompt)).pulled), Instructions = extract(@'(?m)^\\s*{PackedInstructions.Label}(.*)', 1, PackedPrompt),",
             $"      Passed = {Numbers(@"(?m)^\s*Memory \d+, a saved (?:statement|fact): score ([0-9.]+), from")}, Missed = {Numbers(@"(?m)^\s*([0-9.]+), a saved (?:statement|fact)[^\n]*; (?:words|meaning) ")},",
             "      Conversations = countof(PackedPrompt, @'(?m)^\\s*Memory \\d+, a past conversation[^:\\n]*: score ', 'regex')",
