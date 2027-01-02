@@ -1029,13 +1029,17 @@ public class DeploySurfaceTests
         static IReadOnlyList<maas.Data.KustoRow> Said(string lines) => Read(["Chunk"], lines.Split('+').Select(line => new System.Text.Json.Nodes.JsonNode?[] { line + ": its words" }).ToArray());
         static IReadOnlyList<maas.Data.KustoRow> Named(string words) => Read(["name"], words.Split('+').Select(word => new System.Text.Json.Nodes.JsonNode?[] { word }).ToArray());
         static IReadOnlyList<maas.Data.KustoRow> Lines(params string[] to) => Read(["SourceId", "TargetId"], to.Select(line => line.Split('>').Select(end => (System.Text.Json.Nodes.JsonNode?)end).ToArray()).ToArray());
+        static IReadOnlyList<maas.Data.KustoRow> Butterflies(string bronze) => Read(["Tier", "Chunk", "Keys", "Reason", "Pressed"],
+            ["Bronze", "by hand: a boat and a coin", new System.Text.Json.Nodes.JsonArray("t1|UserSummary|6"), bronze, "2026-12-02T00:00:00Z"],
+            ["Silver", "silver by hand: a boat", new System.Text.Json.Nodes.JsonArray("t1|UserSummary|9"), "turned down by hand, Silver", "2026-12-02T00:00:00Z"]);
         var on = TestInstanceUse.PretendTurnedDownQueries.Select(each => each.On).ToList();
 
         Assert.Equal(expected, TestInstanceUse.JudgeTurnedDown([
             TestInstanceUse.TurnedDownLine(on[0], [Named("plan+boat+kite+lake+unsaid"), Lines("boat>plan", "boat>lake"), Said("by hand and back+chunked again+let back+refused+" + recalled), Said("by hand and back+chunked again+hours later+let back+refused+silver stands+stands")]),
             TestInstanceUse.TurnedDownLine(on[1], [Named("boat+jest+kite+lake+unsaid"), Lines("jest>boat", "boat>lake"), Said("by hand and back+chunked again+dropped+let back+stands"), Said("by hand and back+chunked again+dropped+hours later+let back+silver stands+stands")]),
-            TestInstanceUse.TurnedDownLine(on[2], [Named("boat+jest+kite+lake+plan+unsaid"), Lines("jest>boat", "boat>plan", "boat>lake"), Said("by hand and back+chunked again+dropped+let back+refused+stands"), Said("by hand and back+chunked again+dropped+hours later+let back+refused+silver stands+stands")])], []).Outcome);
-        Assert.All(TestInstanceUse.PretendTurnedDownQueries.SelectMany(each => each.Queries), query => Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(query)));
+            TestInstanceUse.TurnedDownLine(on[2], [Named("boat+jest+kite+lake+plan+unsaid"), Lines("jest>boat", "boat>plan", "boat>lake"), Said("by hand and back+chunked again+dropped+let back+refused+stands"), Said("by hand and back+chunked again+dropped+hours later+let back+refused+silver stands+stands")])], [], Butterflies("turned down by hand, Bronze: nonsense")).Outcome);
+        Assert.Equal(TestInstanceUse.Outcome.Failed, TestInstanceUse.JudgeTurnedDown([], [], Butterflies("turned down by hand, Bronze")).Outcome);
+        Assert.All(TestInstanceUse.PretendTurnedDownQueries.SelectMany(each => each.Queries).Append(TestInstanceUse.PretendButterfliesQuery), query => Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(query)));
     }
 
     // With the prompt's names read, a word only the dictionary found in a turn the prompt has read, or a thing found by one of its words where a memory says both, fails the try.

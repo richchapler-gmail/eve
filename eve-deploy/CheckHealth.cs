@@ -168,7 +168,7 @@ public static class CheckHealth
                 failed += await AskBackAsync(context, TestInstanceUse.TryThings(ship, TestInstanceUse.Newcomer(ship)), (status, body) => TestInstanceUse.JudgeTryThings(status, body, ship), token);
                 failed += await AskBackAsync(context, TestInstanceUse.TryTurnByNames(ship, TestInstanceUse.Newcomer(ship)), (status, body) => TestInstanceUse.JudgeTurnByNames(status, body, ship), token);
                 failed += await AskOfPretendRowsAsync(credential, context, "Turned Down", "what silver turned down", async read =>
-                    TestInstanceUse.JudgeTurnedDown(await Task.WhenAll(TestInstanceUse.PretendTurnedDownQueries.Select(async each => TestInstanceUse.TurnedDownLine(each.On, await Task.WhenAll(each.Queries.Select(read))))), await read(TestInstanceUse.TurnedDownHereQuery)));
+                    TestInstanceUse.JudgeTurnedDown(await Task.WhenAll(TestInstanceUse.PretendTurnedDownQueries.Select(async each => TestInstanceUse.TurnedDownLine(each.On, await Task.WhenAll(each.Queries.Select(read))))), await read(TestInstanceUse.TurnedDownHereQuery), await read(TestInstanceUse.PretendButterfliesQuery)));
                 failed += await AskOfPretendRowsAsync(credential, context, "Prompted Nodes", "what the Bronze Node prompt named", async read =>
                     TestInstanceUse.JudgePretendNamed(await Task.WhenAll(TestInstanceUse.PretendNamedQueries.Select(read))));
                 failed += await AskOfPretendRowsAsync(credential, context, "Thumbs Down", "what goes with a memory turned down by hand", async read =>

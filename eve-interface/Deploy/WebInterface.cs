@@ -567,6 +567,7 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .flow-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; user-select: text; cursor: text; } .flow-text.typed { color: var(--flow-quiet); font-size: var(--font-caption); }
   .flow-word { border-bottom: 1px solid var(--flow-word-line); color: var(--flow-word); } .tpill .flow-word { border-bottom: 2px solid #d99a00; color: inherit; font-weight: 600; } .tpill .flow-fixed { color: #2f9e44; } .tpill .words.flow-text { font-size: var(--font-pill); } .tpill:is(.struck, .turned-down) .words { text-decoration: line-through; opacity: .75; }
   .flow .tpill [data-memory-thumb] { flex: none; opacity: .35; } .flow .tpill [data-memory-thumb]:is(:hover, :focus-visible) { opacity: 1; }
+  .butterfly { display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-small); padding: var(--gap-small) 0; line-height: 1.4; white-space: normal; overflow-wrap: anywhere; } .butterfly .tpill { box-sizing: border-box; max-width: 100%; }
   .memory-down { flex: none; box-sizing: border-box; max-width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-small); padding-left: var(--gap-medium); } .memory-down input.filter-control { width: 150px; max-width: 100%; box-sizing: border-box; } .memory-down .status { font-size: var(--font-caption); }
   .flow .tpill.kind { flex: none; max-width: 100%; white-space: normal; } .flow .tpill .words { overflow: visible; overflow-wrap: anywhere; }
   .flow .tpill.left-out { border-style: dashed; } .flow.following .flow-box .tpill.said, .flow.following .flow-box .tpill.said .flow-word { opacity: 1; } .flow.following .tpill.said .flow-word.lit { background: #ffe08a; color: #111; } .flow [data-thing] { cursor: pointer; } .flow [data-thing]:focus-visible { outline: 2px solid #ffe08a; outline-offset: 1px; }
@@ -1180,6 +1181,10 @@ __BORROWED__
         <div class="turn" id="spikeTimes"></div>
         <div id="spikeFoot"><form id="spikeSaying"><input id="spikeSay" class="filter-control" maxlength="20000" autocomplete="off" placeholder="Try something, as you would say it to eve" aria-label="Words to try"><span data-button="spikeTry"></span><span data-button="spikeBack"></span></form>
         <div class="table-footer"><span class="status" id="statisticsStatus" hidden></span><span class="status" id="spikeStatus"></span><span id="spikePager"><span data-pager="spike"></span></span><span data-refresh="spikeRefresh" data-what="the transcript"></span></div></div>
+      </div>
+      <div class="page-part fill" id="opButterflies" hidden>
+        <div class="panel fill" id="butterfliesTable"></div>
+        <div class="table-footer"><span class="status" id="butterfliesStatus" role="status"></span><span data-refresh="butterfliesRefresh" data-what="what you turned down"></span></div>
       </div>
       <div class="page-part fill" id="opCache" hidden>
         <div class="panel fill" id="cacheTable"></div>
@@ -4322,6 +4327,7 @@ const INFORMATION = {
   "Pack": { heading: "Pack", box: true, words: "What was handed to the model that answered, in the order it was handed over: the memories under the part of your prompt each answers, each once and by its number there, then past conversations, then your instructions. Its score is in Chunks; press a memory to see it there.", pictures: ["memory rule set"], more: "Read Me" },
   "Chunk Creation": { heading: "Chunk Creation", words: "A chunk is one memory in a sentence or two. Bronze cuts what was said into pieces, Silver keeps what is worth a month, puts it right and turns down what is not, and Gold holds the facts of your own life, said once or many times, one for each side of each thing.", pictures: ["Bronze Chunk", "Silver Chunk", "Quality Cop", "Gold Chunk"], more: "Read Me" },
   "Node Creation": { heading: "Node Creation", words: "A node is one thing you talk about: a person, a place, a pet. Tin names the things quickly while you wait and keeps nothing, Bronze picks out the words, Silver leaves out what names no thing, and Gold puts every name for one thing together.", pictures: ["Bronze Node", "Silver Node", "Quality Cop", "Gold Node"], more: "Read Me" },
+  "Butterflies": { heading: "Butterflies", words: "A bug is a mistake in logic. A butterfly is a mistake in feel, which only AI can make: a memory that is nonsense, or not what you meant. These are the ones you put your thumb down on, under Prompt-Response or Chunk Creation. eve never uses them again, and nothing is deleted: Undo lets one be used again, with everything that went down with it. The drawing is how Silver turns down what it finds for itself.", pictures: ["Quality Cop"], more: "Read Me" },
   "Raw": { heading: "Raw", words: "Everything ever said, newest first. Type words in any order to find the transcripts that hold all of them, in what you said, what was answered, what was pasted or any memory made from it. Put words in quotation marks to find them just as they stand. Type a day, such as December 22, to find that day. Press one to read it whole.", pictures: ["one call"], more: "eve-functions" },
   "Prompts": { heading: "Prompts", words: "The prompts that make your memory, and where each one runs as a turn is answered and remembered. Those of eve's team are on Activity, and those that answer and score a test on Evaluations.", pictures: ["prompted"], more: "eve-functions" },
   "Users": { heading: "Who May Use eve", words: "Which parts of eve are on the internet, which are private, and what checks each call.", pictures: ["mcp"], more: "Read Me" },
@@ -4332,7 +4338,7 @@ const INFORMATION = {
 };
 // A page has one i, for the tab that is open, hanging off its own corner; a tab with nothing to explain shows none.
 const TAB_INFORMATION = {
-  memoryTabs: { statistics: "Statistics", recall: "Prompt-Response", chunks: "Chunk Creation", nodes: "Node Creation", raw: "Raw" },
+  memoryTabs: { statistics: "Statistics", recall: "Prompt-Response", chunks: "Chunk Creation", nodes: "Node Creation", butterflies: "Butterflies", raw: "Raw" },
   evaluationTabs: { list: "Evaluations" },
   activityTabs: { runs: "Activity" }
 };
@@ -4619,10 +4625,11 @@ let operationalTab = "statistics";
 
 function openOperationalTab(tab) {
   tab = OLD_TABS[tab] || tab;
-  operationalTab = tab === "cache" || tab === "raw" || FLOW_TABS[tab] ? tab : "statistics";
+  operationalTab = tab === "cache" || tab === "raw" || tab === "butterflies" || FLOW_TABS[tab] ? tab : "statistics";
   tab = operationalTab;
   showTab("memoryTabs", tab, {});
   $("opRaw").hidden = tab !== "raw";
+  $("opButterflies").hidden = tab !== "butterflies";
   $("opCache").hidden = tab !== "cache";
   const statistics = tab === "statistics";
   $("opSpike").hidden = !FLOW_TABS[tab] && !statistics;
@@ -4643,7 +4650,7 @@ function loadOperational() {
   }
   if (operationalTab === "statistics") return loadStatistics();
   if (FLOW_TABS[operationalTab]) { spikeFlow = FLOW_TABS[operationalTab]; return loadSpike(); }
-  return loadCache();
+  return operationalTab === "butterflies" ? loadButterflies() : loadCache();
 }
 
 // A box pressed shows its whole text over the page, as the desktop's boxes did; pressed again, or anywhere, it goes.
@@ -4867,7 +4874,7 @@ function flowOf(turn) {
   const bronze = {};
   for (const [side, name] of [["prompt", "Prompt"], ["response", "Response"]])
     turn[side].chunks.filter(chunk => chunk.tier === "Bronze").forEach(chunk => {
-      const id = add("bronzeChunk", `${side}|${chunk.chunk}`, { words: chunk.chunk, badge: chunk.kind, side: name, out: chunk.kind === "figurative", struck: downLine(chunk), ...madeHere("Bronze") });
+      const id = add("bronzeChunk", `${side}|${chunk.chunk}`, { words: chunk.chunk, badge: chunk.kind, side: name, out: chunk.kind === "figurative", struck: downLine(chunk), bronzeKey: chunk.key, ...madeHere("Bronze") });
       if (chunk.key) bronze[chunk.key] = id;
       link(`${side}:whole`, id);
       // A statement is made from the whole of what was said, so a word's own way to those that hold it is drawn once the word is pointed at.
@@ -5137,13 +5144,33 @@ function drawFlow(turn, view, drawing) {
 
 // The memories turned down on this page, by their words, each with the press it went down by: one press takes every memory that says the same, and its undo lets them all back.
 const memoriesDown = new Map();
+// Those let back here: a read begun before that has landed still has them down.
+const memoriesLetBack = new Set();
+let memoriesDownRead = null;
+// The press a memory is down by. The same words said again in a later turn are a line of their own, which that press never took.
+function memoryPressOf(thing) {
+  const press = memoriesDown.get(flowKey(thing.words));
+  return press && press.keys && thing.bronzeKey && !press.keys.has(thing.bronzeKey) ? undefined : press;
+}
+// What was turned down before this page was opened, or on another screen. What was pressed here stands as it is, since a press takes half a minute to land.
+async function readMemoriesDown() {
+  const { presses } = await callTool("list_memory_thumbs", {});
+  [...memoriesDown].filter(([, press]) => press.read || !press.down).forEach(([words]) => memoriesDown.delete(words));
+  (presses || []).filter(held => !held.memories.some(each => memoriesLetBack.has(flowKey(each.memory)))).forEach(held => {
+    const press = { words: held.memories[0].memory, tier: "Any", memories: held.memories, keys: new Set(held.memories.flatMap(each => each.keys)), at: held.pressed, down: true, why: held.why, says: "", read: true, asked: Promise.resolve() };
+    held.memories.map(each => flowKey(each.memory)).filter(words => !memoriesDown.has(words)).forEach(words => memoriesDown.set(words, press));
+  });
+  drawMemoryThumbs();
+}
+// Read once for the page, and again only where it failed, which it answers with.
+const readMemoriesDownOnce = () => memoriesDownRead = memoriesDownRead || readMemoriesDown().then(() => null, error => { memoriesDownRead = null; return error; });
 function drawMemoryThumbs() {
   document.querySelectorAll(".flow").forEach(drawn => {
     const memories = new Map(Object.values((drawn.flow || {}).boxes || {}).flat().filter(thing => thing.memory).map(thing => [thing.id, thing]));
     drawn.querySelectorAll(".tpill[data-thing]").forEach(pill => {
       const thing = memories.get(pill.dataset.thing);
       if (!thing) return;
-      const press = memoriesDown.get(flowKey(thing.words)), down = !!press && press.down, thumb = pill.querySelector("[data-memory-thumb]");
+      const press = memoryPressOf(thing), down = !!press && press.down, thumb = pill.querySelector("[data-memory-thumb]");
       let beneath = drawn.querySelector(`.memory-down[data-of="${CSS.escape(thing.id)}"]`);
       pill.classList.toggle("turned-down", down);
       if (thumb && down) thumb.remove();
@@ -5154,17 +5181,20 @@ function drawMemoryThumbs() {
         pill.insertAdjacentHTML("afterend", `<div class="memory-down" data-of="${escapeText(thing.id)}">${buttonPrimitive({ words: "Undo", title: "Let it be used again", data: { "memory-undo": "" } })}<input class="filter-control" maxlength="300" placeholder="Why, if you like" aria-label="Why it was turned down"><span class="status" role="status"></span></div>`);
         beneath = pill.nextElementSibling;
         beneath.querySelector("input").value = press.why;
-        beneath.querySelector("input").onchange = event => { const now = memoriesDown.get(flowKey(thing.words)); if (now) askMemoryThumb(now, "down", event.target.value.trim()); };
-        beneath.querySelector("button").onclick = () => { const now = memoriesDown.get(flowKey(thing.words)); if (now) askMemoryThumb(now, "none"); };
+        beneath.querySelector("input").onchange = event => { const now = memoryPressOf(thing); if (now) askMemoryThumb(now, "down", event.target.value.trim()); };
+        beneath.querySelector("button").onclick = () => { const now = memoryPressOf(thing); if (now) askMemoryThumb(now, "none"); };
       }
       beneath.querySelector("button").hidden = beneath.querySelector("input").hidden = !down;
+      beneath.querySelector("button").disabled = beneath.querySelector("input").disabled = !!press.backing;
       beneath.querySelector(".status").innerHTML = press.says;
     });
   });
+  if (!$("opButterflies").hidden) drawButterflies();
 }
 function pressMemoryThumb(thing) {
-  const press = { words: thing.words, tier: thing.memory, down: true, why: "", says: "", asked: Promise.resolve() };
+  const press = { words: thing.words, tier: thing.memory, memories: [{ tier: thing.memory === "Any" ? "" : thing.memory, memory: thing.words }], at: new Date().toISOString(), down: true, why: "", says: "", asked: Promise.resolve() };
   memoriesDown.set(flowKey(thing.words), press);
+  memoriesLetBack.delete(flowKey(thing.words));
   return askMemoryThumb(press, "down", "");
 }
 // What is asked of one press goes one after another, so an undo never overtakes the thumb or its why.
@@ -5172,21 +5202,44 @@ function askMemoryThumb(press, thumb, why) {
   const back = thumb === "none", failed = back ? "It was not put back, press Undo again" : why ? "Why was not kept, type it again" : "It was not turned down, press the thumb again";
   press.says = back ? "Putting it back" : why ? "Keeping why" : "Turning it down";
   if (!back) press.why = why;
+  press.read = false; press.backing = back;
   drawMemoryThumbs();
   return press.asked = press.asked.then(async () => {
     if (!press.down) return;
     try {
       const answer = await callTool("set_memory_thumb", { memory: press.words, thumb: thumb, ...(press.tier === "Any" ? {} : { tier: press.tier }), ...(why ? { why: why } : {}) });
       if (!answer.changed) throw new Error(answer.message);
-      if (back) [...memoriesDown].filter(([, each]) => each === press).forEach(([words]) => memoriesDown.delete(words));
-      else answer.memories.forEach(each => memoriesDown.set(flowKey(each.memory), press));
+      if (back) { press.down = false; [...memoriesDown].filter(([, each]) => each === press).forEach(([words]) => { memoriesDown.delete(words); memoriesLetBack.add(words); }); }
+      else if (answer.memories.length) { press.memories = answer.memories; answer.memories.forEach(each => { memoriesDown.set(flowKey(each.memory), press); memoriesLetBack.delete(flowKey(each.memory)); }); }
       press.says = why ? "Never used again, and why is kept" : "Never used again";
     } catch (error) {
       press.says = failedWords(failed, error);
       if (!back && !why) press.down = false;
     }
+    press.backing = false;
     drawMemoryThumbs();
   });
+}
+
+// Butterflies: every memory the person has turned down, a press to a row, with what went down with it and the undo that lets them all back.
+let butterfliesSearch = "";
+function drawButterflies() {
+  const held = [...new Set(memoriesDown.values())].filter(press => press.down), search = butterfliesSearch.toLowerCase();
+  const rows = held.filter(press => [press.why, ...press.memories.map(each => each.memory)].some(text => text.toLowerCase().includes(search))).sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).map(press => ({ press, at: press.at }));
+  dataTable($("butterfliesTable"), [
+    { field: "press", flex: 1, minWidth: 220, autoHeight: true, headerComponent: headerFilter({ title: "Memory", value: () => butterfliesSearch, apply: value => { butterfliesSearch = value; drawButterflies(); } }),
+      cellRenderer: cell => { const each = document.createElement("div"); each.className = "butterfly"; each.innerHTML = cell.value.memories.map(memory => kindPill(memory.memory, "", { whole: true, tier: memory.tier })).join("") + (cell.value.why ? `<div class="dim">Why: ${escapeText(cell.value.why)}</div>` : ""); return each; } },
+    { field: "at", headerName: "Turned Down", width: 170, flex: 0, filter: false, cellClass: "dim", valueFormatter: cell => stamp(cell.value) },
+    { field: "press", headerName: "", width: 90, flex: 0, filter: false, pinned: "right", cellRenderer: cell => { const button = buttonElement({ words: "Undo", title: "Let it be used again, with everything that went down with it" }, () => letButterflyBack(cell.value)); button.disabled = !!cell.value.backing; return button; } }
+  ], rows, { pagination: false, defaultColDef: { sortable: false, filter: false, resizable: true } });
+  $("butterfliesStatus").textContent = held.length ? `Turned down: ${rows.length === held.length ? "" : `${rows.length.toLocaleString()} of `}${held.length.toLocaleString()}` : "Nothing turned down yet";
+}
+async function letButterflyBack(press) {
+  await askMemoryThumb(press, "none");
+  if (press.down) $("butterfliesStatus").innerHTML = press.says; else $("butterfliesStatus").textContent = "Let back, and used again in about half a minute";
+}
+async function loadButterflies() {
+  await readPage($("butterfliesStatus"), "what you turned down", async () => { await readMemoriesDown(); memoriesDownRead = Promise.resolve(null); drawButterflies(); return $("butterfliesStatus").textContent; });
 }
 
 // A drawing's boxes in their lanes, each with what `inside` puts in it and its time beneath, its lines, and what pointing at a thing or pressing it does.
@@ -5443,6 +5496,7 @@ const MOST_UNASKED = 10;
 async function loadSpike() {
   // A transcript asked for ends a try that is still running.
   spikeTried++; $("spikeTry").disabled = false; $("spikeBack").hidden = true;
+  const down = readMemoriesDownOnce();
   await readPage($("spikeStatus"), "the transcript", async () => {
     // It opens on the last thing the person said; what eve said unasked has no prompt to draw, and is stepped past until Newer or Older is pressed.
     if (spikeNewest) spikePage = 0;
@@ -5459,6 +5513,8 @@ async function loadSpike() {
     $("spikeNewer").disabled = spikePage === 0; $("spikeOlder").disabled = !spikeMore;
     return answer.turn ? `Transcript ${(spikePage + 1).toLocaleString()} | ${turnWhen(answer.turn.timestamp)}` : "No rows";
   });
+  const unread = await down;
+  if (unread) $("spikeStatus").insertAdjacentHTML("beforeend", ` | ${failedWords("What you turned down could not be read, press Refresh", unread)}`);
 }
 
 // The graph: the desktop's page in a frame, its messages passed through, the snapshot sent once the page says it is ready.
@@ -7327,7 +7383,7 @@ const TABS = {
   promptTabs: [["Bronze", "Bronze", "speech"], ["Silver", "Silver", "note"], ["Gold", "Gold", "grade"]],
   benchmarkTabs: [["sets", "Benchmarks", "flask"], ["questions", "Questions", "question"], ["questionSets", "Question Sets", "stack"]],
   evaluationTabs: [["list", "Evaluations", "tasks"], ["run", "Run", "graph"], ["prompts", "Prompts", "speech"]],
-  memoryTabs: [["statistics", "Statistics", "road"], ["recall", "Prompt-Response", "search"], ["chunks", "Chunk Creation", "note"], ["nodes", "Node Creation", "nodes"], ["raw", "Raw", "file"], ["cache", "Cache", "database"]],
+  memoryTabs: [["statistics", "Statistics", "road"], ["recall", "Prompt-Response", "search"], ["chunks", "Chunk Creation", "note"], ["nodes", "Node Creation", "nodes"], ["butterflies", "Butterflies", "thumbDown"], ["raw", "Raw", "file"], ["cache", "Cache", "database"]],
   documentsTabs: [["directories", "Directories", "folder"], ["rules", "Rules", "law"]],
   activityTabs: [["runs", "Activity", "pulse"], ["prompts", "Prompts", "speech"]],
   documentationTabs: [],
@@ -7464,6 +7520,7 @@ $("logsOlder").onclick = () => { if (logsMore && logsOldest) { logsCursors.push(
 $("logsAuto").onclick = () => { if (switchOn($("logsAuto"))) loadLogs(); };
 $("logDetailClose").onclick = () => showLogDetail(null);
 $("rawRefresh").onclick = () => loadRaw();
+$("butterfliesRefresh").onclick = () => loadButterflies();
 $("spikeRefresh").onclick = () => operationalTab === "statistics" ? loadStatistics(true) : loadSpike();
 $("spikeSaying").onsubmit = event => { event.preventDefault(); trySpike(); };
 $("spikeBack").onclick = () => loadSpike();

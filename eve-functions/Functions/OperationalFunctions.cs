@@ -121,6 +121,12 @@ public sealed class OperationalFunctions
         FunctionContext context)
         => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, MemoryThumbs.SetFunctionName, _operational.SetMemoryThumbAsync, context.CancellationToken, adminOnly: true);
 
+    [Function(MemoryThumbs.ListFunctionName)]
+    public Task<IActionResult> ListMemoryThumbsAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + MemoryThumbs.ListFunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, MemoryThumbs.ListFunctionName, _operational.ListMemoryThumbsAsync, context.CancellationToken, adminOnly: true);
+
     [Function(KeptJokes.MarkFunctionName)]
     public Task<IActionResult> MarkJokesAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + KeptJokes.MarkFunctionName + "/invoke")] HttpRequest request,

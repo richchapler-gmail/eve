@@ -428,6 +428,10 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
             }
           }
+          ListMemoryThumbsRequest: {
+            type: 'object'
+            properties: {}
+          }
           SetMemoryThumbRequest: {
             type: 'object'
             properties: {

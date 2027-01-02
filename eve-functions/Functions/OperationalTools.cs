@@ -456,6 +456,25 @@ public sealed class OperationalTools
         };
     }
 
+    // MCP tool: what the person asking has turned down by hand and not let back, a press at a time, each with when, why and every memory it took.
+    public async Task<JsonNode?> ListMemoryThumbsAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        if (Person(body) is not { } userId)
+            return new JsonObject { ["message"] = "No person was named, so nothing is listed.", ["presses"] = new JsonArray() };
+        var presses = MemoryThumbs.Presses(await _query(MemoryThumbs.ListQuery(userId), cancellationToken).ConfigureAwait(false));
+        return new JsonObject
+        {
+            ["presses"] = new JsonArray(presses.Select(press => (JsonNode)new JsonObject
+            {
+                ["pressed"] = press.At?.UtcDateTime.ToString("o", System.Globalization.CultureInfo.InvariantCulture), ["why"] = press.Why,
+                ["memories"] = new JsonArray(press.Memories.Select(each => (JsonNode)new JsonObject
+                {
+                    ["tier"] = each.Tier, ["memory"] = each.Chunk, ["keys"] = new JsonArray(each.Keys.Select(key => (JsonNode)key).ToArray()),
+                }).ToArray()),
+            }).ToArray()),
+        };
+    }
+
     // MCP tool: the person asking's chunks named by key filed as jokes, or as another kind to take one back, each turn written again whole through the Event Hub with
     // nothing else changed; Silver standing on jokes alone is ended, and Gold standing on one is named for distill_chunks. A turn goes in one batch, since half a turn
     // written would hide its other half, and the first send that fails stops the call: asked again, it goes on from there.

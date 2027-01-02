@@ -3211,6 +3211,28 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.All(queries, csl => { Assert.Empty(KustoReservedWords.ReservedNamesBound(csl)); Assert.Contains("UserId == \"u1\"", csl, StringComparison.Ordinal); });
     }
 
+    // The list of what the person has turned down: what one press took stands together, purest first, with why it went whatever they typed; the newest press first, and nobody's where nobody is named.
+    [Fact]
+    public async Task WhatWasTurnedDownIsListedAPressAtATime()
+    {
+        var queries = new List<string>();
+        static string Row(string tier, string chunk, string reason, int day) => $$"""{"Tier":"{{tier}}","Chunk":"{{chunk}}","Keys":["t{{day}}|UserSummary|4"],"Reason":"turned down by hand, {{tier}}{{reason}}","Pressed":"2026-12-0{{day}}T00:00:00Z"}""";
+        var tools = new maas.Functions.OperationalTools((csl, _) =>
+        {
+            queries.Add(csl);
+            return Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(Rows(Row("Bronze", "Alex says a boat is a coat", ": no: a coat is a coat", 2), Row("Gold", "A kite sings.", "", 3), Row("Silver", "A boat is a coat.", ": no: a coat is a coat", 2))));
+        });
+
+        var answer = await tools.ListMemoryThumbsAsync(new System.Text.Json.Nodes.JsonObject { [maas.Functions.NameAskingUser.UserIdField] = "u1" }, CancellationToken.None);
+        var nobody = await tools.ListMemoryThumbsAsync(new System.Text.Json.Nodes.JsonObject(), CancellationToken.None);
+
+        Assert.Equal("""{"presses":[{"pressed":"2026-12-03T00:00:00.0000000Z","why":"","memories":[{"tier":"Gold","memory":"A kite sings.","keys":["t3|UserSummary|4"]}]},{"pressed":"2026-12-02T00:00:00.0000000Z","why":"no: a coat is a coat","memories":[{"tier":"Silver","memory":"A boat is a coat.","keys":["t2|UserSummary|4"]},{"tier":"Bronze","memory":"Alex says a boat is a coat","keys":["t2|UserSummary|4"]}]}]}""", answer!.ToJsonString());
+        Assert.Empty(nobody!["presses"]!.AsArray());
+        string csl = Assert.Single(queries);
+        Assert.Empty(KustoReservedWords.ReservedNamesBound(csl));
+        Assert.Contains("UserId == \"u1\"", csl, StringComparison.Ordinal);
+    }
+
     // A memory shown cut short is found by how it begins.
     [Fact]
     public void AMemoryCutShortIsFoundByHowItBegins()
