@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2027-01-02 · Build 1.2027.102.740 · Interface: One Honest Timeline
+### 2027-01-02 · Build 1.2027.102.732 · Interface: One Honest Timeline
 
 Queue items q-b561467637, q-1d58c54017, q-3d01eff832 and point 8 of q-3d4d679f95, one change since all four are how time is told and drawn on Prompt-Response, Chunk Creation, Node Creation and Statistics.
 Every time is in seconds to a hundredth, from one function: the blue bars, the prompts, Statistics' tables, the timeline and a try on Prompts. What is too short for that says under 0.01 s.
