@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2027-01-01 · Build 1.2027.101.2226 · Interface: Prompts, Memory Alone
+### 2027-01-01 · Build 1.2027.101.2232 · Interface: Prompts, Memory Alone
 
 Queue item q-5ff8d9acea. The Prompts page holds only what makes your memory: Bronze, Silver and Gold.
 The prompts of eve's team are on Self, Activity, and the three that answer and score a test are on Evaluate, Evaluations, each page with a Prompts tab. They are the same rows with the same sizes and prices, drawn and pressed by the one piece of code, and get_prompts lists every prompt as before. A link to #prompts/team or #prompts/evaluations opens the new place, and each tab of both pages has an address of its own.
