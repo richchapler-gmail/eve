@@ -1941,9 +1941,9 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
     // A widget new to an arranged dashboard stands beside the one it belongs with, which keeps its place and its size.
     [Theory]
-    [InlineData("{ x: 0, y: 2, w: 6, h: 3 }", "[6,2,6,3]", "at its right")]
-    [InlineData("{ x: 6, y: 2, w: 6, h: 3 }", "[0,2,6,3]", "at its left, where the right is the page's edge")]
-    [InlineData("{ x: 2, y: 2, w: 8, h: 3 }", "[2,5,8,3]", "beneath, where neither side has room")]
+    [InlineData("{ x: 0, y: 4, w: 30, h: 6 }", "[30,4,30,6]", "at its right")]
+    [InlineData("{ x: 30, y: 4, w: 30, h: 6 }", "[0,4,30,6]", "at its left, where the right is the page's edge")]
+    [InlineData("{ x: 10, y: 4, w: 40, h: 6 }", "[10,10,40,6]", "beneath, where neither side has room")]
     public async Task ANewWidgetStandsBesideItsNeighbor(string neighbor, string expected, string equivalenceClass)
     {
         string shown = await RunWebInterfaceAsync($"(() => {{ const at = besideNeighbor({neighbor}); return [at.x, at.y, at.w, at.h]; }})()");
@@ -3675,26 +3675,93 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal("\"700,1\"", said);
     }
 
-    // The grid stacks to one column on a phone, so keeping what it shows there would leave every widget a twelfth wide on the next wide page.
+    // The grid stacks to one column on a phone, so keeping what it shows there would leave every widget a sliver on the next wide page.
     [Fact]
     public async Task AMoveOnANarrowPageKeepsTheSavedLayout()
     {
-        string said = await RunWebInterfaceAsync("""
-            (() => {
-                let stored = "as saved", columns = 1, moved;
-                localStorage = { getItem: () => null, setItem: (key, value) => { stored = value; } };
-                const node = { id: "a", x: 0, y: 0, w: 1, h: 2 };
-                GridStack = { init: () => ({ removeAll: () => {}, addWidget: () => document, updateOptions: () => {}, off: () => {}, on: (name, then) => { moved = then; },
-                    getColumn: () => columns, getGridItems: () => [{ gridstackNode: node }] }) };
-                addWidgets({ clientHeight: 600 }, "layout", [{ id: "a", title: "A", body: "text", position: { w: 6, h: 2 }, arrived: true }]);
-                moved();
-                const narrow = stored;
-                columns = 12; node.w = 6; moved();
-                return [narrow, JSON.parse(stored).a.w];
+        string said = await RunWebInterfaceAsync("(() => {" + PretendGrid + """
+                addWidgets(wide, "layout", [{ id: "a", title: "A", body: "text", position: { h: 4 }, arrived: true }], true);
+                const arrived = stored["layout.layouts"];
+                columns = 1; placed[0].w = 1; moved();
+                const narrow = stored["layout.layouts"] === arrived;
+                columns = 60; placed[0].w = 30; moved();
+                return [narrow, JSON.parse(stored["layout.layouts"]).layouts[4].a.w];
             })()
             """);
 
-        Assert.Equal("[\"as saved\",6]", said);
+        Assert.Equal("[true,30]", said);
+    }
+
+    // What the dashboard asks of gridstack and of the browser's storage, kept where a test can read it; the page is four columns wide.
+    private const string PretendGrid = """
+        const stored = {}, placed = [], wide = { clientHeight: 600, offsetWidth: 1520 };
+        let columns = 60, moved;
+        localStorage = { getItem: key => stored[key] ?? null, setItem: (key, value) => { stored[key] = value; } };
+        GridStack = { init: () => ({ removeAll: () => { placed.length = 0; }, addWidget: node => { placed.push(node); return document; }, updateOptions: () => {}, column: () => {}, off: () => {},
+            on: (name, then) => { moved = then; }, getColumn: () => columns, getGridItems: () => placed.map(node => ({ gridstackNode: node })),
+            load: nodes => { nodes.forEach(node => Object.assign(placed.find(each => each.id === node.id), node)); } }) };
+        const widget = (id, w, h, more) => ({ id: id, title: id, body: "text", position: { w: w, h: h }, ...more });
+        const places = () => placed.map(node => [node.id, node.x, node.y, node.w, node.h].join(" "));
+        """;
+
+    // A dashboard arranged before its columns could be chosen opens where and as large as it stood, on the finer grid, and once only.
+    [Fact]
+    public async Task ADashboardArrangedOnTheOldGridOpensAsItStood()
+    {
+        string said = await RunWebInterfaceAsync("(() => {" + PretendGrid + """
+                const old = stored.layout = JSON.stringify({ a: { x: 0, y: 0, w: 8, h: 3 }, b: { x: 8, y: 0, w: 4, h: 3 } });
+                const widgets = [widget("a", 60, 4), widget("b", 60, 4)];
+                const first = addWidgets(wide, "layout", widgets, true).choice, opened = places();
+                moved();
+                const second = addWidgets(wide, "layout", widgets, true).choice;
+                return [first, second, opened, places(), stored.layout === old];
+            })()
+            """);
+
+        Assert.Equal("""["3","3",["a 0 0 40 6","b 40 0 20 6"],["a 0 0 40 6","b 40 0 20 6"],true]""", said);
+    }
+
+    // Auto goes by the page's width, from two columns to six; a count chosen stands whatever the width.
+    [Theory]
+    [InlineData("\"\"", 1160, "3", "a laptop")]
+    [InlineData("\"\"", 1640, "4", "a wide screen")]
+    [InlineData("\"\"", 720, "2", "the least")]
+    [InlineData("\"\"", 5000, "6", "the most")]
+    [InlineData("\"5\"", 1160, "5", "chosen")]
+    public async Task TheDashboardHasAsManyColumnsAsChosenOrAsItsWidthHolds(string choice, int width, string expected, string equivalenceClass)
+        => Assert.True(expected == await RunWebInterfaceAsync($"widgetColumnCount({choice}, {width})"), equivalenceClass);
+
+    // Spread evenly, widgets keep their order and their heights, and every edge lands on the grid whatever the count.
+    [Fact]
+    public async Task WidgetsFallIntoTheColumnsInTheOrderTheyRead()
+    {
+        string said = await RunWebInterfaceAsync("""
+            (() => {
+                const laid = spreadWidgets({ last: { x: 0, y: 10, w: 20, h: 4 }, second: { x: 40, y: 4, w: 20, h: 2 }, first: { x: 0, y: 4, w: 40, h: 6 }, top: { x: 0, y: 0, w: 60, h: 4 } }, 2);
+                const even = [2, 3, 4, 5, 6].every(count => Object.values(spreadWidgets({ a: { x: 0, y: 0, w: 1, h: 1 }, b: { x: 1, y: 0, w: 1, h: 1 } }, count)).every(at => Number.isInteger(at.x) && Number.isInteger(at.w)));
+                return [even, ...["top", "first", "second", "last"].map(id => Object.values(laid[id]).join(" "))];
+            })()
+            """);
+
+        Assert.Equal("""[true,"0 0 60 4","0 4 30 6","30 4 30 2","30 6 30 4"]""", said);
+    }
+
+    // Each count keeps its own layout, so four columns and back to three loses nothing, and what was added under four stands at three's foot.
+    [Fact]
+    public async Task EachCountOfColumnsKeepsItsOwnLayout()
+    {
+        string said = await RunWebInterfaceAsync("(() => {" + PretendGrid + """
+                stored.layout = JSON.stringify({ a: { x: 0, y: 0, w: 8, h: 3 }, b: { x: 8, y: 0, w: 4, h: 3 } });
+                const two = [widget("a", 60, 4), widget("b", 60, 4)];
+                addWidgets(wide, "layout", two, true).chooseColumns("4");
+                const four = places();
+                const again = addWidgets(wide, "layout", [...two, widget("c", 0, 4, { arrived: true })], true);
+                again.chooseColumns("3");
+                return [again.choice, four, places().slice(0, 2), placed.find(node => node.id === "c").y];
+            })()
+            """);
+
+        Assert.Equal("""["4",["a 0 0 15 6","b 15 0 15 6"],["a 0 0 40 6","b 40 0 20 6"],6]""", said);
     }
 
     // In Flight shows only what somebody is at work on; a change nobody is moving is Pending instead, never both and never neither.
@@ -5410,18 +5477,28 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("ranks ? \"Priority: \" + (ranks.get(item.itemId) ?? \"???\") : \"\"", page, StringComparison.Ordinal);
     }
 
-    // A widget added from Add Widget arrives small and is kept that size, and a dashboard taller than its page scrolls in its own box rather than
-    // running under Add Widget, as Spend by Job did when it was added at full size.
+    // A widget added from Add Widget arrives one column wide and small, and is kept so at once; one taken off before does not come back to where it was.
     [Fact]
-    public void ANewWidgetArrivesSmallAndADashboardScrollsInItsBox()
+    public async Task ANewWidgetArrivesOneColumnWide()
+    {
+        string said = await RunWebInterfaceAsync("(() => {" + PretendGrid + """
+                stored["layout.layouts"] = JSON.stringify({ choice: "5", shown: 5, layouts: { 5: { a: { x: 0, y: 0, w: 60, h: 20 } }, 3: { a: { x: 0, y: 0, w: 60, h: 20 } } } });
+                addWidgets(wide, "layout", [widget("a", 0, NEW_WIDGET_HEIGHT, { arrived: true })], true);
+                const kept = JSON.parse(stored["layout.layouts"]).layouts;
+                return [kept[5].a.w, kept[5].a.h, "a" in kept[3]];
+            })()
+            """);
+
+        Assert.Equal("[12,4,false]", said);
+    }
+
+    // A dashboard taller than its page scrolls in its own box rather than running under Add Widget.
+    [Fact]
+    public void ADashboardScrollsInItsBox()
     {
         string page = WebInterface.Page("o", "m", "h");
-        string Rule(string selector) => System.Text.RegularExpressions.Regex.Match(page, System.Text.RegularExpressions.Regex.Escape(selector) + @" \{([^}]*)\}").Groups[1].Value;
 
-        Assert.Contains("overflow-y: auto", Rule(".grid-stack.fill"), StringComparison.Ordinal);
-        Assert.Contains("const NEW_WIDGET_SIZE = { w: 4, h: 2 };", page, StringComparison.Ordinal);
-        Assert.Contains("widget.id === dashboardAdded ? { position: NEW_WIDGET_SIZE, arrived: true } : {}", page, StringComparison.Ordinal);
-        Assert.Contains("if (arrived) keep();", page, StringComparison.Ordinal);
+        Assert.Matches(@"\.grid-stack\.fill \{[^}]*overflow-y: auto", page);
     }
 
     // The gateway step's lineage holds the web interface's page, so a change to the page alone redeploys the gateway, which it did not when the
