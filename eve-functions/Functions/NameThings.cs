@@ -22,20 +22,27 @@ public sealed class NameThings(Func<CancellationToken, Task<IReadOnlyList<ModelP
     // Past this the answer is held up for longer than better names are worth.
     public static readonly TimeSpan Limit = TimeSpan.FromSeconds(1.5);
 
-    // Null while no such prompt is in use.
+    // Null while no such prompt is in use. One limit holds from the start to the names, and whatever is late is left to finish, so what it cost is still written.
     public async Task<Named?> RunAsync(string prompt, string turnId, CancellationToken cancellationToken)
     {
-        try
+        string late = "reading the prompt";
+        async Task<Named?> NameAsync()
         {
             if ((await prompts(cancellationToken).ConfigureAwait(false)).FirstOrDefault() is not { } kept)
                 return null;
-            // A late one is left to finish, so what it cost is still written.
-            var (text, error) = await ask(kept, turnId, TinNaming.Given(prompt, [], []), cancellationToken).WaitAsync(limit ?? Limit, cancellationToken).ConfigureAwait(false);
+            if (prompt.Length > PromptTrial.MostCharacters)
+                return new([], $"{prompt.Length:N0} characters were said, and it is asked about {PromptTrial.MostCharacters:N0} at most");
+            late = "it";
+            var (text, error) = await ask(kept, turnId, TinNaming.Given(prompt, [], []), cancellationToken).ConfigureAwait(false);
             return error.Length > 0 ? new([], error) : new(TinNaming.Read(text, []).Select(each => each.Name).ToList(), string.Empty);
+        }
+        try
+        {
+            return await NameAsync().WaitAsync(limit ?? Limit, cancellationToken).ConfigureAwait(false);
         }
         catch (TimeoutException)
         {
-            return new([], $"it took longer than {(limit ?? Limit).TotalSeconds:0.##} s");
+            return new([], $"{late} took longer than {(limit ?? Limit).TotalSeconds:0.##} s");
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {

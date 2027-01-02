@@ -2,6 +2,15 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2027-01-01 · Build 1.2027.101.1950 · Memory: Tin Node's One Limit
+
+Queue item q-0b73723796. A slow read or a long paste never holds up an answer while eve finds the things that were said.
+The 1.5 seconds Tin Node has were counted from when the model was asked. They are counted from the start now, so the read of the prompt before it, made afresh once a minute, is under them too. A message of more than 20,000 characters is not asked about at all. Each time the dictionaries' words stand, as they did where the model was late or failed, and the kept turn says which it was.
+Found: that read happens on every turn, to learn whether Tin Node is on, so while it is off a read that hung would have held the answer as well. It can't now.
+Three sentences in the README files are put right: which boxes of the Memory Rule Set are dashed, and that Tin Node and Bronze Node are switched off and so not under To Review.
+Tests: two cases more in the one that holds what a turn does with the names, a read that never ends and a message too long.
+Substrate: Azure and Data Explorer unchanged; code 7 lines more; tests 2 cases more.
+
 ### 2027-01-01 · Build 1.2027.101.1921 · Memory: Memory Rule Set
 
 Queue items q-e45af728db and q-9add56424d, the drawing they both waited on. The Recall Rule Set is now the Memory Rule Set, since finding a memory is only its middle row: the first page of the diagram is drawn again, on one upright letter page, and everything a person or a model reads calls it by the new name. The ids of the decisions keep the old one.
