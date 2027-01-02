@@ -56,7 +56,7 @@ public static class PromptTable
         // Whether the Memory Rule Set draws it yet; the prompts of one it doesn't are read over and tried, and stay off. decision-recall-uses-only-what-the-recall-rule-set-shows
         public bool Drawn { get; init; } = true;
 
-        // Whether a tier whose rows are not its list still has its one prompt turned on and off there.
+        // Whether a tier whose rows are not its list still has its prompts turned on and off there.
         public bool Switched { get; init; }
 
         // What its prompts may be handed, and what the code adds beneath one by that, where the two go together.
@@ -69,12 +69,16 @@ public static class PromptTable
     public static Tier TinNode { get; } = new("Tin Node", "Tin Node", ThingPrompts.TinNode.Job, TinNaming.Caller, "enrich_prompt", string.Empty, false, Iterated: false)
         { Does = "Names the things in what you ask while you wait, once it is turned on.", Tried = false, Switched = true };
     public static Tier BronzeNode { get; } = new(NodeTiers.BronzeNodeTier, NodeTiers.BronzeNodeTier, ThingPrompts.BronzeNode.Job, BronzeNodeMaking.Caller, "embed_turn", string.Empty, false, Iterated: false)
-        { Does = "Finds the things in what you said and how they join, once answered, and nothing reads them yet.", Tried = false, Switched = true };
+        { Does = "Finds the things in what you said and how they join, once you are answered.", Tried = false, Switched = true };
     public static Tier SilverChunk { get; } = new("Silver Chunk", "Silver", JobModels.WholeSilver, SilverMaking.Caller, ChunkRefining.FunctionName, SilverMaking.Adds, true)
         { Does = "Writes one memory of each matter that stands alone, and checks it against what was said." };
 
     public static Tier SilverNode { get; } = new(NodeTiers.SilverNodeTier, NodeTiers.SilverNodeTier, JobModels.SilverNodes, NodeMaking.Caller, NodeMaking.SilverFunctionName, string.Empty, false, Iterated: false)
         { Does = "Leaves out the words that name no thing, groups the rest, and says what type of thing each is." };
+
+    // Judge Edges is its switch: with that one off none are made, and with Group Edges off the same words alone are put together.
+    public static Tier SilverEdge { get; } = new(NodeTiers.SilverEdgeTier, NodeTiers.SilverEdgeTier, JobModels.SilverNodes, NodeMaking.Caller, NodeMaking.SilverFunctionName, string.Empty, false, Iterated: false)
+        { Does = "Keeps the joins between things you really said, each once, and says why the rest went.", Tried = false, Switched = true };
 
     public static Tier GoldChunk { get; } = new("Gold Chunk", "Gold", JobModels.WholeGold, GoldMaking.Caller, GoldMaking.ToolName, GoldMaking.Adds(EveryMemory), true)
         { Reads = GoldMaking.AllReads, AddsBy = GoldMaking.Adds, Does = "Joins facts of your own life about one side of one thing, and says them better." };
@@ -82,7 +86,7 @@ public static class PromptTable
     public static Tier GoldNode { get; } = new(NodeTiers.GoldNodeTier, NodeTiers.GoldNodeTier, JobModels.WholeGold, NodeMaking.Caller, NodeMaking.GoldFunctionName, string.Empty, false, Iterated: false)
         { Does = "Puts every name for one thing in one node, and gives it the best of them.", Tried = false };
 
-    public static IReadOnlyList<Tier> Tiers { get; } = [BronzeChunk, TinNode, BronzeNode, SilverChunk, SilverNode, GoldChunk, GoldNode];
+    public static IReadOnlyList<Tier> Tiers { get; } = [BronzeChunk, TinNode, BronzeNode, SilverChunk, SilverNode, SilverEdge, GoldChunk, GoldNode];
 
     // A row written before tiers were named in full holds only its group.
     private static Tier? TierNamed(string name) => Tiers.FirstOrDefault(tier => string.Equals(tier.Name, name.Trim(), StringComparison.OrdinalIgnoreCase) || string.Equals(tier.Group, name.Trim(), StringComparison.OrdinalIgnoreCase));
@@ -103,10 +107,13 @@ public static class PromptTable
 
     private static DateTimeOffset ThingsWritten => new(2027, 1, 1, 13, 0, 0, TimeSpan.Zero);
 
+    private static DateTimeOffset EdgesWritten => new(2027, 1, 2, 15, 0, 0, TimeSpan.Zero);
+
     // The prompts eve was built with, each its row's first version and what runs if the table can't be read; changing one here changes nothing once it is in the table.
     public static IReadOnlyList<Kept> All { get; } = [new Kept(BronzeChunk, Gap, TurnSummary.Instruction),
         new Kept(TinNode, Gap, ThingPrompts.TinNode, false) { Written = ThingsWritten }, new Kept(BronzeNode, Gap, ThingPrompts.BronzeNode, false) { Written = ThingsWritten }, .. SilverMaking.Prompts.Select((prompt, at) => new Kept(SilverChunk, (at + 1) * Gap, prompt)),
-        .. NodeMaking.SilverPrompts.Select((prompt, at) => new Kept(SilverNode, (at + 1) * Gap, prompt)), .. GoldMaking.Prompts.Select(each => new Kept(GoldChunk, each.Place, each.Prompt, each.InUse)),
+        .. NodeMaking.SilverPrompts.Select((prompt, at) => new Kept(SilverNode, (at + 1) * Gap, prompt)),
+        .. EdgeMaking.Prompts.Select((prompt, at) => new Kept(SilverEdge, (at + 1) * Gap, prompt, prompt != EdgeMaking.JudgeEdges) { Written = EdgesWritten }), .. GoldMaking.Prompts.Select(each => new Kept(GoldChunk, each.Place, each.Prompt, each.InUse)),
         .. NodeMaking.GoldPrompts.Select((prompt, at) => new Kept(GoldNode, (at + 1) * Gap, prompt))];
 
     // Every prompt there is, in its tier's order: the table's rows, and any built-in one the table has no row for.

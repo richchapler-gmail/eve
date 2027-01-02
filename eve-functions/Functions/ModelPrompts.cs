@@ -20,6 +20,7 @@ public static class ModelPrompts
         (PromptTable.BronzeNode.Group, []),
         ("Silver", [ChunkRechunking.Instruction]),
         (PromptTable.SilverNode.Group, []),
+        (PromptTable.SilverEdge.Group, []),
         ("Gold", [ChunkDistilling.Instruction]),
         (PromptTable.GoldNode.Group, []),
         ("Team", [QueueAsks.Instruction, RunWaitingJobs.Instruction(ReadAsItRuns(ManagerJobs.Security.GroundingPath)),

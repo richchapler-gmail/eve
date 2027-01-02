@@ -24,11 +24,25 @@ public sealed record BronzeRows(bool ByPrompt, string UserId = "", string Person
             : $"(union ({Unread(EveTables.Nodes, turns, which, theirs)} | project NodeId, TranscriptId, Created, Author, {ByPromptColumn} = false),"
                 + $" ({Newest(EveTables.BronzeNodes, turns)}{Where($"Position > {BronzeNodeMaking.NothingFound}", which)} | project NodeId, TranscriptId, Created, Author, {ByPromptColumn} = true))";
 
-    // Edges the same way. What was denied is a line of its own, or a graph would say he owns what he said he doesn't.
+    // A Bronze edge's own id, as NodeTiers.BronzeEdgeId writes it, by which a Silver edge holds it.
+    public static string EdgeIdColumn => $"strcat(TranscriptId, '|', Author, '|', SourceId, '|', {VerbColumn}, '|', TargetId)";
+
+    private static string VerbColumn => $"iff(Denied, strcat('{BronzeNodeMaking.NotWord}', Type), Type)";
+
+    // The joins as the prompt last gave them.
+    public string NewestEdges(string turns) => Newest(EveTables.BronzeEdges, turns);
+
+    // The Silver edges in place of the Bronze they hold, those turned down in place of theirs too, so a line that was only asked or teased is drawn no more.
+    private string SilverEdges => $"{EveTables.SilverEdges}{Where(Mine)} | summarize arg_max(Made, *) by SilverEdgeId";
+
+    // Edges the same way, each from the best tier it stands in. What was denied is a line of its own, or a graph would say he owns what he said he doesn't.
     public string Edges(string turns = "", string which = "", string theirs = "")
         => !ByPrompt ? $"{EveTables.Edges}{Where(which, turns, theirs)}"
             : $"(union ({Unread(EveTables.Edges, turns, which, theirs)} | project SourceId, Type, TargetId, TranscriptId, Author, Created),"
-                + $" ({Newest(EveTables.BronzeEdges, turns)}{Where(which)} | project SourceId, Type = iff(Denied, strcat('{BronzeNodeMaking.NotWord}', Type), Type), TargetId, TranscriptId, Author, Created))";
+                + $" ({Newest(EveTables.BronzeEdges, turns)}{Where(which)} | extend BronzeEdgeId = {EdgeIdColumn}"
+                + $" | join kind=leftanti ({SilverEdges} | where IsCurrent or isnotempty(Reason) | mv-expand BronzeEdgeId = BronzeEdgeIds to typeof(string) | distinct BronzeEdgeId) on BronzeEdgeId"
+                + $" | project SourceId, Type = {VerbColumn}, TargetId, TranscriptId, Author, Created),"
+                + $" ({SilverEdges} | where IsCurrent | extend TranscriptId = tostring(TranscriptIds[0]){Where(turns, which)} | project SourceId, Type = {VerbColumn}, TargetId, TranscriptId, Author = '{TranscriptLanes.UserAuthor}', Created = Said))";
 
     // Whether the prompt has read the person's side of a turn, a side where it found nothing included.
     public static string ReadQuery(string transcriptId)

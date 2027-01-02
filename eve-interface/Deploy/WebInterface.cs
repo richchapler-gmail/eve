@@ -4295,6 +4295,16 @@ const RULE_PICTURES = {
       ["way", "**{Judge Words}**: filler, \"by the way\"", "no node, and the reason is kept", false],
       ["fall", "**{Judge Words}**: something done", "no node, and the reason is kept", false]],
     ends: ["Right, but it may be there twice", "One thing said in one turn. A word left out here is neither drawn nor matched for that turn, though Bronze keeps it. Whether it is the same Juniper as last week is Gold's to say."] },
+  "Silver Edge": {
+    says: "Each line on the graph is one you really said.", facts: [["Type", "event-driven"], ["Padding", "2 prior turns"]], columns: ["silver node id, from and to", "bronze edge id", "transcript id"],
+    said: "Dana's collie Juniper chewed the fence. Does Sam still own the boat? He probably sold it. Ha, and Biscuit runs the bank now.",
+    sides: ["Bronze", "What the prompts say", "Silver"], from: "Bronze", rows: [
+      ["juniper, chewed, fence", "said outright", "juniper, chewed, fence", true],
+      ["dana, owns, juniper\njuniper, belongs to, dana", "**{Group Edges}**: one thing said two ways", "dana, owns, juniper", true],
+      ["sam, owns, boat", "a question, by Bronze's own word for it", "no line, and the reason is kept", false],
+      ["sam, sold, boat", "**{Judge Edges}**: only a guess", "no line, and the reason is kept", false],
+      ["biscuit, runs, bank", "**{Judge Edges}**: a tease", "no line, and the reason is kept", false]],
+    ends: ["Said once, kept once", "A plan, an opinion and a wish are yours to say, so they stay and say which they are, and what you said is not so stays so. A line goes with a word that names no thing. The lasting line between two things, however often you say it, is Gold's to draw."] },
   "Gold Node": {
     says: "Every name for one thing, in one node.", facts: [["Type", "schedule"], ["Lookback", "similar Silver and Gold"]],
     columns: ["gold node id", "silver node id", "bronze node id", "chunk id", "transcript id"],

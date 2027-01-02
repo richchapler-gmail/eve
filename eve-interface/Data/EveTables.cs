@@ -60,6 +60,7 @@ public static class EveTables
 
     // The nodes above Bronze, a version a row and an id's newest current: a thing with its duplicates joined, and the thing itself with every name for it.
     public const string SilverNodes = "SilverNodes";
+    public const string SilverEdges = "SilverEdges";
     public const string GoldNodes = "GoldNodes";
 
     // What each prompt did to a turn's memories and words, a step a row in the order they ran, sent with what they made.

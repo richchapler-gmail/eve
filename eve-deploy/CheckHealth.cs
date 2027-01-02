@@ -819,13 +819,32 @@ public static class CheckHealth
                     await Task.Delay(TimeSpan.FromSeconds(5));
                 }
                 // Read by the code itself with the switch on, and off again below. A turn it gave no name of two words proves nothing either way.
-                if (outcome == TestInstanceUse.Outcome.Answered && name is not null)
+                if (outcome == TestInstanceUse.Outcome.Answered)
                 {
                     await CallAsync(context, TestInstanceUse.ReadByPrompt(on: true), token);
+                    await CallAsync(context, TestInstanceUse.JudgeEdges(on: true), token);
                     await Task.Delay(SwitchWait);
+                }
+                if (outcome == TestInstanceUse.Outcome.Answered && name is not null)
+                {
                     (status, body) = await CallAsync(context, TestInstanceUse.FindNamed(name), token);
                     var readBack = TestInstanceUse.JudgeFound(status, body, name);
                     (outcome, detail) = (readBack.Outcome, $"{detail}; {readBack.Detail}");
+                }
+                if (outcome == TestInstanceUse.Outcome.Answered)
+                {
+                    (outcome, string before) = (TestInstanceUse.Outcome.Failed, detail);
+                    var joined = DateTimeOffset.UtcNow.AddSeconds(-5);
+                    (status, body) = await CallAsync(context, TestInstanceUse.SayJoins(), token);
+                    detail = $"{before}; no Silver edge of a turn told to it landed; the turn answered {status}: {OneLine(body)}";
+                    for (var since = watch.Elapsed; status == 200 && watch.Elapsed - since < BronzeWait;)
+                    {
+                        await Task.Delay(TimeSpan.FromSeconds(5));
+                        if (TestInstanceUse.JudgeJoins(maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.JoinsQuery(joined), CancellationToken.None))) is not { } edges)
+                            continue;
+                        (outcome, detail) = (edges.Outcome, $"{before}; {edges.Detail}");
+                        break;
+                    }
                 }
             }
             if (clocked && outcome == TestInstanceUse.Outcome.Answered)
@@ -850,6 +869,7 @@ public static class CheckHealth
         await CallAsync(context, TestInstanceUse.FollowBronze(on: false), token);
         await CallAsync(context, TestInstanceUse.NameThings(on: false), token);
         await CallAsync(context, TestInstanceUse.ReadByPrompt(on: false), token);
+        await CallAsync(context, TestInstanceUse.JudgeEdges(on: false), token);
         bool answered = outcome == TestInstanceUse.Outcome.Answered;
         Console.WriteLine($"{(answered ? "Healthy: " : "::error title=Follow Bronze::")}{context.PermanentPrefix}, told a turn: {detail}, {watch.Elapsed.TotalSeconds:0}s");
         return answered ? 0 : 1;

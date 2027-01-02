@@ -2,6 +2,19 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2027-01-02 · Build 1.2027.102.0 · Graph: Silver Edge
+
+Queue item q-cfb76a0a1c, alone since it changes what eve remembers. Built and switched off: Judge Edges under Prompts is its switch, and nothing is made or drawn another way until it is on and Bronze Node with it.
+Right after a turn's Silver nodes, the joins the Bronze Node prompt found in what the person said are read where they were said. One with an end that is no thing goes with that word, and one Bronze itself called a question or a joke goes, with no model asked. Judge Edges, on Haiku, reads the rest and turns down what was unsaid, given to the wrong one, asked, teased or guessed; a plan, an opinion and a wish stay and say so, and what was denied stays denied. The same words for the same two things are one join by code, and Group Edges is asked only where two joins of one turn hold the same two things in other words.
+SilverEdges keeps each, as versions with the Bronze and the turn behind it, and each one turned down with why, so the graph draws Silver in place of its Bronze and never the Bronze of what was turned down. Recall reads no edge, as before. What the prompts did is kept beside what they did to words, with its time.
+make_silver_nodes shows the edges of named turns while the prompt is off and keeps them once it is on, and makes them by hand where a turn's failed.
+Tried on twenty of the person's turns with nothing written: the Bronze Node prompt found 30 joins in what they said, where code took out 6 questions. Of the 22 Judge Edges was asked about, it took out the one that was given to the wrong person, and first lost one that was true; one sentence in its words was mended for that, and it was right on that turn and the five others asked with the mended words. Of eight planted wrong it took out seven, and the eighth Bronze had called a question. About 0.02 cents a turn that has a join, and a quarter of them have none.
+Found: Bronze misses more than it gets wrong. Two of the twenty turns hold a plain join it did not give.
+Left: pe's reading of both prompts' words, then the switch. Check Edges, drawn in Bronze Edge, waits to be needed.
+Diagram check: Silver Edge on Memory Rule Set against the code: event-driven, its two prompts by name and order, its Silver nodes from and to, the Bronze edge ids and the transcript id all agree. It stays dashed, since it is off. The drawing is unchanged.
+Tests: 5,646 cases before, 5,670 after: what stays and what goes with why, what is one and what stays apart, off and on, the graph over made-up rows with a join held, one turned down and one Bronze alone has, and a turn told to the test copy that says one join outright, asks one and teases one.
+Substrate: Azure unchanged; Data Explorer one table and one function more; code 380 lines more; tests 108 lines and 24 cases more.
+
 ### 2027-01-02 · Build 1.2027.102.732 · Interface: One Honest Timeline
 
 Queue items q-b561467637, q-1d58c54017, q-3d01eff832 and point 8 of q-3d4d679f95, one change since all four are how time is told and drawn on Prompt-Response, Chunk Creation, Node Creation and Statistics.

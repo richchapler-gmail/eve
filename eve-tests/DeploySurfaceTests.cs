@@ -1043,18 +1043,34 @@ public class DeploySurfaceTests
 
     // With the prompt's names read, a word only the dictionary found in a turn the prompt has read, or a thing found by one of its words where a memory says both, fails the try.
     [Theory]
-    [InlineData("alex,boat,hand picture,truck", "both words,its name,on the lake", TestInstanceUse.Outcome.Answered)]
-    [InlineData("alex,boat,hand picture,truck,word", "both words,its name,on the lake", TestInstanceUse.Outcome.Failed)] // the dictionary's word came back
-    [InlineData("alex,boat,hand picture,truck", "both words,its name,on the lake,one word", TestInstanceUse.Outcome.Failed)] // too loosely found
-    public void ATryReadsThePromptsNamesInPlaceOfTheDictionarys(string drawn, string ledTo, TestInstanceUse.Outcome expected)
+    [InlineData("alex,boat,hand picture,truck", "both words,its name,on the lake", "alex|not owns,boat|on,hand picture|in", TestInstanceUse.Outcome.Answered)]
+    [InlineData("alex,boat,hand picture,truck,word", "both words,its name,on the lake", "alex|not owns,boat|on,hand picture|in", TestInstanceUse.Outcome.Failed)] // the dictionary's word came back
+    [InlineData("alex,boat,hand picture,truck", "both words,its name,on the lake,one word", "alex|not owns,boat|on,hand picture|in", TestInstanceUse.Outcome.Failed)] // too loosely found
+    [InlineData("alex,boat,hand picture,truck", "both words,its name,on the lake", "alex|not owns,alex|sells,boat|on,hand picture|in", TestInstanceUse.Outcome.Failed)] // a join that was only asked is drawn from Bronze again
+    public void ATryReadsThePromptsNamesInPlaceOfTheDictionarys(string drawn, string ledTo, string joined, TestInstanceUse.Outcome expected)
     {
         static IReadOnlyList<maas.Data.KustoRow> Read(string[] columns, params System.Text.Json.Nodes.JsonNode?[][] rows) => maas.Data.KustoTable.Read(RoutedKustoScript.Frames(columns, rows));
         static System.Text.Json.Nodes.JsonNode?[][] Each(string words, string after = "") => words.Split(',').Select(word => new System.Text.Json.Nodes.JsonNode?[] { word + after }).ToArray();
         static System.Text.Json.Nodes.JsonNode?[] Matched(string node, double button, double coat) => [new System.Text.Json.Nodes.JsonArray("node", node, 2, 1, new System.Text.Json.Nodes.JsonArray(), button, coat).ToJsonString()];
 
-        Assert.Equal(expected, TestInstanceUse.JudgePretendNamed([Read(["name"], Each(drawn)), Read(["SourceId", "Type", "TargetId"], ["alex", "not owns", "truck"], ["boat", "on", "lake"]),
+        Assert.Equal(expected, TestInstanceUse.JudgePretendNamed([Read(["name"], Each(drawn)), Read(["SourceId", "Type", "TargetId"], joined.Split(',').Select(each => new System.Text.Json.Nodes.JsonNode?[] { each.Split('|')[0], each.Split('|')[1], each.StartsWith("boat", StringComparison.Ordinal) ? "lake" : "truck" }).ToArray()),
             Read(["NodeId", "ByPrompt"], ["alex", true], ["boat", false], ["hand picture", true], ["truck", true]), Read(["Path"], Matched("boat", 0, 1), Matched("hand picture", 1, 0), Matched("truck", 0, 1)), Read(["Chunk"], Each(ledTo, ": its words"))]).Outcome);
         Assert.All(TestInstanceUse.PretendNamedQueries, query => Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(query)));
+    }
+
+    // A turn told to the copy whose joins landed: one said outright has to stand, and one only asked or teased must not, turned down or never given by Bronze.
+    [Theory]
+    [InlineData("dana>blue truck:,sam>canoe:asked", TestInstanceUse.Outcome.Answered)]
+    [InlineData("dana>blue truck:", TestInstanceUse.Outcome.Answered)] // Bronze gave neither of the others
+    [InlineData("dana>blue truck:,biscuit>bank:", TestInstanceUse.Outcome.Failed)] // a tease stands
+    [InlineData("dana>blue truck:unsaid", TestInstanceUse.Outcome.Failed)] // the true one went
+    public void ATryKeepsOnlyTheJoinsReallySaid(string joins, TestInstanceUse.Outcome expected)
+    {
+        var rows = maas.Data.KustoTable.Read(RoutedKustoScript.Frames(["SourceId", "Type", "TargetId", "IsCurrent", "Reason", "FromNodeId", "ToNodeId", "BronzeEdgeIds", "TranscriptIds"], joins.Split(',').Select(each => each.Split('>', ':')).Select(part => new System.Text.Json.Nodes.JsonNode?[]
+            { part[0], "owns", part[1], part[2].Length == 0, part[2], "s1", "s2", new System.Text.Json.Nodes.JsonArray("b1"), new System.Text.Json.Nodes.JsonArray("t1") }).ToArray()));
+
+        Assert.Equal(expected, TestInstanceUse.JudgeJoins(rows)!.Value.Outcome);
+        Assert.Null(TestInstanceUse.JudgeJoins([]));
     }
 
     // The made-up nodes as Data Explorer should give them: the try fails where a Silver node held by a Gold one, or an older one on a tie, says what a node is.
