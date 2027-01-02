@@ -243,7 +243,7 @@ public sealed class NodeTools
     {
         var golds = (await _query(NodeMaking.SplitQuery(userId), cancellationToken).ConfigureAwait(false)).Select(NodeMaking.Gold).ToList();
         var every = (await _query(NodeMaking.AllGoldQuery(userId), cancellationToken).ConfigureAwait(false)).Select(NodeMaking.Gold).ToList();
-        var close = await CloseAsync(WordFamilies.Pairs(every.Select(gold => gold.Words), every.Select(gold => gold.Words).ToHashSet(StringComparer.Ordinal)), cancellationToken).ConfigureAwait(false);
+        var close = await CloseAsync(WordFamilies.Pairs(every.SelectMany(gold => gold.Names.Append(gold.Words)), every.SelectMany(gold => gold.Names.Append(gold.Words)).ToHashSet(StringComparer.Ordinal)), cancellationToken).ConfigureAwait(false);
         if (golds.Count == 0 && close.Count == 0)
             return Said("No two Gold nodes of yours go by the same word or by forms of one, so there is nothing to put together.");
         var types = await _types(cancellationToken).ConfigureAwait(false);

@@ -1323,7 +1323,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
                 : csl.StartsWith("Nodes", StringComparison.Ordinal) ? Rows("{\"TranscriptId\":\"t1\"}", "{\"TranscriptId\":\"t2\"}")
                 : csl.StartsWith("Chunks", StringComparison.Ordinal) ? Rows("{\"TranscriptId\":\"t1\",\"Position\":0,\"Chunk\":\"Rex is a good dog\"}", "{\"TranscriptId\":\"t2\",\"Position\":1,\"Chunk\":\"Rex barked\"}")
                 : csl.StartsWith("SilverNodes", StringComparison.Ordinal) ? (silver.Length == 0 ? Rows() : Rows(silver.Split('\n')))
-                : csl.StartsWith("Words", StringComparison.Ordinal) ? Rows("{\"Word\":\"tab\"}", "{\"Word\":\"tabs\"}", "{\"Word\":\"kid\"}", "{\"Word\":\"vigil\"}", "{\"Word\":\"test\"}", "{\"Word\":\"tester\"}", "{\"Word\":\"testers\"}", "{\"Word\":\"testing\"}", "{\"Word\":\"deal\"}", "{\"Word\":\"dealer\"}")
+                : csl.StartsWith("Words", StringComparison.Ordinal) ? Rows("{\"Word\":\"tab\"}", "{\"Word\":\"tabs\"}", "{\"Word\":\"kid\"}", "{\"Word\":\"vigil\"}", "{\"Word\":\"test\"}", "{\"Word\":\"tester\"}", "{\"Word\":\"testers\"}", "{\"Word\":\"testing\"}", "{\"Word\":\"deal\"}", "{\"Word\":\"dealer\"}", "{\"Word\":\"own\"}", "{\"Word\":\"owner\"}", "{\"Word\":\"ownership\"}")
                 : csl.StartsWith("let Vectors", StringComparison.Ordinal) ? (close.Length == 0 ? Rows() : Rows(close.Split('|').Select(pair => pair.Split('+')).Select(pair => $"{{\"One\":\"{pair[0]}\",\"Other\":\"{pair[1]}\"}}").ToArray()))
                 : csl.StartsWith("GoldNodes", StringComparison.Ordinal) || csl.StartsWith("let Golds", StringComparison.Ordinal) && !csl.Contains(" Score", StringComparison.Ordinal) ? (gold.Length == 0 ? Rows() : Rows(gold.Split('\n')))
                 : csl.StartsWith("Transcripts", StringComparison.Ordinal) ? Rows(
@@ -1724,18 +1724,22 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
 
     // A form of a word is that word's one thing where the lexicon says they are a family and their vectors are close, with no model asked and under the shorter of the two.
     [Theory]
-    [InlineData("tester", "person", "test event", "tester+test", "g1 test:s1,s9", false, "a form of a word known before, called another type")]
+    [InlineData("tester", "other", "test event", "tester+test", "g1 test:s1,s9", false, "a form of a word known before, called another type")]
+    [InlineData("tester", "other", "test event tester", "tester+test", "g1 test:s1,s9", false, "a form said again, which the node has among its names since the first time")]
+    [InlineData("tester", "person", "test event", "tester+test", "new tester:s9", true, "somebody called by a form of the word, who may have it for a name")]
+    [InlineData("tester", "other", "test event|rex animal tester", "tester+test", "new tester:s9", true, "a form something else goes by too")]
+    [InlineData("own", "other", "owner other ownership", "own+owner", "new own:s9", true, "a word that would bring in a form of its form, which is two steps")]
     [InlineData("testers", "other", "test event", "tester+test", "g1 test:s1,s9", false, "a plural of a form")]
     [InlineData("test", "event", "testing idea", "test+testing", "g1 test:s1,s9", false, "the word itself, said after a form of it")]
-    [InlineData("dealer", "person", "deal event", "", "new dealer:s9", true, "a family whose meanings are not close")]
-    [InlineData("tester", "person", "test person", "tester+test", "new tester:s9", true, "somebody who goes by the word")]
-    [InlineData("tester", "person", "test event|test event", "tester+test", "new tester:s9", true, "a word that is two things already")]
-    [InlineData("tester", "person", "tester person|test event", "tester+test", "new tester:s9", true, "a form that has a node of its own, which Join Names is asked about")]
+    [InlineData("dealer", "other", "deal event", "", "new dealer:s9", true, "a family whose meanings are not close")]
+    [InlineData("tester", "other", "test person", "tester+test", "new tester:s9", true, "somebody who goes by the word")]
+    [InlineData("tester", "other", "test event|test event", "tester+test", "new tester:s9", true, "a word that is two things already")]
+    [InlineData("tester", "other", "tester person|test event", "tester+test", "new tester:s9", true, "a form that has a node of its own, which Join Names is asked about")]
     public async Task AFormOfAWordIsThatWordsOneNode(string word, string type, string known, string close, string expected, bool modelAsked, string equivalenceClass)
     {
         var sent = new List<System.Text.Json.Nodes.JsonObject>();
         bool asked = false;
-        string gold = string.Join("\n", known.Split('|').Select((each, at) => GoldOf($"g{at + 1}", each.Split(' ')[0], each.Split(' ')[1], $"s{at + 1}")));
+        string gold = string.Join("\n", known.Split('|').Select((each, at) => each.Split(' ') is var of ? GoldOf($"g{at + 1}", of[0], of[1], $"s{at + 1}").Replace("\"Names\":[", $"\"Names\":[{string.Concat(of.Skip(2).Select(also => $"\"{also}\","))}", StringComparison.Ordinal) : string.Empty));
 
         await NodeMaker(NodeRows(silver: SilverOf("s9", word, type), gold: gold, close: close), (_, _) => { asked = true; return """{"nodes":[],"unsure":[]}"""; }, sent).MakeGoldNodesAsync(NodesAsked(NodeMaking.NodesField, ["s9"], write: true), CancellationToken.None);
 
@@ -1748,6 +1752,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     [InlineData("test event s1,s2,s3|testing idea s4,s5|tester other s6", "testing+test|tester+test", "g1 test:s1,s2,s3,s4,s5,s6|g3 tester:s6 gone|g2 testing:s4,s5 gone", "three of one family")]
     [InlineData("test event s1|testing idea s4,s5", "testing+test", "g2 test:s1,s4,s5|g1 test:s1 gone", "a form said more than the word, which goes by the word")]
     [InlineData("deal event s1|dealer other s2", "", "", "a family that isn't close")]
+    [InlineData("own other s1,s2,s3|owner other s4,s5|ownership idea s6", "own+owner|owner+ownership", "g2 owner:s4,s5,s6|g3 ownership:s6 gone", "two steps, of which only one is taken")]
     [InlineData("test event s1|test event s2|tester other s3", "tester+test", "", "a word that is two things")]
     public async Task TheFormsOfAWordArePutTogetherByHand(string known, string close, string expected, string equivalenceClass)
     {

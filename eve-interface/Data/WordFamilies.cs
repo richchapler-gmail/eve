@@ -17,7 +17,7 @@ public static class WordFamilies
     // Test and testing score 0.85, place and placement 0.82; deal and dealer 0.65, and tie and tier 0.57.
     public const double Close = 0.8;
 
-    private static readonly Lazy<ILookup<string, string>> Related = new(Read);
+    private static readonly Lazy<ILookup<string, string>> Families = new(Read);
 
     private static ILookup<string, string> Read()
     {
@@ -32,7 +32,10 @@ public static class WordFamilies
     private static IEnumerable<string> Singles(string word) => PluralForms.SingularsOf(word).Prepend(word);
 
     // One step and never a chain, since a word's relations' relations soon mean something else.
-    public static IReadOnlyList<string> Of(string word) => Singles(word).SelectMany(each => Related.Value[each]).Distinct(StringComparer.Ordinal).ToList();
+    public static IReadOnlyList<string> Of(string word) => Singles(word).SelectMany(each => Families.Value[each]).Distinct(StringComparer.Ordinal).ToList();
+
+    // Whether WordNet says so of two words, in either number, whatever their vectors say.
+    public static bool Related(string one, string other) => Of(one).Any(each => PluralForms.Same(each, other));
 
     // Each of these words beside its family, for CloseQuery to score; only those among the others where they are given.
     public static IReadOnlyList<(string One, string Other)> Pairs(IEnumerable<string> words, IReadOnlySet<string>? among = null)
