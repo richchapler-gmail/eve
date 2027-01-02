@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2027-01-02 · Build 1.2027.102.700 · Interface: Filter As You Go
+### 2027-01-02 · Build 1.2027.102.642 · Interface: Filter As You Go
 
 Queue items q-d5bfa4c8f6, q-880da34b17 and q-73482699e3, one change since all three are what a press does and what a box holds on Prompt-Response, Chunk Creation and Node Creation.
 Pressed, a thing filters the boxes to its right: what doesn't go with it leaves the page and the rest closes up. Two in one box leave what goes with either, two in different boxes what goes with both, and the box pressed in and those to its left stay whole. A part of a split prompt can be pressed too, and stands for its own words, their nodes and what was found and packed for it. What is pressed is filled in and stands in a row over the boxes, each with an x, beside Clear; a second press, Escape and empty ground take it off as well, and every box comes back as it was, scrolled as it was. Each filtered box says how many of how many it shows, Dropped Items by itself. The address keeps what is pressed, so Refresh and a reload have it on the same transcript.
