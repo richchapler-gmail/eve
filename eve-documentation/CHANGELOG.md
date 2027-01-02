@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2027-01-01 · Build 1.2027.101.2255 · Interface: Words pe Passed
+### 2027-01-01 · Build 1.2027.101.2302 · Interface: Words pe Passed
 
 Queue item q-b23798ee14, its first piece. New words for one of eve's prompts go in once pe, the Prompt Expert, has read and passed them, and never wait for the owner's press.
 set_prompt, from a chat, takes her review with the words: who read them, the verdict, what they were tried on, on how many turns, and the version she read them against. With her pass they are saved at once as a new version, and what she said is kept with it, where Versions shows it. With no review, or one that turned them back, they are refused with the reason and nothing is left under Pending Approval. The owner's own yes in a chat saves them as before, and so does he on the page.
