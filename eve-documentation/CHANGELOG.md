@@ -2,6 +2,17 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2027-01-01 · Build 1.2027.101.1901 · Deploy: Gateway Gets Longer
+
+Queue item q-a259f50c1a. After an update is refused, the next one can get through, and the two that are waiting go live with it.
+1.2027.101.1649 and 1.2027.101.1711 are on main and not live. The refusal of the first cleared the note of what the first test copy's gateway last took, so every write there since is all 145 modules. Azure takes over sixteen minutes for that and the deploy gave up at fifteen, before the note could be written, so the next was all of them again. It did so four times.
+The gateway's write now has 30 minutes, and the job that writes the first copy's has 90 in place of 45, as the further copies' has, since it may wait out an earlier write first.
+The test that an earlier write is waited out is held to the limit the gateway's row really has, with a write of seventeen minutes, which fifteen would fail.
+Left for its own item: one refused module still forgets what the other 144 hold.
+A test copy never writes the gateway, so this is proven by main's deploy alone.
+Diagram check: no box drawn for how long a deploy waits; none touched.
+Substrate: Azure and Data Explorer unchanged; code 2 lines more, a limit with its name; tests the same cases, two of them changed.
+
 ### 2027-01-01 · Build 1.2027.101.1711 · Deploy: Updates Go Live Again
 
 Queue item q-96acdbc585. New work reaches the live eve again, and a tool whose description is too long for the gateway now stops the build.
