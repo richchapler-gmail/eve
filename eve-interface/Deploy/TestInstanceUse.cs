@@ -692,6 +692,40 @@ public static class TestInstanceUse
             ? Outcome.Answered : Outcome.Failed, found);
     }
 
+    // Made-up lines between three things, each Silver edge by its turn: two a Gold edge holds, the second said the other way round; a new one between the same two; one in a line as it should be and one a later line ended; one whose turn
+    // was read again without it; one with an end in no Gold node; and one whose Gold edge still stands between a node that is no more.
+    private static string PretendLines { get; } = Lines(
+    [
+        ("e1", "n1", "pat", "owns", "boat", "n2"), ("e2", "n2", "boat", "belongs to", "pat", "n1"), ("e3", "n1", "pat", "sold", "boat", "n2"), ("e4", "n1", "pat", "likes", "kite", "n3"), ("e5", "n2", "boat", "near", "kite", "n3"), ("e6", "n1", "pat", "sees", "owl", "n9"),
+        ("e7", "n1", "pat", "hates", "kite", "n3"), ("e8", "n2", "boat", "by", "kite", "n3"),
+    ],
+    [
+        ("g1", "A", "owns", "B", "'e1', 'e2'", "'e2'", ""), ("g2", "A", "fond of", "C", "'e4'", "", ""), ("g3", "B", "near", "C", "'e5'", "", ""), ("g4", "A", "hates", "C", "'e7'", "", "g2"), ("g5", "OLD", "beside", "B", "'e8'", "'e8'", ""),
+    ]);
+
+    private static string Lines(IReadOnlyList<(string Id, string From, string Source, string Verb, string Target, string To)> silver, IReadOnlyList<(string Id, string From, string Relation, string To, string Holds, string Turned, string By)> gold)
+        => $"""
+        let Edges = datatable(SourceId:string, TargetId:string, Type:string, TranscriptId:string, Author:string, Created:datetime)[];
+        let BronzeNodes = datatable(UserId:string, TranscriptId:string, Author:string, Write:long)[{string.Join(", ", silver.Select(each => $"'u1', 't-{each.Id}', 'User', {(each.Id == "e5" ? 2 : 1)}"))}];
+        let BronzeEdges = datatable(UserId:string, TranscriptId:string, Author:string, SourceId:string, Type:string, TargetId:string, Denied:bool, Created:datetime, Write:long)[{string.Join(", ", silver.Select(each => $"'u1', 't-{each.Id}', 'User', '{each.Source}', '{each.Verb}', '{each.Target}', false, datetime(2026-12-02), 1"))}];
+        let SilverEdges = datatable(UserId:string, SilverEdgeId:string, FromNodeId:string, ToNodeId:string, SourceId:string, Type:string, TargetId:string, Verbs:dynamic, Kind:string, Denied:bool, BronzeEdgeIds:dynamic, TranscriptIds:dynamic, IsCurrent:bool, Reason:string, Said:datetime, Made:datetime)[{
+            string.Join(", ", silver.Select(each => $"'u1', '{each.Id}', '{each.From}', '{each.To}', '{each.Source}', '{each.Verb}', '{each.Target}', dynamic(['{each.Verb}']), 'fact', false, dynamic(['t-{each.Id}|User|{each.Source}|{each.Verb}|{each.Target}']), dynamic(['t-{each.Id}']), true, '', datetime(2026-12-02), datetime(2026-12-03)"))}];
+        let GoldNodes = datatable(UserId:string, GoldNodeId:string, SilverNodeIds:dynamic, IsCurrent:bool, Made:datetime)['u1', 'A', dynamic(['n1']), true, datetime(2026-12-03), 'u1', 'B', dynamic(['n2']), true, datetime(2026-12-03), 'u1', 'C', dynamic(['n3']), true, datetime(2026-12-03), 'u1', 'OLD', dynamic(['n3']), false, datetime(2026-12-03)];
+        let GoldEdges = datatable(UserId:string, GoldEdgeId:string, FromGoldNodeId:string, ToGoldNodeId:string, Relation:string, SilverEdgeIds:dynamic, TurnedEdgeIds:dynamic, IsCurrent:bool, ReplacedBy:string, Made:datetime)[{
+            string.Join(", ", gold.Select(each => $"'u1', '{each.Id}', '{each.From}', '{each.To}', '{each.Relation}', dynamic([{each.Holds}]), dynamic([{each.Turned}]), {(each.By.Length == 0 ? "true" : "false")}, '{each.By}', datetime(2026-12-04)"))}];
+
+        """;
+
+    public static string PretendDueEdgesQuery { get; } = PretendLines + GoldEdgeMaking.DueQuery(NamedRows, "u1", GoldMaking.Failed.None);
+    public static string PretendDrawnEdgesQuery { get; } = PretendLines + NamedRows.Edges() + " | order by SourceId asc, Type asc, TargetId asc";
+
+    public static (Outcome Outcome, string Detail) JudgePretendLines(IReadOnlyList<KustoRow> due, IReadOnlyList<KustoRow> drawn)
+    {
+        string found = $"due {string.Join(", ", due.GroupBy(row => row.Text("Pair")).OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => $"{pair.Key}: {string.Join("+", pair.Select(row => row.Text("SilverEdgeId") ?? string.Empty).Order(StringComparer.Ordinal))}"))}; "
+            + $"drawn {string.Join(", ", drawn.Select(row => $"{row.Text("SourceId")} {row.Text("Type")} {row.Text("TargetId")}"))}";
+        return (found == "due A|B: e1+e2+e3, B|C: e8, B|OLD: ; drawn kite beside boat, pat fond of kite, pat owns boat, pat owns boat, pat sees owl, pat sold boat" ? Outcome.Answered : Outcome.Failed, found);
+    }
+
     // What the copy's own turn was named by the prompt, looked for with its names read: the longest of two words or more, since the dictionary finds single words.
     public static Call ReadByPrompt(bool on) => new(ConfigureAnswer.SetEnrichSettingsFunctionName, new JsonObject { [ConfigureAnswer.BronzeNodesFromPromptKey] = on ? 1 : 0 }, SignedInFrom(OwnerPress.FromPage));
 
@@ -896,6 +930,26 @@ public static class TestInstanceUse
 
     // Judge Edges the same way, and a turn that says one thing outright, asks one and teases one, told while both are on.
     public static Call JudgeEdges(bool on) => new(PromptTable.SetFunctionName, new JsonObject { [PromptTable.NameField] = EdgeMaking.JudgeEdges.Name, [PromptTable.InUseField] = on }, SignedInFrom(OwnerPress.FromPage));
+
+    // Join Edges the same way, and the Gold edge the copy's clock makes of what SayJoins said once its things have Gold nodes.
+    public static Call JoinEdges(bool on) => new(PromptTable.SetFunctionName, new JsonObject { [PromptTable.NameField] = GoldEdgeMaking.JoinEdges.Name, [PromptTable.InUseField] = on }, SignedInFrom(OwnerPress.FromPage));
+
+    public static string GoldEdgesQuery(DateTimeOffset since)
+        => $"let Named = {EveTables.GoldNodes} | where UserId == {KustoText.Quote(UserId)} | summarize arg_max(Made, Words) by GoldNodeId | project-away Made;\n"
+            + $"{EveTables.GoldEdges} | where UserId == {KustoText.Quote(UserId)} and Made >= {KustoText.Time(since)} | summarize arg_max(Made, *) by GoldEdgeId\n"
+            + "| join kind=leftouter (Named | project FromGoldNodeId = GoldNodeId, FromWords = Words) on FromGoldNodeId | join kind=leftouter (Named | project ToGoldNodeId = GoldNodeId, ToWords = Words) on ToGoldNodeId | order by FromWords asc, Relation asc";
+
+    // Null while the line between the two things told outright is still to land. It has a name and holds the Silver and the turn it was said in.
+    public static (Outcome Outcome, string Detail)? JudgeGoldEdges(int status, string body, IReadOnlyList<KustoRow> rows)
+    {
+        if ((OutputOf(body) as JsonObject)?[GoldEdgeMaking.ClockName]?.ToString() is { } told && told.Contains("failed", StringComparison.Ordinal))
+            return (Outcome.Failed, $"the clock's Gold edges: {told}");
+        string Ends(KustoRow row) => $"{row.Text("FromWords")} {row.Text("ToWords")}";
+        if (!rows.Any(row => Ends(row).Contains("dana", StringComparison.OrdinalIgnoreCase) && Ends(row).Contains("truck", StringComparison.OrdinalIgnoreCase)))
+            return null;
+        bool whole = rows.All(row => row.Text("Relation") is { Length: > 0 } && row.Text("FromWords") is { Length: > 0 } && row.Text("ToWords") is { Length: > 0 } && row.Strings("SilverEdgeIds").Count > 0 && row.Strings("BronzeEdgeIds").Count > 0 && row.Strings("TranscriptIds").Count > 0 && row.Time("Said") is not null);
+        return (whole ? Outcome.Answered : Outcome.Failed, $"Gold edges: {string.Join(", ", rows.Select(row => $"{row.Text("FromWords")} {(row.Bool("Denied") == true ? BronzeNodeMaking.NotWord : string.Empty)}{row.Text("Relation")} {row.Text("ToWords")} from {row.Strings("SilverEdgeIds").Count}"))}");
+    }
 
     public static Call SayJoins() => new("send_event", new JsonObject
     {

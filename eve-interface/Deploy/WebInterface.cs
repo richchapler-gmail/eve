@@ -4353,6 +4353,16 @@ const RULE_PICTURES = {
       ["alex\nalexander", "close, but two people", "stay apart", false],
       ["vet\ndr. moss", "likely, and never said outright", "stay apart, and listed for you to say", false]],
     ends: ["The thing itself", "A wrong join mixes two people's memories and nobody sees it, so it joins only what was plainly said. This is where Gold chunks land: the subject is the node, and each topic is one of its attributes."] },
+  "Gold Edge": {
+    says: "One lasting line between two things, with a plain name.", facts: [["Type", "schedule"], ["Lookback", "every line between the same two"]], columns: ["gold node id, from and to", "relation", "silver edge id"],
+    sides: ["Silver", "What the prompts say", "Gold"], from: "Silver", rows: [
+      ["dana, owns, truck\ntruck, belongs to, dana", "**{Join Edges}**: one thing said from both ends", "dana **owns** truck", true],
+      ["theo, is the son of, maria", "**{Name Relations}**: its plainest name", "theo **son of** maria", true],
+      ["sam, bought, boat\nsam, sold, boat", "**{Join Edges}**: the later ended the earlier", "sam **sold** boat, and bought is kept behind it", true],
+      ["alex, wants to buy, canoe", "a plan, which is not having it", "alex **plans to buy** canoe", true],
+      ["alex, built, fence\nalex, painted, fence", "two things done", "stay two lines", false],
+      ["sam, sees, owl", "the owl is in no Gold node yet", "waits, and is drawn as Silver", false]],
+    ends: ["Every time you said it, behind one line", "It is found again from the Silver behind it, so when two nodes become one their lines come together, and when one is taken apart each line goes back to the thing its own words named."] },
   // Not a tier of its own but what two of them do to Bronze, so it opens from the i of each. What is in force is said by the name of its switch, never as on or off, since a press changes that.
   "Quality Cop": {
     tier: "Silver", of: ["Silver Chunk", "Silver Node"],

@@ -1333,13 +1333,14 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         };
 
     private static maas.Functions.NodeTools NodeMaker(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, Func<ModelPrompt, string, string> reply, List<System.Text.Json.Nodes.JsonObject> sent, bool fits = true, maas.Functions.ClockTries? tries = null,
-        System.Collections.Concurrent.ConcurrentBag<string>? forTurns = null, KnownNodeTypes? types = null, bool byPrompt = false, bool edgesOn = false)
+        System.Collections.Concurrent.ConcurrentBag<string>? forTurns = null, KnownNodeTypes? types = null, bool byPrompt = false, bool edgesOn = false, maas.Functions.ClockTries? edgeTries = null)
     {
         var judge = new PromptTable.Version(PromptTable.IdOf(EdgeMaking.JudgeEdges), 2, DateTimeOffset.UnixEpoch, "u1", "", EdgeMaking.JudgeEdges.Words) { Tier = NodeTiers.SilverEdgeTier };
+        var join = new PromptTable.Version(PromptTable.IdOf(GoldEdgeMaking.JoinEdges), 2, DateTimeOffset.UnixEpoch, "u1", "", GoldEdgeMaking.JoinEdges.Words) { Tier = NodeTiers.GoldEdgeTier };
         void Keep(IReadOnlyList<byte[]> records) => sent.AddRange(records.Select(record => (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(record)!));
         return new maas.Functions.NodeTools(query, (_, instruction, prompt, turnIds, _) => { forTurns?.Add(string.Join(",", turnIds)); return Task.FromResult((reply(instruction, prompt), string.Empty, 10L, 2L)); }, (_, _) => Task.FromResult("a-model"),
             (texts, _) => Task.FromResult<IReadOnlyList<maas.Functions.TextEmbedding>>(texts.Select(_ => new maas.Functions.TextEmbedding([0.5], string.Empty)).ToList()),
-            (records, _) => { Keep(records); return Task.CompletedTask; }, (records, _) => { if (fits) Keep(records); return Task.FromResult(fits); }, () => new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero), prompts: _ => Task.FromResult<IReadOnlyList<PromptTable.Version>>(edgesOn ? [judge] : []), tries: tries, types: _ => Task.FromResult(types ?? KnownNodeTypes.BuiltWith), byPrompt: _ => Task.FromResult(byPrompt));
+            (records, _) => { Keep(records); return Task.CompletedTask; }, (records, _) => { if (fits) Keep(records); return Task.FromResult(fits); }, () => new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero), prompts: _ => Task.FromResult<IReadOnlyList<PromptTable.Version>>(edgesOn ? [judge, join] : []), tries: tries, types: _ => Task.FromResult(types ?? KnownNodeTypes.BuiltWith), byPrompt: _ => Task.FromResult(byPrompt)) { EdgeTries = edgeTries };
     }
 
     private static System.Text.Json.Nodes.JsonObject NodesAsked(string field, string[] ids, bool write = false)
@@ -2989,6 +2990,104 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         sent.Clear();
         await Tools().FollowAsync(System.Text.Json.JsonSerializer.Deserialize<SilverMaking.Landed>(LandedRecord())! with { Named = true }, NoWait, CancellationToken.None);
         Assert.Equal(on, sent.Count > 0);
+    }
+
+    // What Data Explorer would give for some pairs: Silver edges, each id|from|verb|to|kind|day and not where it was denied, its ends the Gold nodes it stands between now; and Gold edges kept before, each
+    // id|from|relation|to|the Silver it holds|those of it turned round|what ended it.
+    private static Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> LineRows(string silver, string golds, string none = "")
+        => (csl, _) => Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(
+            csl == GoldEdgeMaking.PeopleQuery ? Rows("""{"UserId":"u1"}""")
+                : csl.StartsWith("let Ends", StringComparison.Ordinal) ? Rows([.. silver.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(each => each.Split('|')).Select(part =>
+                    $$"""{"Pair":"{{GoldEdgeMaking.PairOf(part[1], part[3])}}","SilverEdgeId":"{{part[0]}}","FromGold":"{{part[1]}}","ToGold":"{{part[3]}}","Type":"{{part[2]}}","Verbs":["{{part[2]}}"],"Kind":"{{part[4]}}","Denied":{{(part.Length > 6 ? "true" : "false")}},"BronzeEdgeIds":["b-{{part[0]}}"],"TranscriptIds":["t-{{part[0]}}"],"Said":"2026-12-{{part[5]}}T18:00:00Z"}"""),
+                    .. none.Length == 0 ? [] : new[] { $$"""{"Pair":"{{none}}","SilverEdgeId":""}""" }])
+                : csl.StartsWith("GoldEdges", StringComparison.Ordinal) ? Rows([.. csl.Contains("Lines = count()", StringComparison.Ordinal) ? ["""{"Relation":"owns"}"""] : golds.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(each => each.Split('|')).Select(part =>
+                    $$"""{"UserId":"u1","GoldEdgeId":"{{part[0]}}","FromGoldNodeId":"{{part[1]}}","Relation":"{{part[2]}}","ToGoldNodeId":"{{part[3]}}","Kind":"fact","Denied":false,"SilverEdgeIds":["{{part[4].Replace("+", "\",\"", StringComparison.Ordinal)}}"],"TurnedEdgeIds":["{{part[5]}}"],"BronzeEdgeIds":[],"TranscriptIds":["t-{{part[4].Split('+')[0]}}"],"IsCurrent":{{(part[6].Length == 0 ? "true" : "false")}},"ReplacedBy":"{{part[6]}}","Made":"2026-12-03T00:00:00Z"}""")])
+                : csl.StartsWith("GoldNodes", StringComparison.Ordinal) ? Rows([.. new[] { "dana", "truck", "boat", "sam" }.Select(node => $$"""{"UserId":"u1","GoldNodeId":"{{node}}","Words":"{{node}}","Names":["{{node}}"],"Type":"object","SilverNodeIds":[],"BronzeNodeIds":[],"ChunkIds":[],"TranscriptIds":[],"Model":"m","Made":"2026-12-03T00:00:00Z"}""")])
+                : Rows()));
+
+    // What is said between two things is one line with one name, its later word standing over its earlier, and every row says what it is made of: new or the id it had, its ends and name, its Silver with ~ on
+    // those said the other way round, and what ended it. An edge with nothing behind it any more gets a last row.
+    [Theory]
+    [InlineData("s1|dana|has|truck|fact|02", "", "", "1|dana|owns|truck", "new:dana>owns>truck=s1", "name", "one line said once")]
+    [InlineData("s1|dana|owns|truck|fact|02,s2|truck|belongs to|dana|fact|03", "", """{"same":[[1,2]],"changed":[]}""", "1|dana|owns|truck", "new:dana>owns>truck=s1+~s2", "join,name", "said from both ends")]
+    [InlineData("s1|truck|belongs to|dana|fact|02", "", "", "1|dana|owns|truck", "new:dana>owns>truck=~s1", "name", "its name reads the other way round")]
+    [InlineData("s1|sam|bought|boat|fact|02,s2|sam|sold|boat|fact|05", "", """{"same":[],"changed":[{"before":1,"after":2}]}""", "1|sam|bought|boat;2|sam|sold|boat", "new:sam>bought>boat=s1<new,new:sam>sold>boat=s2", "join,name", "the later ends the earlier, which is kept behind it")]
+    [InlineData("s1|sam|sold|boat|fact|02,s2|sam|bought|boat|fact|05", "", """{"same":[],"changed":[{"before":2,"after":1}]}""", "1|sam|sold|boat;2|sam|bought|boat", "new:sam>sold>boat=s1,new:sam>bought>boat=s2", "join,name", "one that looks back is ended by nothing said before it")]
+    [InlineData("s1|dana|owns|truck|fact|02,s2|dana|owns|truck|fact|09", "g1|dana|owns|truck|s1||", "", "", "g1:dana>owns>truck=s1+s2", "", "said again in the same words, no model is asked")]
+    [InlineData("s1|sam|bought|boat|fact|02,s2|sam|sold|boat|fact|05,s3|sam|bought|boat|fact|09", "g1|sam|bought|boat|s1||g2,g2|sam|sold|boat|s2||", """{"same":[],"changed":[{"before":2,"after":1}]}""", "", "g1:sam>bought>boat=s1+s3,g2:sam>sold>boat=s2<g1", "join", "bought again")]
+    [InlineData("s1|sam|bought|boat|fact|02,s2|sam|sold|boat|fact|05,s3|sam|bought|boat|fact|09", "g1|sam|bought|boat|s1||g2,g2|sam|sold|boat|s2||", """{"same":[],"changed":[]}""", "", "g1:sam>bought>boat=s1+s3<g2,g2:sam>sold>boat=s2", "join", "said again, only looking back")]
+    [InlineData("s1|sam|owns|boat|fact|02,s2|sam|owns|boat|plan|05", "", """{"same":[[1,2]],"changed":[]}""", "1|sam|owns|boat;2|sam|plans to own|boat", "new:sam>owns>boat=s1,new:sam>plans to own>boat=s2", "join,name", "a plan is never one with what is so")]
+    [InlineData("s1|sam|owns|boat|fact|02,s2|sam|owns|boat|fact|05|not", "g1|sam|owns|boat|s1||", """{"same":[],"changed":[]}""", "1|sam|not owns|boat", "g1:sam>owns>boat=s1<new,new:sam>not owns>boat=s2", "join,name", "a no undoes an earlier yes, whatever the prompt says")]
+    [InlineData("s1|dana|owns|truck|fact|02,s2|dana|owns|truck|fact|03", "g1|dana|owns|truck|s1||,g2|dana|owns|lorry|s2||", """{"same":[],"changed":[]}""", "", "g1:dana>owns>truck=s1+s2,g2 gone", "join", "two nodes became one, and so do their lines")]
+    [InlineData("s1|dana|owns|truck|fact|02,s2|dana|owns|boat|fact|03", "g1|dana|owns|truck|s1+s2||", "", "", "g1:dana>owns>truck=s1,new:dana>owns>boat=s2", "", "one node came apart, and each goes back to its own with the name it had")]
+    [InlineData("", "g1|dana|owns|truck|s1||", "", "", "g1 gone", "", "nothing stands between them any more")]
+    [InlineData("s1|dana|has|truck|fact|02", "", "", "1|sam|owns|boat", "new:dana>has>truck=s1", "name", "a name given between two other things is not taken")]
+    [InlineData("s1|sam|bought|boat|fact|02", "g1|sam|bought|boat|s1||g9", "", "", "g1:sam>bought>boat=s1", "", "what ended it is gone, so it stands again")]
+    public async Task WhatIsSaidBetweenTwoThingsIsOneLine(string silver, string golds, string joined, string named, string expected, string asks, string equivalenceClass)
+    {
+        var (sent, asked) = (new List<System.Text.Json.Nodes.JsonObject>(), new List<string>());
+        string names = $$"""{"relations":[{{string.Join(",", named.Split(';', StringSplitOptions.RemoveEmptyEntries).Select(each => each.Split('|')).Select(part => $$"""{"number":{{part[0]}},"from":"{{part[1]}}","relation":"{{part[2]}}","to":"{{part[3]}}"}"""))}}]}""";
+        var tools = NodeMaker(LineRows(silver, golds, silver.Length == 0 ? GoldEdgeMaking.PairOf("dana", "truck") : string.Empty),
+            (instruction, _) => { bool joins = instruction.Name == GoldEdgeMaking.JoinEdges.Name; asked.Add(joins ? "join" : "name"); return joins ? joined : names; }, sent, byPrompt: true, edgesOn: true);
+
+        string? told = await tools.MakeEdgesDueAsync(() => true, CancellationToken.None);
+
+        var edges = sent.Where(row => row[SendEvent.RecordKindField]!.GetValue<string>() == SendEvent.GoldEdgeKind).ToList();
+        string Id(System.Text.Json.Nodes.JsonNode? id) => id!.GetValue<string>() is var text && text.StartsWith('g') && text.Length == 2 ? text : "new";
+        string Row(System.Text.Json.Nodes.JsonObject row)
+        {
+            bool current = row["IsCurrent"]!.GetValue<bool>();
+            string by = row["ReplacedBy"]!.GetValue<string>();
+            return !current && by.Length == 0 ? $"{Id(row["GoldEdgeId"])} gone" : $"{Id(row["GoldEdgeId"])}:{row["FromGoldNodeId"]}>{(row["Denied"]!.GetValue<bool>() ? "not " : string.Empty)}{row["Relation"]}>{row["ToGoldNodeId"]}="
+                + string.Join("+", row["SilverEdgeIds"]!.AsArray().Select(id => (row["TurnedEdgeIds"]!.AsArray().Any(turned => turned!.GetValue<string>() == id!.GetValue<string>()) ? "~" : string.Empty) + id)) + (current ? string.Empty : $"<{Id(row["ReplacedBy"])}");
+        }
+        Assert.Equal((expected, asks, equivalenceClass), (string.Join(",", edges.Select(Row)), string.Join(",", asked), equivalenceClass));
+        Assert.EndsWith(", written", told, StringComparison.Ordinal);
+        Assert.Equal(edges.Count, edges.Select(row => row["GoldEdgeId"]!.GetValue<string>()).Distinct().Count());
+        // Each is the table's own row, and what each prompt did stands beside it.
+        var columns = Assert.Single(DataExplorerTables.Tables(), each => each.Name == EveTables.GoldEdges).Columns.Select(column => column.Split(':')[0].Trim()).Append(SendEvent.RecordKindField);
+        Assert.All(edges, row => Assert.Equal(columns, row.Select(field => field.Key)));
+        Assert.Equal(asked.Count, sent.Count(row => row["Tier"]?.GetValue<string>() == NodeTiers.GoldEdgeTier));
+    }
+
+    // Off, as it is until it is turned on, the clock makes none and asks Data Explorer nothing; by hand it is shown, so it can be tried, and written only once it is on.
+    [Theory]
+    [InlineData(false, false, 1, 0)]
+    [InlineData(false, true, 0, 0)]
+    [InlineData(true, true, 1, 1)]
+    public async Task GoldEdgesAreMadeOnlyOnceTheyAreTurnedOn(bool on, bool write, int shown, int written)
+    {
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+        int read = 0;
+        var rows = LineRows("s1|dana|has|truck|fact|02", string.Empty);
+        maas.Functions.NodeTools Tools() => NodeMaker((csl, token) => { read++; return rows(csl, token); }, (_, _) => """{"relations":[{"number":1,"from":"dana","relation":"owns","to":"truck"}]}""", sent, byPrompt: true, edgesOn: on);
+
+        var answer = await Tools().MakeGoldNodesAsync(new() { ["userId"] = "u1", [GoldEdgeMaking.EdgesField] = true, [NodeMaking.WriteField] = write }, CancellationToken.None);
+
+        Assert.Equal((shown, written), (answer!["edges"]?.AsArray().Count ?? 0, sent.Count(row => row[SendEvent.RecordKindField]!.GetValue<string>() == SendEvent.GoldEdgeKind)));
+        (sent, read) = ([], 0);
+        string? told = await Tools().MakeEdgesDueAsync(() => true, CancellationToken.None);
+        Assert.Equal((on, on, on), (told is not null, sent.Count > 0, read > 0));
+    }
+
+    // A pair whose reply can't be read is counted and rests, then is asked about by itself, and after its last try is asked about no more.
+    [Fact]
+    public async Task APairThatFailsIsLetGoAfterAFewTries()
+    {
+        var now = new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero);
+        var tries = new maas.Functions.ClockTries(new ManagerJobTests.Shelf(), "a-job", TimeSpan.FromDays(2), () => now);
+        var (told, asked) = (new List<string?>(), new List<string>());
+        var rows = LineRows("s1|dana|has|truck|fact|02", string.Empty);
+        for (int at = 0; at < maas.Functions.ClockTries.Most; at++)
+        {
+            var tools = NodeMaker((csl, token) => { if (csl.StartsWith("let Ends", StringComparison.Ordinal)) asked.Add(csl); return rows(csl, token); }, (_, _) => "not JSON", [], byPrompt: true, edgesOn: true, edgeTries: tries);
+            told.Add(await tools.MakeEdgesDueAsync(() => true, CancellationToken.None));
+            now += TimeSpan.FromHours(7);
+        }
+
+        Assert.Equal([false, false, true], told.Select(each => each!.Contains("let go", StringComparison.Ordinal)));
+        Assert.Contains("extend Tried = Pair in (\"dana|truck\")", asked[1], StringComparison.Ordinal);
+        Assert.Equal(["dana|truck"], (await tries.ReadAsync(CancellationToken.None)).Left);
     }
 
     // Where a thing was said is found as its memories are, and where nothing says a word of it, all that was said stands.

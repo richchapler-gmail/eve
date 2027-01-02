@@ -352,7 +352,7 @@ public static class Program
             line => provider.GetRequiredService<AppLog>().Info(line, LogTypes.Function),
             line => provider.GetRequiredService<AppLog>().Error(line, LogTypes.Function),
             findBottlenecks: provider.GetRequiredService<FindBottlenecks>().RunAsync,
-            makeGold: [(GoldMaking.ToolName, provider.GetRequiredService<GoldTools>().MakeDueAsync), (NodeMaking.GoldFunctionName, provider.GetRequiredService<NodeTools>().MakeDueAsync)],
+            makeGold: [(GoldMaking.ToolName, provider.GetRequiredService<GoldTools>().MakeDueAsync), (NodeMaking.GoldFunctionName, provider.GetRequiredService<NodeTools>().MakeDueAsync), (GoldEdgeMaking.ClockName, provider.GetRequiredService<NodeTools>().MakeEdgesDueAsync)],
             gather: provider.GetRequiredService<HearthWork>().GatherChangeAsync,
             looks: ManagerJobs.All,
             shortenNotes: provider.GetRequiredService<QueueItems>().ShortenNotesAsync,
@@ -395,7 +395,7 @@ public static class Program
             (model, instruction, prompt, turnIds, token) => ModelWithUsageThrough(provider, model, NodeMaking.MaxTokens, instruction.Caller, ModelThinking.Low, turnIds)(instruction, prompt, token),
             provider.GetRequiredService<JobModelTools>().ForAsync, new EmbedTexts(embed.EmbedAsync),
             provider.GetRequiredService<SendEvent>().SendAsync, provider.GetRequiredService<SendEvent>().SendWholeAsync, prompts: provider.GetRequiredService<PromptTools>().InForceAsync, tries: Tries(NodeMaking.GoldFunctionName), types: provider.GetRequiredService<NodeTypeReader>().ReadAsync,
-            byPrompt: SwitchOn(provider, RecallRankSetting.BronzeNodesFromPrompt)));
+            byPrompt: SwitchOn(provider, RecallRankSetting.BronzeNodesFromPrompt)) { EdgeTries = Tries(GoldEdgeMaking.ClockName) });
         // Small, the owner's choice of December 29, 2026, whatever Re-Chunk is set to, at the effort its words were tried at.
         services.AddSingleton(provider =>
         {
