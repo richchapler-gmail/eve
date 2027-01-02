@@ -4721,7 +4721,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, "#c3c9d1", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
         Assert.DoesNotContain("#111827", page, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("#6b7280", page, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(10, System.Text.RegularExpressions.Regex.Matches(page, @"wireTabs\(""\w+Tabs""").Count);
+        Assert.Equal(11, System.Text.RegularExpressions.Regex.Matches(page, @"wireTabs\(""\w+Tabs""").Count);
         Assert.DoesNotContain("dataset.index", page, StringComparison.Ordinal);
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, @"classList\.toggle\(""current"", button\.dataset\.tab === tab\)"));
     }
@@ -5076,8 +5076,21 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     {
         using var seen = JsonDocument.Parse(await PagesWalked.Value);
 
-        Assert.True($$$"""{"folded":[3,true,1,1,true],"tabs":["Listen+","Listen+","Find,Write,Check+","+","Judge,Listen Again",""],"alone":[true,false],"order":"Check,Find,Write","typed":"New words","warned":[true,true,false],"sure":true,"turnedOn":[true,true],"tried":["{}","{\"Write\":\"New words\"}"],"pills":["A <b>shed</b>","New words"],"plain":true,"saved":["New words",1,false,true],"preview":[true,{{{(beside ? "true,false" : "false,true")}}}],"exact":[true,true],"safe":[true,0,true,2],"taken":["Listen","Another prompt is named Listen"],"renamed":["name,readVersion,newName","Write Memory",2,"Write Memory"],"sized":["chunk Large","Listen,Listen Again"],"list":[2,false,true,true],"beside":{{{(beside ? "true" : "false")}}},"beneath":{{{(beside ? "false" : "true")}}},"past":0,"review":{{{ToReview}}}}"""
+        Assert.True($$$"""{"folded":[3,true,1,1,true],"tabs":["Listen+","Listen+","Find,Write,Check+","+"],"alone":[true,false],"order":"Check,Find,Write","typed":"New words","warned":[true,true,false],"sure":true,"turnedOn":[true,true],"tried":["{}","{\"Write\":\"New words\"}"],"pills":["A <b>shed</b>","New words"],"plain":true,"saved":["New words",1,false,true],"preview":[true,{{{(beside ? "true,false" : "false,true")}}}],"exact":[true,true],"safe":[true,0,true,2],"taken":["Listen","Another prompt is named Listen"],"renamed":["name,readVersion,newName","Write Memory",2,"Write Memory"],"sized":["chunk Large","Listen,Listen Again"],"beside":{{{(beside ? "true" : "false")}}},"beneath":{{{(beside ? "false" : "true")}}},"past":0,"review":{{{ToReview}}}}"""
             == seen.RootElement.GetProperty("widgets").GetProperty("prompts").GetProperty(width).GetRawText(), $"{equivalenceClass}: {seen.RootElement.GetProperty("widgets").GetProperty("prompts").GetProperty(width).GetRawText()}");
+    }
+
+    // Prompts holds only what makes memory, so the team's stand on Activity and the evaluations' on Evaluations, each the same rows, and a link kept to either old tab still finds them.
+    [Theory]
+    [InlineData("activity", """{"at":"#activity/prompts","others":0,"names":"Manage","sizes":"Small Little 1, $1 in, $5 out","opened":[true,true],"sized":["managing Large","Saved","Large"],"back":["#activity/runs",1,true]}""", "the team's")]
+    [InlineData("evaluations", """{"at":"#evaluations/prompts","others":0,"names":"Answer,Judge,Note","sizes":"Small Little 1, $1 in, $5 out","opened":[true,true],"sized":["judging Large","Saved","Large,Large"],"back":["#evaluations/list",1,true]}""", "the evaluations'")]
+    [InlineData("unknown", "\"activityRuns\"", "an address with no such tab")]
+    public async Task APromptThatMakesNoMemoryStandsWhereItsWorkIs(string place, string expected, string equivalenceClass)
+    {
+        using var seen = JsonDocument.Parse(await PagesWalked.Value);
+        string read = seen.RootElement.GetProperty("widgets").GetProperty("heldPrompts").GetProperty(place).GetRawText();
+
+        Assert.True(expected == read, $"{equivalenceClass}: {read}");
     }
 
     // A prompt moved goes to a number between its new neighbors, so one save moves it; with none left between, the page trades the two.
@@ -5151,7 +5164,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         string page = WebInterface.Page("o", "m", "h");
 
         Assert.Contains("<section id=\"page-activity\"", page, StringComparison.Ordinal);
-        Assert.Contains("{ group: \"Self\", name: \"Activity\", id: \"activity\", icon: \"pulse\", load: loadActivity }", page, StringComparison.Ordinal);
+        Assert.Contains("{ group: \"Self\", name: \"Activity\", id: \"activity\", icon: \"pulse\", load: loadActivity,", page, StringComparison.Ordinal);
         Assert.Contains("callTool(\"get_logs\", Object.assign({ range: \"Last 7 Days\", types: \"scheduled\"", page, StringComparison.Ordinal);
     }
 
