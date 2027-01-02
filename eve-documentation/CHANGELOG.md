@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2027-01-01 · Build 1.2027.101.1950 · Memory: Tin Node's One Limit
+### 2027-01-01 · Build 1.2027.101.1955 · Memory: Tin Node's One Limit
 
 Queue item q-0b73723796. A slow read or a long paste never holds up an answer while eve finds the things that were said.
 The 1.5 seconds Tin Node has were counted from when the model was asked. They are counted from the start now, so the read of the prompt before it, made afresh once a minute, is under them too. A message of more than 20,000 characters is not asked about at all. Each time the dictionaries' words stand, as they did where the model was late or failed, and the kept turn says which it was.
