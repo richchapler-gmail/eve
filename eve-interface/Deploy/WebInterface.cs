@@ -986,6 +986,8 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
     .tabs button, .cassette button { flex: none; }
     .toolbar label.filter, .search-field, .toolbar .at-right, .toolbar input, .test-row input, .filter-control { max-width: 100%; min-width: 0; box-sizing: border-box; }
     .test-row { flex-wrap: wrap; }
+    /* A phone stacks the widgets, so there are no columns to choose. */
+    .dashboard-add label.filter { display: none; }
     /* What stands side by side on a desk stands one over the other. */
     .panels, .exclusion-add, .question-cards { grid-template-columns: minmax(0, 1fr); }
     .words-body, .graph-page { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 3fr) minmax(0, 2fr); }
@@ -1014,7 +1016,7 @@ __BORROWED__
   <div id="signedIn" class="shell" hidden>
     <nav id="nav" class="side-bar"></nav>
     <section id="page-dashboard" class="page" hidden>
-      <div class="dashboard-add"><span data-button="dashboardAdd"></span><span data-refresh="dashboardRefresh" data-what="every widget"></span></div>
+      <div class="dashboard-add"><span data-filter="dashboardColumns"></span><span data-button="dashboardAdd"></span><span data-refresh="dashboardRefresh" data-what="every widget"></span></div>
       <div class="widget-picker" id="widgetPicker" hidden></div>
       <div class="grid-stack fill" id="dashboard"></div>
       <div class="updated" data-updated></div>
@@ -1865,11 +1867,11 @@ let costDashboard = null;
 // Spend is a dashboard like every other: the totals, the last five days, cost by resource and the table by vendor, each a widget the owner arranges.
 function addCostWidgets() {
   costDashboard = addWidgets($("costSpend"), "maas.cost.fixed", [
-    { id: "costTotals", title: "Totals", body: "", position: { x: 0, y: 0, w: 12, h: 2 }, fixed: true },
-    { id: "chart", title: "Last 5 Days, As Billed", body: "chart", position: { x: 0, y: 2, w: 8, h: 2 } },
-    { id: "paid", title: "Cost by Resource", body: "chart", position: { x: 8, y: 2, w: 4, h: 2 } },
-    { id: "costTable", title: "Spend by Vendor", body: "fill scroll", position: { x: 0, y: 4, w: 12, h: 2 } },
-    { id: "costCopies", title: "Azure Each Day, Live and Test Copy", body: "page-part fill", position: { x: 0, y: 6, w: 12, h: 2 } }
+    { id: "costTotals", title: "Totals", body: "", position: { x: 0, y: 0, w: 60, h: 4 }, fixed: true },
+    { id: "chart", title: "Last 5 Days, As Billed", body: "chart", position: { x: 0, y: 4, w: 40, h: 4 } },
+    { id: "paid", title: "Cost by Resource", body: "chart", position: { x: 40, y: 4, w: 20, h: 4 } },
+    { id: "costTable", title: "Spend by Vendor", body: "fill scroll", position: { x: 0, y: 8, w: 60, h: 4 } },
+    { id: "costCopies", title: "Azure Each Day, Live and Test Copy", body: "page-part fill", position: { x: 0, y: 12, w: 60, h: 4 } }
   ]);
   $("costTotals").innerHTML = `<div class="cards" id="cards"></div><div id="perTurn" class="note"></div>`;
   $("costTable").innerHTML = `<table class="tree"><thead><tr><th>Vendor, Then What For, Then When</th><th class="number">Last 2d</th><th class="number">Last 7d</th><th class="number">Last 30d</th><th class="number">MTD</th><th class="number">Projected</th><th>Detail</th></tr></thead><tbody id="tree"></tbody></table><ul id="notes"></ul>`;
@@ -3022,55 +3024,138 @@ function dataTable(element, columns, rows, options) {
 // Every dashboard is gridstack.js's grid, its widgets panels with a title and a body, placed where the owner last left them in this browser.
 let dashboard = null;
 
-// A phone shows one column, and only the twelve-column layout is kept, so a move there never narrows the widgets on a wide page.
-const WIDGET_COLUMNS = { breakpointForWindow: true, breakpoints: [{ w: 700, c: 1 }] };
+// Sixty across divides evenly by every count of columns a person may choose, and twelve rows fill the page's height.
+const WIDGET_ACROSS = 60, WIDGET_ROWS = 12;
+// Every position in code is drawn for three columns, and a column is about this wide where the page chooses how many.
+const COLUMNS_IN_CODE = 3, COLUMN_WIDTH = 380;
+// The least a widget can be sized to by hand, in pixels: its heading and one line, and words that still read.
+const WIDGET_LEAST = { width: 200, height: 110 };
+// A phone shows one column, and only the wide page's layouts are kept, so a move there never narrows the widgets on a wide page.
+const WIDGET_COLUMNS = { breakpointForWindow: true, columnMax: WIDGET_ACROSS, breakpoints: [{ w: 700, c: 1 }] };
+const isOneColumn = () => window.innerWidth <= WIDGET_COLUMNS.breakpoints[0].w;
+
+// The count chosen, or under Auto as many as the page's width holds, two at least and six at most.
+const widgetColumnCount = (choice, width) => Number(choice) || Math.min(6, Math.max(2, Math.round(width / COLUMN_WIDTH)));
+
 // Where a widget new to an arranged page goes: its neighbor's size, at its right, at its left where the right has no room, else beneath it.
 function besideNeighbor(at) {
-  const x = at.x + 2 * at.w <= 12 ? at.x + at.w : at.x >= at.w ? at.x - at.w : at.x;
+  const x = at.x + 2 * at.w <= WIDGET_ACROSS ? at.x + at.w : at.x >= at.w ? at.x - at.w : at.x;
   return { x: x, y: x === at.x ? at.y + at.h : at.y, w: at.w, h: at.h };
 }
 
-function addWidgets(element, key, widgets) {
-  let saved = {};
-  try { saved = JSON.parse(localStorage.getItem(key) || "{}"); } catch (error) { saved = {}; }
-  const rows = 6;
-  const grid = GridStack.init({ column: 12, cellHeight: Math.max(60, Math.floor(element.clientHeight / rows)), margin: 5, float: false }, element); // 5 a side, the 10 between panels everywhere
+// What this browser kept of a dashboard: the columns chosen, the count last shown and a layout for each count. One kept before columns could be chosen
+// was twelve across and six rows to the page; it opens as it stood, under three, and is left where it was kept, so it is never carried over twice.
+function readWidgetLayouts(key) {
+  const read = name => { try { return JSON.parse(localStorage.getItem(name) || "null"); } catch (error) { return null; } };
+  const kept = read(key + ".layouts");
+  if (kept && kept.layouts) return kept;
+  const before = Object.entries(read(key) || {});
+  if (!before.length) return { choice: "", shown: 0, layouts: {} };
+  const carried = Object.fromEntries(before.map(([id, at]) => [id, { x: at.x * 5, y: at.y * 2, w: at.w * 5, h: at.h * 2 }]));
+  return { choice: String(COLUMNS_IN_CODE), shown: COLUMNS_IN_CODE, layouts: { [COLUMNS_IN_CODE]: carried } };
+}
+
+// Widgets laid evenly in so many columns, in the order they read in and each as tall as it was, the next always in the shortest column; one as wide as
+// the page stays so.
+function spreadWidgets(positions, count) {
+  const width = WIDGET_ACROSS / count, feet = Array(count).fill(0), laid = {};
+  Object.entries(positions).sort(([, a], [, b]) => a.y - b.y || a.x - b.x).forEach(([id, at]) => {
+    const whole = at.w >= WIDGET_ACROSS;
+    const y = whole ? Math.max(...feet) : Math.min(...feet), column = whole ? 0 : feet.indexOf(y);
+    laid[id] = { x: column * width, y: y, w: whole ? WIDGET_ACROSS : width, h: at.h };
+    if (whole) feet.fill(y + at.h); else feet[column] = y + at.h;
+  });
+  return laid;
+}
+
+// The layout for a count: the one kept for it, with what was added under another count at its foot, or else the one last shown, spread evenly.
+function widgetLayoutFor(kept, count, ids) {
+  const shown = Object.fromEntries(Object.entries(kept.layouts[kept.shown] || {}).filter(([id]) => ids.includes(id)));
+  const own = kept.layouts[count];
+  if (!own) return spreadWidgets(shown, count);
+  const foot = Math.max(0, ...Object.values(own).map(at => at.y + at.h));
+  const added = spreadWidgets(Object.fromEntries(Object.entries(shown).filter(([id]) => !own[id])), count);
+  Object.values(added).forEach(at => { at.y += foot; });
+  return { ...added, ...own };
+}
+
+// Draws the widgets and gives back the columns chosen and the press that chooses others; a dashboard that offers no choice keeps the three in code.
+function addWidgets(element, key, widgets, offersColumns) {
+  const kept = offersColumns ? readWidgetLayouts(key) : { ...readWidgetLayouts(key), choice: String(COLUMNS_IN_CODE) };
+  // A phone stacks the widgets in the order the layout last shown reads, and never makes one of its own. offsetWidth holds the scrollbar, so one that
+  // comes and goes never changes the count.
+  const countNow = () => isOneColumn() ? kept.shown || COLUMNS_IN_CODE : widgetColumnCount(kept.choice, element.offsetWidth);
+  let count = countNow();
+  // A widget taken off and added again arrives small, not where it was before, whichever count is shown.
+  const arriving = widgets.filter(widget => widget.arrived);
+  arriving.forEach(widget => Object.values(kept.layouts).forEach(layout => { delete layout[widget.id]; }));
+  const ids = widgets.map(widget => widget.id);
+  const inCode = () => Object.fromEntries(widgets.filter(widget => !widget.arrived).map((widget, place) => [widget.id, { x: 0, y: place, w: widget.position.w, h: widget.position.h }]));
+  const saved = kept.shown ? widgetLayoutFor(kept, count, ids) : count === COLUMNS_IN_CODE ? {} : spreadWidgets(inCode(), count);
+
+  const rowHeight = Math.max(30, Math.floor(element.clientHeight / WIDGET_ROWS));
+  const grid = GridStack.init({ column: WIDGET_ACROSS, cellHeight: rowHeight, margin: 5, float: false }, element); // 5 a side, the 10 between panels everywhere
+  grid.off("change");
   grid.removeAll();
+  // Drawn again on a phone, the grid is at one column still; the widgets are placed as on a wide page first, the same every time.
+  grid.updateOptions({ columnOpts: null });
+  grid.column(WIDGET_ACROSS);
+  // One narrower or shorter than the least already, as it was kept or in a column of a narrow page, stays as it is.
+  const least = at => ({ minW: Math.min(at.w, Math.ceil(WIDGET_LEAST.width * WIDGET_ACROSS / (element.offsetWidth || Infinity))), minH: Math.min(at.h, Math.ceil(WIDGET_LEAST.height / rowHeight)) });
   let arrived = false;
   // One that belongs at the top, or beside a neighbor already placed, is placed last, so it pushes down what was kept there before it.
   const pushes = widget => !saved[widget.id] && (widget.top || saved[widget.beside]) ? 1 : 0;
   [...widgets].sort((a, b) => pushes(a) - pushes(b)).forEach(widget => {
-    // A widget taken off and added again arrives small too, not where it was before.
-    const known = widget.arrived ? null : saved[widget.id];
+    const known = saved[widget.id];
     const beside = !known && !widget.arrived && saved[widget.beside] ? besideNeighbor(saved[widget.beside]) : null;
-    const position = known || beside || widget.position;
+    const position = known || beside || (widget.arrived ? { w: WIDGET_ACROSS / count, h: widget.position.h } : widget.position);
     // gridstack writes a widget's content as text, so the widget's markup is set on its content element after it is placed.
     // A widget of cards or pills is locked to its height, so it never shrinks its contents into a scroll.
-    const fixed = widget.fixed ? { noResize: true, minH: widget.position.h, maxH: widget.position.h } : {};
+    const held = widget.fixed ? { noResize: true, minH: widget.position.h, maxH: widget.position.h } : least(position);
     const placed = known || beside ? { x: position.x, y: position.y } : widget.top ? { x: 0, y: 0 } : { autoPosition: true };
-    const item = grid.addWidget({ id: widget.id, ...placed, w: position.w, h: widget.fixed ? widget.position.h : position.h, ...fixed });
+    const item = grid.addWidget({ id: widget.id, ...placed, w: position.w, h: widget.fixed ? widget.position.h : position.h, ...held });
     if (widget.arrived || beside) arrived = true;
     const content = item.querySelector(".grid-stack-item-content");
     content.classList.add("panel", "widget");
     content.innerHTML = `<div class="panel-title"><span>${escapeText(widget.title)}</span><span class="heading-status" id="${widget.id}Status"></span>${widget.remove ? buttonPrimitive({ drawn: "cancel", title: `Take ${widget.title} off the dashboard`, data: { remove: "" } }) : ""}</div><div class="${widget.body}" id="${widget.id}"></div>`;
     if (widget.remove) content.querySelector("[data-remove]").onclick = () => widget.remove(widget.id);
   });
+  const store = () => { try { localStorage.setItem(key + ".layouts", JSON.stringify(kept)); } catch (error) { /* kept for this visit */ } };
   const keep = () => {
-    if (grid.getColumn() !== 12) return;
+    if (grid.getColumn() !== WIDGET_ACROSS) return;
     const positions = {};
     grid.getGridItems().forEach(item => { const node = item.gridstackNode; positions[node.id] = { x: node.x, y: node.y, w: node.w, h: node.h }; });
-    try { localStorage.setItem(key, JSON.stringify(positions)); } catch (error) { }
+    kept.shown = count;
+    kept.layouts[count] = positions;
+    store();
   };
   // A widget just added is kept where it landed at once, so it comes back small on the next visit rather than at its full size.
   if (arrived) keep();
-  // Told once every widget is in its twelve-column place, so a phone stacks them in the order the wide page reads.
+  // Told once every widget is in its place on the wide page, so a phone stacks them in the order that page reads.
   grid.updateOptions({ columnOpts: WIDGET_COLUMNS });
-  grid.off("change");
   grid.on("change", () => {
     keep();
     widgets.forEach(widget => { const body = $(widget.id); if (body && body.chart) body.chart.resize(); });
   });
-  return grid;
+
+  // The layout shown is kept under its own count before another is, so going back to it loses nothing.
+  const arrange = () => {
+    const next = countNow();
+    if (next === count || grid.getColumn() !== WIDGET_ACROSS) return;
+    keep();
+    const layout = widgetLayoutFor(kept, next, ids);
+    count = next;
+    grid.load(ids.filter(id => layout[id]).map(id => ({ id: id, ...layout[id], ...least(layout[id]) })), false);
+    keep();
+  };
+  if (element.widthWatcher) element.widthWatcher.disconnect();
+  if (offersColumns) {
+    // Once the page's width has settled, and after gridstack has come back from one column.
+    let settling = 0;
+    element.widthWatcher = new ResizeObserver(() => { clearTimeout(settling); settling = setTimeout(() => { if (element.offsetWidth) arrange(); }, 300); });
+    element.widthWatcher.observe(element);
+  }
+  return { choice: kept.choice, chooseColumns: choice => { kept.choice = choice; store(); arrange(); } };
 }
 
 // Metadata as the desktop drew it. Words: a page of fifty from get_words with its columns as the desktop's, the
@@ -5736,23 +5821,23 @@ function readDashboardCost() {
 // The dashboard: widgets chosen from every page, each placed where the owner last left it; Add Widget lists those not on it yet, and a widget's ✕
 // takes it off. Which are on it, and where, are kept in this browser.
 const DASHBOARD_WIDGETS = [
-  { id: "waitingAsks", title: "Pending Approval", about: "Every yes I am waiting on, and what only your press starts", body: "fill scroll", position: { w: 12, h: 2 }, top: true, draw: loadWaitingAsks },
-  { id: "dashboardTeam", title: "Team", about: "Each manager on the five-minute clock: what it last did, when it goes next, and who is stuck", body: "fill scroll", position: { w: 12, h: 2 }, top: true,
+  { id: "waitingAsks", title: "Pending Approval", about: "Every yes I am waiting on, and what only your press starts", body: "fill scroll", position: { w: 60, h: 4 }, top: true, draw: loadWaitingAsks },
+  { id: "dashboardTeam", title: "Team", about: "Each manager on the five-minute clock: what it last did, when it goes next, and who is stuck", body: "fill scroll", position: { w: 60, h: 4 }, top: true,
     draw: async () => drawQueueWidget($("dashboardTeam"), teamWidget) },
-  { id: "dashboardCost", title: "Cost Summary", about: "Each of the last five days' spend by service, as billed, from Cost", body: "chart", position: { w: 8, h: 6 },
+  { id: "dashboardCost", title: "Cost Summary", about: "Each of the last five days' spend by service, as billed, from Cost", body: "chart", position: { w: 40, h: 12 },
     draw: async () => drawChart($("dashboardCost"), await readDashboardCost()) },
-  { id: "dashboardJobs", title: "Spend by Job", about: "Each of the last five days' model spend by the job that paid for it, from Spend", body: "chart", position: { w: 8, h: 6 },
+  { id: "dashboardJobs", title: "Spend by Job", about: "Each of the last five days' model spend by the job that paid for it, from Spend", body: "chart", position: { w: 40, h: 12 },
     draw: async () => drawJobChart($("dashboardJobs"), await readDashboardCost()) },
-  { id: "whatsNew", title: "What's New", about: "The latest releases", body: "fill scroll", position: { w: 4, h: 6 }, draw: async () => drawQueueWidget($("whatsNew"), whatsNewWidget) },
-  { id: "dashboardNext", title: "What's Next (Team)", about: "The five items eve and her team take up next, in the order they build them, from the Queue", body: "fill scroll", position: { w: 4, h: 3 },
+  { id: "whatsNew", title: "What's New", about: "The latest releases", body: "fill scroll", position: { w: 20, h: 12 }, draw: async () => drawQueueWidget($("whatsNew"), whatsNewWidget) },
+  { id: "dashboardNext", title: "What's Next (Team)", about: "The five items eve and her team take up next, in the order they build them, from the Queue", body: "fill scroll", position: { w: 20, h: 6 },
     draw: async () => drawQueueWidget($("dashboardNext"), whatsNextWidget()) },
-  { id: "dashboardMine", title: "What's Next (Me)", about: "Five things of your own, what is due first, from the Queue", body: "fill scroll", position: { w: 4, h: 3 }, beside: "dashboardNext",
+  { id: "dashboardMine", title: "What's Next (Me)", about: "Five things of your own, what is due first, from the Queue", body: "fill scroll", position: { w: 20, h: 6 }, beside: "dashboardNext",
     draw: async () => drawQueueWidget($("dashboardMine"), whatsNextWidget(QUEUE_ME)) },
-  { id: "dashboardInFlight", title: "In Flight", about: "What eve is at work on now, how long it has run and how long it has left, from the Queue", body: "fill scroll", position: { w: 4, h: 3 },
+  { id: "dashboardInFlight", title: "In Flight", about: "What eve is at work on now, how long it has run and how long it has left, from the Queue", body: "fill scroll", position: { w: 20, h: 6 },
     draw: async () => drawQueueWidget($("dashboardInFlight"), inFlightWidget()) },
-  { id: "dashboardBurndown", title: "Queue Activity", about: "What each of the last seven days added and closed, eve's items and yours, and the total left, from the Queue", body: "chart", position: { w: 8, h: 6 },
+  { id: "dashboardBurndown", title: "Queue Activity", about: "What each of the last seven days added and closed, eve's items and yours, and the total left, from the Queue", body: "chart", position: { w: 40, h: 12 },
     draw: async () => drawQueueActivity($("dashboardBurndown"), await callTool("get_queue_items", { burndown: QUEUE_ACTIVITY_DAYS, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone })) },
-  { id: "dashboardQueue", title: "Queue", about: "Your open items, drawn as the Queue page draws them", body: "fill scroll", position: { w: 6, h: 4 },
+  { id: "dashboardQueue", title: "Queue", about: "Your open items, drawn as the Queue page draws them", body: "fill scroll", position: { w: 30, h: 8 },
     draw: async () => drawQueueWidget($("dashboardQueue"), {
       read: async () => {
         const answer = await callTool("get_queue_items", { owner: "Owner" });
@@ -5761,7 +5846,7 @@ const DASHBOARD_WIDGETS = [
       },
       draw: (element, items) => { element.classList.add("queue-list"); drawQueueTree(element, items, { open: openOnQueue, drag: false, fields: true }); }
     }) },
-  { id: "dashboardErrors", title: "Errors", about: "Every error Logs holds over the range chosen", body: "fill scroll", position: { w: 6, h: 4 },
+  { id: "dashboardErrors", title: "Errors", about: "Every error Logs holds over the range chosen", body: "fill scroll", position: { w: 30, h: 8 },
     draw: async () => {
       const status = $("dashboardErrorsStatus");
       let range = "Last 24 Hours";
@@ -5773,15 +5858,15 @@ const DASHBOARD_WIDGETS = [
       const rows = (await callTool("get_logs", { range: range, levels: "ERROR", offsetMinutes: -new Date().getTimezoneOffset() })).rows || [];
       $("dashboardErrors").innerHTML = rows.length ? rows.map(row => `<div class="widget-line"><span class="dim">${escapeText(logWhen(row))}</span> ${escapeText(row.type)} · ${escapeText(logMessage(row))}</div>`).join("") : `<div class="note">No errors in the ${escapeText(range.toLowerCase())}.</div>`;
     } },
-  { id: "dashboardBenchmarks", title: "Benchmarks", about: "Each set and where it stands, from Benchmarks", body: "fill scroll", position: { w: 6, h: 4 },
+  { id: "dashboardBenchmarks", title: "Benchmarks", about: "Each set and where it stands, from Benchmarks", body: "fill scroll", position: { w: 30, h: 8 },
     draw: async () => {
       const sets = (await callTool("list_benchmarks", {})).benchmarks || [];
       $("dashboardBenchmarks").innerHTML = sets.map(set => `<div class="widget-line">${setBadge(set)} ${escapeText(set.title)} <span class="dim">${Number(set.loaded || 0).toLocaleString()} of ${Number(set.published || 0).toLocaleString()} loaded</span></div>`).join("");
     } }
 ];
 const DASHBOARD_DEFAULT = ["waitingAsks", "dashboardTeam", "dashboardNext", "dashboardMine", "dashboardInFlight", "dashboardCost", "dashboardJobs", "whatsNew"];
-// A widget added from Add Widget arrives a third of the page wide and two rows high, for the owner to size; the default dashboard keeps its sizes.
-const NEW_WIDGET_SIZE = { w: 4, h: 2 };
+// A widget added from Add Widget arrives one column wide and this many rows high, for the owner to size; the default dashboard keeps its sizes.
+const NEW_WIDGET_HEIGHT = 4;
 let dashboardAdded = null;
 
 // A dashboard chosen before one of these was a widget is given it once, and one taken off after that stays off; one that names a neighbor
@@ -5824,8 +5909,11 @@ async function loadDashboard() {
   const chosen = dashboardChosen();
   const widgets = chosen.map(id => DASHBOARD_WIDGETS.find(widget => widget.id === id)).filter(Boolean)
     .map(widget => Object.assign({}, widget, { remove: id => changeDashboard(dashboardChosen().filter(each => each !== id)) },
-      widget.id === dashboardAdded ? { position: NEW_WIDGET_SIZE, arrived: true } : {}));
-  if (!dashboard) dashboard = addWidgets($("dashboard"), "maas.dashboard", widgets);
+      widget.id === dashboardAdded ? { position: { h: NEW_WIDGET_HEIGHT }, arrived: true } : {}));
+  if (!dashboard) {
+    dashboard = addWidgets($("dashboard"), "maas.dashboard", widgets, true);
+    $("dashboardColumns").value = dashboard.choice;
+  }
   dashboardAdded = null;
   await Promise.all(widgets.map(async widget => {
     const status = $(widget.id + "Status");
@@ -7216,6 +7304,7 @@ const SLIDERS = {
 document.querySelectorAll("[data-slider]").forEach(slot => { slot.outerHTML = sliderPrimitive(Object.assign({ id: slot.dataset.slider }, SLIDERS[slot.dataset.slider])); });
 
 const FILTERS = {
+  dashboardColumns: { label: "Columns", kind: "choose", choices: [["", "Auto"], "2", "3", "4", "5", "6"], title: "How many columns the widgets fall into; Auto goes by the page's width, and each count keeps its own layout" },
   queueSort: { label: "Sort", kind: "choose", choices: [["", "Position"], ["priority", "Priority"], ["due", "Due Date"], ["changed", "Last Changed"]] },
   queueTimeFilter: { label: "Time", kind: "choose", choices: [["", "all"], ["1", "today"], ["7", "last 7 days"], ["30", "last 30 days"]] },
   queueSearch: { kind: "search", title: "Every item holding what you typed, in its title, its description, its comment, where it stands, its subject or its id" },
@@ -7279,6 +7368,7 @@ $("range").onchange = loadCost;
 $("logsRefresh").onclick = refreshLogs;
 document.querySelectorAll("#logsViews button").forEach(button => button.onclick = () => setLogsView(button.dataset.view));
 $("dashboardRefresh").onclick = () => loadDashboard();
+$("dashboardColumns").onchange = event => { if (dashboard) dashboard.chooseColumns(event.target.value); };
 $("dashboardAdd").onclick = () => { $("widgetPicker").hidden = !$("widgetPicker").hidden; if (!$("widgetPicker").hidden) drawWidgetPicker(); };
 // Every popover, each with the button that opens it, closes on Escape, on a press outside both and on a page change, so none stays open on its own;
 // the press is read on pointerdown, before the click that may open another, such as a row opening its Sources.

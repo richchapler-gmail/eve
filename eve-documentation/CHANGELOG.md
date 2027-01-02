@@ -2,6 +2,18 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2027-01-02 · Build 1.2027.102.123 · Interface: Dashboard Columns
+
+Queue item q-572566d195. The Dashboard has a Columns choice beside Add Widget: Auto, 2, 3, 4, 5 or 6. Auto goes by the page's width, about 380 pixels a column, and follows the window as it is made wider or narrower.
+Choosing a count lays the widgets evenly in it, in the order they read and each as tall as it was. A widget as wide as the page stays so. After that each is moved and sized by hand as before. Each count keeps its own layout, so four and back to three loses nothing, and one added under another count stands at the foot.
+A widget's size moves in half the steps it did or finer: the grid is sixty across and twelve rows to the page, where it was twelve and six, on the Dashboard and on Cost. None is sized by hand below its heading and one line.
+A dashboard already arranged opens as it stood, with Columns at 3. Its old layout is read and never written, so nothing is carried over twice and backing this out finds it there. One never arranged opens at Auto.
+A widget added arrives one column wide, and a new one still stands beside its neighbor. On a phone there is one column and no choice.
+Found on the way: a wide page made as narrow as a phone stayed at one column when it was made wide again, until it was opened anew. It comes back now.
+Diagram check: no box draws the Dashboard, so none changed.
+Tests: 9 cases more. The Dashboard was also drawn in a browser with the real grid and charts over made-up items: carried over, at every count, at a phone's width and back, and new.
+Substrate: Azure and Data Explorer unchanged; code 90 lines more; tests 9 cases more.
+
 ### 2027-01-02 · Build 1.2027.102.20 · Interface: What's Next, Twice
 
 Queue item q-6d41fa6979. The Dashboard shows what the team does next and what the person signed in has to do next, in two boxes: What's Next (Team) and What's Next (Me).
