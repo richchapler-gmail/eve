@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2027-01-02 · Build 1.2027.102.205 · Documentation: Sixth Night's Mends
+### 2027-01-02 · Build 1.2027.102.209 · Documentation: Sixth Night's Mends
 
 Queue item q-d1a3ee5c74, from the Nightly Round's documentation audit and Housekeeping 36. Nothing a person sees changes.
 eve-functions/README.md, the night's old part, was read whole against the code: seven lines are added for the groups of functions it never named, which were the pages' reads, the queue, decisions, the journal and the code index, Settings, the evaluations, and cost and citations, and four for eight settings. Every file, class and setting it did name is there.
