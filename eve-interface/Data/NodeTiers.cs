@@ -11,6 +11,7 @@ public static class NodeTiers
     public const string SilverNodeTier = "Silver Node";
     public const string GoldNodeTier = "Gold Node";
     public const string SilverEdgeTier = "Silver Edge";
+    public const string GoldEdgeTier = "Gold Edge";
 
     // A Bronze node is one word one speaker said in one turn, a row of Nodes, and this is how the tiers above name it, as a Bronze chunk is named.
     public static string BronzeNodeId(string transcriptId, string author, string word) => $"{transcriptId}|{author}|{word}";
@@ -32,4 +33,9 @@ public static class NodeTiers
     // One turned down is a row too, never current and with its Reason, and stands for the Bronze it holds.
     public sealed record SilverEdge(string UserId, string SilverEdgeId, string FromNodeId, string ToNodeId, string SourceId, string Type, string TargetId, IReadOnlyList<string> Verbs, string Kind, bool Denied,
         IReadOnlyList<string> BronzeEdgeIds, IReadOnlyList<string> TranscriptIds, bool IsCurrent, string Reason, string Model, DateTime Said, DateTime Made);
+
+    // What is said between two things, once, by one name, with every Silver edge that says it; TurnedEdgeIds are those of them said the other way round. Said is when it was last said.
+    // One a later edge ended is not current and names that one, and holds its Silver still.
+    public sealed record GoldEdge(string UserId, string GoldEdgeId, string FromGoldNodeId, string ToGoldNodeId, string Relation, string Kind, bool Denied, IReadOnlyList<string> SilverEdgeIds, IReadOnlyList<string> TurnedEdgeIds,
+        IReadOnlyList<string> BronzeEdgeIds, IReadOnlyList<string> TranscriptIds, bool IsCurrent, string ReplacedBy, string Model, DateTime Said, DateTime Made);
 }

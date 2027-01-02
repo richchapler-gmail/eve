@@ -82,6 +82,7 @@ public static class DataExplorerTables
     public const string SilverNodesFunction = "route_silver_nodes";
     public const string SilverEdgesFunction = "route_silver_edges";
     public const string GoldNodesFunction = "route_gold_nodes";
+    public const string GoldEdgesFunction = "route_gold_edges";
     public const string PromptStepsFunction = "route_prompt_steps";
 
     // Each table fed from the Event Hub: the function that takes its kind of record from EventHubRecords, typed by the table's own declared columns.
@@ -105,6 +106,7 @@ public static class DataExplorerTables
         [EveTables.SilverNodes] = (SilverNodesFunction, SendEvent.SilverNodeKind, "Each Silver node sent through the Event Hub, appended, typed by the SilverNodes columns."),
         [EveTables.SilverEdges] = (SilverEdgesFunction, SendEvent.SilverEdgeKind, "Each Silver edge, and each join turned down, sent through the Event Hub, appended, typed by the SilverEdges columns."),
         [EveTables.GoldNodes] = (GoldNodesFunction, SendEvent.GoldNodeKind, "Each Gold node sent through the Event Hub, appended, typed by the GoldNodes columns."),
+        [EveTables.GoldEdges] = (GoldEdgesFunction, SendEvent.GoldEdgeKind, "Each Gold edge sent through the Event Hub, appended, typed by the GoldEdges columns."),
         [EveTables.PromptSteps] = (PromptStepsFunction, SendEvent.PromptStepKind, "Each step of a prompt's work on a turn sent through the Event Hub, appended, typed by the PromptSteps columns."),
         [EveTables.Photos] = (PhotosFunction, SendEvent.PhotoKind, "Each photo's words add_photo sent through the Event Hub, appended, typed by the Photos columns."),
         [EveTables.PackedPrompts] = (PackedPromptsFunction, SendEvent.PackedPromptKind, "What enrich_prompt packed for each prompt, sent through the Event Hub, typed by the PackedPrompts columns."),
