@@ -2,6 +2,20 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2027-01-02 · Build 1.2027.102.1001 · Interface: Boxes That Read Alike
+
+Queue items q-2cfd5b6f27, q-cd1922d8d9 and q-d482ca05fc, one change since all three are how a turn is read on Prompt-Response, Chunk Creation and Node Creation.
+What is pressed stays pressed until it is taken off: empty ground lets go of nothing, a press further left takes nothing off, and each transcript keeps its own through the visit. Each wears a check, and the row that names them stands at the right of the tabs, so no box moves for it.
+boxPrimitive draws every box of the four drawings: its name underlined, a part's name not. A tier's box is halves, Prompts over Produced Chunk or Produced Node, each scrolled by itself under its name. What Silver turned down is under Rejected, closed, with how many, and each reason is inside its own pill, at the smallest font.
+emptyPrimitive says not applicable in a dashed box wherever there is nothing, and about when it comes where something is pending, on the five-minute clock that makes it.
+idlePrimitive is where nothing was happening: on the timeline a dashed box with a break through it, one width however long, with what was waited on and its real time; the steps share the rest on one scale.
+pagerPrimitive is every pair that pages back and on, with drawn arrows. Chart, Idle, Popup and Box have tabs on Primitives.
+In Nodes a word stands once with its matches beside it, where it stood once a match. On Statistics a tier counts chunks or nodes a turn, and not statements, and each small chart has an x and a y axis at zero. The foot of a narrow box is no longer cut by its i. Instructions says For nowhere.
+Found and mended before it went out: the check's own drawing was taken for the one the lines are drawn in, so they went nowhere once something was pressed.
+Diagram check: no box is added, moved or renamed; the drawing says what leads to what, and these say how it is read.
+Tests: 5,679 cases before, 5,682 after: the small chart's, the pending words' and the walk, which now holds the halves level, the lines clear of the prompts, each way a press is kept or taken off, the check, the waits broken out and the charts bar by bar. Drawn with a made-up turn at a desk's width in Dark and Light.
+Substrate: Azure and Data Explorer unchanged; code 78 lines more; tests 12 lines more.
+
 ### 2027-01-02 · Build 1.2027.102.855 · Interface: Charts, Popups, Search
 
 Queue items q-7c50bb2a21, q-790d951ea8, q-aa143aca6b points 1 and 2, the first half of q-8d8a530d2a and q-8429194359, one change since all are a Primitive and what is drawn by it.
