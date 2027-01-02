@@ -4669,7 +4669,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     {
         using var seen = JsonDocument.Parse(await PagesWalked.Value);
 
-        Assert.Equal("""{"fits":true,"crossEmpty":false,"crossHeld":true,"neverSearched":[],"searched":["dog"],"line":"Nothing in this graph is named dog","cleared":[""],"after":"|true|9 nodes|false","pickedCleared":[""],"overtaken":"9 nodes|everything|false"}""", seen.RootElement.GetProperty("graph").GetRawText());
+        Assert.Equal("""{"fits":true,"crossEmpty":false,"crossHeld":true,"neverSearched":[],"searched":["dog"],"line":"Nothing in this graph is named dog","cleared":[""],"after":"|true|9 nodes|false","pickedCleared":[""],"escaped":[""],"overtaken":"9 nodes|everything|false"}""", seen.RootElement.GetProperty("graph").GetRawText());
     }
 
     // A mark that doesn't change when pressed says nothing happened: the search's arrow turns and is named for what it does next, on a page opened
@@ -4679,7 +4679,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     {
         using var seen = JsonDocument.Parse(await PagesWalked.Value);
 
-        Assert.Equal("""{"arrow":["Collapse the search|true|true|true|1","Expand the search|true|false|false|-1","Expand the search|true|false|false|-1","Collapse the search|true|true|true|1"],"pressed":[true,false,true]}""", seen.RootElement.GetProperty("marks").GetRawText());
+        Assert.Equal("""{"arrow":["Collapse the filters|true|true|true|1","Expand the filters|true|false|false|-1","Expand the filters|true|false|false|-1","Collapse the filters|true|true|true|1"],"pressed":[true,false,true]}""", seen.RootElement.GetProperty("marks").GetRawText());
     }
 
     // The side bar's lines stand in one column and are moved by their icon, or by a finger held on them, so a press on the words or a finger passing over opens and scrolls as
@@ -5044,7 +5044,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.DoesNotMatch(@"[a-z]+_[a-z_]+ failed", page);
     }
 
-    // Every slider is drawn by sliderPrimitive, every checkbox by checkboxPrimitive and every search box by searchField, so none is styled by hand on
+    // Every slider is drawn by sliderPrimitive, every checkbox by checkboxPrimitive and every search box by searchPrimitive, so none is styled by hand on
     // one page: one of each input is written in the whole page, inside those three.
     [Fact]
     public void EverySliderCheckboxAndSearchBoxIsDrawnByItsPrimitive()
@@ -5052,7 +5052,11 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         string page = WebInterface.Page("o", "m", "h").Replace(WebInterface.GraphPageJson(), string.Empty, StringComparison.Ordinal);
 
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, @"<input type=""range"""));
-        Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, @"<span class=""search-field"">"));
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, @"<span class=""search-field"""));
+        // A page's own search stands first in its last line, with nothing of the page beneath it, and there is no other.
+        var searches = System.Text.RegularExpressions.Regex.Matches(page, @"<div class=""table-footer search-strip""><span data-search=""(\w+)""></span>.*</div>\n(?: *<div class=""updated"" data-updated></div>\n| *<span data-information-place=""\w+""></span>\n)* *</(?:div|section)>");
+        Assert.Equal(7, searches.Count);
+        Assert.Equal(searches.Count, System.Text.RegularExpressions.Regex.Matches(page, "<span data-search=\"").Count);
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, "<input type=\"checkbox\""));
     }
 
@@ -5492,7 +5496,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         // The Queue page's filters ran off a window 1343 pixels wide: every toolbar wraps rather than run past its box.
         Assert.Contains(".toolbar { display: flex; flex-wrap: wrap;", page, StringComparison.Ordinal);
         Assert.Contains(".subject-head.chosen, .pill-full.chosen { background: var(--selected);", page, StringComparison.Ordinal);
-        Assert.Contains("section(\"Search\", \"narrows as you type, its cross clears it\", filterPrimitive({ kind: \"search\" }))", page, StringComparison.Ordinal);
+        Assert.Contains("section(\"Search\", \"narrows as you type, and its cross or Escape clears it; a page's own stands on its last line\", searchPrimitive(", page, StringComparison.Ordinal);
         Assert.Contains("<section id=\"page-interface\" class=\"page\" hidden>", page, StringComparison.Ordinal);
         Assert.Contains("drawQueueTree($(\"primitivesTree\"), items, { drag: false, open: () => { } });", page, StringComparison.Ordinal);
         Assert.Contains("examplePill({}, \" chosen\")", page, StringComparison.Ordinal);

@@ -683,6 +683,7 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
         await type('dog'); enter(); await settled(); answer.searched = asked.splice(0); answer.line = $('graphSearchLine').textContent;
         cross.click(); await settled(); answer.cleared = asked.splice(0); answer.after = [box.value, $('graphSearchLine').hidden, $('graphStatus').textContent, crossShows()].join('|');
         box.value = 'rex'; await loadGraph(); asked.length = 0; cross.click(); await settled(); answer.pickedCleared = asked.splice(0);
+        await type('dog'); box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await settled(); answer.escaped = [box.value, ...asked.splice(0)];
         callTool = (tool, given) => new Promise(resolve => waiting.push(() => resolve(says(given.search))));
         await type('dog'); enter(); cross.click(); waiting[1](); await settled(); waiting[0](); await settled();
         answer.overtaken = [$('graphStatus').textContent, $('graphOverlayDetail').textContent, $('graphGo').disabled].join('|');

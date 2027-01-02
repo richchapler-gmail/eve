@@ -365,10 +365,10 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   /* The Checkbox Primitive, drawn by checkboxPrimitive alone: one box, one gap and one label size wherever something is checked. */
   label.checkbox { display: inline-flex; align-items: center; gap: var(--gap-small); font-size: var(--font-body); cursor: pointer; }
   label.checkbox input { flex: none; width: 14px; height: 14px; margin: 0; accent-color: var(--button); cursor: pointer; }
-  /* The search box of the Filter Primitive, on a bar and in a heading's popover alike: a cross at its right clears it once it holds something. */
-  .search-field { position: relative; display: inline-flex; align-items: center; } .search-field input.filter-control { padding-right: 22px; }
-  /* Search takes the room its bar has left. */
-  label.filter:has(#queueSearch, #rawSearch) { flex: 1 1 260px; } label.filter:has(#queueSearch, #rawSearch) .search-field { flex: 1; } #queueSearch, #rawSearch { width: 100%; box-sizing: border-box; }
+  /* The Search Primitive, drawn by searchPrimitive alone: a magnifying glass at its left, and a cross at its right that clears it once it holds something. */
+  .search-field { position: relative; display: inline-flex; align-items: center; } .search-field input.filter-control { width: 100%; box-sizing: border-box; padding-left: 26px; padding-right: 22px; } .search-field > .drawn { position: absolute; left: 7px; width: 14px; height: 14px; color: var(--panel-quiet); pointer-events: none; }
+  /* A page's own search is in one place on every page, its last line, right above the footer, with its count, its page controls and its Refresh. */
+  .table-footer.search-strip { flex: none; flex-wrap: wrap; gap: var(--gap-small) var(--gap-medium); } .search-strip .search-field { flex: 1 1 260px; } .search-strip .status { margin-right: 0; }
   .search-field .search-clear { position: absolute; right: 2px; background: none; border: 0; color: var(--control-ink); padding: 0 var(--gap-small); font-size: var(--font-body); line-height: 1; } .search-field input:placeholder-shown + .search-clear { display: none; }
   /* A toolbar wraps onto a second line rather than run past its box: the Queue page's filters ran off a window 1343 pixels wide. */
   .toolbar { display: flex; flex-wrap: wrap; gap: var(--gap-small); align-items: center; background: var(--tint); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-small); }
@@ -612,18 +612,15 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .graph-overlay[hidden] { display: none; }
   .graph-overlay .title { font-size: var(--font-panel-heading); font-weight: 400; color: #fff; margin-bottom: var(--gap-medium); }
   .graph-side { background: #132a40; border: 1px solid #3a5878; border-radius: var(--corner-radius); padding: var(--gap-large); color: #d6e2ee; font-size: var(--font-body); overflow-y: auto; display: flex; flex-direction: column; gap: var(--gap-small); min-height: 0; }
-  /* The arrow points where the search will go: aside and back on a desk, down and up on a phone, where it stands under the graph. */
+  /* The arrow points where the filters will go: aside and back on a desk, down and up on a phone, where it stands under the graph. */
   #graphCollapse { align-self: flex-end; } .graph-page.collapsed #graphCollapse .drawn { transform: rotate(180deg); }
   .graph-side-name { display: none; writing-mode: vertical-rl; cursor: pointer; }
   .graph-page.collapsed .graph-side { padding: var(--gap-medium) var(--gap-small); }
   .graph-page.collapsed .graph-side-name { display: block; }
   .graph-page.collapsed .graph-side-content { display: none; }
-  .graph-search { border: 1px solid #3a5878; border-radius: var(--corner-radius); padding: var(--gap-medium); display: flex; flex-direction: column; gap: var(--gap-medium); }
-  .graph-search .search-field { flex: 1; min-width: 0; } .graph-search label.filter > span { color: inherit; } #graphSearch { width: 100%; box-sizing: border-box; }
-  .graph-hops input { background: var(--field); color: var(--control-ink); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-small); font-size: var(--font-control); }
-  .graph-hops { display: flex; justify-content: space-between; align-items: center; }
-  .graph-hops input { width: 80px; }
-  .graph-search-line { font-size: var(--font-label); }
+  .graph-hops input { background: var(--field); color: var(--control-ink); border: var(--outline); border-radius: var(--corner-radius); padding: 3px var(--gap-small); font-size: var(--font-compact-control); }
+  .graph-hops { display: flex; gap: var(--gap-small); align-items: center; }
+  .graph-hops input { width: 56px; }
   #graphGo { justify-content: center; }
   .graph-side-content { display: flex; flex-direction: column; gap: var(--gap-small); flex: 1; min-height: 0; }
   .graph-side-content .panel-title { color: rgba(255, 255, 255, .6); }
@@ -673,7 +670,7 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .sources-filter { font-size: var(--font-compact-control); padding: 1px var(--gap-small); border: var(--outline); border-radius: var(--corner-radius); margin-left: var(--gap-medium); }
   .words-body { display: grid; grid-template-columns: minmax(0, 1fr) 180px; gap: var(--gap-medium); min-height: 0; }
   .words-frame { border: var(--outline); border-radius: var(--corner-radius); display: flex; flex-direction: column; min-height: 0; }
-  .words-frame .data-table { flex: 1; }
+  .words-body > .words-frame { max-height: none; padding: 0; } .words-frame .data-table { flex: 1; }
   /* The Rules page: each rule a line of its own, its name in light blue, large enough to read without glasses. */
   .rules { padding: var(--gap-medium) var(--gap-large); font-size: var(--font-panel-heading); line-height: 1.55; }
   .rules .rule-heading { margin: var(--gap-large) 0 var(--gap-small); color: var(--panel-ink); } .rules .rule-heading.level-1 { font-size: var(--font-page-heading); } .rules .rule-heading.level-2 { font-size: var(--font-panel-heading); } .rules .rule-heading.level-3 { font-size: var(--font-body); }
@@ -691,7 +688,6 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .rules .markdown-table { overflow-x: auto; margin: var(--gap-small) 0; } .rules table { border-collapse: collapse; } .rules th, .rules td { border: var(--outline); padding: 2px var(--gap-medium); text-align: left; vertical-align: top; }
   .rules .rule-name { color: var(--link); } .rules code { font-size: var(--font-code); color: var(--code-ink); } .rules .match { background: #fff1a8; }
   .reading { padding: 24px; font-size: var(--font-body); color: var(--panel-quiet); }
-  .words-frame .table-footer { padding: var(--gap-small) var(--gap-medium); border-top: 1px solid var(--panel-line); }
   .words-pane { overflow-y: auto; display: flex; flex-direction: column; gap: var(--gap-large); font-size: var(--font-body); }
   .words-pane .pane-title { font-weight: 400; margin-bottom: var(--gap-small); }
   .words-pane label.checkbox { display: flex; margin: 2px 0; }
@@ -1044,11 +1040,10 @@ __BORROWED__
       <div class="toolbar"><span data-cassette="queueStates"></span></div>
       <div class="toolbar">
         <span data-button="queueAdd"></span>
-        <span data-refresh="queueRefresh" data-what="your queue"></span>
-        <span data-filter="queueSearch"></span><span data-filter="queueSort"></span><span data-filter="queueTimeFilter"></span><span data-filter="queueApprovedFilter"></span>
-        <span class="status" id="queueStatus"></span>
+        <span data-filter="queueSort"></span><span data-filter="queueTimeFilter"></span><span data-filter="queueApprovedFilter"></span>
       </div>
       <div class="queue-split fill" id="queueSplit"><div class="panel fill scroll"><div id="queueRows" class="queue-list"></div></div><div class="splitter" id="queueSplitter" title="Drag to make the details wider or narrower" hidden></div><div class="panel fill scroll queue-detail" id="queueDetail" hidden></div></div>
+      <div class="table-footer search-strip"><span data-search="queueSearch"></span><span class="status" id="queueStatus"></span><span data-refresh="queueRefresh" data-what="your queue"></span></div>
       <div class="updated" data-updated></div>
       <span data-information-place="Queue"></span>
     </section>
@@ -1057,12 +1052,12 @@ __BORROWED__
       <div class="page-part fill" id="metadataWords">
         <div class="toolbar"><span data-filter="lexiconChoice"></span>
           <span data-button="lexiconDownload"></span><span data-button="lexiconStage"></span><span data-button="lexiconImport"></span><span class="status" id="lexiconStatus"></span>
-          <span data-button="lexiconSources"></span><span data-filter="wordsSearch"></span></div>
+          <span data-button="lexiconSources"></span></div>
         <div class="words-body fill">
-          <div class="words-frame"><div class="fill" id="wordsTable"></div>
-            <div class="table-footer"><span class="status" id="wordsStatus"></span><span data-pager="words" data-back="Previous" data-on="Next"></span></div></div>
+          <div class="words-frame"><div class="fill" id="wordsTable"></div></div>
           <div class="words-pane" id="wordsPane"></div>
         </div>
+        <div class="table-footer search-strip"><span data-search="wordsSearch"></span><span class="status" id="wordsStatus"></span><span data-pager="words" data-back="Previous" data-on="Next"></span></div>
       </div>
       <div class="page-part fill scroll" id="metadataLocations" hidden>
         <div class="toolbar"><span data-button="locationsSources"></span></div>
@@ -1152,11 +1147,10 @@ __BORROWED__
         <div class="fill scroll" id="benchmarkGroups"></div>
       </div>
       <div class="page-part fill" id="benchmarkQuestions" hidden>
-        <div class="toolbar"><span data-refresh="questionsRefresh" data-what="the questions"></span><span data-filter="questionsFlavor"></span>
-          <span data-checkbox="questionsUncontested"></span><span data-checkbox="questionsContested"></span>
-          <span data-filter="questionsSearch"></span></div>
+        <div class="toolbar"><span data-filter="questionsFlavor"></span>
+          <span data-checkbox="questionsUncontested"></span><span data-checkbox="questionsContested"></span></div>
         <div class="fill scroll"><div class="question-cards" id="questionCards"></div></div>
-        <div class="table-footer"><span class="status" id="questionsStatus"></span><span data-pager="questions" data-back="Previous" data-on="Next"></span></div>
+        <div class="table-footer search-strip"><span data-search="questionsSearch"></span><span class="status" id="questionsStatus"></span><span data-pager="questions" data-back="Previous" data-on="Next"></span><span data-refresh="questionsRefresh" data-what="the questions"></span></div>
       </div>
       <div class="page-part fill" id="benchmarkQuestionSets" hidden>
         <div class="set-line"><span data-menu="questionSetsFlavor"></span><span data-menu="questionSetsVersion"></span>
@@ -1188,9 +1182,8 @@ __BORROWED__
     <section id="page-memory" class="page" hidden>
       <div data-tabs="memoryTabs"></div>
       <div class="page-part fill" id="opRaw" hidden>
-        <div class="toolbar"><span data-filter="rawSearch"></span><span data-refresh="rawRefresh" data-what="the transcripts"></span></div>
         <div class="panel fill scroll" id="rawList"></div>
-        <div class="table-footer"><span class="status" id="rawStatus"></span><span data-pager="raw"></span></div>
+        <div class="table-footer search-strip"><span data-search="rawSearch"></span><span class="status" id="rawStatus"></span><span data-pager="raw"></span><span data-refresh="rawRefresh" data-what="the transcripts"></span></div>
       </div>
       <div class="page-part fill" id="opSpike" hidden>
         <div class="fill flow-view" id="statisticsView" hidden></div><div class="fill flow-view" id="spikeView"></div>
@@ -1213,16 +1206,15 @@ __BORROWED__
       <div class="page-part fill graph-page" id="opGraph">
         <div class="graph-stage"><iframe id="graphFrame" title="Graph" sandbox="allow-scripts"></iframe><div class="graph-status" id="graphStatus">Not read yet.</div>
           <div class="graph-overlay" id="graphOverlay"><div><div class="title" id="graphOverlayTitle">Not read yet</div><div id="graphOverlayDetail">Select Go to read the graph.</div></div></div></div>
-        <div class="graph-side" id="graphSide"><span data-button="graphCollapse"></span><div class="graph-side-name" id="graphSideName">Search</div>
+        <div class="graph-side" id="graphSide"><span data-button="graphCollapse"></span><div class="graph-side-name" id="graphSideName">Filters</div>
           <div class="graph-side-content" id="graphSideContent">
-            <div class="graph-search"><span data-filter="graphSearch"></span><label class="graph-hops">Hops<input id="graphHops" type="number" min="1" step="1" value="1" title="Hops: how far from the matched nodes to draw. 1 is direct connections, 2 is the neighbourhood. The walk reaches the &quot;user&quot; node but does not cross it, because it touches most of the graph."></label>
-              <div class="graph-search-line" id="graphSearchLine" hidden></div><span data-button="graphGo"></span></div>
             <div class="graph-selection" id="graphSelection"></div>
             <div class="graph-rule"></div>
             <div class="graph-kinds" id="graphKinds"></div>
             <div class="graph-frequent"><div class="panel-title">Most Frequent</div><div class="bars"><div class="chart" id="graphFrequent"></div></div></div>
           </div></div>
       </div>
+      <div class="table-footer search-strip"><span data-search="graphSearch"></span><label class="graph-hops">Hops<input id="graphHops" type="number" min="1" step="1" value="1" title="Hops: how far from the matched nodes to draw. 1 is direct connections, 2 is the neighbourhood. The walk reaches the &quot;user&quot; node but does not cross it, because it touches most of the graph."></label><span class="status" id="graphSearchLine" hidden></span><span data-button="graphGo"></span></div>
     </section>
     <section id="page-code" class="page" hidden>
       <div class="lead">My own code as I know it: what each piece is called, what it does and what it calls. Rebuilt at every update.</div>
@@ -1231,13 +1223,12 @@ __BORROWED__
       <div class="updated" data-updated></div>
     </section>
     <section id="page-photos" class="page" hidden>
-      <div class="toolbar"><span data-refresh="photosRefresh" data-what="your photos"></span><span data-filter="photosSearch"></span></div>
       <div class="fill scroll photo-cards" id="photoCards"></div>
-      <div class="table-footer"><span class="status" id="photosStatus"></span><span data-button="photosMore"></span></div>
       <div class="test-box"><div class="test-title">Test: add_photo</div>
         <div class="test-row"><input id="photoFile" type="file" accept="image/jpeg" hidden><span data-button="photoChoose"></span><span id="photoChosen" class="status"></span><input id="photoDescription" placeholder="What is going on in it"></div>
         <div class="test-row"><input id="photoPeople" placeholder="People, a comma between"><input id="photoPets" placeholder="Pets, a comma between"><input id="photoPlace" placeholder="Where"><input id="photoTaken" placeholder="When, such as 2026-12-20, if the camera did not say"><span data-button="photoAdd"></span></div>
         <div id="photoAddResult" class="test-result"></div></div>
+      <div class="table-footer search-strip"><span data-search="photosSearch"></span><span class="status" id="photosStatus"></span><span data-button="photosMore"></span><span data-refresh="photosRefresh" data-what="your photos"></span></div>
       <div class="updated" data-updated></div>
     </section>
     <section id="page-documents" class="page" hidden>
@@ -1292,10 +1283,10 @@ __BORROWED__
     </section>
     <section id="page-documentation" class="page" hidden>
       <div data-tabs="documentationTabs"></div>
-      <div class="toolbar"><span data-refresh="rulesRefresh" data-what="this page"></span><span data-filter="documentationSearch"></span><span class="status" id="rulesStatus"></span></div>
       <div class="fill scroll rules" id="rulesView"></div>
       <div class="fill" id="tablesRows" hidden></div>
       <div class="fill" id="functionsRows" hidden></div>
+      <div class="table-footer search-strip"><span data-search="documentationSearch"></span><span class="status" id="rulesStatus"></span><span data-refresh="rulesRefresh" data-what="this page"></span></div>
     </section>
     <section id="page-interface" class="page" hidden>
       <div data-tabs="interfaceTabs"></div>
@@ -2305,7 +2296,7 @@ async function loadRules() {
   showTab("documentationTabs", String(documentationTab), {});
   const [name, path, , list] = DOCUMENTATION[documentationTab];
   // A list's headings filter it, so the search box over a file's words goes while one is shown.
-  $("documentationSearch").closest(".filter").hidden = !!list;
+  $("documentationSearch").closest(".search-field").hidden = !!list;
   ["rulesView", "tablesRows", "functionsRows"].forEach(id => $(id).hidden = id !== (list ? path : "rulesView"));
   if (list) { await list(); return; }
   const asked = documentationTab;
@@ -5719,7 +5710,7 @@ function openGraph() {
   if (!graphRead) loadGraph();
 }
 function showGraphSearch(expanded) {
-  const press = $("graphCollapse"), title = expanded ? "Collapse the search" : "Expand the search";
+  const press = $("graphCollapse"), title = expanded ? "Collapse the filters" : "Expand the filters";
   $("opGraph").classList.toggle("collapsed", !expanded);
   press.title = title;
   press.setAttribute("aria-label", title);
@@ -5877,7 +5868,7 @@ function openHeaderFilter(anchor, spec, redraw) {
     document.body.appendChild(pop);
   } else {
     pop.innerHTML = spec.choices ? menuPrimitive({ choices: spec.choices, value: spec.value() || spec.choices[0] })
-      : searchField({ value: spec.value() });
+      : searchPrimitive({ value: spec.value() });
     const field = pop.querySelector(".filter-control");
     // A choice made closes the box; a search narrows as it is typed and stays open until Enter, Escape or a press elsewhere.
     field.onchange = () => { spec.apply(field.value.trim()); if (spec.choices) pop.remove(); redraw(); };
@@ -6523,7 +6514,7 @@ function openInterfaceTab(tab) {
   if (tab === "filter") {
     const shown = $("interfaceView");
     shown.innerHTML = section("Choose", "one of a list, what it is set to read in its control", filterPrimitive({ label: "Example", kind: "choose", choices: ["all", "one", "another"] }))
-      + section("Search", "narrows as you type, its cross clears it", filterPrimitive({ kind: "search" }))
+      + section("Search", "narrows as you type, and its cross or Escape clears it; a page's own stands on its last line", searchPrimitive({ placeholder: "Search examples" }))
       + section("Slider", "its name, a thin track and what it is set to", sliderPrimitive({ id: "primitivesSlider", label: "Example", least: 0, most: 10, step: 1, value: 5, shown: "5" }))
       + section("Switch", "on or off, and saved at the press", switchPrimitive({ id: "primitivesSwitch", label: "Example", on: true }))
       + section("Checkbox", "yes or no, and partial where a box stands for several or means either", checkboxPrimitive({ id: "primitivesCheckbox", label: "Two", checked: true }) + checkboxPrimitive({ id: "primitivesThree", label: "Three", three: true, checked: "partial" }))
@@ -7322,16 +7313,11 @@ function show() {
 </script>
 <script data-file="primitives">
 // The script's last file: what every page is drawn from, and then each place filled and each press wired. The files before it only name what is here, and never call it as they load.
-// The Filter Primitive: every filter on the web, a name beside its control, choose one of a list, search or check; each narrows as it changes and
+// The Filter Primitive: every filter on the web, a name beside its control, choose one of a list or check; each narrows as it changes and
 // shows what it is set to. A choice is a value or [value, words]; the page's slots are filled from FILTERS before anything is wired.
 function filterPrimitive(spec) {
-  const id = spec.id ? ` id="${escapeText(spec.id)}"` : "";
-  const title = spec.title ? ` title="${escapeText(spec.title)}"` : "";
-  const place = spec.atRight ? " at-right" : "";
   if (spec.kind === "check") return checkboxPrimitive(spec);
-  if (spec.kind === "search")
-    return `<label class="filter${place}"${title}><span>${escapeText(spec.label || "Search")}</span>${searchField(spec)}</label>`;
-  return menuPrimitive({ ...spec, look: `filter${place}` });
+  return menuPrimitive({ ...spec, look: spec.atRight ? "filter at-right" : "filter" });
 }
 // The Menu Primitive: every menu on the web that one of a list is chosen from, its name beside it where it has one. A choice is a value or [value, words].
 const menuChoices = spec => (spec.choices || []).map(choice => { const [value, words] = Array.isArray(choice) ? choice : [choice, choice];
@@ -7344,10 +7330,11 @@ function menuPrimitive(spec) {
 // The Expand Primitive: a line of words that shows what is beneath it once pressed and hides it again, with the caret every other box has.
 // `only` names a set of which one is open at a time, and `beneath` is told under its words while it is collapsed too.
 const expandPrimitive = (words, inner, more = {}) => `<details class="expand-part${more.className ? " " + more.className : ""}"${more.only ? ` name="${escapeText(more.only)}"` : ""}${more.id ? ` data-expands="${escapeText(more.id)}"` : ""}${more.open ? " open" : ""}><summary title="Press to expand or collapse">${drawnIcon("expand")}${more.only ? `<span>${escapeText(words)}</span>` : escapeText(words)}${more.beneath || ""}</summary>${inner}</details>`;
-// The box of every search, on a bar or in a heading's popover. It narrows by its change event alone, sent once typing pauses, so whoever wires
-// its onchange narrows as the person types; the browser's own change on Enter or on leaving the box is let through only when it says something new.
+// The Search Primitive: every search on the web, in a page's last line or in a heading's list, with a magnifying glass and quiet words that say what it searches.
+// It narrows by its change event alone, sent once typing pauses, so whoever wires its onchange narrows as the person types; the browser's own change on Enter or on
+// leaving the box is let through only when it says something new. Its cross and Escape both clear it.
 const SEARCH_PAUSE_MILLISECONDS = 350;
-const searchField = spec => `<span class="search-field"><input${spec.id ? ` id="${escapeText(spec.id)}"` : ""} class="filter-control" type="text" placeholder="${escapeText(spec.placeholder || "Type to narrow")}" value="${escapeText(spec.value || "")}"><button type="button" class="search-clear" title="Clear">×</button></span>`;
+const searchPrimitive = spec => `<span class="search-field"${spec.title ? ` title="${escapeText(spec.title)}"` : ""}>${drawnIcon("search")}<input${spec.id ? ` id="${escapeText(spec.id)}"` : ""} class="filter-control" type="text" role="searchbox" aria-label="${escapeText(spec.placeholder || "Search")}" placeholder="${escapeText(spec.placeholder || "Search")}" value="${escapeText(spec.value || "")}"><button type="button" class="search-clear" title="Clear">×</button></span>`;
 const searchBoxOf = event => event.target.matches && event.target.matches(".search-field input") ? event.target : null;
 document.addEventListener("input", event => {
   const box = searchBoxOf(event);
@@ -7365,8 +7352,15 @@ document.addEventListener("change", event => {
 document.addEventListener("click", event => {
   if (!event.target.matches || !event.target.matches(".search-clear")) return;
   const box = event.target.previousElementSibling;
-  box.value = ""; box.dispatchEvent(new Event("change", { bubbles: true })); box.focus();
+  clearSearch(box); box.focus();
 });
+const clearSearch = box => { box.value = ""; box.dispatchEvent(new Event("change", { bubbles: true })); };
+// Escape in a box that holds something clears it and does nothing more; in an empty one it goes on to whatever it closes.
+document.addEventListener("keydown", event => {
+  const box = searchBoxOf(event);
+  if (!box || event.key !== "Escape" || !box.value) return;
+  event.preventDefault(); event.stopImmediatePropagation(); clearSearch(box);
+}, true);
 
 // The Slider Primitive: every slider on the web, its name, its track and, where one is given, what it is set to in words.
 function sliderPrimitive(spec) {
@@ -7542,7 +7536,7 @@ const BUTTONS = {
   questionSetsNew: { words: "New version", icon: "E8B1", title: "Deal the questions into ten new sets with a fresh shuffle, saved as the next version; earlier versions and the evaluations drawn from them stay as they are" },
   evaluationsNew: { words: "＋ New", title: "Write a new evaluation, starting from the one chosen or from a Smoke Test" },
   graphGo: { words: "Go", tall: true },
-  graphCollapse: { drawn: "aside", title: "Collapse the search", expanded: true, controls: "graphSideContent" },
+  graphCollapse: { drawn: "aside", title: "Collapse the filters", expanded: true, controls: "graphSideContent" },
   photosMore: { words: "More", hidden: true, title: "Show the next pictures from Hearth" },
   photoChoose: { words: "Choose File", title: "Choose the photo to add" },
   photoAdd: { words: "＋ Add", main: true },
@@ -7613,18 +7607,21 @@ const FILTERS = {
   dashboardColumns: { label: "Columns", kind: "choose", choices: [["", "Auto"], "2", "3", "4", "5", "6"], title: "How many columns the widgets fall into; Auto goes by the page's width, and each count keeps its own layout" },
   queueSort: { label: "Sort", kind: "choose", choices: [["", "Position"], ["priority", "Priority"], ["due", "Due Date"], ["changed", "Last Changed"]] },
   queueTimeFilter: { label: "Time", kind: "choose", choices: [["", "all"], ["1", "today"], ["7", "last 7 days"], ["30", "last 30 days"]] },
-  queueSearch: { kind: "search", title: "Every item holding what you typed, in its title, its description, its comment, where it stands, its subject or its id" },
   queueApprovedFilter: { label: "Approved", kind: "check", three: true, checked: "partial", titles: { yes: "Only what is approved", no: "Only what is not approved", partial: "Approved or not" } },
   lexiconChoice: { label: "Lexicon", kind: "choose" },
-  wordsSearch: { kind: "search", atRight: true, title: "Every word holding what you typed, in the lexicons chosen" },
   questionsFlavor: { label: "Flavor", kind: "choose" },
-  questionsSearch: { kind: "search" },
-  rawSearch: { kind: "search", placeholder: "Words, \"words together\" or a day", title: "Finds every transcript that holds all the words typed, in any order, a few words in quotation marks as they stand, and a day such as December 22" },
-  documentationSearch: { kind: "search", atRight: true, title: "What this page says that holds what you typed" },
-  graphSearch: { kind: "search", placeholder: "A word, or +word exactly", title: "A word finds every name that holds it. A + before it, such as +work, finds that word alone." },
-  photosSearch: { kind: "search", atRight: true, title: "Who, where or what is going on, in plain words" },
   range: { label: "Range", kind: "choose", value: "MonthToDate", choices: [["MonthToDate", "Month-to-Date (MTD)"], ["Last30Days", "Last 30 Days"], ["Last7Days", "Last 7 Days"], ["Last2Days", "Last 2 Days"]] }
 };
+const SEARCHES = {
+  queueSearch: { placeholder: "Search your queue", title: "Every item holding what you typed, in its title, its description, its comment, where it stands, its subject or its id" },
+  wordsSearch: { placeholder: "Search words", title: "Every word holding what you typed, in the lexicons chosen" },
+  questionsSearch: { placeholder: "Search questions" },
+  rawSearch: { placeholder: "Search words, \"words together\" or a day", title: "Finds every transcript that holds all the words typed, in any order, a few words in quotation marks as they stand, and a day such as December 22" },
+  documentationSearch: { placeholder: "Search this page", title: "What this page says that holds what you typed" },
+  graphSearch: { placeholder: "Search a word, or +word exactly", title: "A word finds every name that holds it. A + before it, such as +work, finds that word alone." },
+  photosSearch: { placeholder: "Search who, where or what is going on", title: "Who, where or what is going on, in plain words" }
+};
+document.querySelectorAll("[data-search]").forEach(slot => { slot.outerHTML = searchPrimitive({ id: slot.dataset.search, ...SEARCHES[slot.dataset.search] }); });
 const CHECKBOXES = {
   questionsUncontested: { label: "Uncontested", checked: true, atRight: true, title: "Show the questions in play" },
   questionsContested: { label: "Contested", checked: true, title: "Show the contested questions" }
