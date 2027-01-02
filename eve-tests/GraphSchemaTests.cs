@@ -4138,7 +4138,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         var (all, chunk, node) = (spike.GetProperty("all"), spike.GetProperty("chunk"), spike.GetProperty("node"));
         string[] recall = ["User Prompt", "Nodes", "Chunks", "Pack", "Response"];
 
-        Assert.Equal(["Bronze Chunk", "Silver Chunk", "Gold Chunk", .. recall, "Bronze Node", "Silver Node", "Gold Node"], Texts(all.GetProperty("boxes")));
+        Assert.Equal(["Bronze Chunk", "Silver Chunk", "Gold Chunk", .. recall, "Tin Node", "Bronze Node", "Silver Node", "Gold Node"], Texts(all.GetProperty("boxes")));
         // Every box in averages, and None Yet where nothing is counted; a day with no turn breaks the line, and one number alone draws none.
         var says = all.GetProperty("says");
         Assert.Equal(["62 prompts a day", "Spelling corrected in 18%", "1 child prompt each"], Texts(says.GetProperty("prompt")));
@@ -4150,12 +4150,20 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal("""{"bronzeChunk":["1. Real-Time Chunk: ~2.4s, 8 made","2. Ignore <b>Figurative</b>: ~900ms, 12% left out, under 1% changed"],"silverChunk":["1. Find: changed nothing","2. Check Claims: not run yet"],"goldChunk":[],"goldNode":["1. Join: 40% changed of its runs"]}""", all.GetProperty("ran").GetRawText());
         Assert.StartsWith("Dec 27: Closest 0.70, average 0.40\nDec 29: Closest 0.71", all.GetProperty("hover").GetString(), StringComparison.Ordinal);
         Assert.Equal(0, all.GetProperty("spilling").GetInt32());
-        Assert.Equal("[true,true,true,true,true,true,true,true,true]", all.GetProperty("hung").GetRawText());
+        // Switched off, Tin Node's box says so whatever it once did; on, it counts what it named, and its names and its time stand at the head of Nodes, or why there are none.
+        Assert.Equal(["Off"], Texts(says.GetProperty("tinNode")));
+        Assert.Equal(["3 things each", "2 lead to a node", "Too late 4% of the time"], Texts(all.GetProperty("tin")));
+        var tin = spike.GetProperty("tin");
+        Assert.Equal(["shed", "boat", "tinNode: 640 ms"], Texts(tin.GetProperty("named")));
+        Assert.Equal("Tin Node: 640 ms shed shed 1.00 Silver shed Bronze sheds Bronze boat boat 1.00 Bronze", tin.GetProperty("nodes").GetString());
+        Assert.StartsWith("Tin Node: 1.5 s It took longer than 1.5 s, so the dictionaries' words stood in shed noun", tin.GetProperty("late").GetString(), StringComparison.OrdinalIgnoreCase);
+        Assert.Equal((0, false), (tin.GetProperty("wrong").GetInt32(), tin.GetProperty("tall").GetBoolean()));
+        Assert.Equal("[true,true,true,true,true,true,true,true,true,true]", all.GetProperty("hung").GetRawText());
         Assert.Equal(["rgb(255, 255, 255) rgb(27, 39, 56)", "rgb(19, 38, 58) rgb(255, 255, 255)"], Texts(all.GetProperty("looks")));
         Assert.Equal(["rgb(255, 255, 255) 1"], Texts(all.GetProperty("drawnIn"))); // every line plain white, none see-through
         var statistics = spike.GetProperty("statistics");
         Assert.Equal(["get_turn_averages", "get_prompts"], Texts(statistics.GetProperty("asked")));
-        Assert.Equal(("An average turn, drawn by day: Dec 27 to Dec 30 | Silver Chunk prompts: since Dec 29 | Bronze Chunk, Gold Node prompts: since Dec 30", 11), (statistics.GetProperty("status").GetString(), statistics.GetProperty("boxes").GetInt32()));
+        Assert.Equal(("An average turn, drawn by day: Dec 27 to Dec 30 | Silver Chunk prompts: since Dec 29 | Bronze Chunk, Gold Node prompts: since Dec 30", 12), (statistics.GetProperty("status").GetString(), statistics.GetProperty("boxes").GetInt32()));
         // A box of two steps says in its i what each of them took.
         Assert.Equal(["Parse Words: ~310ms | Match Nodes: ~190ms", "Pull and Score, in one read: ~3.4s", "Merge and Pack: ~12ms"], Texts(all.GetProperty("told")));
         Assert.True(spike.GetProperty("halves").GetBoolean());
@@ -4163,11 +4171,11 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(["spikeView", "spikeTimes", "spikeSaying", "spikePager"], Texts(statistics.GetProperty("recall")));
         Assert.Equal(recall, Texts(spike.GetProperty("boxes")));
         Assert.Equal(["Prompt-Response", "Bronze Chunk", "Silver Chunk", "Gold Chunk"], Texts(chunk.GetProperty("boxes")));
-        Assert.Equal(["Prompt-Response", "Bronze Node", "Silver Node", "Gold Node"], Texts(node.GetProperty("boxes")));
+        Assert.Equal(["Prompt-Response", "Tin Node", "Bronze Node", "Silver Node", "Gold Node"], Texts(node.GetProperty("boxes")));
 
         const string shed = "Silver|the shed has a green door";
         Assert.All([(spike, new[] { "prompt:shed > nodes:said|shed", $"nodes:Silver|shed > chunks:{shed}", $"chunks:{shed} > pack:{shed}", $"pack:{shed} > response:whole", "nodes:Bronze|boat > chunks:Bronze|the boat is by the dock" }),
-            (all, ["pack:whole > response:whole", "response:whole > bronzeChunk:whole", "response:whole > bronzeNode:whole"]), // as the Memory Rule Set draws them
+            (all, ["pack:whole > response:whole", "response:whole > bronzeChunk:whole", "response:whole > bronzeNode:whole", "prompt:whole > tinNode:whole", "tinNode:whole > nodes:whole"]), // as the Memory Rule Set draws them
             (chunk, ["turn:Prompt > bronzeChunk:prompt|Alex asked about the shed", "bronzeChunk:prompt|Alex asked about the shed > silverChunk:The shed is green", "silverChunk:The shed is green > goldChunk:The shed stays green"]),
             (node, ["turn:Response > bronzeNode:response|door", "turn:shed > bronzeNode:prompt|shed", "bronzeNode:prompt|shed > silverNode:s1", "bronzeNode:prompt|oslo > silverNode:s2", "silverNode:s1 > goldNode:g1"])],
             each => { Assert.Empty(each.Item2.Except(Texts(each.Item1.GetProperty("lines")))); Assert.Equal(each.Item1.GetProperty("lines").GetArrayLength(), each.Item1.GetProperty("drawn").GetInt32()); });
@@ -4175,7 +4183,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.False(all.GetProperty("sideways").GetBoolean());
         // Each box's time in its foot, its steps' together, the averages until something is tried.
         Assert.Equal(["bronzeChunk: average: ~36.2s", "silverChunk: not timed", "goldChunk: not timed", "prompt: average: ~340ms", "nodes: average: ~500ms", "chunks: average: ~3.4s",
-            "pack: average: ~12ms", "response: not timed", "bronzeNode: not timed", "silverNode: not timed", "goldNode: not timed"], Texts(all.GetProperty("feet")));
+            "pack: average: ~12ms", "response: not timed", "tinNode: not timed", "bronzeNode: not timed", "silverNode: not timed", "goldNode: not timed"], Texts(all.GetProperty("feet")));
         Assert.Equal(["Only your words go on to Silver; the response's stay here, where a search finds them"], Texts(node.GetProperty("stays")));
         Assert.Equal(["prompt: average: ~340ms", "nodes: average: ~500ms"], Texts(spike.GetProperty("feet"))[..2]); // on one turn too, until something is tried
         Assert.Equal(2, node.GetProperty("tails").GetInt32()); // the way from one node to another, drawn to the word itself at both ends
@@ -4219,7 +4227,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(["1. Listen: 900 ms, 2 made"], Texts(trial.GetProperty("inBronze"))); // each prompt inside its tier's box, in the order they run
         Assert.Equal(["1. Find: 900 ms, nothing made", "2. Write: 900 ms, 1 made"], Texts(trial.GetProperty("inSilver")));
         Assert.Equal(["1. Judge: Not asked"], Texts(trial.GetProperty("inNodes")));
-        Assert.Equal(["Prompt-Response", "Bronze Node", "Silver Node", "Gold Node"], Texts(trial.GetProperty("nodes")));
+        Assert.Equal(["Prompt-Response", "Tin Node", "Bronze Node", "Silver Node", "Gold Node"], Texts(trial.GetProperty("nodes")));
         Assert.Equal(["turn: none", "bronzeChunk: 900 ms", "silverChunk: 1.8 s", "goldChunk: not timed"], Texts(trial.GetProperty("stepFeet")));
         Assert.All(["nodes: 500 ms", "chunks: 3.6 s", "prompt: 300 ms"], foot => Assert.Contains(foot, Texts(trial.GetProperty("feet"))));
         Assert.Contains("the shed", trial.GetProperty("gave").GetString(), StringComparison.Ordinal);
@@ -4231,7 +4239,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         var kept = trial.GetProperty("kept");
         Assert.Equal(["Prompt-Response", "Bronze Chunk", "Silver Chunk", "Gold Chunk"], Texts(kept.GetProperty("boxes")));
-        Assert.Equal(["Prompt-Response", "Bronze Node", "Silver Node", "Gold Node"], Texts(kept.GetProperty("nodes")));
+        Assert.Equal(["Prompt-Response", "Tin Node", "Bronze Node", "Silver Node", "Gold Node"], Texts(kept.GetProperty("nodes")));
         Assert.Equal(["1. Find: 1.2 s, 1 added, 1 dropped", "2. Check: 3.0 s, 1 passed, 1 rewritten, 1 refused"], Texts(kept.GetProperty("inside"))); // one answer's steps are one call, and what was asked side by side one stretch
         Assert.Equal(["1. Judge: 1 thing, 1 no thing", "2. Group: 1 joined, 1 passed"], Texts(kept.GetProperty("insideNodes"))); // made before calls were timed, so nothing is said of a time
         Assert.Equal("[true,0]", kept.GetProperty("crossed").GetRawText()); // a line to what the prompts made is never drawn through them, where a heading would look crossed out
@@ -4321,6 +4329,28 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal("s-1", made["nodes"]![1]!["from"]![0]!.GetValue<string>());
         Assert.Equal(["animal", "animal"], made["nodes"]!.AsArray().Select(node => node!["type"]!.GetValue<string>()));
         Assert.Equal("UserSummary|2", TurnMade.Key(TranscriptLanes.UserSummaryAuthor, 2));
+    }
+
+    // What Tin Node did on a turn, read from the text it keeps and drawn: its names as they were typed in place of a dictionary's words, each leading to the same word in Bronze; the dictionary's words where it was late; and as before where it was off.
+    [Theory]
+    [InlineData("• name things: 640 ms (5–645)\n• nouns: war room\n• locations: texas → texas, united states", "War Room,Texas", "War Room,Texas", "prompt:texas > tinNode:texas,tinNode:texas > bronzeNode:prompt|texas", "", "names of its own")]
+    [InlineData("• name things: 1500 ms (5–1505)\n• nouns: war | room\n• the dictionaries' words stood: it took longer than 1.5 s\n• locations: texas", "", "room,Texas", "prompt:texas > bronzeNode:prompt|texas", "it took longer than 1.5 s, so the dictionaries' words stood in", "one that was late")]
+    [InlineData("• name things: 300 ms (5–305)", "", "", "prompt:texas > bronzeNode:prompt|texas", "It named nothing", "nothing named")]
+    [InlineData("• nouns: war | room\n• locations: texas", "", "room,Texas", "prompt:texas > bronzeNode:prompt|texas", "Off when this was said", "off")]
+    public async Task WhatTinNodeDidIsDrawnFromTheTurn(string kept, string tin, string nodes, string links, string says, string equivalenceClass)
+    {
+        string packed = PackedPromptReport.SentBanner + " =====\nIs the War Room in Texas?\n" + PackedPromptReport.NotSentBanner + "\nNothing was packed.\n" + PackedPromptReport.SectionRule + "\nTook 1600 ms\n" + kept;
+        var turn = TranscriptTurnView.Of(new TranscriptExchange(DateTimeOffset.UnixEpoch, "c-1", "x-1", "t-1", "Is the War Room in Texas?", packed, "Yes.", "v1", packed.Length, "", "", "a-model")
+        {
+            PromptEntities = [new("noun", "room", string.Empty), new("location", "Texas", string.Empty)],
+        }, DateTimeOffset.UnixEpoch.AddHours(1), null);
+
+        using var drawn = JsonDocument.Parse(await RunWebInterfaceAsync($$"""
+            (() => { const { boxes, links, says } = flowOf({{turn.ToJsonString()}}), words = box => boxes[box].map(each => each.words).join(",");
+              return [words("tinNode"), words("nodes"), links.filter(each => /(tinNode|bronzeNode).*texas/.test(each.to)).map(each => each.from + " > " + each.to).join(","), boxes.tinNode.length ? "" : says.tinNode]; })()
+            """));
+
+        Assert.Equal([tin, nodes, links, says, equivalenceClass], [.. drawn.RootElement.EnumerateArray().Select(each => each.GetString()!), equivalenceClass]);
     }
 
     // On Prompt-Response a Silver or Gold node wears its type, in Nodes and in its own box; the word he said and a Bronze node keep what they wore.

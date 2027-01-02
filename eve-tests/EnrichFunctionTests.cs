@@ -1379,6 +1379,20 @@ public sealed class EnrichFunctionTests
         Assert.True((reply is not null, why) == (step["ms"] is not null, step[NameThings.WhyKey]?.GetValue<string>()), $"{equivalenceClass}: {step}");
     }
 
+    // A turn that went on without the names is over for Tin Node, so what comes back late asks no model and costs nothing.
+    [Fact]
+    public async Task A_prompt_read_after_the_limit_asks_no_model()
+    {
+        var (read, asked) = (new TaskCompletionSource<IReadOnlyList<maas.Data.ModelPrompt>>(), 0);
+        var names = new NameThings(_ => read.Task, (_, _, _, _) => { asked++; return Task.FromResult(("Texas", string.Empty)); }, TimeSpan.FromMilliseconds(50));
+
+        var late = await names.RunAsync("Is it in Texas?", string.Empty, CancellationToken.None);
+        read.SetResult([maas.Data.ThingPrompts.TinNode]);
+        var inTime = await names.RunAsync("Is it in Texas?", string.Empty, CancellationToken.None);
+
+        Assert.Equal(("reading the prompt took longer than 0.05 s", "Texas", 1), (late!.Why, Assert.Single(inTime!.Names), asked));
+    }
+
     // The most rows a prompt of the most chunks brings back number within their own tier, so a Gold row is never read as Silver.
     [Fact]
     public void A_full_pile_keeps_its_tiers_apart()

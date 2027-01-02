@@ -13,10 +13,14 @@ public static class BoxTimes
     public const string AverageField = "averages";
 
     // What enrich_prompt times, each by the name the page asks for it by.
-    public static readonly IReadOnlyList<(string Name, string Step)> Steps = [("embed", "embed prompt"), ("words", "parse and embed words"), (Match, "match nodes"), ("query", "query chunks"), ("pack", "pack prompt")];
+    public static readonly IReadOnlyList<(string Name, string Step)> Steps = [("embed", "embed prompt"), ("words", "parse and embed words"), (TinNode, NameThingsStep), (Match, "match nodes"), ("query", "query chunks"), ("pack", "pack prompt")];
 
     // Timed only where recall goes through nodes, so a test copy has none.
     public const string Match = "match";
+
+    // Timed only while its prompt is in use, and part of the words' time, which waits for it.
+    public const string TinNode = "tinNode";
+    public const string NameThingsStep = "name things";
 
     public const string BronzeChunk = "bronzeChunk";
     public const string SilverChunk = "silverChunk";
