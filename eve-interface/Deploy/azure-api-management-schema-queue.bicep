@@ -33,7 +33,7 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
               next: {
                 type: 'integer'
-                description: 'How many of What\'s Next to give instead of the list: the open items eve takes up next, with nothing beneath them or waited on still undone and not already in flight: what stops eve, then what is due by now, recurring items among it, then the person\'s priorities in their order, then the rest, each saying which in because; one name\'s own when owner names a person, a developer, a tester or a manager.'
+                description: 'How many of What\'s Next to give instead of the list: the open items eve takes up next, with nothing beneath them or waited on still undone and not already in flight: what stops eve, then what is due by now, recurring items among it, then the person\'s priorities in their order, then the rest, each saying which in because; one name\'s own when owner names a person, a developer, a tester or a manager, a person\'s without what is dated later, so read the list for what is coming up.'
               }
               inFlight: {
                 type: 'boolean'

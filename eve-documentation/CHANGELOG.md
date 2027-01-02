@@ -2,6 +2,18 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2027-01-02 · Build 1.2027.102.22 · Interface: What's Next, Twice
+
+Queue item q-6d41fa6979. The Dashboard shows what the team does next and what the person signed in has to do next, in two boxes: What's Next (Team) and What's Next (Me).
+One list and one drawing stand behind both, get_queue_items' next, told whose it is, and the Queue page's What's Next is the same list. Either box is moved, sized, closed and added like every other, and a line pressed opens on the Queue.
+A dashboard already arranged keeps the team's where it is and gets the other beside it once, at the same size; what stood there moves down. Closed, it stays closed. One never arranged shows both and In Flight in one row.
+A person's own list changed in two ways, here and on the Queue page. What is dated later is left out until its day, and what is due comes first, the oldest day first, before what has no day. Until now a thing past due could stand below fifty that had no day, out of a list of five. Where nothing on it is due it says Nothing due, over what has no day.
+Found on the way: what was due today read as past due from six in the evening Central, since the page asked UTC's day. It asks Central's now, as the queue's order does.
+The team's list and its order are unchanged. get_queue_items' next says in its own description that a person's leaves out what is dated later.
+Diagram check: no box draws the Dashboard or What's Next, so none changed.
+Tests: 15 cases more. The Dashboard was also drawn in a browser with made-up items, new, arranged, closed and at a phone's width.
+Substrate: Azure and Data Explorer unchanged; code 23 lines more; tests 15 cases more.
+
 ### 2027-01-01 · Build 1.2027.101.2339 · Interface: No Review Page
 
 Queue item q-b23798ee14, its second piece. Prompts has no To Review tab: pe, the Prompt Expert, reads a prompt's new words, so nothing there waits for the owner to look at it.
