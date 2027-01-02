@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2027-01-02 · Build 1.2027.102.815 · Graph: Silver Edge
+### 2027-01-02 · Build 1.2027.102.839 · Graph: Silver Edge
 
 Queue item q-cfb76a0a1c, alone since it changes what eve remembers. Built and switched off: Judge Edges under Prompts is its switch, and nothing is made or drawn another way until it is on and Bronze Node with it.
 Right after a turn's Silver nodes, the joins the Bronze Node prompt found in what the person said are read where they were said. One with an end that is no thing goes with that word, and one Bronze itself called a question or a joke goes, with no model asked. Judge Edges, on Haiku, reads the rest and turns down what was unsaid, given to the wrong one, asked, teased or guessed; a plan, an opinion and a wish stay and say so, and what was denied stays denied. The same words for the same two things are one join by code, and Group Edges is asked only where two joins of one turn hold the same two things in other words.
