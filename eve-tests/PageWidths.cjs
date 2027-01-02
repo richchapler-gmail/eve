@@ -208,7 +208,7 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
         location.hash = 'memory/nodes'; await wait();
         const pressed = document.querySelector('#page-memory > [data-information]'); pressed.focus(); pressed.click(); await wait();
         { const i = pressed.getBoundingClientRect(), page = $('page-memory').getBoundingClientRect(); answer.hangs = [i.left < page.right && i.right > page.right - 1, i.top < page.bottom && i.bottom > page.bottom, i.right <= innerWidth]; }
-        answer.opened = [$('informationHeading').textContent, panel.open];
+        answer.opened = [$('popupName').textContent, panel.open];
         panel.querySelector('[data-picture="Silver Node"]').click(); await wait();
         answer.prompts = [...panel.querySelectorAll('.rule-box .rule-lines')][2].textContent;
         callTool = answers;
@@ -250,7 +250,7 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
             Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async text => { copied = text; } } });
             popup.querySelector('[data-rawcopy]').click(); await wait(); Object.defineProperty(navigator, 'clipboard', { configurable: true, value: clipboard });
             answer.copied = copied.split(':\\n').slice(0, 3).map(each => each.split('\\n').pop()).join();
-            answer.keys = [...popup.querySelectorAll('.raw-keys button')].map(key => key.textContent).join();
+            answer.keys = [...popup.querySelectorAll('#popupFoot button')].map(key => key.textContent).join();
             popup.querySelector('[data-rawopen=chunks]').click(); await wait();
             answer.opened = [location.hash, popup.open, JSON.stringify(asked.at(-1)[1])];
             spikeMore = true; $('spikeOlder').click(); await wait(); answer.older = JSON.stringify(asked.at(-1)[1]);
@@ -510,11 +510,11 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
             'Silver Chunk|Find|made': over(0, [null, null, 0, 0]), 'Gold Node|Join|made': over(0, [null, null, null, 0]), 'Gold Node|Join|changed': over(40, [null, null, null, 40]) } };
         // Mark Jokes goes by another name than its steps are kept by, one is turned off, one never ran, and a prompt of no tier is nobody's line.
         const prompted = (tier, name, more) => ({ tier, name, key: name, inUse: true, ...more }); averages.prompts = [prompted('Bronze Chunk', 'Real-Time Chunk', { cost: { call: '$0.0012 a call on average' } }), prompted('Bronze Chunk', 'Ignore <b>Figurative</b>', { key: 'mark-jokes' }), prompted('Bronze Chunk', 'Old One', { inUse: false }), prompted('Silver Chunk', 'Find'), prompted('Silver Chunk', 'Check Claims'), prompted('Gold Node', 'Join'), { name: 'Answer' }, prompted('Tin Node', 'Tin Node', { inUse: false })];
-        drawStatistics(averages, host); await settled();
-        const cells = line => line.matches('tr') ? [...line.cells].map(cell => cell.textContent).join(' ').trim() : line.textContent, trends = box => [...host.querySelectorAll('[data-box=' + box + '] .flow-trend polyline')].map(line => line.getAttribute('points').split(' ').length);
+        host.style.height = '680px'; drawStatistics(averages, host); await settled(); // its charts need more room than a turn does
+        const cells = line => line.matches('tr') ? [...line.cells].map(cell => cell.textContent).join(' ').trim() : line.textContent, trends = box => [...host.querySelectorAll('[data-box=' + box + '] .small-chart')].map(chart => [...chart.children].map(part => part.matches('.small-chart-bars') ? [...part.children].map(bar => bar.title ? Math.round(100 * bar.firstChild.offsetHeight / (part.offsetHeight - 2)) + (bar.className ? '!' : '') : '-').join(' ') : [...(part.children.length ? part.children : [part])].map(words => words.textContent).join(' to ')).join(' | '));
         const all = { boxes: names(), lines: lines(), drawn: drawn(), wrong: wrong(), tall: host.scrollHeight > host.clientHeight + 1, sideways: host.scrollWidth > host.clientWidth, feet: feet(), says: Object.fromEntries([...host.querySelectorAll('.flow-box')].map(box => [box.dataset.box, [...box.querySelectorAll('.flow-text, .flow-table:not(:has(th)) tr')].map(cells)])),
             ran: Object.fromEntries(['bronzeChunk', 'silverChunk', 'goldChunk', 'goldNode'].map(box => [box, [...host.querySelectorAll('[data-box=' + box + '] .flow-table:has(th) tbody tr')].map(row => row.cells[0].textContent + ': ' + row.title.split('\\n').join(', '))])),
-            trends: { prompt: trends('prompt'), chunks: trends('chunks'), nodes: trends('nodes') }, told: [...host.querySelectorAll('[data-took]')].map(i => i.dataset.took), hover: host.querySelector('[data-box=chunks] .flow-trend title').textContent, spilling: [...host.querySelectorAll('.flow-list')].filter(list => list.scrollWidth > list.clientWidth + 1).length };
+            trends: ['prompt', 'chunks', 'bronzeNode', 'silverChunk'].flatMap(trends), told: [...host.querySelectorAll('[data-took]')].map(i => i.dataset.took), hover: host.querySelector('[data-box=chunks] .small-chart-bars [title]').title, spilling: [...host.querySelectorAll('.flow-list')].filter(list => list.scrollWidth > list.clientWidth + 1).length };
         // Each i sits half over its box's corner and clear of its time, and nothing it hangs from grows to hold it. In Light a box of no metal is white with dark words, in Dark dark with white.
         const colours = document.documentElement.dataset.colours, look = selector => { const style = getComputedStyle(host.querySelector(selector)); return [style.backgroundColor, style.color].join(' '); };
         all.hung = [...host.querySelectorAll('.flow-box > [data-information]')].map(i => { const at = i.getBoundingClientRect(), box = i.parentElement.getBoundingClientRect(), words = document.createRange(); words.selectNodeContents(i.parentElement.querySelector('.flow-foot')); return at.left < box.right && at.right > box.right && at.top < box.bottom && at.bottom > box.bottom && words.getBoundingClientRect().right <= at.left; });
@@ -683,6 +683,7 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
         await type('dog'); enter(); await settled(); answer.searched = asked.splice(0); answer.line = $('graphSearchLine').textContent;
         cross.click(); await settled(); answer.cleared = asked.splice(0); answer.after = [box.value, $('graphSearchLine').hidden, $('graphStatus').textContent, crossShows()].join('|');
         box.value = 'rex'; await loadGraph(); asked.length = 0; cross.click(); await settled(); answer.pickedCleared = asked.splice(0);
+        await type('dog'); box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await settled(); answer.escaped = [box.value, ...asked.splice(0)];
         callTool = (tool, given) => new Promise(resolve => waiting.push(() => resolve(says(given.search))));
         await type('dog'); enter(); cross.click(); waiting[1](); await settled(); waiting[0](); await settled();
         answer.overtaken = [$('graphStatus').textContent, $('graphOverlayDetail').textContent, $('graphGo').disabled].join('|');

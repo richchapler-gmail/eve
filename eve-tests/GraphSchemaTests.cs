@@ -4258,17 +4258,17 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         string[] recall = ["User Prompt", "Nodes", "Chunks", "Pack", "Response"];
 
         Assert.Equal(["Bronze Chunk", "Silver Chunk", "Gold Chunk", .. recall, "Tin Node", "Bronze Node", "Silver Node", "Gold Node"], Texts(all.GetProperty("boxes")));
-        // Every box in averages, and None Yet where nothing is counted; a day with no turn breaks the line, and one number alone draws none.
+        // Every box in averages, and None Yet where nothing is counted. What a box is for is drawn as bars from zero, a day with no turn left empty and the newest in full color, and two numbers draw none.
         var says = all.GetProperty("says");
         Assert.Equal(["Prompts a Day 62", "Spelling Corrected 18%", "Child Prompts 1"], Texts(says.GetProperty("prompt")));
         Assert.Equal(["Words 6", "Nodes 9", "Gold 0", "Silver 2", "Bronze 7"], Texts(says.GetProperty("nodes")));
         Assert.Equal(["Closest 0.71", "Average 0.42", "Memories Looked At 1,214", "Score to Be Included 0.61", "Included 6", "Just Missed 8", "Memories 7", "Instructions 9", "Sure 94%", "Statements 2", "Kept of What Was Found 61%", "None yet", "Nodes <1"],
             new[] { "chunks", "pack", "response", "silverChunk", "goldChunk", "bronzeNode" }.SelectMany(box => Texts(says.GetProperty(box))));
-        Assert.Equal("""{"prompt":[2,2],"chunks":[2,2],"nodes":[2,2]}""", all.GetProperty("trends").GetRawText());
+        Assert.Equal(["Prompts a Day | 75 | 67 - 80 100! | Dec 27 to Dec 30", "Closest | 0.73 | 96 - 98 100! | Dec 27 to Dec 30", "Nodes a Turn | 1 | 0 - 0 100! | Dec 27 to Dec 30"], Texts(all.GetProperty("trends")));
         // A tier's prompts in use, each found by what its steps are kept by and called what it is called now.
         Assert.Equal("""{"bronzeChunk":["1. Real-Time Chunk: Time: ~2.41 s, Made: 8, $0.0012 a call on average","2. Ignore <b>Figurative</b>: Time: ~0.90 s, Left Out: 12%, Changed: <1%"],"silverChunk":["1. Find: changed nothing","2. Check Claims: Time: not run yet"],"goldChunk":[],"goldNode":["1. Join: Changed: 40% of its runs"]}""", all.GetProperty("ran").GetRawText());
         Assert.Equal([",Time,Made,Left Out,Changed", ",Time"], Texts(all.GetProperty("columns"))); // with room for all, and with none: the name and the time are never given up
-        Assert.StartsWith("Dec 27: Closest 0.70\nDec 29: Closest 0.71", all.GetProperty("hover").GetString(), StringComparison.Ordinal);
+        Assert.Equal("Dec 27: 0.70", all.GetProperty("hover").GetString());
         Assert.Equal(0, all.GetProperty("spilling").GetInt32());
         // Switched off, Tin Node's box says so whatever it once did; on, it counts what it named, and its names and its time stand at the head of Nodes, or why there are none.
         Assert.Equal(["Off"], Texts(says.GetProperty("tinNode")));
@@ -4456,15 +4456,19 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains(KustoText.Quote("ash\""), BoxTimes.AverageQuery("ash\""), StringComparison.Ordinal);
     }
 
-    // An average is over every turn and not over its days, a day without one is a gap, and three months of them are drawn by month.
+    // An average is over every turn and not over its days, and a day without one is a gap. It begins with the first full month, so a stray turn long before is neither drawn
+    // nor averaged, and three full months are drawn by month. A row that ends in a count of days stands on that many, one after another.
     [Theory]
     [InlineData("kept 2026-12-01 10 2,kept 2026-12-03 8 1", """{"by":"day","days":["2026-12-01","2026-12-02","2026-12-03"],"averages":{"kept":{"average":6,"line":[5,null,8]}}}""", "a day between with no turn")]
-    [InlineData("kept 2026-10-30 4 1,kept 2026-11-02 8 2,kept 2027-01-05 6 1", """{"by":"month","days":["2026-10-01","2026-11-01","2026-12-01","2027-01-01"],"averages":{"kept":{"average":4.5,"line":[4,4,null,6]}}}""", "three months with one, over a month without")]
+    [InlineData("kept 2026-10-20 4 1 10,kept 2026-11-02 8 2 10,kept 2027-01-05 6 1 10", """{"by":"month","days":["2026-10-01","2026-11-01","2026-12-01","2027-01-01"],"averages":{"kept":{"average":4.5,"line":[4,4,null,6]}}}""", "three full months, over a month without")]
+    [InlineData("kept 2026-07-30 90 1,kept 2026-11-02 90 1,kept 2026-12-01 4 1 9,kept 2026-12-10 6 2", """{"by":"day","days":["2026-12-01","2026-12-02","2026-12-03","2026-12-04","2026-12-05","2026-12-06","2026-12-07","2026-12-08","2026-12-09","2026-12-10"],"averages":{"kept":{"average":3.818,"line":[4,4,4,4,4,4,4,4,4,3]}}}""", "a stray turn in each month before the first full one")]
     [InlineData("", """{"by":"day","days":[],"averages":{}}""", "no whole day yet")]
     public void AveragesAreOverTurnsAndLeaveGaps(string rows, string expected, string equivalenceClass)
     {
         var read = KustoTable.Read(RoutedKustoScript.Frames(["Name", "Day", "Total", "Count"], rows.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(row => row.Split(' '))
-            .Select(row => new System.Text.Json.Nodes.JsonNode?[] { row[0], row[1] + "T00:00:00Z", double.Parse(row[2], System.Globalization.CultureInfo.InvariantCulture), double.Parse(row[3], System.Globalization.CultureInfo.InvariantCulture) }).ToArray()));
+            .SelectMany(row => Enumerable.Range(0, row.Length > 4 ? int.Parse(row[4], System.Globalization.CultureInfo.InvariantCulture) : 1).Select(after => (row, Day: DateOnly.Parse(row[1], System.Globalization.CultureInfo.InvariantCulture).AddDays(after))))
+            .Select(each => (each.row, Day: each.Day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)))
+            .Select(each => new System.Text.Json.Nodes.JsonNode?[] { each.row[0], each.Day + "T00:00:00Z", double.Parse(each.row[2], System.Globalization.CultureInfo.InvariantCulture), double.Parse(each.row[3], System.Globalization.CultureInfo.InvariantCulture) }).ToArray()));
 
         Assert.Equal((expected, equivalenceClass), (TurnAverages.Of(read).ToJsonString(), equivalenceClass));
     }
@@ -4665,7 +4669,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     {
         using var seen = JsonDocument.Parse(await PagesWalked.Value);
 
-        Assert.Equal("""{"fits":true,"crossEmpty":false,"crossHeld":true,"neverSearched":[],"searched":["dog"],"line":"Nothing in this graph is named dog","cleared":[""],"after":"|true|9 nodes|false","pickedCleared":[""],"overtaken":"9 nodes|everything|false"}""", seen.RootElement.GetProperty("graph").GetRawText());
+        Assert.Equal("""{"fits":true,"crossEmpty":false,"crossHeld":true,"neverSearched":[],"searched":["dog"],"line":"Nothing in this graph is named dog","cleared":[""],"after":"|true|9 nodes|false","pickedCleared":[""],"escaped":[""],"overtaken":"9 nodes|everything|false"}""", seen.RootElement.GetProperty("graph").GetRawText());
     }
 
     // A mark that doesn't change when pressed says nothing happened: the search's arrow turns and is named for what it does next, on a page opened
@@ -4675,7 +4679,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     {
         using var seen = JsonDocument.Parse(await PagesWalked.Value);
 
-        Assert.Equal("""{"arrow":["Collapse the search|true|true|true|1","Expand the search|true|false|false|-1","Expand the search|true|false|false|-1","Collapse the search|true|true|true|1"],"pressed":[true,false,true]}""", seen.RootElement.GetProperty("marks").GetRawText());
+        Assert.Equal("""{"arrow":["Collapse the filters|true|true|true|1","Expand the filters|true|false|false|-1","Expand the filters|true|false|false|-1","Collapse the filters|true|true|true|1"],"pressed":[true,false,true]}""", seen.RootElement.GetProperty("marks").GetRawText());
     }
 
     // The side bar's lines stand in one column and are moved by their icon, or by a finger held on them, so a press on the words or a finger passing over opens and scrolls as
@@ -4926,8 +4930,49 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, @"const \w+_COLORS = \["));
         Assert.Empty(System.Text.RegularExpressions.Regex.Matches(page, @"\{ name: ""[^""]+"", color:"));
-        Assert.Equal(3, System.Text.RegularExpressions.Regex.Matches(page, @"backgroundColor: (?:shown\.map\(\(part, index\) => )?seriesColor\(").Count);
+        Assert.Equal(3, System.Text.RegularExpressions.Regex.Matches(page, @"backgroundColor: (?:shown\.map\(\(part, index\) => |line\.color \|\| )?seriesColor\(").Count);
+        // Days stacked in one bar are one blue from light to dark, and nothing else brings a color of its own.
+        Assert.All(System.Text.RegularExpressions.Regex.Matches(page, @"values: [^}]* color: (\S+?)\[").Select(match => match.Groups[1].Value), color => Assert.Contains(color, new[] { "blues[index]", "blues", "DAY_BLUES" }));
         Assert.Contains("NAMED_SERIES = { Anthropic: 0, Azure: 1,", page, StringComparison.Ordinal);
+    }
+
+    // A chart or a popup drawn by a page for itself would be a second look, so Chart.js, the one dialog and what opens it are each met in one place.
+    [Fact]
+    public void EveryChartAndPopupIsDrawnByItsPrimitive()
+    {
+        string page = WebInterface.Page("o", "m", "h").Replace(WebInterface.GraphPageJson(), string.Empty, StringComparison.Ordinal);
+
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, @"new Chart\("));
+        Assert.Empty(System.Text.RegularExpressions.Regex.Matches(page, @"(?<!function )\b(?:bars|lines|parts|small)Chart\("));
+        Assert.DoesNotContain("<polyline", page, StringComparison.Ordinal);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, @"<dialog\b"));
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, @"\.showModal\("));
+    }
+
+    // Too few numbers or nothing but zeros draw nothing, a gap is not a zero, and a bar reaches as high as its number is of the highest, or of what a whole one stands for.
+    [Theory]
+    [InlineData("[1, null, 2]", "", "")]
+    [InlineData("[0, 0, 0]", "", "")]
+    [InlineData("[1, null, 2, 4]", "", "25.0 - 50.0 100.0")]
+    [InlineData("[10, 20, 40]", "top: 80, bare: true", "12.5 25.0 50.0")]
+    public async Task ASmallChartsBarsStandOnZero(string values, string more, string expected)
+    {
+        string drawn = JsonSerializer.Deserialize<string>(await RunWebInterfaceAsync($"chartPrimitive({{ kind: 'small', name: 'A', values: {values}, names: ['a', 'b', 'c', 'd'], format: String, {more} }})"))!;
+
+        Assert.Equal(expected, string.Join(' ', System.Text.RegularExpressions.Regex.Matches(drawn, @"<span></span>|height: ([\d.]+)%").Select(match => match.Groups[1].Success ? match.Groups[1].Value : "-")));
+        Assert.Equal(more.Length == 0 && expected.Length > 0, drawn.Contains("small-chart-most", StringComparison.Ordinal));
+    }
+
+    // Spend by Job: the dearest first by the days together, what did not run left out, and past the room there is, the rest as one whose jobs are still named.
+    [Theory]
+    [InlineData(9, "Write 3|Read 2|Look 0.5", "room for all")]
+    [InlineData(2, "Write 3|Other 2.5: Read, Look", "room for two")]
+    public async Task EachJobsSpendIsARow(int most, string expected, string equivalenceClass)
+    {
+        string? rows = JsonSerializer.Deserialize<string>(await RunWebInterfaceAsync("jobRows([{ job: 'Read', amounts: [9, 1, 0, 0, 0, 1] }, { job: 'Never', amounts: [0, 0, 0, 0, 0, 0] }, { job: 'Look', amounts: [0, 0, 0, 0.5, null, 0] }, { job: 'Write', amounts: [0, 1, 1, 1, 0, 0] }], "
+            + most + ").map(row => row.name + ' ' + row.total + (row.rest ? ': ' + row.rest.map(each => each.name).join(', ') : '')).join('|')"));
+
+        Assert.True(expected == rows, $"{equivalenceClass}: {rows}");
     }
 
     // Every date and clock on the web interface goes through its one date and one clock format, so Dec 21 and 6:22:15 AM read the same on every
@@ -4999,7 +5044,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.DoesNotMatch(@"[a-z]+_[a-z_]+ failed", page);
     }
 
-    // Every slider is drawn by sliderPrimitive, every checkbox by checkboxPrimitive and every search box by searchField, so none is styled by hand on
+    // Every slider is drawn by sliderPrimitive, every checkbox by checkboxPrimitive and every search box by searchPrimitive, so none is styled by hand on
     // one page: one of each input is written in the whole page, inside those three.
     [Fact]
     public void EverySliderCheckboxAndSearchBoxIsDrawnByItsPrimitive()
@@ -5007,7 +5052,11 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         string page = WebInterface.Page("o", "m", "h").Replace(WebInterface.GraphPageJson(), string.Empty, StringComparison.Ordinal);
 
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, @"<input type=""range"""));
-        Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, @"<span class=""search-field"">"));
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, @"<span class=""search-field"""));
+        // A page's own search stands first in its last line, with nothing of the page beneath it, and there is no other.
+        var searches = System.Text.RegularExpressions.Regex.Matches(page, @"<div class=""table-footer search-strip""><span data-search=""(\w+)""></span>.*</div>\n(?: *<div class=""updated"" data-updated></div>\n| *<span data-information-place=""\w+""></span>\n)* *</(?:div|section)>");
+        Assert.Equal(7, searches.Count);
+        Assert.Equal(searches.Count, System.Text.RegularExpressions.Regex.Matches(page, "<span data-search=\"").Count);
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, "<input type=\"checkbox\""));
     }
 
@@ -5447,7 +5496,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         // The Queue page's filters ran off a window 1343 pixels wide: every toolbar wraps rather than run past its box.
         Assert.Contains(".toolbar { display: flex; flex-wrap: wrap;", page, StringComparison.Ordinal);
         Assert.Contains(".subject-head.chosen, .pill-full.chosen { background: var(--selected);", page, StringComparison.Ordinal);
-        Assert.Contains("section(\"Search\", \"narrows as you type, its cross clears it\", filterPrimitive({ kind: \"search\" }))", page, StringComparison.Ordinal);
+        Assert.Contains("section(\"Search\", \"narrows as you type, and its cross or Escape clears it; a page's own stands on its last line\", searchPrimitive(", page, StringComparison.Ordinal);
         Assert.Contains("<section id=\"page-interface\" class=\"page\" hidden>", page, StringComparison.Ordinal);
         Assert.Contains("drawQueueTree($(\"primitivesTree\"), items, { drag: false, open: () => { } });", page, StringComparison.Ordinal);
         Assert.Contains("examplePill({}, \" chosen\")", page, StringComparison.Ordinal);

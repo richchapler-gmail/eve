@@ -250,7 +250,7 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
 <title>eve</title>
 <link rel="icon" type="image/png" href="__EVEICON__">
 <style data-file="style">
-  /* The web interface's standard look: every page builds from these classes, and every chart draws through stackedBarChart or pieChart,
+  /* The web interface's standard look: every page builds from these classes, and every chart draws through chartPrimitive,
      so a new page or chart takes this look without styling of its own. */
   /* Colours are four roles, Background, Surface, Foreground and Selected; the Dark or Light keys at the page's foot pick, which turns
      Surface and Foreground and the ink on each together, Background staying dark blue behind the frame, and every page draws from the roles rather than naming a colour itself. */
@@ -365,10 +365,10 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   /* The Checkbox Primitive, drawn by checkboxPrimitive alone: one box, one gap and one label size wherever something is checked. */
   label.checkbox { display: inline-flex; align-items: center; gap: var(--gap-small); font-size: var(--font-body); cursor: pointer; }
   label.checkbox input { flex: none; width: 14px; height: 14px; margin: 0; accent-color: var(--button); cursor: pointer; }
-  /* The search box of the Filter Primitive, on a bar and in a heading's popover alike: a cross at its right clears it once it holds something. */
-  .search-field { position: relative; display: inline-flex; align-items: center; } .search-field input.filter-control { padding-right: 22px; }
-  /* Search takes the room its bar has left. */
-  label.filter:has(#queueSearch, #rawSearch) { flex: 1 1 260px; } label.filter:has(#queueSearch, #rawSearch) .search-field { flex: 1; } #queueSearch, #rawSearch { width: 100%; box-sizing: border-box; }
+  /* The Search Primitive, drawn by searchPrimitive alone: a magnifying glass at its left, and a cross at its right that clears it once it holds something. */
+  .search-field { position: relative; display: inline-flex; align-items: center; } .search-field input.filter-control { width: 100%; box-sizing: border-box; padding-left: 26px; padding-right: 22px; } .search-field > .drawn { position: absolute; left: 7px; width: 14px; height: 14px; color: var(--panel-quiet); pointer-events: none; }
+  /* A page's own search is in one place on every page, its last line, right above the footer, with its count, its page controls and its Refresh. */
+  .table-footer.search-strip { flex: none; flex-wrap: wrap; gap: var(--gap-small) var(--gap-medium); } .search-strip .search-field { flex: 1 1 260px; } .search-strip .status { margin-right: 0; }
   .search-field .search-clear { position: absolute; right: 2px; background: none; border: 0; color: var(--control-ink); padding: 0 var(--gap-small); font-size: var(--font-body); line-height: 1; } .search-field input:placeholder-shown + .search-clear { display: none; }
   /* A toolbar wraps onto a second line rather than run past its box: the Queue page's filters ran off a window 1343 pixels wide. */
   .toolbar { display: flex; flex-wrap: wrap; gap: var(--gap-small); align-items: center; background: var(--tint); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-small); }
@@ -409,7 +409,7 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   /* A chart's legend: small and quiet below it, centred, since what it names is already in the chart's colours. */
   .chart { flex: 1; min-height: 0; position: relative; }
   .chart canvas { position: absolute; inset: 0; }
-  .activity-chart { height: 220px; flex: none; }
+  .activity-chart { height: 220px; flex: none; } .chart-samples { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--gap-large); } .chart-samples > .flow-box { width: 100%; padding: 0 var(--gap-medium) var(--gap-medium); } .chart-samples > .chart-bare { align-self: center; justify-self: start; padding: var(--gap-medium); background: var(--button); border-radius: var(--corner-radius); }
   .colour-swatch { display: inline-block; width: 28px; height: 14px; vertical-align: middle; margin-right: var(--gap-medium); border: var(--outline); border-radius: var(--corner-radius); }
   #interfaceView .panel { margin-bottom: var(--gap-medium); } .activity-jobs { flex: none; max-height: 40%; overflow: auto; }
   .swatch { display: inline-block; width: 7px; height: 7px; border-radius: var(--corner-radius); margin-right: var(--gap-small); }
@@ -449,7 +449,7 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .photo figcaption > div { flex: none; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; } .photo figcaption > .photo-words { -webkit-line-clamp: 2; }
   .photo figcaption > .photo-name { font-size: var(--font-label); line-height: var(--name-line); }
   .photo .dim { color: var(--ink-quiet); }
-  .photo.opened { --shape: 1; width: min(calc(94vw - 2 * var(--gap-large)), calc((94vh - 170px * var(--magnification, 1)) * var(--shape) + 2 * var(--gap-large))); min-width: min(260px, 100%); margin: 0 auto; } .photo.opened .photo-frame { aspect-ratio: var(--shape); } .photo.opened img { object-fit: contain; }
+  .photo.opened { --shape: 1; width: min(calc(94vw - 2 * var(--gap-large)), calc((94vh - 200px * var(--magnification, 1)) * var(--shape) + 2 * var(--gap-large))); min-width: min(260px, 100%); margin: 0 auto; } .photo.opened .photo-frame { aspect-ratio: var(--shape); } .photo.opened img { object-fit: contain; }
   .photo.opened figcaption { display: block; height: auto; max-height: calc(var(--name-line) + 5 * var(--words-line) + 2 * var(--gap-medium)); overflow: auto; } .photo.opened figcaption > div { display: block; }
   .photo .portrait-row { justify-content: center; margin: 0; padding-bottom: var(--gap-medium); }
   .portrait-circle { position: absolute; box-sizing: border-box; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 2px rgba(0, 0, 0, .6); pointer-events: none; }
@@ -511,7 +511,7 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .raw-row { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: var(--gap-small) var(--gap-medium); padding: var(--gap-small) var(--gap-medium); cursor: pointer; } .raw-row:is(:hover, :focus-visible) { background-image: linear-gradient(var(--lift), var(--lift)); }
   .raw-when, .raw-side { font-size: var(--font-label); color: var(--panel-quiet); } .raw-parts, .raw-text { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: var(--gap-small) var(--gap-medium); align-items: baseline; }
   .raw-piece { font-size: var(--font-body); color: var(--panel-ink); line-height: 1.35; overflow-wrap: anywhere; } .raw-row .raw-piece { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } .raw-Response { color: var(--response-ink); }
-  .raw-text { row-gap: var(--gap-medium); } .raw-text .raw-piece { white-space: pre-wrap; user-select: text; } .raw-keys { display: flex; flex-wrap: wrap; gap: var(--gap-small); } .raw-whole > [role=status]:empty { display: none; }
+  .raw-text { row-gap: var(--gap-medium); } .raw-text .raw-piece { white-space: pre-wrap; user-select: text; } .raw-whole > [role=status]:empty { display: none; }
   .raw-piece mark { background: var(--chosen); color: inherit; font-weight: 700; }
   @media (max-width: 700px) { .raw-row, .raw-parts, .raw-text { grid-template-columns: minmax(0, 1fr); } .raw-parts, .raw-row { row-gap: 0; } .raw-row .raw-side:is(.of-Prompt, .of-Response) { display: none; } }
   /* The Spike: one turn drawn as the Memory Rule Set is, left to right, how it was answered in one lane and what was kept of it in two, scrolled sideways, its lines behind its boxes. */
@@ -560,7 +560,12 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .flow-matches :is(.flow-landed, .flow-nowhere) { grid-column: 3 / 7; } .flow .tpill.flow-landed { display: grid; grid-template-columns: subgrid; column-gap: 0; align-items: center; } .flow-landed > * { min-width: 0; margin-left: var(--gap-small); } .flow-landed > .words { margin-left: 0; } .flow-landed > span:not(.words) { display: flex; align-items: center; gap: var(--gap-small); justify-content: flex-end; }
   .flow-toward { color: var(--flow-quiet); } .flow-matches .flow-again { opacity: .5; } .flow .flow-forms.several .words { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .flow-matches .expand-part { margin: 0; } .flow-behind { display: none; grid-column: 3 / -1; flex-wrap: wrap; gap: var(--gap-small); } .flow-match:has(> .expand-part[open]) > .flow-behind { display: flex; }
-  .flow-trend { flex: none; width: 100%; height: 26px; margin-top: auto; color: var(--flow-trend); }
+  /* The Chart Primitive, small: pale bars on a white box, a dark one or a metal, its newest in full color. */
+  .small-chart { --bar: var(--flow-trend, var(--link)); --rule: color-mix(in srgb, currentColor 35%, transparent); flex: none; box-sizing: border-box; width: 100%; margin-top: auto; padding-top: var(--gap-small); display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--gap-small); font-size: var(--font-caption); line-height: 1.4; color: var(--flow-quiet, var(--panel-quiet)); }
+  .small-chart-name { grid-column: 1 / -1; } .small-chart-most { min-width: 1.5em; text-align: right; } .small-chart-ends { grid-column: 2; display: flex; justify-content: space-between; gap: var(--gap-small); white-space: nowrap; }
+  .small-chart-bars { box-sizing: border-box; height: 48px; display: flex; border: solid var(--rule); border-width: 1px 0; } .small-chart-bars > span { box-sizing: border-box; flex: 1 1 0; min-width: 0; padding: 0 1px; display: flex; align-items: flex-end; } .small-chart-bars.many > span { padding: 0 .5px; }
+  .small-chart-bars i { width: 100%; max-width: 28px; margin: 0 auto; background: var(--bar); opacity: .5; } .small-chart-bars .newest i { opacity: 1; } .small-chart-bars > span:hover i { opacity: .8; }
+  .small-chart.bare { display: block; width: 80px; padding: 0; margin-top: 0; --bar: #cfe0f5; } .small-chart.bare .small-chart-bars { height: 18px; border-top: 0; }
   .flow-half-name { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
   .flow-fix s { color: var(--flow-wrong); } .flow-fix b, .flow-fixed { color: var(--flow-right); }
   .flow-list { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--flow-rule) transparent; padding: var(--gap-small) var(--gap-medium) var(--gap-medium); display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-small); }
@@ -607,18 +612,15 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .graph-overlay[hidden] { display: none; }
   .graph-overlay .title { font-size: var(--font-panel-heading); font-weight: 400; color: #fff; margin-bottom: var(--gap-medium); }
   .graph-side { background: #132a40; border: 1px solid #3a5878; border-radius: var(--corner-radius); padding: var(--gap-large); color: #d6e2ee; font-size: var(--font-body); overflow-y: auto; display: flex; flex-direction: column; gap: var(--gap-small); min-height: 0; }
-  /* The arrow points where the search will go: aside and back on a desk, down and up on a phone, where it stands under the graph. */
+  /* The arrow points where the filters will go: aside and back on a desk, down and up on a phone, where it stands under the graph. */
   #graphCollapse { align-self: flex-end; } .graph-page.collapsed #graphCollapse .drawn { transform: rotate(180deg); }
   .graph-side-name { display: none; writing-mode: vertical-rl; cursor: pointer; }
   .graph-page.collapsed .graph-side { padding: var(--gap-medium) var(--gap-small); }
   .graph-page.collapsed .graph-side-name { display: block; }
   .graph-page.collapsed .graph-side-content { display: none; }
-  .graph-search { border: 1px solid #3a5878; border-radius: var(--corner-radius); padding: var(--gap-medium); display: flex; flex-direction: column; gap: var(--gap-medium); }
-  .graph-search .search-field { flex: 1; min-width: 0; } .graph-search label.filter > span { color: inherit; } #graphSearch { width: 100%; box-sizing: border-box; }
-  .graph-hops input { background: var(--field); color: var(--control-ink); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-small); font-size: var(--font-control); }
-  .graph-hops { display: flex; justify-content: space-between; align-items: center; }
-  .graph-hops input { width: 80px; }
-  .graph-search-line { font-size: var(--font-label); }
+  .graph-hops input { background: var(--field); color: var(--control-ink); border: var(--outline); border-radius: var(--corner-radius); padding: 3px var(--gap-small); font-size: var(--font-compact-control); }
+  .graph-hops { display: flex; gap: var(--gap-small); align-items: center; }
+  .graph-hops input { width: 56px; }
   #graphGo { justify-content: center; }
   .graph-side-content { display: flex; flex-direction: column; gap: var(--gap-small); flex: 1; min-height: 0; }
   .graph-side-content .panel-title { color: rgba(255, 255, 255, .6); }
@@ -668,7 +670,7 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .sources-filter { font-size: var(--font-compact-control); padding: 1px var(--gap-small); border: var(--outline); border-radius: var(--corner-radius); margin-left: var(--gap-medium); }
   .words-body { display: grid; grid-template-columns: minmax(0, 1fr) 180px; gap: var(--gap-medium); min-height: 0; }
   .words-frame { border: var(--outline); border-radius: var(--corner-radius); display: flex; flex-direction: column; min-height: 0; }
-  .words-frame .data-table { flex: 1; }
+  .words-body > .words-frame { max-height: none; padding: 0; } .words-frame .data-table { flex: 1; }
   /* The Rules page: each rule a line of its own, its name in light blue, large enough to read without glasses. */
   .rules { padding: var(--gap-medium) var(--gap-large); font-size: var(--font-panel-heading); line-height: 1.55; }
   .rules .rule-heading { margin: var(--gap-large) 0 var(--gap-small); color: var(--panel-ink); } .rules .rule-heading.level-1 { font-size: var(--font-page-heading); } .rules .rule-heading.level-2 { font-size: var(--font-panel-heading); } .rules .rule-heading.level-3 { font-size: var(--font-body); }
@@ -686,7 +688,6 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .rules .markdown-table { overflow-x: auto; margin: var(--gap-small) 0; } .rules table { border-collapse: collapse; } .rules th, .rules td { border: var(--outline); padding: 2px var(--gap-medium); text-align: left; vertical-align: top; }
   .rules .rule-name { color: var(--link); } .rules code { font-size: var(--font-code); color: var(--code-ink); } .rules .match { background: #fff1a8; }
   .reading { padding: 24px; font-size: var(--font-body); color: var(--panel-quiet); }
-  .words-frame .table-footer { padding: var(--gap-small) var(--gap-medium); border-top: 1px solid var(--panel-line); }
   .words-pane { overflow-y: auto; display: flex; flex-direction: column; gap: var(--gap-large); font-size: var(--font-body); }
   .words-pane .pane-title { font-weight: 400; margin-bottom: var(--gap-small); }
   .words-pane label.checkbox { display: flex; margin: 2px 0; }
@@ -737,8 +738,8 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .evaluation-box > .head .evaluation-buttons { margin-left: auto; display: inline-flex; gap: var(--gap-small); }
   .run-card { flex-direction: column; } .run-card .run-body { min-width: 0; width: 100%; }
   .run-card .run-title { display: flex; align-items: center; gap: var(--gap-medium); } .run-card .run-title .state-badge { background: var(--field); }
-  .evaluation-box .head .evaluation-score { margin-left: auto; font-weight: 400; } .evaluation-box .head .evaluation-trend { margin-left: auto; color: #cfe0f5; }
-  .evaluation-box .head .evaluation-trend + .evaluation-score { margin-left: var(--gap-medium); } .evaluation-box > .head .evaluation-score + .evaluation-buttons { margin-left: 12px; }
+  .evaluation-box .head .evaluation-score { margin-left: auto; font-weight: 400; } .evaluation-box .head .small-chart { margin-left: auto; color: #cfe0f5; }
+  .evaluation-box .head .small-chart + .evaluation-score { margin-left: var(--gap-medium); } .evaluation-box > .head .evaluation-score + .evaluation-buttons { margin-left: 12px; }
   .run-card .run-score { margin-left: auto; font-size: var(--font-body); font-weight: 400; } .run-card .run-title .state-badge { margin-left: var(--gap-medium); }
   .run-card .run-foot { display: flex; align-items: center; gap: var(--gap-medium); } .run-card .run-foot button { margin-left: auto; }
   .question-box { margin-bottom: var(--gap-medium); border: var(--outline); } .question-box > .head { cursor: default; } .question-box > .head .state-badge { margin-left: auto; background: var(--field); }
@@ -926,10 +927,15 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .queue-row .pill { max-width: 100%; white-space: normal; }
   .queue-row .pill.parent { font-weight: 400; background: var(--chosen); }
   .pill.pending { opacity: .55; background: var(--tint); }
-  /* The Popup, opened by openPopup: over the page, which stands still behind it, its x at the top right of what it shows. */
-  .popup { box-sizing: border-box; max-width: 96vw; max-height: 98vh; margin: auto; padding: 0 var(--gap-small) var(--gap-medium); border: 0; background: transparent; color: var(--panel-ink); overflow: auto; }
-  .popup::backdrop { background: rgba(10, 20, 35, .75); }
-  .popup-bar { display: flex; justify-content: flex-end; padding: var(--gap-small) 0; }
+  /* The Popup Primitive: over the page, which stands still and dim behind it, in one box that holds its name, its x, what was put in it and any buttons at its foot.
+     Only what is inside scrolls, so the name and the x are always there. */
+  .popup { box-sizing: border-box; max-width: 96vw; max-height: 96vh; margin: auto; padding: 0; border: 0; background: transparent; color: var(--panel-ink); overflow: hidden; } .popup::backdrop { background: rgba(10, 20, 35, .75); }
+  .popup-box { box-sizing: border-box; max-width: 100%; max-height: 96vh; display: flex; flex-direction: column; background: var(--field); border: var(--outline); border-radius: var(--corner-radius); } .popup.wide .popup-box { width: min(1280px, 92vw); }
+  .popup-heading { flex: none; display: flex; align-items: center; gap: var(--gap-medium); padding: var(--gap-medium) var(--gap-medium) var(--gap-medium) var(--gap-large); font-size: var(--font-panel-heading); } #popupClose { margin-left: auto; } #popupClose:not(:hover, :focus-visible) { background: transparent; border-color: transparent; color: inherit; } #popupName { min-width: 0; overflow-wrap: anywhere; }
+  #popupKeys { display: flex; flex-wrap: wrap; } .popup-heading > :empty { display: none; }
+  #popupInside { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 0 var(--gap-large) var(--gap-large); } #popupFoot { flex: none; display: flex; flex-wrap: wrap; gap: var(--gap-small); padding: var(--gap-medium) var(--gap-large); border-top: 1px solid var(--panel-line); } #popupFoot:empty { display: none; }
+  /* A photo is its own white card, and the x stands on that card's edge. */
+  .popup.of-photo .popup-box { background: #fff; border: 0; --panel-ink: #1b2738; color: #1b2738; } .popup.of-photo .popup-heading { padding: var(--gap-small); } .popup.of-photo #popupName { display: none; } .popup.of-photo #popupInside { padding: 0; } .popup.of-photo .photo { padding-top: 0; box-shadow: none; }
 
   /* Locations expand to what they hold and collapse again, one indent a level. */
   .locations details { margin-left: 14px; }
@@ -947,8 +953,8 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .popover { position: fixed; top: 52px; right: 24px; width: 380px; max-height: 70vh; overflow: auto; z-index: 10; background: var(--field); color: var(--control-ink); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-medium) var(--gap-medium); box-shadow: 0 6px 24px rgba(0,0,0,.35); }
   .popover > .panel-title { display: flex; justify-content: space-between; align-items: center; gap: var(--gap-small); }
   /* What an i opens, in the popup: wide over the page on a desk, the whole window on a phone. */
-  .information { box-sizing: border-box; width: min(1280px, 92vw); background: var(--field); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-large); display: flex; flex-direction: column; gap: var(--gap-medium); }
-  .information-heading { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-medium); font-size: var(--font-panel-heading); } .information a { color: var(--link); font-size: var(--font-label); }
+  .information { display: flex; flex-direction: column; gap: var(--gap-medium); }
+  .information a { color: var(--link); font-size: var(--font-label); }
   #informationDiagram { width: 100%; height: calc(100vh - 260px); min-height: 260px; border: 0; background: var(--surface); }
   /* The i: white in a small round dark badge of its own, so it reads the same on a metal, a white box and the page. */
   .std[data-information] { width: 18px; height: 18px; padding: 0; justify-content: center; border: 0; border-radius: 50%; background: #0f1b2d; color: #fff; } .std[data-information] > .drawn { width: 16px; height: 16px; } .std[data-information]:is(:hover, :focus-visible) { background: var(--button); }
@@ -1004,7 +1010,7 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
     #graphCollapse .drawn { transform: rotate(90deg); } .graph-page.collapsed #graphCollapse .drawn { transform: rotate(270deg); }
     /* The Queue's list, and in its place the item pressed, until it is closed. */
     .queue-split:has(> .queue-detail:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
-    .popup:has(.information) { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; background: var(--field); } .information { width: 100%; border: 0; padding: 0 0 var(--gap-medium); }
+    .popup:not(.of-photo), .popup:not(.of-photo) .popup-box { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; } .popup:not(.of-photo) .popup-box { border: 0; border-radius: 0; }
     /* A finger's reach past the i itself, which stays as small as on a desk. */
     .std[data-information]::after { content: ""; position: absolute; inset: -8px; } .page > .std[data-information] { right: 0; }
     /* An example reads down a phone: what was said, what is made of it, and what comes of it. */
@@ -1034,11 +1040,10 @@ __BORROWED__
       <div class="toolbar"><span data-cassette="queueStates"></span></div>
       <div class="toolbar">
         <span data-button="queueAdd"></span>
-        <span data-refresh="queueRefresh" data-what="your queue"></span>
-        <span data-filter="queueSearch"></span><span data-filter="queueSort"></span><span data-filter="queueTimeFilter"></span><span data-filter="queueApprovedFilter"></span>
-        <span class="status" id="queueStatus"></span>
+        <span data-filter="queueSort"></span><span data-filter="queueTimeFilter"></span><span data-filter="queueApprovedFilter"></span>
       </div>
       <div class="queue-split fill" id="queueSplit"><div class="panel fill scroll"><div id="queueRows" class="queue-list"></div></div><div class="splitter" id="queueSplitter" title="Drag to make the details wider or narrower" hidden></div><div class="panel fill scroll queue-detail" id="queueDetail" hidden></div></div>
+      <div class="table-footer search-strip"><span data-search="queueSearch"></span><span class="status" id="queueStatus"></span><span data-refresh="queueRefresh" data-what="your queue"></span></div>
       <div class="updated" data-updated></div>
       <span data-information-place="Queue"></span>
     </section>
@@ -1047,12 +1052,12 @@ __BORROWED__
       <div class="page-part fill" id="metadataWords">
         <div class="toolbar"><span data-filter="lexiconChoice"></span>
           <span data-button="lexiconDownload"></span><span data-button="lexiconStage"></span><span data-button="lexiconImport"></span><span class="status" id="lexiconStatus"></span>
-          <span data-button="lexiconSources"></span><span data-filter="wordsSearch"></span></div>
+          <span data-button="lexiconSources"></span></div>
         <div class="words-body fill">
-          <div class="words-frame"><div class="fill" id="wordsTable"></div>
-            <div class="table-footer"><span class="status" id="wordsStatus"></span><span data-pager="words" data-back="Previous" data-on="Next"></span></div></div>
+          <div class="words-frame"><div class="fill" id="wordsTable"></div></div>
           <div class="words-pane" id="wordsPane"></div>
         </div>
+        <div class="table-footer search-strip"><span data-search="wordsSearch"></span><span class="status" id="wordsStatus"></span><span data-pager="words" data-back="Previous" data-on="Next"></span></div>
       </div>
       <div class="page-part fill scroll" id="metadataLocations" hidden>
         <div class="toolbar"><span data-button="locationsSources"></span></div>
@@ -1142,11 +1147,10 @@ __BORROWED__
         <div class="fill scroll" id="benchmarkGroups"></div>
       </div>
       <div class="page-part fill" id="benchmarkQuestions" hidden>
-        <div class="toolbar"><span data-refresh="questionsRefresh" data-what="the questions"></span><span data-filter="questionsFlavor"></span>
-          <span data-checkbox="questionsUncontested"></span><span data-checkbox="questionsContested"></span>
-          <span data-filter="questionsSearch"></span></div>
+        <div class="toolbar"><span data-filter="questionsFlavor"></span>
+          <span data-checkbox="questionsUncontested"></span><span data-checkbox="questionsContested"></span></div>
         <div class="fill scroll"><div class="question-cards" id="questionCards"></div></div>
-        <div class="table-footer"><span class="status" id="questionsStatus"></span><span data-pager="questions" data-back="Previous" data-on="Next"></span></div>
+        <div class="table-footer search-strip"><span data-search="questionsSearch"></span><span class="status" id="questionsStatus"></span><span data-pager="questions" data-back="Previous" data-on="Next"></span><span data-refresh="questionsRefresh" data-what="the questions"></span></div>
       </div>
       <div class="page-part fill" id="benchmarkQuestionSets" hidden>
         <div class="set-line"><span data-menu="questionSetsFlavor"></span><span data-menu="questionSetsVersion"></span>
@@ -1178,9 +1182,8 @@ __BORROWED__
     <section id="page-memory" class="page" hidden>
       <div data-tabs="memoryTabs"></div>
       <div class="page-part fill" id="opRaw" hidden>
-        <div class="toolbar"><span data-filter="rawSearch"></span><span data-refresh="rawRefresh" data-what="the transcripts"></span></div>
         <div class="panel fill scroll" id="rawList"></div>
-        <div class="table-footer"><span class="status" id="rawStatus"></span><span data-pager="raw"></span></div>
+        <div class="table-footer search-strip"><span data-search="rawSearch"></span><span class="status" id="rawStatus"></span><span data-pager="raw"></span><span data-refresh="rawRefresh" data-what="the transcripts"></span></div>
       </div>
       <div class="page-part fill" id="opSpike" hidden>
         <div class="fill flow-view" id="statisticsView" hidden></div><div class="fill flow-view" id="spikeView"></div>
@@ -1203,16 +1206,15 @@ __BORROWED__
       <div class="page-part fill graph-page" id="opGraph">
         <div class="graph-stage"><iframe id="graphFrame" title="Graph" sandbox="allow-scripts"></iframe><div class="graph-status" id="graphStatus">Not read yet.</div>
           <div class="graph-overlay" id="graphOverlay"><div><div class="title" id="graphOverlayTitle">Not read yet</div><div id="graphOverlayDetail">Select Go to read the graph.</div></div></div></div>
-        <div class="graph-side" id="graphSide"><span data-button="graphCollapse"></span><div class="graph-side-name" id="graphSideName">Search</div>
+        <div class="graph-side" id="graphSide"><span data-button="graphCollapse"></span><div class="graph-side-name" id="graphSideName">Filters</div>
           <div class="graph-side-content" id="graphSideContent">
-            <div class="graph-search"><span data-filter="graphSearch"></span><label class="graph-hops">Hops<input id="graphHops" type="number" min="1" step="1" value="1" title="Hops: how far from the matched nodes to draw. 1 is direct connections, 2 is the neighbourhood. The walk reaches the &quot;user&quot; node but does not cross it, because it touches most of the graph."></label>
-              <div class="graph-search-line" id="graphSearchLine" hidden></div><span data-button="graphGo"></span></div>
             <div class="graph-selection" id="graphSelection"></div>
             <div class="graph-rule"></div>
             <div class="graph-kinds" id="graphKinds"></div>
             <div class="graph-frequent"><div class="panel-title">Most Frequent</div><div class="bars"><div class="chart" id="graphFrequent"></div></div></div>
           </div></div>
       </div>
+      <div class="table-footer search-strip"><span data-search="graphSearch"></span><label class="graph-hops">Hops<input id="graphHops" type="number" min="1" step="1" value="1" title="Hops: how far from the matched nodes to draw. 1 is direct connections, 2 is the neighbourhood. The walk reaches the &quot;user&quot; node but does not cross it, because it touches most of the graph."></label><span class="status" id="graphSearchLine" hidden></span><span data-button="graphGo"></span></div>
     </section>
     <section id="page-code" class="page" hidden>
       <div class="lead">My own code as I know it: what each piece is called, what it does and what it calls. Rebuilt at every update.</div>
@@ -1221,13 +1223,12 @@ __BORROWED__
       <div class="updated" data-updated></div>
     </section>
     <section id="page-photos" class="page" hidden>
-      <div class="toolbar"><span data-refresh="photosRefresh" data-what="your photos"></span><span data-filter="photosSearch"></span></div>
       <div class="fill scroll photo-cards" id="photoCards"></div>
-      <div class="table-footer"><span class="status" id="photosStatus"></span><span data-button="photosMore"></span></div>
       <div class="test-box"><div class="test-title">Test: add_photo</div>
         <div class="test-row"><input id="photoFile" type="file" accept="image/jpeg" hidden><span data-button="photoChoose"></span><span id="photoChosen" class="status"></span><input id="photoDescription" placeholder="What is going on in it"></div>
         <div class="test-row"><input id="photoPeople" placeholder="People, a comma between"><input id="photoPets" placeholder="Pets, a comma between"><input id="photoPlace" placeholder="Where"><input id="photoTaken" placeholder="When, such as 2026-12-20, if the camera did not say"><span data-button="photoAdd"></span></div>
         <div id="photoAddResult" class="test-result"></div></div>
+      <div class="table-footer search-strip"><span data-search="photosSearch"></span><span class="status" id="photosStatus"></span><span data-button="photosMore"></span><span data-refresh="photosRefresh" data-what="your photos"></span></div>
       <div class="updated" data-updated></div>
     </section>
     <section id="page-documents" class="page" hidden>
@@ -1282,10 +1283,10 @@ __BORROWED__
     </section>
     <section id="page-documentation" class="page" hidden>
       <div data-tabs="documentationTabs"></div>
-      <div class="toolbar"><span data-refresh="rulesRefresh" data-what="this page"></span><span data-filter="documentationSearch"></span><span class="status" id="rulesStatus"></span></div>
       <div class="fill scroll rules" id="rulesView"></div>
       <div class="fill" id="tablesRows" hidden></div>
       <div class="fill" id="functionsRows" hidden></div>
+      <div class="table-footer search-strip"><span data-search="documentationSearch"></span><span class="status" id="rulesStatus"></span><span data-refresh="rulesRefresh" data-what="this page"></span></div>
     </section>
     <section id="page-interface" class="page" hidden>
       <div data-tabs="interfaceTabs"></div>
@@ -1339,7 +1340,7 @@ __BORROWED__
   </div>
 </main>
 <div id="correctedMenu" class="popover menu" hidden></div>
-<dialog id="popup" class="popup"><div class="popup-bar"><span data-button="popupClose"></span></div><div id="popupInside"></div></dialog>
+<dialog id="popup" class="popup"><div class="popup-box"><div class="popup-heading"><span id="popupName"></span><span id="popupKeys"></span><span data-button="popupClose"></span></div><div id="popupInside"></div><div id="popupFoot"></div></div></dialog>
 <footer class="page-foot"><span data-cassette="colourSteps"></span><span data-slider="magnification"></span></footer>
 <script data-file="contents">
 // What the page holds beside its own code: the Graph tab's frame and the one a drawing opens in, each a whole page, and What's New, the releases of the
@@ -1509,9 +1510,13 @@ async function callNewest(name, args) {
   return new Promise((resolve, reject) => callTool(name, args).then(heard(resolve), heard(reject)));
 }
 
-// The web interface's bar chart, drawn by Chart.js: stacked series over categories, sized to its panel, one segment
-// against the next with no line between, labelled with its value where it fits and the bar has more than one, the total above each bar, and a small quiet
-// legend below; every bar chart draws through it, so the look is set here once.
+// The Chart Primitive, the one way to draw numbers: bars, lines, parts of a whole, or small, for a box. A page says what to draw and never how, so the colors,
+// the type, the rules, the legend and the rollover are each set once and every chart reads as one family.
+function chartPrimitive(spec) { return { bars: barsChart, lines: linesChart, parts: partsChart, small: smallChart }[spec.kind](spec); }
+// What every large one shares: words small and quiet, the legend beneath, and values on rules with no line of their own.
+const chartLegend = (ink, more) => ({ position: "bottom", labels: { font: CHART_FONT, color: ink, boxWidth: 7, boxHeight: 7, padding: 10, ...more } });
+const chartValues = (format, ink, rule, more) => ({ grid: { color: rule }, border: { display: false }, ticks: { font: CHART_FONT, color: ink, callback: value => format(value), maxTicksLimit: 5, ...more } });
+
 // Every chart's one series order: a series named here keeps its colour on every chart, Anthropic orange and Azure blue wherever they appear,
 // and any other series takes the next colour in order, so the biggest job is the same orange as the vendor that bills it.
 // A chart draws on a canvas, which follows no style, so it reads each role's colour from the page when it is drawn.
@@ -1567,17 +1572,17 @@ const barLabels = {
       // A bar a category along the value axis: each wide enough part says its value inside, and the bar's total sits past its end.
       const ends = new Array(chart.data.labels.length).fill(null), sums = new Array(chart.data.labels.length).fill(0);
       ctx.save();
-      ctx.font = `${options.font.size}px ${options.font.family}`;
+      ctx.font = `${options.font.size}px ${options.font.family}`; ctx.textBaseline = "middle";
       chart.data.datasets.forEach((dataset, datasetIndex) => chart.getDatasetMeta(datasetIndex).data.forEach((element, index) => {
         const value = dataset.data[index];
         if (!value) return;
         sums[index] += value;
         ends[index] = Math.max(ends[index] ?? element.x, element.x);
         const parts = chart.data.datasets.filter(other => other.data[index]).length;
-        if (parts > 1 && element.x - element.base >= 44 && element.height >= 14) { ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.fillText(options.format(value), (element.x + element.base) / 2, element.y + 4); }
+        if (parts > 1 && element.x - element.base >= 44 && element.height >= 14) { ctx.fillStyle = dataset.ink || "#fff"; ctx.textAlign = "center"; ctx.fillText(options.format(value), (element.x + element.base) / 2, element.y + 1); }
       }));
       ctx.fillStyle = options.ink || roleColour("panel-ink"); ctx.textAlign = "left";
-      chart.getDatasetMeta(0).data.forEach((element, index) => { if (ends[index] !== null) ctx.fillText(options.format(sums[index]), ends[index] + 4, element.y + 4); });
+      chart.getDatasetMeta(0).data.forEach((element, index) => { if (ends[index] !== null) ctx.fillText(options.format(sums[index]), ends[index] + 4, element.y + 1); });
       ctx.restore();
       return;
     }
@@ -1619,18 +1624,18 @@ function rankedBars(series, days) {
   return series.map((line, place) => ({ label: line.name, names: bars.map(bar => bar[place].name), data: bars.map(bar => bar[place].value), backgroundColor: bars.map(bar => bar[place].color) }));
 }
 
-function stackedBarChart(element, categories, series, format, settings) {
-  const ranked = !!(settings && settings.ranked), total = line => line.values.reduce((sum, value) => sum + (value || 0), 0);
-  const horizontal = !!(settings && settings.horizontal);
-  // On a dark panel the chart's words take the panel's own ink; a bar pressed hands its category's index to onPick.
-  const ink = (settings && settings.ink) || roleColour("panel-quiet"), onPick = settings && settings.onPick, font = (settings && settings.font) || CHART_FONT;
-  const valueAxis = { display: !(settings && settings.valueAxis === false), stacked: true, grid: { color: settings && settings.ink ? "rgba(255, 255, 255, .12)" : roleColour("panel-line") }, border: { display: false }, ticks: { font: font, color: ink, callback: value => format(value), maxTicksLimit: 5 } };
-  const categoryAxis = { stacked: true, grid: { display: false }, ticks: { font: font, color: ink, autoSkip: !onPick } };
-  chartIn(element, {
+// Bars: a bar a category, upright or sideways, its series stacked one against the next, each part labelled where it fits and the total past the bar's end.
+// `ranked` stands the biggest at each bar's foot, a series may bring its own color and ink, `told` is each bar's own rollover heading, and a bar pressed hands its place to `onPick`.
+function barsChart({ into, categories, series, format, ranked, horizontal, legend = true, axis = true, ink: given, font = CHART_FONT, told, onPick }) {
+  // On a dark panel the chart's words take the panel's own ink.
+  const ink = given || roleColour("panel-quiet"), total = line => line.values.reduce((sum, value) => sum + (value || 0), 0);
+  const valueAxis = { ...chartValues(format, ink, given ? "rgba(255, 255, 255, .12)" : roleColour("panel-line"), { font }), display: axis, stacked: true };
+  const categoryAxis = { stacked: true, grid: { display: false }, ticks: { font, color: ink, autoSkip: !onPick && !horizontal } };
+  chartIn(into, {
     type: "bar",
     data: {
       labels: categories,
-      datasets: (ranked ? rankedBars(series, categories) : series.map((line, index) => ({ label: line.name, data: line.values.map(value => value || 0), backgroundColor: seriesColor(line.name, index) })))
+      datasets: (ranked ? rankedBars(series, categories) : series.map((line, index) => ({ label: line.name, ink: line.ink, data: line.values.map(value => value || 0), backgroundColor: line.color || seriesColor(line.name, index) })))
         .map(bars => ({ ...bars, borderWidth: 0, borderRadius: series.length > 1 ? 0 : 3, borderSkipped: false, maxBarThickness: 64 }))
     },
     options: {
@@ -1641,10 +1646,10 @@ function stackedBarChart(element, categories, series, format, settings) {
       onHover: onPick ? (event, elements) => { event.native.target.style.cursor = elements.length ? "pointer" : "default"; } : undefined,
       scales: horizontal ? { x: valueAxis, y: categoryAxis } : { x: categoryAxis, y: valueAxis },
       plugins: {
-        legend: { display: !(settings && settings.legend === false), position: "bottom", ...(ranked ? { onClick: () => {} } : {}), labels: { font: font, color: ink, boxWidth: 7, boxHeight: 7, padding: 10,
-          ...(ranked ? { generateLabels: () => series.map((line, index) => ({ text: line.name, fillStyle: seriesColor(line.name, index), fontColor: ink, lineWidth: 0, total: total(line) })).sort((a, b) => b.total - a.total) } : {}) } },
-        tooltip: { callbacks: { label: context => `${context.dataset.names ? context.dataset.names[context.dataIndex] : context.dataset.label}: ${format(context.raw)}` } },
-        barLabels: { format: format, horizontal: horizontal, font: font, ink: settings && settings.ink }
+        legend: { ...chartLegend(ink, { font, ...(ranked ? { generateLabels: () => series.map((line, index) => ({ text: line.name, fillStyle: seriesColor(line.name, index), fontColor: ink, lineWidth: 0, total: total(line) })).sort((a, b) => b.total - a.total) } : {}) }),
+          display: legend, ...(ranked ? { onClick: () => {} } : {}) },
+        tooltip: { callbacks: { ...(told ? { title: items => items.length ? told[items[0].dataIndex] : "" } : {}), label: context => `${context.dataset.names ? context.dataset.names[context.dataIndex] : context.dataset.label}: ${format(context.raw)}` } },
+        barLabels: { format, horizontal: !!horizontal, font, ink: given }
       }
     },
     plugins: [barLabels]
@@ -1671,15 +1676,14 @@ const besideLabels = {
   }
 };
 
-// The web interface's line chart, drawn by Chart.js: each series a stepped line over dates, since a price holds until the next one replaces it,
-// or straight, as bars side by side, or on a second axis at the right where its series says so; every chart of a value over time draws
-// through it, a tick a day from settings.from to settings.to when given.
-function lineChart(element, series, format, settings) {
-  const quiet = roleColour("panel-quiet"), days = settings && settings.from ? { min: settings.from - DAY_MILLISECONDS / 2, max: settings.to + DAY_MILLISECONDS / 2 } : null;
+// Lines: each series over dates, stepped, since a price holds until the next one replaces it, or straight, or as bars side by side, or on a second axis at the
+// right where its series says so, a tick a day from `from` to `to` when given.
+function linesChart({ into, series, format, from, to, whole }) {
+  const quiet = roleColour("panel-quiet"), days = from ? { min: from - DAY_MILLISECONDS / 2, max: to + DAY_MILLISECONDS / 2 } : null;
   const right = series.find(line => line.right), rightInk = right && seriesColor(right.name, series.indexOf(right));
-  const valueAxis = { beginAtZero: true, grid: { color: roleColour("panel-line") }, border: { display: false }, ticks: { font: CHART_FONT, color: quiet, callback: value => format(value), maxTicksLimit: 5, precision: settings && settings.whole ? 0 : undefined } };
-  const eachDay = axis => { axis.ticks = []; for (let day = settings.from; day <= settings.to; day += DAY_MILLISECONDS) axis.ticks.push({ value: day }); };
-  chartIn(element, {
+  const valueAxis = { ...chartValues(format, quiet, roleColour("panel-line"), { precision: whole ? 0 : undefined }), beginAtZero: true };
+  const eachDay = axis => { axis.ticks = []; for (let day = from; day <= to; day += DAY_MILLISECONDS) axis.ticks.push({ value: day }); };
+  chartIn(into, {
     type: "line",
     data: { datasets: series.map((line, index) => {
       const drawn = { label: line.name, data: line.points, backgroundColor: seriesColor(line.name, index) };
@@ -1695,7 +1699,7 @@ function lineChart(element, series, format, settings) {
         ...(right ? { right: { ...valueAxis, position: "right", grid: { display: false }, title: { display: true, text: right.name, font: CHART_FONT, color: rightInk }, ticks: { ...valueAxis.ticks, color: rightInk } } } : {})
       },
       plugins: {
-        legend: { position: "bottom", labels: { font: CHART_FONT, color: quiet, boxWidth: 7, boxHeight: 7, padding: 10 } },
+        legend: chartLegend(quiet),
         tooltip: { callbacks: { title: items => items.length ? shortDate(new Date(items[0].raw.x).toISOString()) : "", label: context => `${context.dataset.label}: ${format(context.raw.y)}` } },
         besideLabels: { format: format }
       }
@@ -1704,8 +1708,7 @@ function lineChart(element, series, format, settings) {
   });
 }
 
-// The web interface's pie chart, drawn by Chart.js: each part's share of the whole as a ring around the total, the largest five named beside
-// it and the rest together as Other, nothing at zero; every chart of parts of a whole draws through it.
+// Parts of a whole: each one's share as a ring around the total, the largest five named beside it and the rest together as Other, nothing at zero.
 const ringTotal = {
   id: "ringTotal",
   afterDatasetsDraw(chart, args, options) {
@@ -1721,11 +1724,11 @@ const ringTotal = {
   }
 };
 
-function pieChart(element, parts, format) {
+function partsChart({ into, parts, format }) {
   const sorted = parts.filter(part => part.value > 0).sort((a, b) => b.value - a.value);
   const shown = sorted.length > 6 ? sorted.slice(0, 5).concat([{ name: "Other", value: sorted.slice(5).reduce((total, part) => total + part.value, 0) }]) : sorted;
   const whole = shown.reduce((total, part) => total + part.value, 0);
-  chartIn(element, {
+  chartIn(into, {
     type: "doughnut",
     data: {
       labels: shown.map(part => `${part.name} ${format(part.value)} · ${whole > 0 ? Math.round(100 * part.value / whole) : 0}%`),
@@ -1734,13 +1737,27 @@ function pieChart(element, parts, format) {
     options: {
       responsive: true, maintainAspectRatio: false, animation: false, cutout: "62%",
       plugins: {
-        legend: { position: "right", labels: { font: CHART_FONT, color: roleColour("panel-ink"), boxWidth: 7, boxHeight: 7, padding: 6 } },
+        legend: { ...chartLegend(roleColour("panel-ink"), { padding: 6 }), position: "right" },
         tooltip: { callbacks: { label: context => context.label } },
         ringTotal: { text: format(whole) }
       }
     },
     plugins: [ringTotal]
   });
+}
+
+// Small, for a box: what it counts, then bars from zero between two faint lines with the highest number at the upper left, the first and the last day beneath, and
+// the newest in full color. It answers its markup, since a box is written whole. A null is a gap and never a zero, and too few numbers draw nothing.
+// `bare` is its bars alone, for a heading's own line, and `top` is what a full bar stands for where that is not the highest number.
+const SMALL_CHART_LEAST = 3, SMALL_CHART_MANY = 24;
+function smallChart({ name, values, names, format, top, bare }) {
+  const numbers = values.filter(value => typeof value === "number"), highest = Math.max(...numbers), full = top || highest;
+  if (numbers.length < SMALL_CHART_LEAST || !(full > 0)) return "";
+  const newest = values.findLastIndex(value => typeof value === "number");
+  const bars = `<div class="small-chart-bars${values.length > SMALL_CHART_MANY ? " many" : ""}">` + values.map((value, index) => typeof value !== "number" ? "<span></span>"
+    : `<span${index === newest ? ` class="newest"` : ""} title="${escapeText(`${names[index]}: ${format(value)}`)}"><i style="height: ${(100 * Math.max(0, value) / full).toFixed(1)}%${value > 0 ? "; min-height: 1px" : ""}"></i></span>`).join("") + `</div>`;
+  return `<div class="small-chart${bare ? " bare" : ""}" role="img" aria-label="${escapeText(`${name}, ${names[0]} to ${names.at(-1)}`)}">` + (bare ? bars
+    : `<div class="small-chart-name">${escapeText(name)}</div><span class="small-chart-most">${escapeText(format(highest))}</span>${bars}<div class="small-chart-ends"><span>${escapeText(names[0])}</span><span>${escapeText(names.at(-1))}</span></div>`) + `</div>`;
 }
 
 // The build line says when the open page was last read, after the build; each page keeps its own time for when it is opened again.
@@ -1780,13 +1797,26 @@ function sayFailed(element, words, error) { element.innerHTML = failedWords(word
 const escapeText = text => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
 const dollars = value => "$" + value.toFixed(2);
 
-// The last five days of what was read, so each bar is wide enough to read; the range still sets the cards and the per-turn line.
-// The last five days' model spend by job, as the ledger prices each call, each day's biggest job at the bottom of its bar.
+// The last five days' model spend, as the ledger prices each call: a row a job, the dearest first, its bar stacked by day from the oldest to the newest, and as many
+// rows as the widget is tall enough to read, the rest together as Other, which names them on rollover.
+const DAY_BLUES = [["#b9d5f5", "#1b2738"], ["#8dbcee", "#1b2738"], ["#5c9fe3", "#1b2738"], ["#2f7dcf", "#fff"], ["#1c5aa0", "#fff"]];
+const JOB_ROW = 21, JOB_LEGEND = 34, JOBS_LEAST = 3;
+function jobRows(jobs, most) {
+  const rows = jobs.map(job => { const values = job.amounts.slice(-DAY_BLUES.length); return { name: job.job, values, total: values.reduce((sum, value) => sum + (value || 0), 0) }; })
+    .filter(row => row.total > 0).sort((a, b) => b.total - a.total);
+  const rest = rows.length > most ? rows.splice(most - 1) : [];
+  return rest.length ? [...rows, { name: "Other", values: rest[0].values.map((value, day) => rest.reduce((sum, row) => sum + (row.values[day] || 0), 0)), total: rest.reduce((sum, row) => sum + row.total, 0), rest }] : rows;
+}
 function drawJobChart(element, answer) {
-  const days = (answer.days || []).slice(-5), jobs = answer.jobs || [];
-  if (!jobs.length) { element.innerHTML = `<div class="note">No priced calls in these days.</div>`; return; }
-  stackedBarChart(element, days.map(day => shortDate(day.date)),
-    jobs.map(job => ({ name: job.job, values: job.amounts.slice(-5) })), dollars, { ranked: true });
+  const days = (answer.days || []).slice(-DAY_BLUES.length), status = $(element.id + "Status"), blues = DAY_BLUES.slice(-days.length);
+  const rows = jobRows(answer.jobs || [], Math.max(JOBS_LEAST, Math.floor((element.clientHeight - JOB_LEGEND) / (JOB_ROW * fontPixels("caption") / 11))));
+  if (status) status.textContent = rows.length ? `Last ${days.length} Days: ${dollars(rows.reduce((sum, row) => sum + row.total, 0))}` : "";
+  if (!rows.length) { element.innerHTML = `<div class="note">No priced calls in these days.</div>`; return; }
+  // Made taller or shorter, it holds more rows or fewer.
+  element.drawAgain = () => drawJobChart(element, answer);
+  chartPrimitive({ kind: "bars", into: element, horizontal: true, axis: false, format: dollars, categories: rows.map(row => row.name),
+    told: rows.map(row => row.rest ? [row.name, ...row.rest.map(each => `${each.name} ${dollars(each.total)}`)] : row.name),
+    series: days.map((day, index) => ({ name: shortDate(day.date), values: rows.map(row => row.values[index]), color: blues[index][0], ink: blues[index][1] })) });
 }
 
 // Queue Activity, the seven days that end today, eve's items and the person's together: what each day added beside what it closed, and on the right axis the
@@ -1799,11 +1829,11 @@ function drawQueueActivity(element, answer) {
   const week = rows.filter(row => at(row.date) >= start), worked = week.filter(row => at(row.date) > start);
   const byDay = (picked, field) => [...new Set(picked.map(row => row.date))].map(date => ({ x: at(date), y: total(picked.filter(row => row.date === date), field) }));
   const left = byDay(week, "open");
-  lineChart(element, [
+  chartPrimitive({ kind: "lines", into: element, format: count => Math.round(count).toLocaleString(), from: start + DAY_MILLISECONDS, to: today, whole: true, series: [
     { name: "Added", points: byDay(worked, "opened"), bars: true },
     { name: "Closed", points: byDay(worked, "closed"), bars: true },
     { name: "Total", points: left, straight: true, right: true }
-  ], count => Math.round(count).toLocaleString(), { from: start + DAY_MILLISECONDS, to: today, whole: true });
+  ] });
   const status = $("dashboardBurndownStatus");
   if (status) status.textContent = [["Remaining", left[left.length - 1].y], ["Started", left[0].y], ["Added", total(worked, "opened")], ["Closed", total(worked, "closed")]]
     .map(([name, count]) => `${name}: ${count.toLocaleString()}`).join(" | ");
@@ -1814,8 +1844,8 @@ const COST_SERVICES = 6;
 function drawChart(element, answer) {
   const days = (answer.days || []).slice(-5), services = (answer.services || []).map(service => ({ name: service.service, values: service.amounts.slice(-5) }));
   const small = services.slice(COST_SERVICES);
-  stackedBarChart(element, days.map(day => shortDate(day.date)), services.slice(0, COST_SERVICES)
-    .concat(small.length ? [{ name: "Other", values: days.map((day, index) => small.reduce((sum, service) => sum + service.values[index], 0)) }] : []), dollars, { ranked: true });
+  chartPrimitive({ kind: "bars", into: element, ranked: true, format: dollars, categories: days.map(day => shortDate(day.date)), series: services.slice(0, COST_SERVICES)
+    .concat(small.length ? [{ name: "Other", values: days.map((day, index) => small.reduce((sum, service) => sum + service.values[index], 0)) }] : []) });
 }
 
 // A figure with "at least" when it is a floor and how it was reached on hover, as the desktop's tooltips say.
@@ -1916,7 +1946,7 @@ async function loadCost() {
     const left = cost.month ? ` | Days Left: ${cost.month.remainingDays} of ${cost.month.daysInMonth}` : "";
     $("perTurn").textContent = `Per Transcript: ${cost.perTurn && cost.perTurn.amount !== null ? dollars(cost.perTurn.amount) : "no transcripts yet"}${left}${copyTotals(cost).length ? ` | Azure: ${copyTotals(cost).join(", ")}` : ""}`;
     drawChart($("chart"), cost);
-    pieChart($("paid"), (cost.paid || []).map(part => ({ name: part.name, value: part.cost })), dollars);
+    chartPrimitive({ kind: "parts", into: $("paid"), parts: (cost.paid || []).map(part => ({ name: part.name, value: part.cost })), format: dollars });
     lastTree = cost.tree || [];
     drawTree();
     drawCopies(cost);
@@ -1973,8 +2003,8 @@ async function loadStorage() {
   await readPage($("status"), "what eve stores", async () => {
     const answer = await callTool("get_data_size", {});
     storageRows = answer.tables || [];
-    stackedBarChart($("storageChart"), (answer.days || []).map(day => shortDate(day.date)), [{ name: "Writes", values: (answer.days || []).map(day => day.writes) }],
-      value => Math.round(value).toLocaleString(), { legend: false });
+    chartPrimitive({ kind: "bars", into: $("storageChart"), categories: (answer.days || []).map(day => shortDate(day.date)), series: [{ name: "Writes", values: (answer.days || []).map(day => day.writes) }],
+      format: value => Math.round(value).toLocaleString(), legend: false });
     drawStorage();
     $("storageStatus").textContent = [`Stored: ${fileSize(answer.bytes)}`, `Kept Fast: ${fileSize(answer.hotBytes)}`, `Added Last Day: ${fileSize(answer.bytesAddedLastDay)}`,
       `Writes Last Day: ${(answer.writesLastDay || 0).toLocaleString()}`].concat(answer.notes || []).join(" | ");
@@ -1987,11 +2017,11 @@ async function loadPrices() {
   await readPage($("status"), "the prices", async () => {
     const prices = await callTool("get_prices", {});
     const models = prices.models || [];
-    lineChart($("priceChart"), models.map(model => {
+    chartPrimitive({ kind: "lines", into: $("priceChart"), format: value => "$" + Number(value).toFixed(2), series: models.map(model => {
       const points = model.history.map(price => ({ x: Date.parse(price.effectiveFrom), y: price.inputPerMillion }));
       points.push({ x: Date.now(), y: model.current.inputPerMillion });
       return { name: model.model, points: points };
-    }), value => "$" + Number(value).toFixed(2));
+    }) });
     $("priceRows").innerHTML = models.map(model => `<tr data-model="${escapeText(model.model)}"><td>${escapeText(model.model)}</td>`
       + RATE_FIELDS.map(field => `<td class="number"><input class="rate" data-field="${field}" value="${model.current[field]}"></td>`).join("")
       + `<td>${escapeText(model.current.effectiveFrom.slice(0, 10))}</td><td>${buttonPrimitive({ words: "Save", data: { save: "" } })}</td></tr>`).join("");
@@ -2112,7 +2142,7 @@ async function loadActivity() {
     const [items, read, tries, nightly] = await Promise.all([callTool("get_queue_items", { owner: "Eve", status: "Open" }).catch(() => ({})), loggedThisWeek("function", CLOCK_READING).catch(() => ({ rows: [] })), loggedThisWeek("deploy", TEST_COPY_TRY).catch(() => ({ rows: [] })), callTool("get_nightly", {}).catch(() => ({ message: "What Data Factory runs could not be read, press Refresh" }))]);
     const runs = activityRuns(logs).concat(clockRuns(read.rows)).sort((a, b) => String(b.When).localeCompare(String(a.When))), hours = activityHours(runs, new Date());
     drawDataFactory(nightly, managersOf(items.items || []), runs);
-    stackedBarChart($("activityChart"), hours.labels, hours.series, value => String(value));
+    chartPrimitive({ kind: "bars", into: $("activityChart"), categories: hours.labels, series: hours.series, format: value => String(value) });
     dataTable($("activityTable"), [
       { field: "When", width: 170, flex: 0, cellClass: "dim", valueFormatter: cell => stamp(cell.value) },
       { field: "Task", width: 140, flex: 0 },
@@ -2266,7 +2296,7 @@ async function loadRules() {
   showTab("documentationTabs", String(documentationTab), {});
   const [name, path, , list] = DOCUMENTATION[documentationTab];
   // A list's headings filter it, so the search box over a file's words goes while one is shown.
-  $("documentationSearch").closest(".filter").hidden = !!list;
+  $("documentationSearch").closest(".search-field").hidden = !!list;
   ["rulesView", "tablesRows", "functionsRows"].forEach(id => $(id).hidden = id !== (list ? path : "rulesView"));
   if (list) { await list(); return; }
   const asked = documentationTab;
@@ -2541,13 +2571,15 @@ async function photoPicture(photo) {
   return photoPictures[key] = URL.createObjectURL(new Blob(pieces, { type: "image/jpeg" }));
 }
 
-// The one popup: what it is given is shown over the page until its x, Escape, a press outside it or a page change closes it, and what it held goes with it.
-function openPopup(name, html) {
-  const popup = $("popup"), inside = $("popupInside");
-  inside.innerHTML = html;
+// The Popup Primitive, the one thing that opens over the page: its name and its x in the box, what is `inside`, `keys` beside the name and `foot` for buttons, each only
+// where given, `look` wide for what is read and of-photo for a picture. Its x, Escape, a press outside it or a page change closes it, and what it held goes with it.
+function popupPrimitive({ name, inside, keys = "", foot = "", look = "" }) {
+  const popup = $("popup");
+  popup.className = `popup ${look}`;
+  $("popupName").textContent = name; $("popupKeys").innerHTML = keys; $("popupInside").innerHTML = inside; $("popupFoot").innerHTML = foot;
   popup.setAttribute("aria-label", name);
   if (!popup.open) popup.showModal();
-  return inside;
+  return popup;
 }
 
 // The Photo Primitive: the name it was given if it has one, a quiet line of who, where and when, what is going on, and why there is no picture when there is
@@ -2574,7 +2606,7 @@ function showPhoto(image, spec, small) {
   image.onkeydown = event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openPhoto(spec, small); } };
 }
 async function openPhoto(spec, small) {
-  const photo = openPopup(spec.name || spec.facts || "Photo", photoPrimitive(spec, true)).firstElementChild, image = photo.querySelector("img");
+  const photo = popupPrimitive({ name: spec.name || spec.facts || "Photo", inside: photoPrimitive(spec, true), look: "of-photo" }).querySelector(".photo"), image = photo.querySelector("img");
   image.onload = () => photo.style.setProperty("--shape", image.naturalWidth / image.naturalHeight);
   image.src = small; image.hidden = false;
   if (spec.onGraph) {
@@ -3148,7 +3180,7 @@ function addWidgets(element, key, widgets, offersColumns) {
   grid.updateOptions({ columnOpts: WIDGET_COLUMNS });
   grid.on("change", () => {
     keep();
-    widgets.forEach(widget => { const body = $(widget.id); if (body && body.chart) body.chart.resize(); });
+    widgets.forEach(widget => { const body = $(widget.id); if (body && body.drawAgain) body.drawAgain(); else if (body && body.chart) body.chart.resize(); });
   });
 
   // The layout shown is kept under its own count before another is, so going back to it loses nothing.
@@ -4387,11 +4419,10 @@ const properCase = words => words.replace(/(^|\s)[a-z]/g, letter => letter.toUpp
 // Opens in the popup at the first of its drawings, and a row of keys shows the others.
 function openInformation(name, took) {
   const { heading, words, pictures, more } = INFORMATION[name];
-  const inside = openPopup(heading, `<section class="information"><div class="information-heading"><span id="informationHeading">${escapeText(heading)}</span>`
-    + (pictures.length > 1 ? cassettePrimitive({ data: "picture", pressed: pictures[0], keys: pictures.map(picture => [picture, properCase(picture)]) }) : "") + `</div>`
-    + (words ? `<div class="lead">${escapeText(words)}</div>` : "") + (took ? `<div class="lead">${escapeText(took)}</div>` : "") + `<div id="informationPicture"></div><iframe id="informationDiagram" title="Diagram" hidden sandbox="allow-scripts"></iframe>`
-    + `<div class="lead" id="informationStatus" role="status"></div><a id="informationMore" href="#documentation">More in Documentation, ${escapeText(more)}</a></section>`);
-  inside.querySelectorAll("[data-picture]").forEach(key => key.onclick = () => showInformationPicture(key.dataset.picture));
+  const popup = popupPrimitive({ name: heading, look: "wide", keys: pictures.length > 1 ? cassettePrimitive({ data: "picture", pressed: pictures[0], keys: pictures.map(picture => [picture, properCase(picture)]) }) : "",
+    inside: `<section class="information">` + (words ? `<div class="lead">${escapeText(words)}</div>` : "") + (took ? `<div class="lead">${escapeText(took)}</div>` : "") + `<div id="informationPicture"></div><iframe id="informationDiagram" title="Diagram" hidden sandbox="allow-scripts"></iframe>`
+    + `<div class="lead" id="informationStatus" role="status"></div><a id="informationMore" href="#documentation">More in Documentation, ${escapeText(more)}</a></section>` });
+  popup.querySelectorAll("[data-picture]").forEach(key => key.onclick = () => showInformationPicture(key.dataset.picture));
   $("informationMore").onclick = () => { documentationTab = DOCUMENTATION.findIndex(([tab]) => tab === more); };
   return showInformationPicture(pictures[0]);
 }
@@ -4402,7 +4433,7 @@ async function showInformationPicture(picture) {
   informationShown = picture;
   $("popup").querySelectorAll("[data-picture]").forEach(key => key.classList.toggle("down", key.dataset.picture === picture));
   drawing.hidden = !rules; frame.hidden = rules;
-  $("popup").scrollTop = 0;
+  $("popupInside").scrollTop = 0;
   if (rules) drawing.innerHTML = ruleDrawing(picture);
   status.textContent = rules ? "" : "Reading the drawing";
   try {
@@ -4522,18 +4553,9 @@ function evaluationScore(runs) {
   const latestJudge = scored.at(-1).judge, other = scored.findLastIndex(run => run.judge !== latestJudge), alike = scored.slice(other + 1);
   const values = alike.map(run => Math.max(0, Math.min(100, parseFloat(run.score))));
   const latest = `<span class="evaluation-score" title="Latest Score">${escapeText(scored[scored.length - 1].score)}</span>`;
-  if (values.length < 2 || values.every(value => value === values[0])) return latest;
-  return trendLine(values, { look: "evaluation-trend", width: 80, height: 18, from: 0, to: 100, label: `Score over ${values.length} runs`, title: alike.map(run => run.started + ": " + run.score).join("\n") }) + latest;
+  if (values.every(value => value === values[0])) return latest;
+  return chartPrimitive({ kind: "small", bare: true, name: `Score over ${values.length} runs`, values, names: alike.map(run => run.started), format: value => String(value), top: 100 }) + latest;
 }
-// A number over time as a tiny line, oldest at the left, between `from` and `to`; a null is a gap in it, never a zero, and one alone between two gaps is a dot.
-function trendLine(values, { look, width, height, from, to, label, title }) {
-  const step = width / Math.max(1, values.length - 1), at = (value, index) => `${(index * step).toFixed(1)},${(height - 1 - (to > from ? (value - from) / (to - from) : .5) * (height - 2)).toFixed(1)}`;
-  const runs = [[]];
-  values.forEach((value, index) => { if (typeof value === "number") runs.at(-1).push(at(value, index)); else if (runs.at(-1).length) runs.push([]); });
-  return `<svg class="${look}" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img" aria-label="${escapeText(label)}"><title>${escapeText(title)}</title>`
-    + runs.filter(run => run.length).map(run => `<polyline points="${(run.length === 1 ? [run[0], run[0]] : run).join(" ")}" fill="none" stroke="currentColor" stroke-width="${run.length === 1 ? 3 : 1.5}" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`).join("") + `</svg>`;
-}
-
 let evaluationTab = "list";
 function openEvaluationTab(tab) {
   evaluationTab = tabOrFirst("evaluationTabs", tab);
@@ -4776,14 +4798,13 @@ async function openRaw(index) {
   const words = rawWords, tabs = TABS.memoryTabs.filter(([tab]) => RAW_OPENS.includes(tab));
   let row = rawRows[index];
   if (!row) return;
-  const inside = openPopup(turnWhen(row.Timestamp), `<section class="information raw-whole"><div class="information-heading"><span>${escapeText(turnWhen(row.Timestamp))}</span></div>`
-    + `<div class="raw-keys">${buttonPrimitive({ words: "Copy", drawn: "copy", data: { rawcopy: "" } })}${row.TurnId ? tabs.map(([tab, name, icon]) => buttonPrimitive({ words: name, drawn: icon, title: `Open it on ${name}`, data: { rawopen: tab } })).join("") : ""}</div>`
-    + `<div class="lead" role="status"></div><div class="raw-text"></div></section>`);
-  const status = inside.querySelector("[role=status]"), text = inside.querySelector(".raw-text"), copy = inside.querySelector("[data-rawcopy]");
+  const popup = popupPrimitive({ name: turnWhen(row.Timestamp), look: "wide", inside: `<section class="information raw-whole"><div class="lead" role="status"></div><div class="raw-text"></div></section>`,
+    foot: `${buttonPrimitive({ words: "Copy", drawn: "copy", data: { rawcopy: "" } })}${row.TurnId ? tabs.map(([tab, name, icon]) => buttonPrimitive({ words: name, drawn: icon, title: `Open it on ${name}`, data: { rawopen: tab } })).join("") : ""}` });
+  const status = popup.querySelector("[role=status]"), text = popup.querySelector(".raw-text"), copy = popup.querySelector("[data-rawcopy]");
   const draw = () => { text.innerHTML = rawWhole(row).map(([name, whole]) => `<div class="raw-side">${name}</div><div class="raw-piece raw-${name}">${rawMarked(whole.trim(), words)}</div>`).join("") + (row.Remembered ? `<div class="raw-side">Remembered</div><div class="raw-piece">${rawMarked(row.Remembered, words)}</div>` : ""); };
   draw();
   copy.onclick = () => copyWith(copy, rawCopied(row));
-  inside.querySelectorAll("[data-rawopen]").forEach(button => button.onclick = () => { $("popup").close(); openTranscript(row, button.dataset.rawopen); });
+  popup.querySelectorAll("[data-rawopen]").forEach(button => button.onclick = () => { popup.close(); openTranscript(row, button.dataset.rawopen); });
   if (!(Number(row.PastedLength) > (row.Pasted || "").length)) return;
   // Only a piece of what was pasted comes with the list, so the whole of it is read as one is opened.
   copy.disabled = true; status.textContent = "Reading all that was pasted";
@@ -5146,7 +5167,7 @@ function flowPacked(things, parts, whole, filtered) {
     + parts.map((text, at) => { const own = memories.filter(thing => thing.part === at + 1); return own.length ? `<div class="flow-part">${flowFor(text)}${own.map(flowThing).join("")}</div>` : ""; }).join("")
     + (past.length ? `<div class="flow-part"><div class="flow-side">Past Conversations</div>${pills(past)}</div>` : "") + (told.length ? expandPrimitive(`Instructions: ${told.length}`, `<div class="flow-part">${pills(told)}</div>`, { className: "flow-dropped" }) : "");
 }
-const openPacked = whole => openPopup("Packed Prompt", `<section class="information raw-whole"><div class="information-heading"><span>Packed Prompt</span></div><div class="raw-piece packed-whole">${escapeText(whole)}</div></section>`);
+const openPacked = whole => popupPrimitive({ name: "Packed Prompt", look: "wide", inside: `<div class="raw-piece packed-whole">${escapeText(whole)}</div>` });
 
 // What somebody said, in a pill as a chunk of it is; its words come escaped.
 const flowSaid = words => `<span class="pill pill-fit tpill kind said"><span class="words flow-text">${words}</span></span>`;
@@ -5402,7 +5423,7 @@ function shareRoom(drawn) {
 }
 
 // What each box says on Statistics: a number get_turn_averages gives, what it is, and how it is written. The first a box has is the one its line draws.
-// A thing is counted whole, and one that happens less than half the time says so rather than 0; the trend beneath draws the exact number.
+// A thing is counted whole, and one that happens less than half the time says so rather than 0; the chart beneath draws the exact number.
 const some = value => value > 0 && value < .5 ? "<1" : Math.round(value).toLocaleString(), percent = value => `${value > 0 && value < .5 ? "<1" : Math.round(value)}%`, scored = value => value.toFixed(2);
 const STATISTICS = {
   prompt: [["prompts", "Prompts a Day", some], ["corrected", "Spelling Corrected", percent], ["split", "Child Prompts", some]],
@@ -5450,10 +5471,10 @@ function statisticsBox(answer, box) {
   if (box === "tinNode" && tinOff(answer)) return `<div class="flow-text">Off</div>`;
   const held = name => (answer.averages[name] || {}).average, lines = STATISTICS[box].filter(([name]) => typeof held(name) === "number");
   if (!lines.length) return `<div class="flow-text">None yet</div>` + statisticsPrompts(answer, box);
-  const [drawn, what, says] = lines[0], values = answer.averages[drawn].line, numbers = values.filter(value => value !== null);
+  // The number a box is for is drawn over time beneath it, by what it is a count of.
+  const [drawn, what, says] = lines[0], values = answer.averages[drawn].line;
   return `<table class="flow-table"><tbody>${lines.map(([name, what, says]) => `<tr><td>${what}</td><td>${escapeText(says(held(name)))}</td></tr>`).join("")}</tbody></table>` + statisticsPrompts(answer, box)
-    + (numbers.length > 1 ? trendLine(values, { look: "flow-trend", width: 100, height: 26, from: Math.min(...numbers), to: Math.max(...numbers), label: `${FLOW_BOXES[box][0]} by ${answer.by}`,
-      title: values.map((value, index) => value === null ? "" : `${statisticsDay(answer, index)}: ${what} ${says(value)}`).filter(Boolean).join("\n") }) : "");
+    + chartPrimitive({ kind: "small", name: says !== some || / a /.test(what) ? what : `${what} a Turn`, values, names: values.map((value, index) => statisticsDay(answer, index)), format: says });
 }
 // A month goes by its name and, in another year, that year, as a day does.
 const statisticsDay = (answer, index) => { const day = formatDate(answer.days.at(index) + "T12:00:00"); return answer.by === "month" ? day.replace(/ \d{1,2}(,|$)/, "$1") : day; };
@@ -5699,7 +5720,7 @@ function openGraph() {
   if (!graphRead) loadGraph();
 }
 function showGraphSearch(expanded) {
-  const press = $("graphCollapse"), title = expanded ? "Collapse the search" : "Expand the search";
+  const press = $("graphCollapse"), title = expanded ? "Collapse the filters" : "Expand the filters";
   $("opGraph").classList.toggle("collapsed", !expanded);
   press.title = title;
   press.setAttribute("aria-label", title);
@@ -5791,8 +5812,8 @@ function drawMostFrequent() {
     .sort((a, b) => (b.count || 0) - (a.count || 0) || String(a.label).localeCompare(String(b.label))).slice(0, MOST_FREQUENT);
   if (!nodes.length) { if (element.chart) element.chart.destroy(); element.chart = null; element.innerHTML = ""; element.style.height = "0"; return; }
   element.style.height = `calc(${nodes.length * 18}px * var(--magnification))`;
-  stackedBarChart(element, nodes.map(node => node.label), [{ name: "Transcripts", values: nodes.map(node => node.count || 0) }], value => Number(value).toLocaleString("en-US"),
-    { horizontal: true, legend: false, valueAxis: false, font: { family: CHART_FONT.family, size: fontPixels("fine-print") }, ink: "#d6e2ee", onPick: index => { $("graphSearch").value = nodes[index].label; loadGraph(); } });
+  chartPrimitive({ kind: "bars", into: element, categories: nodes.map(node => node.label), series: [{ name: "Transcripts", values: nodes.map(node => node.count || 0) }], format: value => Number(value).toLocaleString("en-US"),
+    horizontal: true, legend: false, axis: false, font: { family: CHART_FONT.family, size: fontPixels("fine-print") }, ink: "#d6e2ee", onPick: index => { $("graphSearch").value = nodes[index].label; loadGraph(); } });
 }
 
 // Every word a node was said by, so Delete takes a plural out with its singular rather than leaving it a node of its own.
@@ -5857,7 +5878,7 @@ function openHeaderFilter(anchor, spec, redraw) {
     document.body.appendChild(pop);
   } else {
     pop.innerHTML = spec.choices ? menuPrimitive({ choices: spec.choices, value: spec.value() || spec.choices[0] })
-      : searchField({ value: spec.value() });
+      : searchPrimitive({ value: spec.value() });
     const field = pop.querySelector(".filter-control");
     // A choice made closes the box; a search narrows as it is typed and stays open until Enter, Escape or a press elsewhere.
     field.onchange = () => { spec.apply(field.value.trim()); if (spec.choices) pop.remove(); redraw(); };
@@ -6451,7 +6472,7 @@ const FONT_ROLES = [["page-heading", "Extra Large", "a page's heading and a figu
   ["pill", "Small", "a pill"], ["pill-inside-pill", "Extra Small", "a pill inside a pill, on every page"], ["control", "Small", "a button or a field"],
   ["compact-control", "Small", "a toolbar's or a row's button"], ["key", "Extra Small", "a key in a row of keys"], ["table", "Medium", "a table"], ["code", "Medium", "code and raw text"]];
 // Interface's parts are tabs on its page, never a level of the side bar; the last tab opened is kept in this browser and opens next time.
-const INTERFACE_TABS = ["spacing", "pill", "gap", "filter", "menu", "button", "tabs", "sideBar", "photo", "font", "colour"];
+const INTERFACE_TABS = ["spacing", "pill", "gap", "filter", "menu", "button", "tabs", "sideBar", "photo", "chart", "popup", "font", "colour"];
 function keptInterfaceTab() {
   try { const kept = localStorage.getItem("eve.interfaceTab"); return INTERFACE_TABS.includes(kept) ? kept : "spacing"; } catch (error) { return "spacing"; }
 }
@@ -6503,7 +6524,7 @@ function openInterfaceTab(tab) {
   if (tab === "filter") {
     const shown = $("interfaceView");
     shown.innerHTML = section("Choose", "one of a list, what it is set to read in its control", filterPrimitive({ label: "Example", kind: "choose", choices: ["all", "one", "another"] }))
-      + section("Search", "narrows as you type, its cross clears it", filterPrimitive({ kind: "search" }))
+      + section("Search", "narrows as you type, and its cross or Escape clears it; a page's own stands on its last line", searchPrimitive({ placeholder: "Search examples" }))
       + section("Slider", "its name, a thin track and what it is set to", sliderPrimitive({ id: "primitivesSlider", label: "Example", least: 0, most: 10, step: 1, value: 5, shown: "5" }))
       + section("Switch", "on or off, and saved at the press", switchPrimitive({ id: "primitivesSwitch", label: "Example", on: true }))
       + section("Checkbox", "yes or no, and partial where a box stands for several or means either", checkboxPrimitive({ id: "primitivesCheckbox", label: "Two", checked: true }) + checkboxPrimitive({ id: "primitivesThree", label: "Three", three: true, checked: "partial" }))
@@ -6560,6 +6581,27 @@ function openInterfaceTab(tab) {
       ["With a date alone", { facts: "Taken Dec 9" }], ["Not drawn", { facts: "File from Dec 9", why: "Why there is no picture" }]];
     $("interfaceView").innerHTML = `<div class="panel"><div class="panel-title">Photo: every one the same size, pressed to see it large over the page</div><div class="photo-cards">${samples.map(([, sample]) => photoPrimitive(sample)).join("")}</div></div>`;
     $("interfaceView").querySelectorAll(".photo").forEach((photo, index) => { if (!samples[index][1].why) showPhoto(photo.querySelector("img"), samples[index][1], drawing); });
+    return;
+  }
+  if (tab === "chart") {
+    const days = ["Dec 5", "Dec 6", "Dec 7", "Dec 8", "Dec 9"], values = [3, 5, 4, 7, 6], day = Date.parse("2026-12-05T00:00:00Z"), plain = value => String(value);
+    const two = [{ name: "Anthropic", values }, { name: "Azure", values: [2, 1, 3, 2, 4] }], small = { kind: "small", name: "Examples a Day", values, names: days, format: plain };
+    const large = [["Bars", "how much, one beside the next", { kind: "bars", categories: days, series: [two[0]], legend: false, format: plain }], ["Bars, stacked", "how much, and of what", { kind: "bars", categories: days, series: two, ranked: true, format: plain }],
+      ["Bars, sideways", "where the names are long", { kind: "bars", horizontal: true, axis: false, categories: ["A Name as Long as It Likes", "Another", "A Third"], series: days.map((name, index) => ({ name, values: [values[index], 3, 1], color: DAY_BLUES[index][0], ink: DAY_BLUES[index][1] })), format: plain }],
+      ["Lines", "a number over time, or bars with a line", { kind: "lines", from: day, to: day + 4 * DAY_MILLISECONDS, whole: true, format: plain, series: [{ name: "Added", bars: true, points: values.map((y, index) => ({ x: day + index * DAY_MILLISECONDS, y })) }, { name: "Total", straight: true, points: values.map((y, index) => ({ x: day + index * DAY_MILLISECONDS, y: 8 - index })) }] }],
+      ["Parts", "each one's share of a whole", { kind: "parts", parts: [{ name: "Anthropic", value: 6 }, { name: "Azure", value: 3 }, { name: "Other", value: 1 }], format: plain }]];
+    $("interfaceView").innerHTML = `<div class="panel"><div class="panel-title">Small: for a box, the same on white and on each metal, and its bars alone for a heading's line</div><div class="chart-samples">`
+      + ["", "Tin", "Bronze", "Silver", "Gold"].map(tier => `<div class="flow-box ${tier ? `tier-line-${tier}` : ""}">${chartPrimitive(small)}</div>`).join("") + `<div class="chart-bare">${chartPrimitive({ ...small, bare: true })}</div></div></div>`
+      + large.map(([name, note]) => `<div class="panel"><div class="panel-title">${name}: ${note}</div><div class="chart activity-chart" data-sample="${name}"></div></div>`).join("");
+    large.forEach(([name, , spec]) => chartPrimitive({ ...spec, into: $("interfaceView").querySelector(`[data-sample="${name}"]`) }));
+    return;
+  }
+  if (tab === "popup") {
+    const open = (words, data) => buttonPrimitive({ words, data: { popup: data } });
+    $("interfaceView").innerHTML = section("Popup", "what is read or looked at on its own, over the page; its name, its x, and only what is inside scrolls", open("Open One", "plain") + open("With Keys and Buttons", "whole"));
+    const samples = { plain: { name: "An Example", inside: `<div class="lead">What it has to say</div>` },
+      whole: { name: "An Example", look: "wide", keys: cassettePrimitive({ data: "key", pressed: "1", keys: [["1", "One"], ["2", "Two"]] }), inside: Array.from({ length: 40 }, (none, index) => `<div class="lead">Line ${index + 1}</div>`).join(""), foot: buttonPrimitive({ words: "Example" }) } };
+    $("interfaceView").querySelectorAll("[data-popup]").forEach(button => button.onclick = () => popupPrimitive(samples[button.dataset.popup]));
     return;
   }
   if (tab === "gap") {
@@ -7281,16 +7323,11 @@ function show() {
 </script>
 <script data-file="primitives">
 // The script's last file: what every page is drawn from, and then each place filled and each press wired. The files before it only name what is here, and never call it as they load.
-// The Filter Primitive: every filter on the web, a name beside its control, choose one of a list, search or check; each narrows as it changes and
+// The Filter Primitive: every filter on the web, a name beside its control, choose one of a list or check; each narrows as it changes and
 // shows what it is set to. A choice is a value or [value, words]; the page's slots are filled from FILTERS before anything is wired.
 function filterPrimitive(spec) {
-  const id = spec.id ? ` id="${escapeText(spec.id)}"` : "";
-  const title = spec.title ? ` title="${escapeText(spec.title)}"` : "";
-  const place = spec.atRight ? " at-right" : "";
   if (spec.kind === "check") return checkboxPrimitive(spec);
-  if (spec.kind === "search")
-    return `<label class="filter${place}"${title}><span>${escapeText(spec.label || "Search")}</span>${searchField(spec)}</label>`;
-  return menuPrimitive({ ...spec, look: `filter${place}` });
+  return menuPrimitive({ ...spec, look: spec.atRight ? "filter at-right" : "filter" });
 }
 // The Menu Primitive: every menu on the web that one of a list is chosen from, its name beside it where it has one. A choice is a value or [value, words].
 const menuChoices = spec => (spec.choices || []).map(choice => { const [value, words] = Array.isArray(choice) ? choice : [choice, choice];
@@ -7303,10 +7340,11 @@ function menuPrimitive(spec) {
 // The Expand Primitive: a line of words that shows what is beneath it once pressed and hides it again, with the caret every other box has.
 // `only` names a set of which one is open at a time, and `beneath` is told under its words while it is collapsed too.
 const expandPrimitive = (words, inner, more = {}) => `<details class="expand-part${more.className ? " " + more.className : ""}"${more.only ? ` name="${escapeText(more.only)}"` : ""}${more.id ? ` data-expands="${escapeText(more.id)}"` : ""}${more.open ? " open" : ""}><summary title="Press to expand or collapse">${drawnIcon("expand")}${more.only ? `<span>${escapeText(words)}</span>` : escapeText(words)}${more.beneath || ""}</summary>${inner}</details>`;
-// The box of every search, on a bar or in a heading's popover. It narrows by its change event alone, sent once typing pauses, so whoever wires
-// its onchange narrows as the person types; the browser's own change on Enter or on leaving the box is let through only when it says something new.
+// The Search Primitive: every search on the web, in a page's last line or in a heading's list, with a magnifying glass and quiet words that say what it searches.
+// It narrows by its change event alone, sent once typing pauses, so whoever wires its onchange narrows as the person types; the browser's own change on Enter or on
+// leaving the box is let through only when it says something new. Its cross and Escape both clear it.
 const SEARCH_PAUSE_MILLISECONDS = 350;
-const searchField = spec => `<span class="search-field"><input${spec.id ? ` id="${escapeText(spec.id)}"` : ""} class="filter-control" type="text" placeholder="${escapeText(spec.placeholder || "Type to narrow")}" value="${escapeText(spec.value || "")}"><button type="button" class="search-clear" title="Clear">×</button></span>`;
+const searchPrimitive = spec => `<span class="search-field"${spec.title ? ` title="${escapeText(spec.title)}"` : ""}>${drawnIcon("search")}<input${spec.id ? ` id="${escapeText(spec.id)}"` : ""} class="filter-control" type="text" role="searchbox" aria-label="${escapeText(spec.placeholder || "Search")}" placeholder="${escapeText(spec.placeholder || "Search")}" value="${escapeText(spec.value || "")}"><button type="button" class="search-clear" title="Clear">×</button></span>`;
 const searchBoxOf = event => event.target.matches && event.target.matches(".search-field input") ? event.target : null;
 document.addEventListener("input", event => {
   const box = searchBoxOf(event);
@@ -7324,8 +7362,15 @@ document.addEventListener("change", event => {
 document.addEventListener("click", event => {
   if (!event.target.matches || !event.target.matches(".search-clear")) return;
   const box = event.target.previousElementSibling;
-  box.value = ""; box.dispatchEvent(new Event("change", { bubbles: true })); box.focus();
+  clearSearch(box); box.focus();
 });
+const clearSearch = box => { box.value = ""; box.dispatchEvent(new Event("change", { bubbles: true })); };
+// Escape in a box that holds something clears it and does nothing more; in an empty one it goes on to whatever it closes.
+document.addEventListener("keydown", event => {
+  const box = searchBoxOf(event);
+  if (!box || event.key !== "Escape" || !box.value) return;
+  event.preventDefault(); event.stopImmediatePropagation(); clearSearch(box);
+}, true);
 
 // The Slider Primitive: every slider on the web, its name, its track and, where one is given, what it is set to in words.
 function sliderPrimitive(spec) {
@@ -7435,6 +7480,8 @@ const BUTTON_ICONS = {
   globe: "M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0ZM5.78 8.75a9.64 9.64 0 0 0 1.363 4.177c.255.426.542.832.857 1.215.245-.296.551-.705.857-1.215A9.64 9.64 0 0 0 10.22 8.75Zm4.44-1.5a9.64 9.64 0 0 0-1.363-4.177c-.307-.51-.612-.919-.857-1.215a9.927 9.927 0 0 0-.857 1.215A9.64 9.64 0 0 0 5.78 7.25Zm-5.944 1.5H1.543a6.507 6.507 0 0 0 4.666 5.5c-.123-.181-.24-.365-.352-.552-.715-1.192-1.437-2.874-1.581-4.948Zm-2.733-1.5h2.733c.144-2.074.866-3.756 1.58-4.948.12-.197.237-.381.353-.552a6.507 6.507 0 0 0-4.666 5.5Zm10.181 1.5c-.144 2.074-.866 3.756-1.58 4.948-.12.197-.237.381-.353.552a6.507 6.507 0 0 0 4.666-5.5Zm2.733-1.5a6.507 6.507 0 0 0-4.666-5.5c.123.181.24.365.353.552.714 1.192 1.436 2.874 1.58 4.948Z",
   gear: "M8 0a8.2 8.2 0 0 1 .701.031C9.444.095 9.99.645 10.16 1.29l.288 1.107c.018.066.079.158.212.224.231.114.454.243.668.386.123.082.233.09.299.071l1.103-.303c.644-.176 1.392.021 1.82.63.27.385.506.792.704 1.218.315.675.111 1.422-.364 1.891l-.814.806c-.049.048-.098.147-.088.294.016.257.016.515 0 .772-.01.147.038.246.088.294l.814.806c.475.469.679 1.216.364 1.891a7.977 7.977 0 0 1-.704 1.217c-.428.61-1.176.807-1.82.63l-1.102-.302c-.067-.019-.177-.011-.3.071a5.909 5.909 0 0 1-.668.386c-.133.066-.194.158-.211.224l-.29 1.106c-.168.646-.715 1.196-1.458 1.26a8.006 8.006 0 0 1-1.402 0c-.743-.064-1.289-.614-1.458-1.26l-.289-1.106c-.018-.066-.079-.158-.212-.224a5.738 5.738 0 0 1-.668-.386c-.123-.082-.233-.09-.299-.071l-1.103.303c-.644.176-1.392-.021-1.82-.63a8.12 8.12 0 0 1-.704-1.218c-.315-.675-.111-1.422.363-1.891l.815-.806c.05-.048.098-.147.088-.294a6.214 6.214 0 0 1 0-.772c.01-.147-.038-.246-.088-.294l-.815-.806C.635 6.045.431 5.298.746 4.623a7.92 7.92 0 0 1 .704-1.217c.428-.61 1.176-.807 1.82-.63l1.102.302c.067.019.177.011.3-.071.214-.143.437-.272.668-.386.133-.066.194-.158.211-.224l.29-1.106C6.009.645 6.556.095 7.299.03 7.53.01 7.764 0 8 0Zm-.571 1.525c-.036.003-.108.036-.137.146l-.289 1.105c-.147.561-.549.967-.998 1.189-.173.086-.34.183-.5.29-.417.278-.97.423-1.529.27l-1.103-.303c-.109-.03-.175.016-.195.045-.22.312-.412.644-.573.99-.014.031-.021.11.059.19l.815.806c.411.406.562.957.53 1.456a4.709 4.709 0 0 0 0 .582c.032.499-.119 1.05-.53 1.456l-.815.806c-.081.08-.073.159-.059.19.162.346.353.677.573.989.02.03.085.076.195.046l1.102-.303c.56-.153 1.113-.008 1.53.27.161.107.328.204.501.29.447.222.85.629.997 1.189l.289 1.105c.029.109.101.143.137.146a6.6 6.6 0 0 0 1.142 0c.036-.003.108-.036.137-.146l.289-1.105c.147-.561.549-.967.998-1.189.173-.086.34-.183.5-.29.417-.278.97-.423 1.529-.27l1.103.303c.109.029.175-.016.195-.045.22-.313.411-.644.573-.99.014-.031.021-.11-.059-.19l-.815-.806c-.411-.406-.562-.957-.53-1.456a4.709 4.709 0 0 0 0-.582c-.032-.499.119-1.05.53-1.456l.815-.806c.081-.08.073-.159.059-.19a6.464 6.464 0 0 0-.573-.989c-.02-.03-.085-.076-.195-.046l-1.102.303c-.56.153-1.113.008-1.53-.27a4.44 4.44 0 0 0-.501-.29c-.447-.222-.85-.629-.997-1.189l-.289-1.105c-.029-.11-.101-.143-.137-.146a6.6 6.6 0 0 0-1.142 0ZM11 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM9.5 8a1.5 1.5 0 1 0-3.001.001A1.5 1.5 0 0 0 9.5 8Z",
   rows: "M16 10.75v2.5A1.75 1.75 0 0 1 14.25 15H1.75A1.75 1.75 0 0 1 0 13.25v-2.5C0 9.784.784 9 1.75 9h12.5c.966 0 1.75.784 1.75 1.75Zm0-8v2.5A1.75 1.75 0 0 1 14.25 7H1.75A1.75 1.75 0 0 1 0 5.25v-2.5C0 1.784.784 1 1.75 1h12.5c.966 0 1.75.784 1.75 1.75Zm-1.75-.25H1.75a.25.25 0 0 0-.25.25v2.5c0 .138.112.25.25.25h12.5a.25.25 0 0 0 .25-.25v-2.5a.25.25 0 0 0-.25-.25Zm0 8H1.75a.25.25 0 0 0-.25.25v2.5c0 .138.112.25.25.25h12.5a.25.25 0 0 0 .25-.25v-2.5a.25.25 0 0 0-.25-.25Z",
+  bars: "M1.75 0a.75.75 0 0 1 .75.75V2h7.75c.966 0 1.75.784 1.75 1.75v1.5q-.001.127-.02.25h1.27c.966 0 1.75.784 1.75 1.75v1.5a1.75 1.75 0 0 1-1.75 1.75H8.98q.019.123.02.25v1.5A1.75 1.75 0 0 1 7.25 14H2.5v1.25a.75.75 0 0 1-1.5 0V.75A.75.75 0 0 1 1.75 0m.75 12.5h4.75a.25.25 0 0 0 .25-.25v-1.5a.25.25 0 0 0-.25-.25H2.5zm0-3.5h10.75a.25.25 0 0 0 .25-.25v-1.5a.25.25 0 0 0-.25-.25H2.5zm0-3.5h7.75a.25.25 0 0 0 .25-.25v-1.5a.25.25 0 0 0-.25-.25H2.5z",
+  cards: "M10.5 3a.75.75 0 0 1 .75.75v1h1a.75.75 0 0 1 0 1.5h-1v1a.75.75 0 0 1-1.5 0v-1h-1a.75.75 0 0 1 0-1.5h1v-1A.75.75 0 0 1 10.5 3Z M6.75 0h7.5C15.216 0 16 .784 16 1.75v7.5A1.75 1.75 0 0 1 14.25 11h-7.5A1.75 1.75 0 0 1 5 9.25v-7.5C5 .784 5.784 0 6.75 0ZM6.5 1.75v7.5c0 .138.112.25.25.25h7.5a.25.25 0 0 0 .25-.25v-7.5a.25.25 0 0 0-.25-.25h-7.5a.25.25 0 0 0-.25.25Z M1.75 5A1.75 1.75 0 0 0 0 6.75v7.5C0 15.216.784 16 1.75 16h7.5A1.75 1.75 0 0 0 11 14.25v-1.5a.75.75 0 0 0-1.5 0v1.5a.25.25 0 0 1-.25.25h-7.5a.25.25 0 0 1-.25-.25v-7.5a.25.25 0 0 1 .25-.25h1.5a.75.75 0 0 0 0-1.5h-1.5Z",
   sideBar: "M6.823 7.823a.25.25 0 0 1 0 .354l-2.396 2.396A.25.25 0 0 1 4 10.396V5.604a.25.25 0 0 1 .427-.177ZM1.75 0h12.5C15.216 0 16 .784 16 1.75v12.5A1.75 1.75 0 0 1 14.25 16H1.75A1.75 1.75 0 0 1 0 14.25V1.75C0 .784.784 0 1.75 0ZM1.5 1.75v12.5c0 .138.112.25.25.25H9.5v-13H1.75a.25.25 0 0 0-.25.25ZM11 14.5h3.25a.25.25 0 0 0 .25-.25V1.75a.25.25 0 0 0-.25-.25H11Z",
   tabs: "M0 2.75C0 1.784.784 1 1.75 1h12.5c.966 0 1.75.784 1.75 1.75v10.5A1.75 1.75 0 0 1 14.25 15H1.75A1.75 1.75 0 0 1 0 13.25ZM14.5 6h-13v7.25c0 .138.112.25.25.25h12.5a.25.25 0 0 0 .25-.25Zm-6-3.5v2h6V2.75a.25.25 0 0 0-.25-.25ZM5 2.5v2h2v-2Zm-3.25 0a.25.25 0 0 0-.25.25V4.5h2v-2Z",
   up: "M3.47 7.78a.75.75 0 0 1 0-1.06l4.25-4.25a.75.75 0 0 1 1.06 0l4.25 4.25a.751.751 0 0 1-.018 1.042.751.751 0 0 1-1.042.018L9 4.81v7.44a.75.75 0 0 1-1.5 0V4.81L4.53 7.78a.75.75 0 0 1-1.06 0Z",
@@ -7499,11 +7546,11 @@ const BUTTONS = {
   questionSetsNew: { words: "New version", icon: "E8B1", title: "Deal the questions into ten new sets with a fresh shuffle, saved as the next version; earlier versions and the evaluations drawn from them stay as they are" },
   evaluationsNew: { words: "＋ New", title: "Write a new evaluation, starting from the one chosen or from a Smoke Test" },
   graphGo: { words: "Go", tall: true },
-  graphCollapse: { drawn: "aside", title: "Collapse the search", expanded: true, controls: "graphSideContent" },
+  graphCollapse: { drawn: "aside", title: "Collapse the filters", expanded: true, controls: "graphSideContent" },
   photosMore: { words: "More", hidden: true, title: "Show the next pictures from Hearth" },
   photoChoose: { words: "Choose File", title: "Choose the photo to add" },
   photoAdd: { words: "＋ Add", main: true },
-  popupClose: { words: "✕", title: "Close" },
+  popupClose: { drawn: "cancel", title: "Close" },
   storageAddPhoto: { words: "＋ Photo", title: "Add a photo to memory" },
   hearthSwitch: { main: true, tall: true, disabled: true },
   queueAdd: { words: "Add", icon: "E710" },
@@ -7535,7 +7582,7 @@ const TABS = {
   documentsTabs: [["directories", "Directories", "folder"], ["rules", "Rules", "law"]],
   activityTabs: [["runs", "Activity", "pulse"], ["prompts", "Prompts", "speech"]],
   documentationTabs: [],
-  interfaceTabs: [["spacing", "Spacing", "arrows"], ["pill", "Pill", "tag"], ["gap", "Gap", "columns"], ["filter", "Filter", "filter"], ["menu", "Menu", "expand"], ["button", "Button", "press"], ["tabs", "Tabs", "tabs"], ["sideBar", "Side Bar", "sideBar"], ["photo", "Photo", "picture"], ["font", "Fonts", "letters"], ["colour", "Colours", "brush"]],
+  interfaceTabs: [["spacing", "Spacing", "arrows"], ["pill", "Pill", "tag"], ["gap", "Gap", "columns"], ["filter", "Filter", "filter"], ["menu", "Menu", "expand"], ["button", "Button", "press"], ["tabs", "Tabs", "tabs"], ["sideBar", "Side Bar", "sideBar"], ["photo", "Photo", "picture"], ["chart", "Chart", "bars"], ["popup", "Popup", "cards"], ["font", "Fonts", "letters"], ["colour", "Colours", "brush"]],
   diagramTabs: [],
   costTabs: [["spend", "Spend", "card"], ["prices", "Prices", "tag"], ["storage", "Storage", "database"]]
 };
@@ -7570,18 +7617,21 @@ const FILTERS = {
   dashboardColumns: { label: "Columns", kind: "choose", choices: [["", "Auto"], "2", "3", "4", "5", "6"], title: "How many columns the widgets fall into; Auto goes by the page's width, and each count keeps its own layout" },
   queueSort: { label: "Sort", kind: "choose", choices: [["", "Position"], ["priority", "Priority"], ["due", "Due Date"], ["changed", "Last Changed"]] },
   queueTimeFilter: { label: "Time", kind: "choose", choices: [["", "all"], ["1", "today"], ["7", "last 7 days"], ["30", "last 30 days"]] },
-  queueSearch: { kind: "search", title: "Every item holding what you typed, in its title, its description, its comment, where it stands, its subject or its id" },
   queueApprovedFilter: { label: "Approved", kind: "check", three: true, checked: "partial", titles: { yes: "Only what is approved", no: "Only what is not approved", partial: "Approved or not" } },
   lexiconChoice: { label: "Lexicon", kind: "choose" },
-  wordsSearch: { kind: "search", atRight: true, title: "Every word holding what you typed, in the lexicons chosen" },
   questionsFlavor: { label: "Flavor", kind: "choose" },
-  questionsSearch: { kind: "search" },
-  rawSearch: { kind: "search", placeholder: "Words, \"words together\" or a day", title: "Finds every transcript that holds all the words typed, in any order, a few words in quotation marks as they stand, and a day such as December 22" },
-  documentationSearch: { kind: "search", atRight: true, title: "What this page says that holds what you typed" },
-  graphSearch: { kind: "search", placeholder: "A word, or +word exactly", title: "A word finds every name that holds it. A + before it, such as +work, finds that word alone." },
-  photosSearch: { kind: "search", atRight: true, title: "Who, where or what is going on, in plain words" },
   range: { label: "Range", kind: "choose", value: "MonthToDate", choices: [["MonthToDate", "Month-to-Date (MTD)"], ["Last30Days", "Last 30 Days"], ["Last7Days", "Last 7 Days"], ["Last2Days", "Last 2 Days"]] }
 };
+const SEARCHES = {
+  queueSearch: { placeholder: "Search your queue", title: "Every item holding what you typed, in its title, its description, its comment, where it stands, its subject or its id" },
+  wordsSearch: { placeholder: "Search words", title: "Every word holding what you typed, in the lexicons chosen" },
+  questionsSearch: { placeholder: "Search questions" },
+  rawSearch: { placeholder: "Search words, \"words together\" or a day", title: "Finds every transcript that holds all the words typed, in any order, a few words in quotation marks as they stand, and a day such as December 22" },
+  documentationSearch: { placeholder: "Search this page", title: "What this page says that holds what you typed" },
+  graphSearch: { placeholder: "Search a word, or +word exactly", title: "A word finds every name that holds it. A + before it, such as +work, finds that word alone." },
+  photosSearch: { placeholder: "Search who, where or what is going on", title: "Who, where or what is going on, in plain words" }
+};
+document.querySelectorAll("[data-search]").forEach(slot => { slot.outerHTML = searchPrimitive({ id: slot.dataset.search, ...SEARCHES[slot.dataset.search] }); });
 const CHECKBOXES = {
   questionsUncontested: { label: "Uncontested", checked: true, atRight: true, title: "Show the questions in play" },
   questionsContested: { label: "Contested", checked: true, title: "Show the contested questions" }
@@ -7644,7 +7694,7 @@ $("popupClose").onclick = () => $("popup").close();
 // A press on the dim page around what is shown is outside it; a drag that began inside, such as the circle's slider, is not.
 $("popup").addEventListener("pointerdown", event => { if (event.target === $("popup")) $("popup").close(); });
 // It says it closed a moment after it did, so one opened again by then keeps what it was given.
-$("popup").addEventListener("close", () => { if (!$("popup").open) $("popupInside").innerHTML = ""; });
+$("popup").addEventListener("close", () => { if (!$("popup").open) ["popupKeys", "popupInside", "popupFoot"].forEach(part => { $(part).innerHTML = ""; }); });
 $("logsCopy").onclick = () => copyLogs(false);
 $("diagramRefresh").onclick = () => loadDiagram();
 $("rulesRefresh").onclick = () => loadRules();

@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2027-01-02 · Build 1.2027.102.900 · Memory: One Word, One Family
+### 2027-01-02 · Build 1.2027.102.923 · Memory: One Word, One Family
 
 Queue item q-78cc81ea0f. Test, tester and testing are one thing on the graph, under test, and a new one joins the day it is said.
 Two have to agree before a form joins its word, and no model is asked: WordNet says one is derived from the other, and the two words' own vectors are 0.8 close or more. Over the 257 pairs of words on the person's graph that WordNet calls a family, its word alone would have joined box and boxer, tie and tier, and date and dating; with the vectors what is left is test, order, load, measure, scale, edit, list, roast, notice, place and relation, each with its forms.
@@ -13,6 +13,23 @@ Left: which form each one is, in words, such as the doing of it; one taken apart
 Diagram check: no box is added, moved or renamed; Gold Node's box names its two prompts, and this asks neither.
 Tests: 21 cases more: a form joined, said again, its plural, the word said after its form, a family not close, somebody of that name on either side, a word that is two things, a form with a node of its own or that something else goes by, and two steps; five by hand over what is kept; and five of the list itself.
 Substrate: Azure and Data Explorer unchanged; code about 120 lines more; one embedded list of 347 KB; BACKLOG one line less.
+
+### 2027-01-02 · Build 1.2027.102.855 · Interface: Charts, Popups, Search
+
+Queue items q-7c50bb2a21, q-790d951ea8, q-aa143aca6b points 1 and 2, the first half of q-8d8a530d2a and q-8429194359, one change since all are a Primitive and what is drawn by it.
+chartPrimitive is the one way to draw numbers: bars, lines, parts of a whole, or small, for a box. Its colors, type, rules, legend and rollover are set once, no page calls Chart.js for itself, and a test fails when one does.
+Statistics' stray lines are small charts: what it counts as its heading, bars from zero between two faint lines, the highest number at the upper left, the first and last day beneath, the newest in full color, each day's number on rollover, 48 pixels high. An evaluation's scores are the same bars without the words. Fewer than three numbers draw nothing.
+Averages begin with the first full month, one with ten days that hold a number. A handful of stray turns from July to November had drawn his numbers by month and pulled Prompts a Day down; by day it is until there are three full months.
+Spend by Job lies on its side: a row a job with its whole name, the dearest on top, stacked by day in one blue from light to dark, its total at its end, as many rows as the widget holds and then Other, which names the rest on rollover. The legend is the five days and the heading has their total.
+popupPrimitive is the one thing that opens over the page: its name and its x inside the box, keys beside the name, buttons at the foot, and only what is between them scrolls. Photos, what an i opens, Read It Whole and the Packed Prompt are on it. A photo's x stands on its own white edge.
+Primitives has a tab for each, Chart and Popup.
+searchPrimitive is every search: a magnifying glass, quiet words that say what it searches, and a cross or Escape that clears it. A page's own is in one place, its last line, right above the footer, with its count, its page controls and its Refresh: the queue, Words, Questions, Raw, Documentation, Photos and the Graph, which keeps Hops, Go and what it found beside it, and whose side panel now opens with its filters. On a phone it has a line of its own. A heading's search stays in its heading.
+Found and mended: the Words table stopped at 420 pixels however tall the window, since it took the look of the boxes that hold a prompt's words.
+Left: the Graph still searches on Enter or Go and not as you type, since each search reads the graph again; the small menus that hang from a button, q-8d8a530d2a's second half; and a closeness over 1 from before recall went by cosine alone, q-aa143aca6b point 3.
+Diagram check: no box is added, moved or renamed.
+Tests: 5,646 cases before, 5,654 after: what a small chart's bars stand on, each job's row and the rest as one, a stray turn in each month before the first full one, and that no page draws a chart or opens a popup for itself. Statistics' charts are read by the browser's walk, bar by bar. A page's search is held to its last line, and Escape is pressed in the Graph's. Drawn with made-up numbers at a desk's width in Dark and Light, and the seven searches at a phone's too.
+Substrate: Azure and Data Explorer unchanged; code 53 lines more; tests 50 lines and 8 cases more.
+
 ### 2027-01-02 · Build 1.2027.102.839 · Graph: Silver Edge
 
 Queue item q-cfb76a0a1c, alone since it changes what eve remembers. Built and switched off: Judge Edges under Prompts is its switch, and nothing is made or drawn another way until it is on and Bronze Node with it.
