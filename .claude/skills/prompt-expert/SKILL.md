@@ -67,5 +67,6 @@ All of them Anthropic's own, read on December 24, 2026.
 1. Prompts new or changed since the last run come first, then the sweep, most calls a day first: chunking, Re-Chunk, Distill Chunks, summaries, the queue manager, the judges, each tool's description, then the scheduled tasks' and managers' words.
 2. For each, P1 to P3 before a word is read closely; then P4 to P17 with the prompt and three real calls open side by side.
 3. Pass, or turn back with the rules broken, the better words, and the test that would prove them.
+   A pass is of those very words against one version. Whoever saves them sends it with them to set_prompt, as reviewedBy, verdict, tried, turns and readVersion, and it is kept with the version. Nobody sends a pass you did not give.
 4. Write on your own queue item: what was read out of how many, what was passed, what was turned back, and what the day's changes saved in cents or gained in score. A thing not measured is said to be not measured.
 5. Quote a prompt freely; never quote what a person said in a file, a commit or a pull request.

@@ -303,6 +303,22 @@ public static class TestInstanceUse
         => (OutputOf(settled.Body) as JsonObject)?["message"]?.ToString().Contains("already says this", StringComparison.Ordinal) == true ? (Outcome.Answered, "the person's yes was found, and only then was it let past the press")
             : (Outcome.Failed, $"{settled.Status}, the person's yes to a wording was not found: {OneLine(settled.Body)}");
 
+    // New words with no review are refused and leave no ask behind, and the prompt's own, sent with one, get as far as having nothing to save.
+    public static Call SaveUnreviewed(string words)
+        => new(PromptTable.SetFunctionName, new JsonObject { [PromptTable.NameField] = SettledPrompt, [PromptTable.WordsField] = words + "\nSay it kindly." }, SignedInFrom(OwnerPress.FromChat));
+
+    public static Call SaveReviewed(string words, string readBody) => new(PromptTable.SetFunctionName, new JsonObject
+    {
+        [PromptTable.NameField] = SettledPrompt, [PromptTable.WordsField] = words, [PromptReview.ReviewedByField] = PromptReview.Reviewer, [PromptReview.VerdictField] = PromptReview.Passed,
+        [PromptReview.TriedField] = "The same words, on a test copy", [PromptReview.TurnsField] = 1,
+        [PromptTable.ReadVersionField] = ((OutputOf(readBody) as JsonObject)?["prompts"] as JsonArray)?.FirstOrDefault()?["saved"]?["version"]?.DeepClone(),
+    }, SignedInFrom(OwnerPress.FromChat));
+
+    public static (Outcome Outcome, string Detail) JudgeReviewed((int Status, string Body) unreviewed, (int Status, string Body) reviewed)
+        => (OutputOf(unreviewed.Body) as JsonObject)?["message"]?.ToString() != PromptReview.NoReview ? (Outcome.Failed, $"{unreviewed.Status}, new words with no review were not refused: {OneLine(unreviewed.Body)}")
+            : (OutputOf(reviewed.Body) as JsonObject)?["message"]?.ToString().Contains("already says this", StringComparison.Ordinal) != true ? (Outcome.Failed, $"{reviewed.Status}, words pe passed were not let past the press: {OneLine(reviewed.Body)}")
+            : (Outcome.Answered, "new words with no review were refused, and words pe passed were let past the press");
+
     private static JsonNode? OutputOf(string body)
     {
         try { return JsonNode.Parse(body)?["output"]; }

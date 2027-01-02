@@ -97,6 +97,22 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                 type: 'string'
                 description: 'From a chat, with words: the person\'s own yes to these very words, copied exactly from what they said right after your answer showed them. Never a yes to something else, and left out when there is none.'
               }
+              reviewedBy: {
+                type: 'string'
+                description: 'From a chat, with words: who read these very words before they are saved, pe, the Prompt Expert. Never whoever wrote them, and left out when she has not read them.'
+              }
+              verdict: {
+                type: 'string'
+                description: 'What pe said of these very words: Passed, or Turned Back, which saves nothing.'
+              }
+              tried: {
+                type: 'string'
+                description: 'What these words were tried on and how it went, in at most 300 characters, such as Right on 11 of 12, one owner guessed. Kept with the version.'
+              }
+              turns: {
+                type: 'integer'
+                description: 'On how many turns they were tried, one at least.'
+              }
               tier: {
                 type: 'string'
                 description: 'Only to add a prompt eve does not have: the tier it works for, Bronze Chunk, Silver Chunk or Gold Chunk.'
