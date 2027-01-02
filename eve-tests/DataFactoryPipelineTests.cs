@@ -1506,10 +1506,34 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Equal(nodeRows > 0, answer["written"]!.GetValue<bool>());
     }
 
+    // A Gold node that took in other words keeps its own with no model asked, and no Silver is changed; one that is a word and its plural stays whole, and a try writes nothing.
+    [Theory]
+    [InlineData("rake", "spade,rakes", false, "rake: rake,rakes: s0,s2: s0,s2", "spade", 0, "a try")]
+    [InlineData("rake", "spade,rakes", true, "rake: rake,rakes: s0,s2: s0,s2", "spade", 1, "another word leaves and the plural stays")]
+    [InlineData("rake", "rakes", true, "", "", 0, "a word and its plural are one thing")]
+    public async Task AGoldNodeOfSeveralWordsKeepsItsOwn(string named, string others, bool write, string gold, string left, int written, string equivalenceClass)
+    {
+        string[] words = [named, .. others.Split(',')];
+        var stands = (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(GoldOf("g1", named, "object", [.. words.Select((_, at) => $"s{at}")]))!;
+        stands["Names"] = new System.Text.Json.Nodes.JsonArray(words.Select(word => (System.Text.Json.Nodes.JsonNode)word!).ToArray());
+        var rows = NodeRows(silver: string.Join("\n", words.Select((word, at) => SilverOf($"s{at}", word, "object"))), gold: stands.ToJsonString());
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+        // No Silver has a Gold node's id.
+        var tools = NodeMaker((csl, token) => csl.StartsWith("SilverNodes", StringComparison.Ordinal) && csl.Contains("\"g1\"", StringComparison.Ordinal) ? Task.FromResult<IReadOnlyList<KustoRow>>([]) : rows(csl, token),
+            (_, _) => throw new InvalidOperationException("no model is asked"), sent);
+
+        var answer = await tools.MakeSilverNodesAsync(NodesAsked(NodeMaking.NodesField, ["g1"], write), CancellationToken.None);
+
+        static string Listed(System.Text.Json.Nodes.JsonNode row, string field) => string.Join(",", row[field]!.AsArray());
+        string kept = string.Join("|", answer!["gold"]!.AsArray().Select(row => $"{row!["words"]}: {Listed(row, "names")}: {Listed(row, "silverNodeIds")}: {Listed(row, "transcriptIds")}"));
+        Assert.True((gold, left) == (kept, string.Join(",", answer["nodes"]!.AsArray().Select(row => row!["words"]))), $"{equivalenceClass}: {kept}; {answer["message"]}");
+        Assert.Equal((written, gold.Length == 0 ? 1 : 0), (sent.Count(row => row[SendEvent.RecordKindField]!.GetValue<string>() is SendEvent.GoldNodeKind or SendEvent.SilverNodeKind), answer["whole"]!.AsArray().Count));
+    }
+
     // A node that isn't the person's, or nodes and turns at once, is refused by name and nothing is written.
     [Theory]
-    [InlineData("s9", false, "No current Silver node of yours has the id s9")] // one that isn't there
-    [InlineData("s1", true, "Name either turns or from 1 to 10 Silver nodes")] // both at once
+    [InlineData("s9", false, "No current Silver or Gold node of yours has the id s9")] // one that isn't there
+    [InlineData("s1", true, "Name either turns or from 1 to 10 Silver or Gold nodes")] // both at once
     public async Task ANodeIsTakenApartOnlyWhenItIsNamedAlone(string id, bool withTurns, string message)
     {
         var body = NodesAsked(NodeMaking.NodesField, [id], write: true);

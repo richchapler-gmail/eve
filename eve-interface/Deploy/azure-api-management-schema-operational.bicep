@@ -376,7 +376,7 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                 items: {
                   type: 'string'
                 }
-                description: 'In place of turns, kept Silver nodes to take apart by word, by id, at most ten.'
+                description: 'In place of turns, kept Silver nodes to take apart by word, by id, at most ten; or kept Gold nodes, each left with its own word alone, and every other name leaves it, a right one too, so read what it returns before write.'
               }
               write: {
                 type: 'boolean'

@@ -508,6 +508,21 @@ public static class NodeMaking
         return new Apart(parts.Values.SelectMany(each => each).ToList(), mended, nodes.Where(node => !parts.ContainsKey(node.SilverNodeId)).Select(node => node.SilverNodeId).ToList());
     }
 
+    // A Gold node with only the Silver that says the word it is named for, and the Silver that leaves it, which stands in no Gold and so is read as any new node is. Nothing leaves one that is a single word.
+    public static (NodeTiers.GoldNode Gold, IReadOnlyList<NodeTiers.SilverNode> Left) TakeGoldApart(NodeTiers.GoldNode gold, IReadOnlyList<NodeTiers.SilverNode> behind, DateTime made)
+    {
+        var own = behind.Where(node => gold.SilverNodeIds.Contains(node.SilverNodeId, StringComparer.Ordinal)).ToLookup(node => node.Forms.Append(node.Words).Any(form => PluralForms.Same(form, gold.Words)));
+        if (!own[true].Any() || !own[false].Any())
+            return (gold, []);
+        IReadOnlyList<string> Kept(IReadOnlyList<string> held, Func<NodeTiers.SilverNode, IReadOnlyList<string>> of)
+            => Both(held.Except(own[false].SelectMany(of), StringComparer.Ordinal), own[true].SelectMany(of));
+        return (gold with
+        {
+            Names = Kept(gold.Names, node => node.Forms), SilverNodeIds = Kept(gold.SilverNodeIds, node => [node.SilverNodeId]), BronzeNodeIds = Kept(gold.BronzeNodeIds, node => node.BronzeNodeIds),
+            ChunkIds = Kept(gold.ChunkIds, node => node.ChunkIds), TranscriptIds = Kept(gold.TranscriptIds, node => node.TranscriptIds), Made = made,
+        }, own[false].ToList());
+    }
+
     // Each group as a Gold node, every Silver node in exactly one; one with no other name for it is a Gold node of its own.
     public static IReadOnlyList<NodeTiers.GoldNode> MakeGold(string userId, IReadOnlyList<Group> groups, IReadOnlyList<NodeTiers.SilverNode> nodes, IReadOnlyList<NodeTiers.GoldNode> known, string model, DateTime made)
         => groups.Select(group =>
