@@ -389,7 +389,7 @@ public static class TestInstanceUse
     public static Call Joke() => new("send_event", new JsonObject
     {
         ["UserId"] = UserId, ["Channel"] = CostChannels.Automated, ["confidence"] = 100, ["UserDisplayName"] = PersonsName,
-        ["prompt"] = "My parrot Biscuit turned nine today. On the way to his party I slipped on the dock and sat down in a bucket of herring, and we laughed about it all evening. I'm going to paint his perch blue in March, because he chewed the old paint off, and I put that on my list.",
+        ["prompt"] = "My parrot Biscuit turned nine today and wore a paper crown. On the way to his party I slipped on the dock and sat down in a bucket of herring, and we laughed about it all evening. I'm going to paint his perch blue in March, because he chewed the old paint off, and I put that on my list.",
         ["response"] = "Happy birthday to Biscuit, who now runs the whole harbor and has started charging the gulls rent.",
     });
 
