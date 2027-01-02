@@ -704,8 +704,14 @@ public static class TestInstanceUse
     // What the copy's own turns have had turned down, by how: said and not judged, since a real model decides it.
     public static string TurnedDownHereQuery { get; } = $"{EveTables.SilverQuarantine} | where UserId == {KustoText.Quote(UserId)} and {TurnedDownLines.BySilver} | summarize Lines = count() by How = tostring(split(Reason, ':')[0]) | order by How asc";
 
-    public static (Outcome Outcome, string Detail) JudgeTurnedDown(IReadOnlyList<string> lines, IReadOnlyList<KustoRow> here)
+    // What the page lists as turned down by hand, over those same rows: one let back since is not on it, nor one silver turned down.
+    public static string PretendButterfliesQuery { get; } = PretendTurnedDown("neither") + MemoryThumbs.ListQuery("u1");
+
+    public static (Outcome Outcome, string Detail) JudgeTurnedDown(IReadOnlyList<string> lines, IReadOnlyList<KustoRow> here, IReadOnlyList<KustoRow> butterflies)
     {
+        string listed = string.Join(" / ", MemoryThumbs.Presses(butterflies).Select(press => $"{press.Why}>{string.Join("+", press.Memories.Select(each => $"{each.Tier} {each.Chunk}"))}"));
+        if (listed != $"nonsense>{ChunkTiers.Silver} silver by hand: a boat+{ChunkTiers.Bronze} by hand: a boat and a coin")
+            return (Outcome.Failed, $"the list of what was turned down by hand is wrong: {listed}");
         const string rest = "by hand and back+chunked again+dropped+let back+refused+stands", dropped = "by hand and back+chunked again+let back+refused+stands", refused = "by hand and back+chunked again+dropped+let back+stands";
         // An answer is none of the person's words, so the graph leads to none of it and recall over every memory holds it, and the Silver he let stand, which no node leads to.
         static string Later(string lines) => string.Join("+", lines.Split('+').Append("hours later").Append("silver stands").Order(StringComparer.Ordinal));

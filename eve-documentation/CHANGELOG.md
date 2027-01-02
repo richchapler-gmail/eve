@@ -2,6 +2,18 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2027-01-02 · Build 1.2027.102.443 · Memory: Butterflies
+
+Queue item q-980d255039. Conversations has a tab called Butterflies: every memory the person has turned down, a press to a row, the newest first, with when, why, what went down with it, and an Undo that lets them all back. Its heading searches the words and the why, and its i says what a butterfly is.
+The pages know now what is down already. Prompt-Response and Chunk Creation ask once when first opened, so a memory turned down yesterday, or on another screen, stands struck out with its undo, where a reload used to show it with its thumb up. Where that can't be read, the line beneath says so.
+Both read a new tool, list_memory_thumbs, an admin's alone and each person's own, over the one reading of the thumbs recall goes by.
+A Bronze line is told by its key and not its words alone, so the same words said again in a later turn aren't shown as down. What was pressed or let back on a page stands there over a read that hasn't heard of it yet.
+Undo goes quiet while it is putting one back, so pressed twice it asks once. Found on the way: a why typed while an undo was under way would have put the thumb down again; it can't be typed then.
+Left on the item: a thumb on a node, and each one turned down kept as a case for its prompt.
+Diagram check: no box draws this tab or names the thumb's tools, so none changed. The tab's i shows the drawing of Quality Cop, unchanged.
+Tests: 5,646 cases before, 5,647 after: the list by press, over rows, and the browser's walk of a thumb goes on through a reload, the list, its search and its undo. The try asks the list over made-up rows, one let back among them. The tab was also drawn with the real table at a desk's width and a phone's.
+Substrate: Azure one tool and one function more; Data Explorer unchanged; code 174 lines more; tests 1 case more.
+
 ### 2027-01-02 · Build 1.2027.102.406 · Memory: Thumb On The Pages
 
 Queue item q-980d255039. On Prompt-Response and Chunk Creation every memory has a small thumb. Pressed, the memory is struck out at once wherever its words stand on the page, with an undo beneath it and room for why, and eve never uses it again.

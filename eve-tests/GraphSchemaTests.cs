@@ -4601,12 +4601,13 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     }
 
     // A memory is turned down where it stands, goes at once wherever its words are, and comes back by its undo; what a try made is kept nowhere and takes no thumb.
+    // Opened afresh the page knows what is down already, Butterflies lists it, and its Undo lets it back.
     [Fact]
     public async Task AMemoryIsTurnedDownWhereItStands()
     {
         using var seen = JsonDocument.Parse(await PagesWalked.Value);
 
-        Assert.Equal("""{"on":["chunks","chunks","pack"],"atOnce":{"struck":["chunks","pack"],"rows":["Turning it down, undo","Turning it down, undo"],"sent":["set_memory_thumb|The shed has a green door|down|Silver"],"followed":false},"landed":{"rows":["Never used again, undo","Never used again, undo"],"typed":"nonsense"},"why":["set_memory_thumb|The shed has a green door|down|Silver|nonsense"],"same":["bronzeChunk"],"whyKept":"nonsense","undo":["set_memory_thumb|The shed has a green door|none|Silver"],"back":{"struck":[],"rows":[],"on":4},"failed":{"struck":[],"rows":["It was not turned down, press the thumb again"],"on":4},"tried":0}""", seen.RootElement.GetProperty("spike").GetProperty("thumb").GetRawText());
+        Assert.Equal("""{"on":["chunks","chunks","pack"],"atOnce":{"struck":["chunks","pack"],"rows":["Turning it down, undo","Turning it down, undo"],"sent":["set_memory_thumb|The shed has a green door|down|Silver"],"followed":false},"landed":{"rows":["Never used again, undo","Never used again, undo"],"typed":"nonsense"},"why":["set_memory_thumb|The shed has a green door|down|Silver|nonsense"],"same":["bronzeChunk"],"whyKept":"nonsense","undo":["set_memory_thumb|The shed has a green door|none|Silver"],"back":{"struck":[],"rows":[],"on":4},"failed":{"struck":[],"rows":["It was not turned down, press the thumb again"],"on":4},"tried":0,"reloaded":{"struck":["chunks","pack"],"why":"nonsense"},"keyed":[true,false,true],"listed":["A boat leaks|","The shed has a green door+Alex asked about the shed|nonsense"],"searched":[["The shed has a green door+Alex asked about the shed|nonsense"],"Turned down: 1 of 2"],"quiet":[true,true],"letBack":[["set_memory_thumb|The shed has a green door|none"],["A boat leaks|"],[],"Let back, and used again in about half a minute"],"notBelieved":["A boat leaks|"]}""", seen.RootElement.GetProperty("spike").GetProperty("thumb").GetRawText());
     }
 
     // The graph's search box holds words with a cross that gives the whole graph back; the words themselves wait for Enter or Go.
@@ -4940,7 +4941,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, "words: \"Refresh\""));
         var slots = System.Text.RegularExpressions.Regex.Matches(page, "<span data-refresh=\"(\\w+)\" data-what=\"[^\"]+\"></span>").Select(match => match.Groups[1].Value).ToList();
-        Assert.Equal(18, slots.Distinct().Count());
+        Assert.Equal(19, slots.Distinct().Count());
         Assert.All(slots, id => Assert.Contains($"$(\"{id}\").onclick = ", page, StringComparison.Ordinal));
         Assert.DoesNotMatch(@"<span data-refresh=[^>]*></span>\s*(<button|<span data-(cassette|pager))", page);
         Assert.All(System.Text.RegularExpressions.Regex.Matches(page, @"<span data-refresh=[^>]*></span>\s*<span data-button=""(\w+)""").Select(match => match.Groups[1].Value),

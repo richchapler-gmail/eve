@@ -10,6 +10,7 @@ namespace maas.Data;
 public static class MemoryThumbs
 {
     public const string SetFunctionName = "set_memory_thumb";
+    public const string ListFunctionName = "list_memory_thumbs";
     public const string MemoryField = "memory";
     public const string TierField = "tier";
     public const string ThumbField = "thumb";
@@ -114,12 +115,31 @@ public static class MemoryThumbs
     // The memories left out now, by key and words, as silver's own are; the key is empty for a Silver or Gold. Everybody's where nobody is named.
     public static string InForce(string userId = "") => $"{Newest(userId)} | project Key, ChunkText";
 
+    private static string TierOfReason => $"extract(', ({ChunkTiers.Bronze}|{ChunkTiers.Silver}|{ChunkTiers.Gold})', 1, Reason)";
+
+    // Every memory the person has turned down and not let back, the newest press first.
+    public static string ListQuery(string userId)
+        => $"{Newest(userId, ", BronzeKeys")} | project Tier = {TierOfReason}, Chunk = ChunkText, Keys = BronzeKeys, Reason, Pressed = Rechunked | order by Pressed desc";
+
+    // One press: when it was, why if the person said, and what it took, the purest first. A Bronze line is known by its key too, since the same words said again later are not down.
+    public sealed record Press(DateTimeOffset? At, string Why, IReadOnlyList<Memory> Memories);
+
+    public static IReadOnlyList<Press> Presses(IReadOnlyList<KustoRow> rows)
+        => rows.Zip(Read(rows), (row, memory) => (At: row.Time("Pressed"), Why: WhyOf(row.Text("Reason") ?? string.Empty), Memory: memory)).GroupBy(each => each.At)
+            .Select(press => new Press(press.Key, press.Select(each => each.Why).FirstOrDefault(why => why.Length > 0) ?? string.Empty,
+                press.Select(each => each.Memory).OrderBy(memory => Array.IndexOf(Purest, memory.Tier)).ToList())).OrderByDescending(press => press.At).ToList();
+
+    private static readonly string[] Purest = [ChunkTiers.Gold, ChunkTiers.Silver, ChunkTiers.Bronze];
+
+    // What the person said of it, after the tier; they may have typed a colon of their own.
+    private static string WhyOf(string reason) => reason.IndexOf(": ", StringComparison.Ordinal) is var at and >= 0 ? reason[(at + 2)..] : string.Empty;
+
     // What went down with the memory that says these words, by the moment it was pressed, to be let back together.
     public static string PressQuery(string userId, string memory)
     {
         string words = memory.Trim(), says = words.EndsWith(CutShort, StringComparison.Ordinal) ? $"ChunkText startswith_cs {KustoText.Quote(words[..^CutShort.Length].TrimEnd())}" : $"ChunkText == {KustoText.Quote(words)}";
         return $"let Thumbs = materialize({Newest(userId, ", BronzeKeys, TranscriptIds")});\n"
             + $"Thumbs | where Rechunked in ((Thumbs | where {says} | project Rechunked))\n"
-            + $"| project Tier = extract(', ({ChunkTiers.Bronze}|{ChunkTiers.Silver}|{ChunkTiers.Gold})', 1, Reason), Chunk = ChunkText, Keys = BronzeKeys, TranscriptIds, Score = 1.0";
+            + $"| project Tier = {TierOfReason}, Chunk = ChunkText, Keys = BronzeKeys, TranscriptIds, Score = 1.0";
     }
 }

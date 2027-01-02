@@ -90,7 +90,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
         maas.Data.GraphDrawing.GetDrawingFunctionName, maas.Data.GraphDrawing.GetSelectionFunctionName,
         maas.Data.LogsPage.FunctionName, maas.Data.NightlyRuns.FunctionName, maas.Data.ChunkDistilling.FunctionName,
         maas.Data.ChunkRechunking.FunctionName, maas.Data.ChunkingComparison.FunctionName, maas.Data.NodeJudging.FunctionName,
-        maas.Data.KeptJokes.MarkFunctionName, maas.Data.MemoryThumbs.SetFunctionName,
+        maas.Data.KeptJokes.MarkFunctionName, maas.Data.MemoryThumbs.SetFunctionName, maas.Data.MemoryThumbs.ListFunctionName,
         maas.Data.SilverMaking.ToolName, maas.Data.GoldMaking.ToolName, maas.Data.NodeRecall.FunctionName, maas.Data.NodeMaking.SilverFunctionName, maas.Data.NodeMaking.GoldFunctionName, maas.Data.NodeMaking.LineageFunctionName];
 
     // The name each person's assistant goes by, read and chosen by that person alone, so no admin list guards it.
