@@ -544,6 +544,7 @@ public sealed class ManagerJobTests
             Assert.True(found == string.Join(" ", NewModels.Find(list, catalog).Select(model => model.Id)), equivalenceClass);
     }
 
+    // The owner is told when the month heads past his mark, and not on the strength of one busy day at its start.
     [Theory]
     [InlineData(60, 149, 6, false, "on the way to less")]
     [InlineData(60, 150, 6, true, "on the way past it")]

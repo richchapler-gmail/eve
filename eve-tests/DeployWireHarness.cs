@@ -116,5 +116,7 @@ internal sealed class CapturingLog : maas.Deploy.IDeployStepLog
     public void Success(string message) => Lines.Add($"success: {message}");
 
     public void Error(string message) => Lines.Add($"error: {message}");
+
+    public void Warning(string message) => Lines.Add($"warning: {message}");
 }
 

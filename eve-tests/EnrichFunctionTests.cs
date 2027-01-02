@@ -2649,6 +2649,7 @@ public sealed class CorrectPromptTests
         Assert.Equal("the", (await CorrectPrompt.CorrectAsync("teh", Kusto, CancellationToken.None, dictionary: dictionary)).Corrected);
     }
 
+    // Each name asked about is a clause of its own over the person's turns, so a pasted page must not make a query of hundreds.
     [Theory]
     [InlineData("", 1, false)]         // no person: no query
     [InlineData("person-1", 0, false)] // nothing to ask about: no query

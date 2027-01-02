@@ -3141,6 +3141,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(checks, await BackupList.CheckAsync(key, read, signature, CancellationToken.None));
     }
 
+    // The signature is over these very bytes, so their order, case and line ends are what Hearth checks against.
     [Fact]
     public void ANightsListNamesTheNightTheCountAndEachFile()
         => Assert.Equal($"eve backup list 1\nnight 2026-12-26\nfiles 2\n{new string('a', 64)}\t1\tB\n{new string('b', 64)}\t2\ta\n",
@@ -6158,6 +6159,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         yield return ["empty delimiter segments and whitespace", ".!?; dog. ; eyes", new[] { "0|0|dog|[\"NOUN\",\"VERB\"]|lexicon", "2|1|eyes|[\"NOUN\"]|lexicon" }];
     }
 
+    // The parser is KQL, so only the cluster can say what it returns; each case is a way words are cut or tagged.
     [SkippableTheory]
     [Trait("Category", "analyze")]
     [MemberData(nameof(ParserCases))]
@@ -6201,6 +6203,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.StartsWith(first, ResultRows(result).First(), StringComparison.Ordinal);
     }
 
+    // The update policies append what the parser returns by its columns, so one renamed or retyped stops them writing.
     [SkippableFact]
     [Trait("Category", "analyze")]
     public async Task ParserReturnsOnlyTheDeclaredTypedColumns()
@@ -6218,7 +6221,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             "Set MAAS_DATA_EXPLORER_QUERY_URI and MAAS_DATA_EXPLORER_DATABASE for read-only parser tests.");
         return new DataExplorerClient(uri!, database!,
             new global::Azure.Identity.AzureCliCredential(new global::Azure.Identity.AzureCliCredentialOptions { ProcessTimeout = TimeSpan.FromSeconds(120) }),
-            new SchemaLog());
+            new CapturingLog());
     }
 
     private static string Base64(string text) => Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(text));
@@ -6246,16 +6249,6 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         let parse_excluded_words = () { EXCLUDED_BODY };
 
         """;
-
-    private sealed class SchemaLog : IDeployStepLog
-    {
-        public List<string> Progress { get; } = [];
-        public List<string> Errors { get; } = [];
-        public void Step(string message) => Progress.Add(message);
-        public void Detail(string message) { }
-        public void Success(string message) { }
-        public void Error(string message) => Errors.Add(message);
-    }
 }
 
 // Reads the Transcripts columns out of a captured Azure Data Explorer schema response, and the Vector16 encoding commands.

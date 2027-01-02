@@ -29,6 +29,7 @@ public sealed class ChunkPageOrderTests
         Assert.Contains("LastTurn desc, Tier asc, tostring(SourceTurnIds[0]) asc, Who asc, Kind asc, Chunk asc", query, StringComparison.Ordinal);
     }
 
+    // Numbering a table whole takes the cluster's memory, so only the rows up to the page's end are numbered.
     [Fact]
     public void RowsAreCutToThePageEndBeforeTheyAreNumbered()
     {
@@ -552,6 +553,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         return rows;
     }
 
+    // The manifest's check is what calls a pipeline drifted, so each pipeline as the code builds it must pass its own check.
     [Theory]
     [MemberData(nameof(PipelinesByInstance))]
     public void EveryPipelineMatchesItsDeclarationOnProdAndOnTheTestCopy(string stepId, string instance)
@@ -4014,7 +4016,7 @@ public sealed class ProvingRunGuardTests
     private static async Task<bool> ProvenAsync(System.Net.HttpStatusCode status, string body)
     {
         using var http = new System.Net.Http.HttpClient(new RecordingHandler((_, _) => RecordingHandler.Json(status, body)));
-        return await DeployDataFactoryPipelines.ProvenByHistoryAsync(http, "/factory", "evepipeline_costs", Marked, new WarningLog(), CancellationToken.None);
+        return await DeployDataFactoryPipelines.ProvenByHistoryAsync(http, "/factory", "evepipeline_costs", Marked, new CapturingLog(), CancellationToken.None);
     }
 
     // The mark follows the definition: the same one marks the same, marked twice included, or every deploy would run every pipeline; a changed one differs.
@@ -4041,22 +4043,12 @@ public sealed class ProvingRunGuardTests
     [InlineData(System.Net.HttpStatusCode.Forbidden, "3 minutes, at what could not be read", "")] // the activities refused: still a warning
     public async Task ARunStillGoingIsAWarningThatNamesItAndWhatItWaitsAt(System.Net.HttpStatusCode status, string says, string activities)
     {
-        var log = new WarningLog();
+        var log = new CapturingLog();
         using var http = new System.Net.Http.HttpClient(new RecordingHandler((_, _) => RecordingHandler.Json(status, $$"""{"value":[{{activities}}]}""")));
         await DeployDataFactoryPipelines.WarnStillGoingAsync(http, "/factory", log, "evepipeline_costs", "run-1", CancellationToken.None);
-        string warning = Assert.Single(log.Warnings);
-        Assert.StartsWith("run run-1 of evepipeline_costs was still going", warning, StringComparison.Ordinal);
+        string warning = Assert.Single(log.Lines);
+        Assert.StartsWith("warning: run run-1 of evepipeline_costs was still going", warning, StringComparison.Ordinal);
         Assert.Contains(says, warning, StringComparison.Ordinal);
-    }
-
-    private sealed class WarningLog : IDeployStepLog
-    {
-        public List<string> Warnings { get; } = [];
-        public void Step(string message) { }
-        public void Detail(string message) { }
-        public void Success(string message) { }
-        public void Error(string message) { }
-        public void Warning(string message) => Warnings.Add(message);
     }
 
     // The history is asked for this pipeline's ended runs, newest first since an answer is one page, with both time bounds the API requires.

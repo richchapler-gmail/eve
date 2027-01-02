@@ -541,6 +541,7 @@ public sealed class DataExplorerGrantTests
             id => Assert.True(DeployManifest.Step(id).NeedsPerson, id));
     }
 
+    // A test copy has no backup to sign, and a try must never reach for a key: each row skips before it signs in.
     [Fact]
     public async Task ATestCopyIsMadeNoBackupKeyRoleOrCertificate()
     {

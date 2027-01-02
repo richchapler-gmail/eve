@@ -2,6 +2,18 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2027-01-02 · Build 1.2027.102.209 · Documentation: Sixth Night's Mends
+
+Queue item q-d1a3ee5c74, from the Nightly Round's documentation audit and Housekeeping 36. Nothing a person sees changes.
+eve-functions/README.md, the night's old part, was read whole against the code: seven lines are added for the groups of functions it never named, which were the pages' reads, the queue, decisions, the journal and the code index, Settings, the evaluations, and cost and citations, and four for eight settings. Every file, class and setting it did name is there.
+README.md said what runs as of December 30, over lines that were kept to date since; its date is today's.
+Housekeeping part 2, expired tests: of 2,500 test methods, 17 had no comment saying why they exist and have one now. Four copies of a log or a sink that keeps its lines become CapturingLog and CollectingSink, and CapturingLog tells a warning from a detail. No test expired: NoToolOfferedIsAlsoRetired guards a list, which is empty again, since get_places, start_chunk_fold and suspect_jokes have been gone from the gateway since December 31.
+One comment of three long lines in WebInterface.cs is cut to two.
+Left, each named for a later round: WithoutRetiredTrigger and what calls it in three pipelines' deploy steps, which wait for the owner, being deploy steps; KeepMemoryFiles.Arrange, which moved Hearth's folders once and has nothing left to move, whose change needs a security reading; two copies of a made-up Hearth in the tests, which answer differently; and one theory that never says which case failed.
+Diagram check: the prompts of the Memory Rule Set's boxes were held against those in use, by name and in order, and Tin Node and Bronze Node are drawn as off, which they are. The drawing is unchanged.
+Tests: 5,643 cases before and after, 5,603 passed here and 40 skipped, which need Windows or a live Data Explorer; the suite took 61 seconds.
+Substrate: Azure and Data Explorer unchanged; code 1 line fewer; tests 25 lines fewer and no case more or less.
+
 ### 2027-01-02 · Build 1.2027.102.123 · Interface: Dashboard Columns
 
 Queue item q-572566d195. The Dashboard has a Columns choice beside Add Widget: Auto, 2, 3, 4, 5 or 6. Auto goes by the page's width, about 380 pixels a column, and follows the window as it is made wider or narrower.

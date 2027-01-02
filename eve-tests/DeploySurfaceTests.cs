@@ -294,6 +294,7 @@ public class DeploySurfaceTests
         Assert.True(said is null ? unknown.Count == 0 : unknown.Single().StartsWith(said), $"{equivalenceClass}: {string.Join("; ", unknown)}");
     }
 
+    // A role given by hand is a way in nobody reviewed, so every one in the group that no row declares is said by name.
     [Theory]
     [InlineData("P1", "/SUBSCRIPTIONS/s/resourceGroups/Everg", "R1", null, "a declared role, its ids in another case")]
     [InlineData("p2", "/subscriptions/s/resourceGroups/everg", "r1", "everg: a ServicePrincipal holds the role r1 on everg, which is not declared, assignment a1", "a declared role held by somebody else")]
