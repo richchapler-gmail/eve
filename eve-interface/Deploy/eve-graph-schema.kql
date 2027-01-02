@@ -103,6 +103,28 @@
 	Made: datetime
 )
 
+// Silver edges: one join somebody really said between two Silver nodes, said twice and kept once. One turned down is a row with its Reason that is never current and holds its Bronze still, or the
+// graph would draw that again. SourceId and TargetId are the ends as Bronze names them. decision-a-silver-edge-is-kept-with-why-it-was-turned-down
+.create-merge table SilverEdges (
+	UserId: string,
+	SilverEdgeId: string,
+	FromNodeId: string,
+	ToNodeId: string,
+	SourceId: string,
+	Type: string,
+	TargetId: string,
+	Verbs: dynamic,
+	Kind: string,
+	Denied: bool,
+	BronzeEdgeIds: dynamic,
+	TranscriptIds: dynamic,
+	IsCurrent: bool,
+	Reason: string,
+	Model: string,
+	Said: datetime,
+	Made: datetime
+)
+
 // Gold nodes: the thing itself, every name for it joined, made from Silver nodes, versioned and read as they are.
 .create-merge table GoldNodes (
 	UserId: string,
@@ -1073,6 +1095,7 @@ Heuristics
 .alter table BronzeEdges docstring "Bronze edges: each join a prompt found between two of a turn's Bronze nodes, as it was said, a row each."
 .alter table NodeTypes docstring "The types a node can be and what each means, a row per save, the newest in force."
 .alter table SilverNodes docstring "Silver nodes: one thing said in one turn, or in a few taken together by hand, the forms of its word together, a version a row, the newest current."
+.alter table SilverEdges docstring "Silver edges: each join really said between two Silver nodes, and each turned down with why, a version a row, the newest current."
 .alter table GoldNodes docstring "Gold nodes: the thing itself, every name for it joined, made from Silver nodes, a version a row, the newest current."
 .alter table PromptSteps docstring "What each prompt did to a turn's memories and words, a step a row in the order they ran."
 .alter table TranscriptEntities docstring "Each turn's nouns and places as it said them, a row each."

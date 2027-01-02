@@ -80,6 +80,7 @@ public static class DataExplorerTables
     public const string BronzeNodesFunction = "route_bronze_nodes";
     public const string BronzeEdgesFunction = "route_bronze_edges";
     public const string SilverNodesFunction = "route_silver_nodes";
+    public const string SilverEdgesFunction = "route_silver_edges";
     public const string GoldNodesFunction = "route_gold_nodes";
     public const string PromptStepsFunction = "route_prompt_steps";
 
@@ -102,6 +103,7 @@ public static class DataExplorerTables
         [EveTables.BronzeNodes] = (BronzeNodesFunction, SendEvent.BronzeNodeKind, "Each thing the Bronze Node prompt named in a turn, sent through the Event Hub, appended, typed by the BronzeNodes columns."),
         [EveTables.BronzeEdges] = (BronzeEdgesFunction, SendEvent.BronzeEdgeKind, "Each join the Bronze Node prompt found in a turn, sent through the Event Hub, appended, typed by the BronzeEdges columns."),
         [EveTables.SilverNodes] = (SilverNodesFunction, SendEvent.SilverNodeKind, "Each Silver node sent through the Event Hub, appended, typed by the SilverNodes columns."),
+        [EveTables.SilverEdges] = (SilverEdgesFunction, SendEvent.SilverEdgeKind, "Each Silver edge, and each join turned down, sent through the Event Hub, appended, typed by the SilverEdges columns."),
         [EveTables.GoldNodes] = (GoldNodesFunction, SendEvent.GoldNodeKind, "Each Gold node sent through the Event Hub, appended, typed by the GoldNodes columns."),
         [EveTables.PromptSteps] = (PromptStepsFunction, SendEvent.PromptStepKind, "Each step of a prompt's work on a turn sent through the Event Hub, appended, typed by the PromptSteps columns."),
         [EveTables.Photos] = (PhotosFunction, SendEvent.PhotoKind, "Each photo's words add_photo sent through the Event Hub, appended, typed by the Photos columns."),

@@ -33,6 +33,9 @@ public static class TurnAverages
     public static string OfPrompt(string tier, string key, string what) => $"{tier}|{key}|{what}";
     private static readonly IReadOnlyList<string> Makes = [PromptSteps.Added, PromptSteps.Written], LeavesOut = [PromptSteps.Refused, PromptSteps.Dropped, PromptSteps.NoThing], Changes = [PromptSteps.Rewritten, PromptSteps.Changed, PromptSteps.Joined];
 
+    // Only for a question about days that are over; one that reaches into today is asked without it.
+    public const string KeptADay = "set query_results_cache_max_age = time(1d);";
+
     // Whole days alone, through the last midnight where the person is, so the words stay the same till the next one and Data Explorer keeps the answer until then.
     public static string Query(string userId, DateTimeOffset now, string? timeZone)
     {
@@ -65,7 +68,7 @@ public static class TurnAverages
         static string In(IReadOnlyList<string> outcomes) => $"in ({string.Join(", ", outcomes.Select(KustoText.Quote))})";
         return string.Join("\n",
         [
-            "set query_results_cache_max_age = time(1d);",
+            KeptADay,
             $"let Turns = materialize({EveTables.Transcripts} | where {Within("Timestamp")} and {TranscriptUser.Is(user)} | summarize At = min(Timestamp), Kept = min(ingestion_time()), Prompted = max(iff(isnotempty(Prompt), 1, 0)), Words = take_anyif({BoxTimes.AsHash("Prompt")}, isnotempty(Prompt)), Confidence = max(todouble(Payload.Confidence)) by TranscriptId);",
             $"let Packed = {EveTables.PackedPrompts} | where {Within("Created")} and UserId == {user} and PackedPrompt has 'query chunks'",
             $"  | extend Spelling = extract(@'• {PromptCorrection.CorrectedLabel}: ?(.*)', 1, PackedPrompt), Nouns = trim(' ', extract(@'• nouns: ?(.*)', 1, PackedPrompt)), Locations = trim(' ', extract(@'• locations: ?(.*)', 1, PackedPrompt)),",

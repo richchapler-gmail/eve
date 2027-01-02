@@ -1333,12 +1333,13 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         };
 
     private static maas.Functions.NodeTools NodeMaker(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, Func<ModelPrompt, string, string> reply, List<System.Text.Json.Nodes.JsonObject> sent, bool fits = true, maas.Functions.ClockTries? tries = null,
-        System.Collections.Concurrent.ConcurrentBag<string>? forTurns = null, KnownNodeTypes? types = null, bool byPrompt = false)
+        System.Collections.Concurrent.ConcurrentBag<string>? forTurns = null, KnownNodeTypes? types = null, bool byPrompt = false, bool edgesOn = false)
     {
+        var judge = new PromptTable.Version(PromptTable.IdOf(EdgeMaking.JudgeEdges), 2, DateTimeOffset.UnixEpoch, "u1", "", EdgeMaking.JudgeEdges.Words) { Tier = NodeTiers.SilverEdgeTier };
         void Keep(IReadOnlyList<byte[]> records) => sent.AddRange(records.Select(record => (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(record)!));
         return new maas.Functions.NodeTools(query, (_, instruction, prompt, turnIds, _) => { forTurns?.Add(string.Join(",", turnIds)); return Task.FromResult((reply(instruction, prompt), string.Empty, 10L, 2L)); }, (_, _) => Task.FromResult("a-model"),
             (texts, _) => Task.FromResult<IReadOnlyList<maas.Functions.TextEmbedding>>(texts.Select(_ => new maas.Functions.TextEmbedding([0.5], string.Empty)).ToList()),
-            (records, _) => { Keep(records); return Task.CompletedTask; }, (records, _) => { if (fits) Keep(records); return Task.FromResult(fits); }, () => new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero), tries: tries, types: _ => Task.FromResult(types ?? KnownNodeTypes.BuiltWith), byPrompt: _ => Task.FromResult(byPrompt));
+            (records, _) => { Keep(records); return Task.CompletedTask; }, (records, _) => { if (fits) Keep(records); return Task.FromResult(fits); }, () => new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero), prompts: _ => Task.FromResult<IReadOnlyList<PromptTable.Version>>(edgesOn ? [judge] : []), tries: tries, types: _ => Task.FromResult(types ?? KnownNodeTypes.BuiltWith), byPrompt: _ => Task.FromResult(byPrompt));
     }
 
     private static System.Text.Json.Nodes.JsonObject NodesAsked(string field, string[] ids, bool write = false)
@@ -2898,6 +2899,94 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Equal((prompted ? "[\"t2|User|boat sale\"]" : "[\"t2|User|boat\"]", "[\"t2|UserSummary|0\"]"), (node["BronzeNodeIds"]!.ToJsonString(), node["ChunkIds"]!.ToJsonString()));
         // A name the prompt gave is no word for judge_nodes either.
         Assert.Equal(prompted ? 0 : 1, sent.Count(row => row[SendEvent.RecordKindField]!.GetValue<string>() == SendEvent.NodeVerdictKind));
+    }
+
+    private const string EdgeTurn = "Dana's collie Juniper chewed the fence. Juniper is Dana's. I like Dana. Does Sam own the boat?";
+
+    private static string Joined(string source, string verb, string target, string kind = "fact", bool denied = false)
+        => $$"""{"TranscriptId":"t2","SourceId":"{{source}}","Type":"{{verb}}","TargetId":"{{target}}","Kind":"{{kind}}","Denied":{{(denied ? "true" : "false")}},"Created":"2026-12-02T18:00:00Z"}""";
+
+    // One turn whose Silver nodes stand already, and the joins the prompt found in it: the fence is no thing there, and the boat is in no node, as a word the person excluded is.
+    private static Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> EdgeRows(params string[] joins)
+        => (csl, _) => Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(
+            csl.Contains("Row = 'own'", StringComparison.Ordinal) ? Rows($$"""{"Row":"own","TranscriptId":"t2","Timestamp":"2026-12-02T18:00:00Z","Prompt":"{{EdgeTurn}}","Response":""}""")
+                : csl == BronzeRows.ReadQuery("t2") ? Rows("""{"TranscriptId":"t2"}""")
+                : csl.StartsWith("BronzeEdges", StringComparison.Ordinal) ? Rows(joins)
+                : csl.StartsWith("(union (Nodes", StringComparison.Ordinal) ? Rows([.. new[] { "dana", "juniper", "collie", "alex" }.Select(word => $$"""{"NodeId":"{{word}}","TranscriptId":"t2","Wrong":"","ByPrompt":true}"""), """{"NodeId":"fence","TranscriptId":"t2","Wrong":"filler","ByPrompt":false}"""])
+                : csl.StartsWith("SilverNodes", StringComparison.Ordinal) ? Rows(new[] { ("dana", "dana"), ("juniper", "juniper\",\"t2|User|collie"), ("alex", "alex") }
+                    .Select(node => $$"""{"UserId":"u1","SilverNodeId":"s-{{node.Item1}}","Words":"{{node.Item1}}","Forms":["{{node.Item1}}"],"Type":"person","BronzeNodeIds":["t2|User|{{node.Item2}}"],"ChunkIds":[],"TranscriptIds":["t2"],"Model":"a-model","Made":"2026-12-03T00:00:00Z"}""").ToArray())
+                : Rows()));
+
+    // A line is one somebody really said: what was only asked or teased goes, by Bronze's own word for it or by Judge Edges', and so does one whose end was judged no thing; what was denied stays denied. What goes is
+    // kept as a row with why, which is never current. One with an end in no node is left Bronze's.
+    [Theory]
+    [InlineData("""{"wrong":[]}""", "dana>owns>juniper", "", 1, "one true join stays", "dana|owns|juniper|fact")]
+    [InlineData("""{"wrong":[{"number":1,"why":"teased"}]}""", "", "dana>owns>juniper:teased", 1, "one the prompt calls a tease", "dana|owns|juniper|fact")]
+    [InlineData("", "", "dana>owns>juniper:asked", 0, "a question goes with no model asked", "dana|owns|juniper|question")]
+    [InlineData("", "", "juniper>chewed>fence:fence is no thing there: filler", 0, "an end judged no thing takes its join along", "juniper|chewed|fence|fact")]
+    [InlineData("", "", "juniper>is>collie:both its ends are one thing", 0, "two words of one node", "juniper|is|collie|fact")]
+    [InlineData("""{"wrong":[]}""", "alex>not likes>dana", "", 1, "denied stays denied", "alex|likes|dana|opinion|not")]
+    [InlineData("""{"wrong":[{"number":1,"why":"dull"}]}""", "dana>owns>juniper", "", 1, "a reason that is none of the five leaves it", "dana|owns|juniper|fact")]
+    [InlineData("""{"wrong":[]}""", "dana>owns>juniper", "", 1, "asked and told at once it is told, and one row", "dana|owns|juniper|question", "dana|owns|juniper|fact")]
+    [InlineData("", "", "", 0, "an end in no node yet", "alex|sells|boat|plan")]
+    public async Task ASilverEdgeIsOneSomebodyReallySaid(string reply, string kept, string gone, int asks, string equivalenceClass, params string[] joins)
+    {
+        var (sent, asked) = (new List<System.Text.Json.Nodes.JsonObject>(), new List<string>());
+        var tools = NodeMaker(EdgeRows(joins.Select(join => join.Split('|')).Select(part => Joined(part[0], part[1], part[2], part[3], part.Length > 4)).ToArray()), (instruction, given) => { asked.Add(given); return reply; }, sent, byPrompt: true, edgesOn: true);
+
+        var made = await tools.FollowAsync(System.Text.Json.JsonSerializer.Deserialize<SilverMaking.Landed>(LandedRecord())! with { Named = true }, NoWait, CancellationToken.None);
+
+        var edges = sent.Where(row => row[SendEvent.RecordKindField]!.GetValue<string>() == SendEvent.SilverEdgeKind).ToList();
+        string Told(bool current) => string.Join(",", edges.Where(row => row["IsCurrent"]!.GetValue<bool>() == current)
+            .Select(row => $"{row["SourceId"]}>{(row["Denied"]!.GetValue<bool>() ? "not " : string.Empty)}{row["Type"]}>{row["TargetId"]}{(current ? string.Empty : $":{row["Reason"]}")}"));
+        Assert.Equal((kept, gone, asks, false, equivalenceClass), (Told(true), Told(false), asked.Count, made.Failed, equivalenceClass));
+        Assert.All(asked, given => Assert.Contains($"<message>\n{EdgeTurn}\n</message>\n<joins>\n1. [", given, StringComparison.Ordinal));
+        // Each is the table's own row, held by what it was made of, and what the prompt did stands beside it.
+        var columns = Assert.Single(DataExplorerTables.Tables(), each => each.Name == EveTables.SilverEdges).Columns.Select(column => column.Split(':')[0].Trim()).Append(SendEvent.RecordKindField);
+        Assert.All(edges, row => Assert.Equal(columns, row.Select(field => field.Key)));
+        Assert.All(edges, row => Assert.StartsWith("t2|User|", row["BronzeEdgeIds"]![0]!.GetValue<string>(), StringComparison.Ordinal));
+        Assert.Equal(edges.Count > 0 ? 1 : 0, sent.Count(row => row["Tier"]?.GetValue<string>() == NodeTiers.SilverEdgeTier));
+    }
+
+    // The same join said two ways in one turn is one. Code puts together the same words, and Group Edges is asked only where two joins hold the same two things, whichever way round; what it puts together of other things, or what was denied with what was not, stays apart.
+    [Theory]
+    [InlineData("""{"same":[[1,2]]}""", "owns+belongs to", 1, "two ways of saying it", "dana|owns|juniper|fact", "juniper|belongs to|dana|fact")]
+    [InlineData("""{"same":[[2,1]]}""", "belongs to+owns", 1, "it goes by the plainest, which is given first", "dana|owns|juniper|fact", "juniper|belongs to|dana|fact")]
+    [InlineData("""{"same":[]}""", "owns,chases", 1, "two facts of the same two", "dana|owns|juniper|fact", "juniper|chases|dana|fact")]
+    [InlineData("", "owns,likes", 0, "two joins of other things are never asked about", "dana|owns|juniper|fact", "alex|likes|dana|fact")]
+    [InlineData("", "owns", 0, "a word and its other form are one node, so the same verb is the same join", "dana|owns|juniper|fact", "dana|owns|collie|fact")]
+    [InlineData("", "owns,owns", 0, "said to be so and not to be so", "dana|owns|juniper|fact", "dana|owns|juniper|fact|not")]
+    [InlineData("""{"same":[[1,2,3]]}""", "owns,chases,likes", 1, "a set that reaches past the two things", "dana|owns|juniper|fact", "juniper|chases|dana|fact", "alex|likes|dana|fact")]
+    public async Task OneJoinSaidTwoWaysIsOneSilverEdge(string reply, string verbs, int asks, string equivalenceClass, params string[] joins)
+    {
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+        int grouped = 0;
+        var tools = NodeMaker(EdgeRows(joins.Select(join => join.Split('|')).Select(part => Joined(part[0], part[1], part[2], part[3], part.Length > 4)).ToArray()),
+            (instruction, _) => { if (instruction.Name != EdgeMaking.GroupEdges.Name) return """{"wrong":[]}"""; grouped++; return reply; }, sent, byPrompt: true, edgesOn: true);
+
+        await tools.FollowAsync(System.Text.Json.JsonSerializer.Deserialize<SilverMaking.Landed>(LandedRecord())! with { Named = true }, NoWait, CancellationToken.None);
+
+        var edges = sent.Where(row => row[SendEvent.RecordKindField]!.GetValue<string>() == SendEvent.SilverEdgeKind).ToList();
+        Assert.Equal((verbs, asks, equivalenceClass), (string.Join(",", edges.Select(row => string.Join("+", row["Verbs"]!.AsArray().Select(verb => verb!.GetValue<string>().Replace("not ", string.Empty, StringComparison.Ordinal))))), grouped, equivalenceClass));
+        Assert.Equal(joins.Length, edges.Sum(row => row["BronzeEdgeIds"]!.AsArray().Count));
+    }
+
+    // Off, as it is until it is turned on, nothing is made as a turn lands; by hand it is shown, so it can be tried, and written only once it is on.
+    [Theory]
+    [InlineData(false, false, 1, 0)]
+    [InlineData(false, true, 0, 0)]
+    [InlineData(true, true, 1, 1)]
+    public async Task SilverEdgesAreMadeOnlyOnceTheyAreTurnedOn(bool on, bool write, int shown, int written)
+    {
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+        maas.Functions.NodeTools Tools() => NodeMaker(EdgeRows(Joined("dana", "owns", "juniper")), (_, _) => """{"wrong":[]}""", sent, byPrompt: true, edgesOn: on);
+
+        var answer = await Tools().MakeSilverNodesAsync(NodesAsked(NodeMaking.TurnsField, ["t2"], write), CancellationToken.None);
+
+        Assert.Equal((shown, written), (answer!["edges"]?.AsArray().Count ?? 0, sent.Count(row => row[SendEvent.RecordKindField]!.GetValue<string>() == SendEvent.SilverEdgeKind)));
+        sent.Clear();
+        await Tools().FollowAsync(System.Text.Json.JsonSerializer.Deserialize<SilverMaking.Landed>(LandedRecord())! with { Named = true }, NoWait, CancellationToken.None);
+        Assert.Equal(on, sent.Count > 0);
     }
 
     // Where a thing was said is found as its memories are, and where nothing says a word of it, all that was said stands.

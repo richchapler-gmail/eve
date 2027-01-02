@@ -183,7 +183,7 @@ public static class PromptSteps
         };
 
     // The tiers made of a turn whole, so its newest making stands in place of any before it; Gold is made of a subject, and one turn can be in several.
-    private static readonly IReadOnlyList<string> MadeOfATurn = [PromptTable.BronzeChunk.Name, PromptTable.BronzeNode.Name, PromptTable.SilverChunk.Name, PromptTable.SilverNode.Name];
+    private static readonly IReadOnlyList<string> MadeOfATurn = [PromptTable.BronzeChunk.Name, PromptTable.BronzeNode.Name, PromptTable.SilverChunk.Name, PromptTable.SilverNode.Name, PromptTable.SilverEdge.Name];
 
     public static IReadOnlyList<Step> Standing(IReadOnlyList<Step> steps)
     {
@@ -199,7 +199,7 @@ public static class PromptSteps
     public static JsonObject Json(Step step, string turnId)
     {
         var told = new JsonObject { ["tier"] = step.Tier, ["prompt"] = PromptTable.NameOf(step.Prompt), ["key"] = step.Prompt, ["place"] = step.Place, ["version"] = step.Version, ["outcome"] = step.Outcome, ["why"] = step.Why };
-        if (step.Tier is NodeTiers.BronzeNodeTier or NodeTiers.SilverNodeTier or NodeTiers.GoldNodeTier)
+        if (step.Tier is NodeTiers.BronzeNodeTier or NodeTiers.SilverNodeTier or NodeTiers.SilverEdgeTier or NodeTiers.GoldNodeTier)
             told["words"] = new JsonArray(step.Words.Select(word => (JsonNode?)new JsonObject { ["word"] = word.Text, ["outcome"] = word.Outcome, ["why"] = word.Why, ["type"] = word.Type, ["from"] = Lines(word.From) }).ToArray());
         else
             (told["memoryId"], told["about"], told["before"], told["after"], told["kind"], told["from"]) = (step.MemoryId, step.About, step.Before, step.After, step.Kind.Length == 0 ? string.Empty : ChunkKinds.Shown(step.Kind),

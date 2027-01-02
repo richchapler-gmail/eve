@@ -277,7 +277,7 @@ public static class NodeMaking
     }
 
     // Tags hold what was said apart from the instruction, and an angle bracket in it can't close one.
-    private static string Fenced(string text) => text.Replace('<', '\u2039').Replace('>', '\u203A');
+    internal static string Fenced(string text) => text.Replace('<', '\u2039').Replace('>', '\u203A');
 
     private static string Short(string text) => text.Length <= LongestBefore ? text : text[..LongestBefore];
 
@@ -290,6 +290,9 @@ public static class NodeMaking
     public static string WordsBlock(IEnumerable<(int Number, string Word, string Said)> words)
         => "<words>\n" + string.Concat(words.Select(each => $"{each.Number.ToString(CultureInfo.InvariantCulture)}. [{Fenced(each.Word)}] {Fenced(each.Said)}\n")) + "</words>\n";
 
+    // What was said just before a turn, which only tells what its words mean.
+    internal static string BeforeBlock(Turn turn) => string.Concat(turn.Before.Select(each => $"<before>\nPerson: {Fenced(Short(each.Prompt))}\nAnswer: {Fenced(Short(each.Response))}\n</before>\n"));
+
     // Each turn with what came before it, then its words by number, counted through every turn in the order the mentions are given.
     public static string SilverPrompt(IReadOnlyList<Turn> turns, IReadOnlyList<Mention> mentions)
     {
@@ -299,10 +302,7 @@ public static class NodeMaking
             var numbered = mentions.Select((mention, index) => (mention, Number: index + 1)).Where(each => each.mention.TranscriptId == turn.TranscriptId).ToList();
             if (numbered.Count == 0)
                 continue;
-            text.Append("<message>\n");
-            foreach (var (prompt, response) in turn.Before)
-                text.Append(CultureInfo.InvariantCulture, $"<before>\nPerson: {Fenced(Short(prompt))}\nAnswer: {Fenced(Short(response))}\n</before>\n");
-            text.Append(WordsBlock(numbered.Select(each => (each.Number, each.mention.Word, each.mention.Said)))).Append("</message>\n");
+            text.Append("<message>\n").Append(BeforeBlock(turn)).Append(WordsBlock(numbered.Select(each => (each.Number, each.mention.Word, each.mention.Said)))).Append("</message>\n");
         }
         return text.ToString();
     }
@@ -454,7 +454,7 @@ public static class NodeMaking
 
     private static string TypeIn(JsonObject one, KnownNodeTypes types) => types.IdOf(ChunkDistilling.Text(one["type"]), NodeTiers.SilverNodeTier);
 
-    private static int? Number(JsonNode? node) => node is JsonValue value && value.TryGetValue(out int number) ? number : null;
+    internal static int? Number(JsonNode? node) => node is JsonValue value && value.TryGetValue(out int number) ? number : null;
 
     private static IReadOnlyList<int> Numbers(JsonObject one) => (one["numbers"] as JsonArray ?? []).Select(Number).OfType<int>().ToList();
 
@@ -656,5 +656,5 @@ public static class NodeMaking
 
     private static IReadOnlyList<string> Both(IEnumerable<string> held, IEnumerable<string> added) => held.Concat(added).Distinct(StringComparer.Ordinal).ToList();
 
-    private static string Id(string userId, string first) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{userId}|{first}")), 0, 8).ToLowerInvariant();
+    internal static string Id(string userId, string first) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{userId}|{first}")), 0, 8).ToLowerInvariant();
 }
