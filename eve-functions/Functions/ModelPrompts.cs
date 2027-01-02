@@ -23,6 +23,7 @@ public static class ModelPrompts
         (PromptTable.SilverEdge.Group, []),
         ("Gold", [ChunkDistilling.Instruction]),
         (PromptTable.GoldNode.Group, []),
+        (PromptTable.GoldEdge.Group, []),
         ("Team", [QueueAsks.Instruction, RunWaitingJobs.Instruction(ReadAsItRuns(ManagerJobs.Security.GroundingPath)),
             .. ManagerJobs.All.Select(job => ManagerLooks.Instruction(job, ReadAsItRuns(job.GroundingPath), ReadAsItRuns(job.InstructionsPath))),
             ApproveFromWords.Instruction(ReadAsItRuns(ApproveFromWords.Job.GroundingPath))]),

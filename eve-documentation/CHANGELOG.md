@@ -2,6 +2,20 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2027-01-02 · Build 1.2027.102.1101 · Graph: Gold Edge
+
+Queue item q-ffeaedf323, alone since it changes what eve remembers. Built and switched off: Join Edges under Prompts is its switch, and it needs Bronze Node and Judge Edges on, or there is no Silver edge to make one of.
+What is said between two things is one lasting line with a plain name, and every time it was said stands behind it. On the five-minute clock, 20 pairs of things at a time, code puts together what says the same verb the same way round, Join Edges reads the pairs that have several lines and says which are one and which ended another, and Name Relations gives each new line its name, shown the names in use and told to use one where it fits. Both run on Haiku, and a line said again in the same words asks neither.
+A plan is never one with what is so, and neither is what was denied, whatever a prompt says. What changed wins by the day it was said: sold stands and bought is kept behind it. Where a prompt says the one said last was only looking back, both stand.
+GoldEdges keeps each, a version a row with its Silver, its Bronze and its turns. Its ends are found again from the Silver behind it, so when two Gold nodes become one their lines do too, and when one is taken apart each line goes back to the thing its own words named and keeps its name. The graph draws Gold in place of Silver in place of Bronze; an edge with an end in no Gold node yet stays Silver's and comes back when it has one.
+A join Bronze no longer gives once its turn is read again is drawn no more and is in no Gold edge, where its Silver had stood on.
+make_gold_nodes with edges shows the next ones by hand while the prompt is off, with words not saved yet too, and keeps them once it is on.
+Tried on real Haiku with no code, on made-up lines: Join Edges on 16 lines between six pairs got each of the two joins and five endings, and left the one that only looked back, a plan and two things done apart. Name Relations on 24 lines over two goes named each rightly and turned round every one said from its other end; a first go had called one belongs to where the rest were owns, and one line in its words was written for that. About 0.07 cents a call.
+Left: pe's reading of both prompts' words, the switch, and then the count of lines by the old rule and the new, which has nothing to count until Silver edges are kept. Going over all of Gold at night is not built: a pair is looked at again whenever anything in it changes, so a night would only bring two names for one relation together. What a line ended is not shown by its i on the graph yet.
+Diagram check: Gold Edge on Memory Rule Set against the code: a schedule, its two prompts by name and order, its Gold nodes from and to, the relation and the Silver edge ids all agree; iterates, all of gold, nightly, does not, as above. It stays dashed, since it is off. The drawing is unchanged.
+Tests: 23 cases more: fifteen of what is said between two things, each told by its rows; on and off by hand and by the clock; a pair that fails; what a try waits for; and a try's made-up lines, which Data Explorer itself reads for which are due and which are drawn.
+Substrate: Azure unchanged; Data Explorer one table and its routing function more; code about 644 lines more; tests about 120 lines and 23 cases more.
+
 ### 2027-01-02 · Build 1.2027.102.1054 · Interface: Boxes That Read Alike
 
 Queue items q-2cfd5b6f27, q-cd1922d8d9 and q-d482ca05fc, one change since all three are how a turn is read on Prompt-Response, Chunk Creation and Node Creation.

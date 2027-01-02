@@ -86,7 +86,11 @@ public static class PromptTable
     public static Tier GoldNode { get; } = new(NodeTiers.GoldNodeTier, NodeTiers.GoldNodeTier, JobModels.WholeGold, NodeMaking.Caller, NodeMaking.GoldFunctionName, string.Empty, false, Iterated: false)
         { Does = "Puts every name for one thing in one node, and gives it the best of them.", Tried = false };
 
-    public static IReadOnlyList<Tier> Tiers { get; } = [BronzeChunk, TinNode, BronzeNode, SilverChunk, SilverNode, SilverEdge, GoldChunk, GoldNode];
+    // Join Edges is its switch: with that one off none are made, and with Name Relations off a line goes by its own verb.
+    public static Tier GoldEdge { get; } = new(NodeTiers.GoldEdgeTier, NodeTiers.GoldEdgeTier, JobModels.WholeGold, NodeMaking.Caller, NodeMaking.GoldFunctionName, string.Empty, false, Iterated: false)
+        { Does = "Draws one lasting line for what you say between two things, and gives it a plain name.", Tried = false, Switched = true };
+
+    public static IReadOnlyList<Tier> Tiers { get; } = [BronzeChunk, TinNode, BronzeNode, SilverChunk, SilverNode, SilverEdge, GoldChunk, GoldNode, GoldEdge];
 
     // A row written before tiers were named in full holds only its group.
     private static Tier? TierNamed(string name) => Tiers.FirstOrDefault(tier => string.Equals(tier.Name, name.Trim(), StringComparison.OrdinalIgnoreCase) || string.Equals(tier.Group, name.Trim(), StringComparison.OrdinalIgnoreCase));
@@ -109,12 +113,15 @@ public static class PromptTable
 
     private static DateTimeOffset EdgesWritten => new(2027, 1, 2, 15, 0, 0, TimeSpan.Zero);
 
+    private static DateTimeOffset GoldEdgesWritten => new(2027, 1, 2, 18, 0, 0, TimeSpan.Zero);
+
     // The prompts eve was built with, each its row's first version and what runs if the table can't be read; changing one here changes nothing once it is in the table.
     public static IReadOnlyList<Kept> All { get; } = [new Kept(BronzeChunk, Gap, TurnSummary.Instruction),
         new Kept(TinNode, Gap, ThingPrompts.TinNode, false) { Written = ThingsWritten }, new Kept(BronzeNode, Gap, ThingPrompts.BronzeNode, false) { Written = ThingsWritten }, .. SilverMaking.Prompts.Select((prompt, at) => new Kept(SilverChunk, (at + 1) * Gap, prompt)),
         .. NodeMaking.SilverPrompts.Select((prompt, at) => new Kept(SilverNode, (at + 1) * Gap, prompt)),
         .. EdgeMaking.Prompts.Select((prompt, at) => new Kept(SilverEdge, (at + 1) * Gap, prompt, prompt != EdgeMaking.JudgeEdges) { Written = EdgesWritten }), .. GoldMaking.Prompts.Select(each => new Kept(GoldChunk, each.Place, each.Prompt, each.InUse)),
-        .. NodeMaking.GoldPrompts.Select((prompt, at) => new Kept(GoldNode, (at + 1) * Gap, prompt))];
+        .. NodeMaking.GoldPrompts.Select((prompt, at) => new Kept(GoldNode, (at + 1) * Gap, prompt)),
+        .. GoldEdgeMaking.Prompts.Select((prompt, at) => new Kept(GoldEdge, (at + 1) * Gap, prompt, prompt != GoldEdgeMaking.JoinEdges) { Written = GoldEdgesWritten })];
 
     // Every prompt there is, in its tier's order: the table's rows, and any built-in one the table has no row for.
     public static IReadOnlyList<Kept> Standing(IReadOnlyList<Version> versions)

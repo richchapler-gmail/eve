@@ -280,6 +280,7 @@ public sealed class PurgeMemoryTests
                 ".delete table SilverNodes records <| SilverNodes | where array_length(set_intersect(TranscriptIds, dynamic([\"turn-1\", \"turn-2\"]))) > 0",
                 ".delete table SilverEdges records <| SilverEdges | where array_length(set_intersect(TranscriptIds, dynamic([\"turn-1\", \"turn-2\"]))) > 0",
                 ".delete table GoldNodes records <| GoldNodes | where array_length(set_intersect(TranscriptIds, dynamic([\"turn-1\", \"turn-2\"]))) > 0",
+                ".delete table GoldEdges records <| GoldEdges | where array_length(set_intersect(TranscriptIds, dynamic([\"turn-1\", \"turn-2\"]))) > 0",
                 ".delete table Edges records <| Edges | where TranscriptId in (\"turn-1\", \"turn-2\")",
                 ".delete table TranscriptEntities records <| TranscriptEntities | where TranscriptId in (\"turn-1\", \"turn-2\")",
                 ".delete table PackedPrompts records <| PackedPrompts | where UserId == \"ash\"",
@@ -293,7 +294,7 @@ public sealed class PurgeMemoryTests
 
     // Graph alone for one user prunes the view after its rows go; Transcripts alone leaves the graph and the view as they are.
     [Theory]
-    [InlineData("graph", "Nodes,NodeVerdicts,BronzeNodes,BronzeEdges,SilverNodes,SilverEdges,GoldNodes,Edges,TranscriptEntities,NodeFirstAndLastSeen,EventHubRecords,EntityVectors")] // the graph, the verdicts on its words, the nodes made from it and its entities, then the vectors nothing holds any more
+    [InlineData("graph", "Nodes,NodeVerdicts,BronzeNodes,BronzeEdges,SilverNodes,SilverEdges,GoldNodes,GoldEdges,Edges,TranscriptEntities,NodeFirstAndLastSeen,EventHubRecords,EntityVectors")] // the graph, the verdicts on its words, the nodes made from it and its entities, then the vectors nothing holds any more
     [InlineData("transcripts", "EventHubRecords,EventHubRecords,TurnConfigurations,Chunks,SilverChunks,SilverQuarantine,GoldChunks,GoldComparisons,PromptSteps,PackedPrompts,Transcripts,EventHubRecords,EntityVectors")] // the turns, their chunks, the Silver, quarantined and Gold chunks made from them, what Gold was compared with, what each prompt did to them, the prompts packed for them, the sentences kept for speed, and nothing of the graph
     public async Task AUsersGraphAndTranscriptsGoApart(string kind, string tables)
     {
@@ -470,6 +471,7 @@ public sealed class PurgeMemoryTests
                 ".delete table SilverNodes records <| SilverNodes | where array_length(set_difference(TranscriptIds, dynamic([\"mine\"]))) > 0",
                 ".delete table SilverEdges records <| SilverEdges | where array_length(set_difference(TranscriptIds, dynamic([\"mine\"]))) > 0",
                 ".delete table GoldNodes records <| GoldNodes | where array_length(set_difference(TranscriptIds, dynamic([\"mine\"]))) > 0",
+                ".delete table GoldEdges records <| GoldEdges | where array_length(set_difference(TranscriptIds, dynamic([\"mine\"]))) > 0",
                 ".delete table Edges records <| Edges | where isnotempty(TranscriptId) and TranscriptId !in (\"mine\")",
                 ".delete table TranscriptEntities records <| TranscriptEntities | where isnotempty(TranscriptId) and TranscriptId !in (\"mine\")",
                 ".delete table Logs records <| Logs | where isnotempty(TranscriptId) and TranscriptId !in (\"mine\")",

@@ -1090,6 +1090,24 @@ public class DeploySurfaceTests
         Assert.All(TestInstanceUse.PretendNamedQueries, query => Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(query)));
     }
 
+    // The line between the two things told outright has to land with a name and all behind it, and a clock that failed says so at once.
+    [Theory]
+    [InlineData("dana|owns|blue truck", "", TestInstanceUse.Outcome.Answered)]
+    [InlineData("dana||blue truck", "", TestInstanceUse.Outcome.Failed)] // a line with no name
+    [InlineData("dana|likes|sam", "", null)] // another's alone, so it is still to land
+    [InlineData("dana|owns|blue truck", "none made; 1 failed", TestInstanceUse.Outcome.Failed)]
+    public void ATryWaitsForTheLineBetweenTwoThings(string line, string told, TestInstanceUse.Outcome? expected)
+    {
+        var part = line.Split('|');
+        var rows = maas.Data.KustoTable.Read(RoutedKustoScript.Frames(["FromWords", "Relation", "ToWords", "Denied", "SilverEdgeIds", "BronzeEdgeIds", "TranscriptIds", "Said"],
+            [[part[0], part[1], part[2], false, new System.Text.Json.Nodes.JsonArray("s1"), new System.Text.Json.Nodes.JsonArray("b1"), new System.Text.Json.Nodes.JsonArray("t1"), "2026-12-02T00:00:00Z"]]));
+        string body = new System.Text.Json.Nodes.JsonObject { ["output"] = new System.Text.Json.Nodes.JsonObject { [maas.Data.GoldEdgeMaking.ClockName] = told.Length > 0 ? told : null } }.ToJsonString();
+
+        Assert.Equal(expected, TestInstanceUse.JudgeGoldEdges(200, body, rows)?.Outcome);
+        Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(TestInstanceUse.PretendDueEdgesQuery));
+        Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(TestInstanceUse.PretendDrawnEdgesQuery));
+    }
+
     // Statistics' answer is kept for the day, and a try's must not be: its words are the same all day, so a second try would read what the first one found.
     [Fact]
     public void ATryAsksForTodaysAveragesAfresh()

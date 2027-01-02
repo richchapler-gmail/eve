@@ -62,6 +62,7 @@ public static class EveTables
     public const string SilverNodes = "SilverNodes";
     public const string SilverEdges = "SilverEdges";
     public const string GoldNodes = "GoldNodes";
+    public const string GoldEdges = "GoldEdges";
 
     // What each prompt did to a turn's memories and words, a step a row in the order they ran, sent with what they made.
     public const string PromptSteps = "PromptSteps";
