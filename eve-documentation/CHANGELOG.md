@@ -2,6 +2,20 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2027-01-02 · Build 1.2027.102.555 · Interface: How The Medallion Looks
+
+Queue items q-30ea66c808, q-ee1f7d02f4, q-a5ce6e353c, q-dceb193116, q-5025a6ab85 and q-f49481a64b, one change since all six are how the medallion looks.
+Tin, Bronze, Silver and Gold are pastel with near black words, each with one dark shade of itself for its edge and its icon, the same in Dark and Light. They are named once, in TierMetals, and read by the boxes on the four drawings, the headings on Prompts, the tier pills, the drawings an i opens and the graph, where a node is the pastel ringed and marked in its dark shade. Six rules that colored a tier by hand are one.
+Prompts has a tab for Tin before Bronze, each tab has an address, and the page still opens on Bronze. The models and their prices stand at the foot, in sight while the boxes scroll, on Activity and Evaluations too.
+Statistics stands in the Memory Rule Set's five columns: what was said alone at the left with Tin Node beneath it, each metal a column, the answer alone at the right. Lines bend in curves and end in an arrowhead, one that touches what is switched off is dashed, and the dark blue behind all four drawings is gone. Each box holds a small table, a prompt to a row with its time, what it made, left out and changed; a box too narrow gives up Changed first, then Left Out, and a row's rollover says all of it.
+The Nodes box on Prompt-Response has a row for each match, the closest first: the word as it was said, the node it landed on, its type, its score and its tier. What a better node was made from is closed until it is pressed, and the rows that don't fit are under one line that says how many.
+What isn't made yet says pending, and a page in the menu stands 12 pixels in from its group's name.
+Found: the menu's indent went in 1.2026.1231.1725, which put every line's icon and words in the same two columns at every level; a test holds it now. The five columns only fit the window with the tables, so those came along. The score's bar is gone from a node's row, where the number is; Chunks keeps its bar.
+Left: a family of words on one row waits for One Word, One Family, and shows today only where two forms said are the node's own. The time chart's colors and its blue frame are the next change, and so is pressing a thing to filter the page.
+Diagram check: Statistics against Memory Rule Set, box by box: its twelve boxes stand where the drawing has them and wear the same four pastels, Tin Node dashed while it is off. Three things the drawing has and the page doesn't: Node Attributes, the edges, and the lines from Nodes and Chunks to Silver and Gold, none of which Statistics counts yet. The drawing is unchanged.
+Tests: 5,647 cases before, 5,649 after: words on Tin, and Prompts' tabs by their addresses; the walk of the drawings reads the columns, the bends, the arrowheads, the tables, the rows, what fits and the metals in Dark and Light. Drawn with real transcripts at a desk's width and a phone's.
+Substrate: Azure unchanged; Data Explorer unchanged; code 38 lines more; tests 24 lines and 2 cases more.
+
 ### 2027-01-02 · Build 1.2027.102.443 · Memory: Butterflies
 
 Queue item q-980d255039. Conversations has a tab called Butterflies: every memory the person has turned down, a press to a row, the newest first, with when, why, what went down with it, and an Undo that lets them all back. Its heading searches the words and the why, and its i says what a butterfly is.
