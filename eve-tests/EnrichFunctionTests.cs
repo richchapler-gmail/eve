@@ -1350,23 +1350,26 @@ public sealed class EnrichFunctionTests
         Assert.Equal(packed is not null ? ["dog 2 Rex is a husky."] : [], path.Pulled.Select(pull => $"{pull.Node} {pull.Count} {pull.Chunks[0].Words}"));
     }
 
-    // What the Tin Node prompt names is looked for in place of the dictionaries' words, a place still known as one. Theirs stand, and the turn says why, when it fails or is late, and nobody is told where it is off.
+    // What the Tin Node prompt names is looked for in place of the dictionaries' words, a place still known as one. Theirs stand, and the turn says why, when it fails, is late at any step or too much was said, and nobody is told where it is off.
     [Theory]
-    [InlineData("War Room\nTexas\ntexas", "", false, "texas, war room", "texas", null, "names of its own")]
-    [InlineData("NONE", "", false, "", "", null, "nothing named, which is an answer")]
-    [InlineData("", "overloaded", false, "room, texas, war", "texas", "overloaded", "a call that failed")]
-    [InlineData("Texas", "", true, "room, texas, war", "texas", "it took longer than 0.05 s", "one that is late")]
-    [InlineData(null, "", false, "room, texas, war", "texas", null, "no prompt in use")]
-    public async Task The_things_named_take_the_dictionaries_words_place(string? reply, string error, bool late, string terms, string places, string? why, string equivalenceClass)
+    [InlineData("War Room\nTexas\ntexas", "", "", "texas, war room", "texas", null, "names of its own")]
+    [InlineData("NONE", "", "", "", "", null, "nothing named, which is an answer")]
+    [InlineData("", "overloaded", "", "room, texas, war", "texas", "overloaded", "a call that failed")]
+    [InlineData("Texas", "", "asking", "room, texas, war", "texas", "it took longer than 0.05 s", "one that is late")]
+    [InlineData("Texas", "", "reading", "room, texas, war", "texas", "reading the prompt took longer than 0.05 s", "a read of the prompt that never ends")]
+    [InlineData("Texas", "", "", "room, texas, war", "texas", "20,025 characters were said, and it is asked about 20,000 at most", "a message too long to ask about")]
+    [InlineData(null, "", "", "room, texas, war", "texas", null, "no prompt in use")]
+    public async Task The_things_named_take_the_dictionaries_words_place(string? reply, string error, string late, string terms, string places, string? why, string equivalenceClass)
     {
-        const string prompt = "Is the war room in Texas?";
+        string prompt = "Is the war room in Texas?" + (equivalenceClass.StartsWith("a message too long", StringComparison.Ordinal) ? new string('!', maas.Data.PromptTrial.MostCharacters) : string.Empty);
         Task<IReadOnlyList<JsonObject>> Kusto(string query, CancellationToken token) => Task.FromResult<IReadOnlyList<JsonObject>>(
             query.Contains("print Bar", StringComparison.Ordinal) ? [new() { ["Bar"] = 0.5, ["Cap"] = 3, ["ThroughNodes"] = 1, ["NodeScore"] = 0.75 }]
             : query == maas.Data.RecallQueries.ParseNouns(prompt) ? [new() { ["Noun"] = "war" }, new() { ["Noun"] = "room" }]
             : query == maas.Data.RecallQueries.ParseLocations(prompt) ? [new() { ["Name"] = "texas", ["Location"] = "texas, united states" }] : []);
-        var never = new TaskCompletionSource<(string, string)>();
-        var names = new NameThings(_ => Task.FromResult<IReadOnlyList<maas.Data.ModelPrompt>>(reply is null ? [] : [maas.Data.ThingPrompts.TinNode]), (_, _, _, _) => late ? never.Task : Task.FromResult((reply!, error)),
-            late ? TimeSpan.FromMilliseconds(50) : TimeSpan.FromMinutes(1));
+        var (neverRead, neverAnswered) = (new TaskCompletionSource<IReadOnlyList<maas.Data.ModelPrompt>>(), new TaskCompletionSource<(string, string)>());
+        var names = new NameThings(_ => late == "reading" ? neverRead.Task : Task.FromResult<IReadOnlyList<maas.Data.ModelPrompt>>(reply is null ? [] : [maas.Data.ThingPrompts.TinNode]),
+            (_, _, _, _) => late == "asking" ? neverAnswered.Task : Task.FromResult((reply!, error)),
+            late.Length > 0 ? TimeSpan.FromMilliseconds(50) : TimeSpan.FromMinutes(1));
 
         var result = await EnrichPrompt.EnrichResultAsync(prompt, null, Kusto, userId: "ash", embed: (texts, _) => Task.FromResult<IReadOnlyList<TextEmbedding>>(texts.Select(_ => new TextEmbedding([0.1, -0.2], string.Empty)).ToList()), nameThings: names.RunAsync);
 
