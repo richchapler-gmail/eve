@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2027-01-01 · Build 1.2027.101.2350 · Interface: No Review Page
+### 2027-01-01 · Build 1.2027.101.2339 · Interface: No Review Page
 
 Queue item q-b23798ee14, its second piece. Prompts has no To Review tab: pe, the Prompt Expert, reads a prompt's new words, so nothing there waits for the owner to look at it.
 Settings, Prompts opens on Bronze. To Review, Looked At and Copy All are gone, with the list in storage of what was looked at, its code, and the field of set_prompt that marked it. Copy stays on every prompt.
