@@ -238,7 +238,7 @@ public sealed class SilverTools
             await Task.WhenAll(chunks, nodes).ConfigureAwait(false);
             var (made, things) = (await chunks.ConfigureAwait(false), await nodes.ConfigureAwait(false));
             var byHand = new[] { made.Failure.Length > 0 ? SilverMaking.ToolName : string.Empty, things.Failed ? NodeMaking.SilverFunctionName : string.Empty }.Where(tool => tool.Length > 0).ToList();
-            string line = $"{opening}, {clock.ElapsedMilliseconds} ms, {BoxTimes.ChunksMadeIn} {chunksTook} ms: {made.Message}{(things.Message.Length > 0 ? $"; nodes: {things.Message}" : string.Empty)}";
+            string line = $"{opening}, {clock.ElapsedMilliseconds} ms, chunks made in {chunksTook} ms: {made.Message}{(things.Message.Length > 0 ? $"; nodes: {things.Message}" : string.Empty)}";
             if (byHand.Count == 0)
                 info(line);
             else

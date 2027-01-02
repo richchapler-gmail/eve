@@ -589,16 +589,12 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .flow.opening .flow-box { animation: flow-in .35s ease-out backwards; animation-delay: calc(var(--column) * 110ms); } .flow.opening > svg { animation: flow-in .5s ease-out .85s backwards; }
   @keyframes flow-in { from { opacity: 0; } }
   @media (prefers-reduced-motion: reduce) { .flow, .flow * { animation: none !important; } }
-  .timeline { background: var(--field); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); display: flex; align-items: flex-start; min-width: 0; }
-  .timeline .stretch { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-  .timeline .lane { position: relative; height: 16px; }
-  .timeline .lane .rule { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--panel-line); }
-  .timeline .lane .step { position: absolute; top: 1px; height: 14px; }
-  .timeline .ticks { position: relative; height: 13px; font-size: var(--font-caption); color: var(--panel-quiet); }
-  .timeline .ticks span { position: absolute; top: 1px; white-space: nowrap; }
-  .timeline .break { width: 52px; flex: none; display: flex; flex-direction: column; align-items: center; font-size: var(--font-caption); color: var(--panel-quiet); }
-  .timeline .legend { align-self: center; margin-top: 2px; }
-  .turn .lanes .label { height: 16px; padding-top: 3px; box-sizing: border-box; margin-top: 0; }
+  .timeline { background: var(--field); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); display: flex; flex-direction: column; gap: var(--gap-small); min-width: 0; }
+  .timeline .lane { position: relative; height: 16px; } .timeline .lane .step { position: absolute; bottom: 0; }
+  /* A wait's words drop to a second line, which is cut off, where they don't fit whole. */
+  .timeline .lane .gap { position: absolute; top: 0; height: 100%; display: flex; flex-wrap: wrap; justify-content: center; overflow: hidden; font-size: var(--font-caption); color: var(--panel-quiet); white-space: nowrap; } .timeline .lane .gap i { width: 1px; height: 100%; } .timeline .lane .gap span { flex: none; height: 100%; display: flex; align-items: center; }
+  .timeline .legend { align-self: center; }
+  .turn .lanes { display: flex; flex-direction: column; gap: var(--gap-small); padding-top: var(--gap-small); } .turn .lanes .label { height: 16px; display: flex; align-items: center; margin: 0; white-space: nowrap; }
   /* What hangs, a badge or an i, sits half over the bottom right corner of what it belongs to, so it takes no room inside. */
   .badge-hang, .std[data-information] { position: absolute; right: -5px; bottom: -9px; z-index: 1; border-radius: var(--corner-radius); } .badge-hang { background: var(--field); } .badge-hang { display: flex; }
   .page, .pill:has(> .std[data-information]) { position: relative; } .page > .std[data-information] { right: -9px; }
@@ -3921,7 +3917,7 @@ const goldTried = ({ memories, message }) => (message ? `<div>${escapeText(messa
 // What a prompt's calls came to: one call's cost and seconds, or how many there were and theirs in all.
 const tryPaid = calls => (calls.length > 1 ? `${calls.length} calls, ` : "")
   + (calls.some(one => one.cost === null) ? "an unknown price" : "$" + calls.reduce((sum, one) => sum + one.cost, 0).toFixed(4));
-const trySpend = calls => !calls.length ? "" : `${tryPaid(calls)}, ${(calls.reduce((sum, one) => sum + one.milliseconds, 0) / 1000).toFixed(1)} seconds${calls.length > 1 ? " in all" : ""}`;
+const trySpend = calls => !calls.length ? "" : `${tryPaid(calls)}, ${timeTaken(calls.reduce((sum, one) => sum + one.milliseconds, 0))}${calls.length > 1 ? " in all" : ""}`;
 
 // One call's answer: each chunk in it a pill, what is no chunk in plain words, and what it was given and replied, whole, behind the caret.
 const tryCall = one => `<div class="version">` + (one.error ? `<div class="gave">${escapeText(`Did not answer: ${one.error}`)}</div>` : "")
@@ -4335,8 +4331,8 @@ const INFORMATION = {
   "Tin Node": { heading: "Tin Node", box: true, words: "One quick prompt names the things in what you said while you wait, and your memories are found by those names. It has a second and a half: when it is late, or fails, the words the dictionaries know are used in its place, and the box says why. Nothing it names is kept as a node: Bronze does that properly once you have your answer.", pictures: ["memory rule set"], more: "Read Me" },
   "Chunks": { heading: "Chunks", box: true, words: "The memories those nodes lead to, each scored by how close it is in meaning to one part of your prompt, closest first. The red line is what it had to reach: at least the floor set under Settings, Packing, and well over the rest. What missed is under Dropped Items, with why. Point at a memory and the nodes that led to it light up.", pictures: ["memory rule set"], more: "Read Me" },
   "Pack": { heading: "Pack", box: true, words: "What was handed to the model that answered, in the order it was handed over: the memories under the part of your prompt each answers, each once and by its number there, then past conversations, then your instructions. Its score is in Chunks; point at a memory to see which.", pictures: ["memory rule set"], more: "Read Me" },
-  "Chunk Creation": { heading: "Chunk Creation", words: "A chunk is one memory in a sentence or two. Bronze cuts what was said into pieces, Silver keeps what is worth a month, puts it right and turns down what is not, and Gold holds the facts of your own life, said once or many times, one for each side of each thing.", pictures: ["Bronze Chunk", "Silver Chunk", "Quality Cop", "Gold Chunk"], more: "Read Me" },
-  "Node Creation": { heading: "Node Creation", words: "A node is one thing you talk about: a person, a place, a pet. Tin names the things quickly while you wait and keeps nothing, Bronze picks out the words, Silver leaves out what names no thing, and Gold puts every name for one thing together.", pictures: ["Bronze Node", "Silver Node", "Quality Cop", "Gold Node"], more: "Read Me" },
+  "Chunk Creation": { heading: "Chunk Creation", words: "A chunk is one memory in a sentence or two. Bronze cuts what was said into pieces, Silver keeps what is worth a month, puts it right and turns down what is not, and Gold holds the facts of your own life, said once or many times, one for each side of each thing. The time under a box is how long its prompts were at work; what they waited for is drawn on the timeline.", pictures: ["Bronze Chunk", "Silver Chunk", "Quality Cop", "Gold Chunk"], more: "Read Me" },
+  "Node Creation": { heading: "Node Creation", words: "A node is one thing you talk about: a person, a place, a pet. Tin names the things quickly while you wait and keeps nothing, Bronze picks out the words, Silver leaves out what names no thing, and Gold puts every name for one thing together. The time under a box is how long its making was at work; what it waited for is drawn on the timeline.", pictures: ["Bronze Node", "Silver Node", "Quality Cop", "Gold Node"], more: "Read Me" },
   "Butterflies": { heading: "Butterflies", words: "A bug is a mistake in logic. A butterfly is a mistake in feel, which only AI can make: a memory that is nonsense, or not what you meant. These are the ones you put your thumb down on, under Prompt-Response or Chunk Creation. eve never uses them again, and nothing is deleted: Undo lets one be used again, with everything that went down with it. The drawing is how Silver turns down what it finds for itself.", pictures: ["Quality Cop"], more: "Read Me" },
   "Raw": { heading: "Raw", words: "Everything ever said, newest first. Type words in any order to find the transcripts that hold all of them, in what you said, what was answered, what was pasted or any memory made from it. Put words in quotation marks to find them just as they stand. Type a day, such as December 22, to find that day. Press one to read it whole.", pictures: ["one call"], more: "eve-functions" },
   "Prompts": { heading: "Prompts", words: "The prompts that make your memory, and where each one runs as a turn is answered and remembered. Those of eve's team are on Activity, and those that answer and score a test on Evaluations.", pictures: ["prompted"], more: "eve-functions" },
@@ -4704,39 +4700,31 @@ document.addEventListener("click", event => {
   };
 }, true);
 
-// The turn's clock as the desktop's chart drew it: each stretch at its own scale with the time between cut out, the lanes with Real-Time above
-// Async and the clock between them, each step in its colour where it ran, and under each stretch the legend of its steps in the order they ran.
-function turnTimeline(timeline) {
-  if (!timeline.rows.some(row => row.steps.length)) return `<div class="timeline"><span class="text missing">nothing timed</span></div>`;
-  const clock = (iso, ms) => { const at = new Date(new Date(iso).getTime() + ms); return String(at.getMinutes()).padStart(2, "0") + ":" + String(at.getSeconds()).padStart(2, "0"); };
-  const parts = timeline.stretches.map((stretch, index) => {
-    const length = Math.max(1, stretch.toMs - stretch.fromMs);
-    const rules = stretch.ticks.map(ms => `<span class="rule" style="left:${ms / length * 100}%"></span>`).join("");
-    const lanes = timeline.rows.map((row, rowIndex) => {
-      let at = 0;
-      const steps = row.steps.filter(step => step.startMs >= stretch.fromMs && step.startMs < stretch.toMs).map(step => {
-        const startsAt = Math.max(at, step.startMs - stretch.fromMs);
-        at = startsAt + step.ms;
-        return `<span class="step" style="left:${startsAt / length * 100}%;width:${step.ms / length * 100}%;background:${step.color}" title="${escapeText(step.name + " " + step.seconds)}"></span>`;
-      }).join("");
-      const ticks = rowIndex === 1 ? `<div class="ticks">${stretch.ticks.map(ms => `<span style="left:min(calc(${ms / length * 100}% - 12px), calc(100% - 24px))">${clock(stretch.start, ms)}</span>`).join("")}</div>` : "";
-      return ticks + `<div class="lane">${rules}${steps}</div>`;
-    }).join("");
-    const legend = timeline.rows.flatMap(row => row.steps).filter(step => !step.unlisted && step.startMs >= stretch.fromMs && step.startMs < stretch.toMs)
-      .sort((a, b) => a.startMs - b.startMs).map(step => [step.color, step.name + " " + step.seconds]);
-    const cut = index > 0 ? `<div class="break"><svg width="52" height="45"><line x1="26" y1="2" x2="18" y2="43" stroke="#9ca3af" stroke-width="1.5"/><line x1="33" y1="2" x2="25" y2="43" stroke="#9ca3af" stroke-width="1.5"/></svg>${escapeText(stretch.cut)}</div>` : "";
-    return cut + `<div class="stretch">${lanes}${legendPill(legend)}</div>`;
-  }).join("");
-  return `<div class="timeline">${parts}</div>`;
-}
+// Every time a page tells is written here, in seconds to a hundredth, so any two can be compared at a glance. decision-a-turns-time-is-drawn-on-one-scale
+const timeTaken = ms => ms < 10 ? "under 0.01 s" : `${(ms / 1000).toFixed(2)} s`;
+const longAfter = ms => { const [many, unit] = ms < 3600000 ? [ms / 60000, "minute"] : ms < 86400000 ? [ms / 3600000, "hour"] : [ms / 86400000, "day"], count = Math.round(many); return `${count.toLocaleString()} ${unit}${count === 1 ? "" : "s"} later`; };
 
 // The legend's words for each part of a Packed Prompt, in the order the parts are drawn.
 const PACKED_ROLE_NAMES = { instruction: "Instruction", chunk: "Chunk", conversation: "Conversation", prompt: "Prompt" };
 
-// Where a turn's time went, each lane's name beside it, as Transcripts and the Spike both show it.
+// Where a turn's time went, on one scale from the press to the end of the last step: what was waited on, then what ran after it. A wait is left as wide as it was, with what it was
+// in it where there is room. Where a step starts before another ends, it lies over the lower part of it, so both starts and both ends are seen. Steps of one name are one entry of the
+// legend, and those no box is for are counted together.
 function turnTimes(timeline) {
-  const lanes = `<div class="lanes" style="padding-top:6px">${timeline.rows.map((row, index) => `<div class="label"${index === 1 ? ' style="margin-top:13px"' : ""}>${escapeText(row.title)}</div>`).join("")}</div>`;
-  return `<div class="sections">${lanes}${turnTimeline(timeline)}</div>`;
+  const drawn = timeline.rows.flatMap(row => row.steps), every = [...drawn, ...timeline.later], share = ms => `${ms / timeline.endMs * 100}%`;
+  const called = step => { const box = Object.keys(FLOW_TIMES).find(box => FLOW_TIMES[box].includes(step.time)); return box ? FLOW_BOXES[box][0] : "Everything Else"; };
+  const names = [...new Set(every.map(called))].map(name => { const like = every.filter(step => called(step) === name); return { name, color: name === "Everything Else" ? "#9AA4AF" : like[0].color, says: `${name} ${timeTaken(like.reduce((sum, step) => sum + step.ms, 0))}${drawn.includes(like[0]) ? "" : `, ${longAfter(like[0].startMs - timeline.saidMs)}`}` }; });
+  const lane = row => {
+    const ends = [];
+    return row.gaps.map(gap => { const says = `${gap.what}, ${timeTaken(gap.ms)}`; return `<span class="gap" style="left:${share(gap.startMs)};width:${share(gap.ms)}" title="${escapeText(says)}"><i></i><span>${escapeText(says)}</span></span>`; }).join("")
+      + row.steps.map(step => {
+        const under = ends.reduce((deep, end, at) => end > step.startMs ? at + 1 : deep, 0);
+        ends[under] = step.startMs + step.ms; ends.length = under + 1;
+        return `<span class="step" style="left:min(${share(step.startMs)}, 100% - 2px);width:max(2px, ${share(step.ms)});height:${100 / (under + 1)}%;background:${names.find(each => each.name === called(step)).color}" title="${escapeText(`${called(step)} ${timeTaken(step.ms)}`)}"></span>`;
+      }).join("");
+  };
+  return `<div class="sections"><div class="lanes">${timeline.rows.map(row => `<div class="label">${row.name}: ${row.ms === null ? row.none : timeTaken(row.ms)}</div>`).join("")}</div><div class="timeline">`
+    + (every.length ? timeline.rows.map(row => `<div class="lane">${lane(row)}</div>`).join("") + legendPill(names.map(each => [each.color, each.says])) : `<span class="text missing">nothing timed</span>`) + `</div></div>`;
 }
 
 // Raw: one search box over everything ever said, for finding the one transcript that is wanted. What is found is listed as text with the words looked for
@@ -5002,30 +4990,22 @@ function flowEffects(effects) {
 const flowPlain = (words, kind) => `<span class="pill pill-fit tpill kind"><span class="words">${escapeText(words)}</span>${kindBadge(kind)}</span>`;
 
 // What each box's time is the sum of, by the names a turn keeps them by, and what the i of a box with two of them calls each.
-const FLOW_TIMES = { prompt: ["embed"], tinNode: ["tinNode"], nodes: ["words", "match"], chunks: ["query"], pack: ["pack"], bronzeChunk: ["bronzeChunk"], silverChunk: ["silverChunk"], silverNode: ["silverNode"], goldChunk: ["goldChunk"], goldNode: ["goldNode"] };
+const FLOW_TIMES = { ...Object.fromEntries(Object.keys(FLOW_BOXES).filter(box => box !== "turn").map(box => [box, [box]])), prompt: ["embed"], nodes: ["words", "match"], chunks: ["query"] };
 const FLOW_PARTS = { words: "Parse Words", match: "Match Nodes", query: "Pull and Score, in one read", pack: "Merge and Pack" };
-// The time chart's own steps by the names of the boxes each is for, so its legend reads as the drawing does.
-const FLOW_STEP_TIMES = { "embed prompt": "embed", "parse and embed words": "words", "match nodes": "match", "query chunks": "query", "pack prompt": "pack", "chunk and embed": "bronzeChunk", "Silver Chunk": "silverChunk", "Silver Node": "silverNode", "Gold Chunk": "goldChunk", "Gold Node": "goldNode" };
-const flowStepName = name => { const at = Object.keys(FLOW_TIMES).find(box => FLOW_TIMES[box].includes(FLOW_STEP_TIMES[name])); return at && FLOW_BOXES[at][0]; };
-// Steps of one name, and those no box is for, are counted together, in one entry of the legend and one colour.
-const flowTimeline = timeline => turnTimes({ ...timeline, rows: timeline.rows.map(row => {
-  return { ...row, steps: row.steps.map(step => {
-    const name = flowStepName(step.name), like = row.steps.filter(each => flowStepName(each.name) === name), all = like.reduce((sum, each) => sum + each.ms, 0);
-    return { ...step, name: name || "Everything Else", seconds: name && like.length < 2 ? step.seconds : `${(all / 1000).toFixed(1)} s`, color: name ? like[0].color : "#9AA4AF", unlisted: step !== like[0] };
-  }) };
-}) });
-const flowSeconds = ms => ms < 950 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
 // The blue foot of a box, as the Memory Rule Set draws it, in the words `says` has for its times.
 const flowFoot = (box, says) => box === "turn" ? "" : `<div class="flow-foot">${says(FLOW_TIMES[box] || [])}</div>`;
 // A turn from before matching was timed by itself has it in the memories' read, so it says where it is counted.
 const flowTold = (box, says) => (FLOW_TIMES[box] || []).filter(name => FLOW_PARTS[name]).map(name => { const took = says([name]).replace("average: ", ""); return `${FLOW_PARTS[name]}: ${name === "match" && took === "not timed" ? "counted in Chunks" : took}`; }).join(" | ");
 const flowSum = times => { const timed = times.filter(ms => typeof ms === "number"); return timed.length ? timed.reduce((sum, ms) => sum + ms, 0) : null; };
-const averageTime = ms => typeof ms === "number" ? `average: ~${flowSeconds(ms).replace(" ", "")}` : "not timed";
+// Gold is made on a schedule and Tin Node can be off, so a turn neither has touched has no time there, and nothing is missing.
+const notTimed = names => /^(gold|tin)/.test(names[0] || "") ? "" : "not timed";
+const aboutTime = ms => (ms < 10 ? "" : "~") + timeTaken(ms);
+const averageTime = (ms, names) => typeof ms === "number" ? `average: ${aboutTime(ms)}` : notTimed(names);
 // The averages until something is tried, then the try's own. What was made of one message says that message's own time, its prompts' where they are what took it.
 function turnTime(turn, names, own) {
-  if (!own && !turn.steps && turn.averages) return averageTime(flowSum(names.map(name => turn.averages[name])));
-  const ms = flowSum(names.map(name => (turn.times || {})[name])) ?? (own && !turn.steps && FLOW_BOXES[names[0]] ? flowTook(flowSteps(turn).filter(step => step.tier === FLOW_BOXES[names[0]][0])) : null);
-  return typeof ms === "number" ? flowSeconds(ms) : names.length && turn.steps && !turn.tried ? "not yet" : "not timed";
+  if (!own && !turn.steps && turn.averages) return averageTime(flowSum(names.map(name => turn.averages[name])), names);
+  const ms = flowSum(names.map(name => (turn.times || {})[name]));
+  return typeof ms === "number" ? timeTaken(ms) : names.length && turn.steps && !turn.tried ? "not yet" : notTimed(names);
 }
 
 let spikeReadAt = 0, spikeFound = "", spikePage = 0, spikeNewest = true, spikeMore = false, spikeFlow = "recall", spikeTurn = null, flowShown = null;
@@ -5081,7 +5061,7 @@ function flowInside(turn, box, left) {
     if (left && !effects.length && !calls.length) return "";
     const now = flowPromptWords && flowPromptWords[`${step.tier}|${promptId(step.key || step.name)}`], ran = step.effects.map(effect => effect.version).find(version => version), took = flowTook(step.calls.length ? step.calls : step.effects), idle = !step.effects.length && !step.calls.length;
     const sides = step.tier === "Silver Chunk" && at ? new Set(step.effects.map(effect => effect.memoryId)).size : 0, again = step.effects.some(effect => effect.outcome === "Rewritten") ? steps.slice(2, at).map(each => each.name) : [], id = flowPromptId(step);
-    return expandPrimitive(`${at + 1}. ${step.name}: ${took === null ? "" : `${flowSeconds(took)}, `}${flowCame(step)}`,
+    return expandPrimitive(`${at + 1}. ${step.name}: ${took === null ? "" : `${timeTaken(took)}, `}${flowCame(step)}`,
       `<div class="flow-prompt-inside">${sides > 1 ? `<div class="flow-says">${sides.toLocaleString()} memories, side by side</div>` : ""}${now ? `<div class="flow-side">Prompt</div><div class="flow-prompt-words" tabindex="0" role="button" title="Press to read all of it">${escapeText(now.words)}</div>${ran && now.version && ran !== now.version ? `<div class="flow-says">ran on version ${ran}; these are version ${now.version}'s words</div>` : ""}` : ""}${flowStep(step)}${again.length ? `<div class="flow-says">↑ what was rewritten goes through ${escapeText(again.join(" and "))} again</div>` : ""}</div>`,
       { className: `flow-prompt${idle ? " idle" : ""}`, open: flowPromptOpen === id, beneath: flowTurnedDown(step), only: "flow-prompt", id });
   }).join("");
@@ -5186,7 +5166,7 @@ function drawFlow(turn, view, drawing) {
   const listed = (box, left) => {
     const things = left || flow.boxes[box];
     // Naming the things is the first half of Nodes, so what Tin Node did stands at its head.
-    if (box === "nodes" && turn.tin) return `<div class="flow-side">Tin Node${typeof (turn.times || {}).tinNode === "number" ? `: ${flowSeconds(turn.times.tinNode)}` : ""}</div>${turn.tin.why || !turn.tin.names.length ? `<div class="flow-says">${escapeText(flow.says.tinNode)}</div>` : ""}${flowNodes(things, flow.says.nodes, !!left)}`;
+    if (box === "nodes" && turn.tin) return `<div class="flow-side">Tin Node${typeof (turn.times || {}).tinNode === "number" ? `: ${timeTaken(turn.times.tinNode)}` : ""}</div>${turn.tin.why || !turn.tin.names.length ? `<div class="flow-says">${escapeText(flow.says.tinNode)}</div>` : ""}${flowNodes(things, flow.says.nodes, !!left)}`;
     if (!things.length) return `<div class="flow-says">${escapeText(flow.says[box] || FLOW_EMPTY[box])}</div>`;
     if (box === "nodes") return flowNodes(things, flow.says.nodes, !!left);
     if (box === "chunks") return flowMemories(things, flow.parts, left && flow.boxes[box]);
@@ -5432,7 +5412,7 @@ function statisticsPrompts(answer, box) {
   if (!tier || !prompts.length) return "";
   const named = Object.fromEntries(Object.entries(answer.averages).filter(([name]) => name.startsWith(`${tier}|`)).map(([name, held]) => { const [, key, what] = name.split("|"); return [`${promptId(key)}|${what}`, held]; }));
   const rows = prompts.map(prompt => { const of = what => (named[`${promptId(prompt.key || prompt.name)}|${what}`] || {}).average, ran = of("made") !== undefined, share = value => ran && value > 0 ? percent(value) : "";
-    return { prompt, cells: [typeof of("Ms") === "number" ? `~${flowSeconds(of("Ms")).replace(" ", "")}` : ran ? "" : "–", of("made") > 0 ? some(of("made")) : "", share(of("leftOut")), share(of("changed"))] }; });
+    return { prompt, cells: [typeof of("Ms") === "number" ? aboutTime(of("Ms")) : ran ? "" : "–", of("made") > 0 ? some(of("made")) : "", share(of("leftOut")), share(of("changed"))] }; });
   const columns = ["Time", "Made", "Left Out", "Changed"].map((name, at) => ({ name, at })).filter(({ at }) => rows.some(row => row.cells[at])), of = tier === "Gold Node" ? " of its runs" : "";
   return `<table class="flow-table"><thead><tr><th></th>${columns.map(({ name }) => `<th>${name}</th>`).join("")}</tr></thead><tbody>` + rows.map(({ prompt, cells }, at) => {
     const told = [...columns.filter(each => cells[each.at]).map(each => `${each.name}: ${cells[each.at] === "–" ? "not run yet" : cells[each.at] + (each.at > 1 ? of : "")}`), prompt.cost && prompt.cost.call].filter(Boolean).join("\n") || "changed nothing";
@@ -5469,7 +5449,7 @@ function statisticsBox(answer, box) {
 const statisticsDay = (answer, index) => { const day = formatDate(answer.days.at(index) + "T12:00:00"); return answer.by === "month" ? day.replace(/ \d{1,2}(,|$)/, "$1") : day; };
 function drawStatistics(answer, view) {
   const flow = { links: FLOW_WAYS.map(([from, to]) => ({ from: `${from}:whole`, to: `${to}:whole` })), off: tinOff(answer) ? ["tinNode"] : [] };
-  layFlow(view, "all", flow, box => statisticsBox(answer, box), names => averageTime(flowSum(names.map(name => (answer.averages[`${name}Ms`] || {}).average))));
+  layFlow(view, "all", flow, box => statisticsBox(answer, box), names => averageTime(flowSum(names.map(name => (answer.averages[`${name}Ms`] || {}).average)), names));
 }
 // Whole days through last midnight, so it is read once a day and again on Refresh.
 let statisticsReadOn = "";
@@ -5633,7 +5613,7 @@ async function trySpike() {
     if (!recalled.turn) { tell(recalled.message || "Nothing came back, press Try again"); return; }
     const draw = (tried, failed) => { const view = $("spikeView"), left = view.scrollLeft; spikeTurn = triedTurn(recalled.turn, tried, failed); drawFlow(spikeTurn, view, spikeFlow); view.scrollLeft = left; };
     draw(null);
-    $("spikeTimes").innerHTML = flowTimeline({ ...recalled.turn.timeline, rows: recalled.turn.timeline.rows.map((row, at) => at ? { ...row, title: "Async: nothing kept" } : row) });
+    $("spikeTimes").innerHTML = turnTimes({ ...recalled.turn.timeline, rows: recalled.turn.timeline.rows.map((row, at) => at ? { ...row, none: "nothing kept" } : row) });
     $("spikeBack").hidden = false;
     tell("Trying it: asking each prompt");
     let last = null;
@@ -5667,7 +5647,7 @@ async function loadSpike() {
     spikeTurn = answer.turn && { ...answer.turn, averages: answer.averages }; spikeReadAt = Date.now();
     if (flowOpened) showFlow(spikeFlow); else drawFlow(spikeTurn, $("spikeView"), spikeFlow);
     readPromptWords();
-    $("spikeTimes").innerHTML = spikeTurn ? flowTimeline(spikeTurn.timeline) : "";
+    $("spikeTimes").innerHTML = spikeTurn ? turnTimes(spikeTurn.timeline) : "";
     $("spikeNewer").disabled = spikePage === 0; $("spikeOlder").disabled = !spikeMore;
     return answer.turn ? `Transcript ${(spikePage + 1).toLocaleString()} | ${turnWhen(answer.turn.timestamp)}` : "No rows";
   });

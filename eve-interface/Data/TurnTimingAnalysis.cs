@@ -73,10 +73,6 @@ public static class TurnTimingAnalysis
         => AnswerMs(turn) ?? StageSpans(turn).Where(span => span.Stage != TurnTimings.Deliver)
             .Select(span => span.StartMs - ClockStart(turn) + span.Ms).DefaultIfEmpty(0).Max();
 
-    // Where the turn's time went, in plain words, longest stage first.
-    public static string Breakdown(RecordedTurnTiming turn)
-        => string.Join(" · ", StageSpans(turn).OrderByDescending(span => span.Ms).Select(span => $"{span.Stage} {Seconds(span.Ms)}"));
-
     // An MCP turn's time is enrich_prompt's, read from the steps its kept Packed Prompt lists, "• query transcripts: 2329 ms (872–3201)" under
     // "Took 6171 ms": each step a piece of the bar, so where the time went is read from the bar itself; steps that ran side by side show as the
     // one each gave way to.
@@ -101,46 +97,59 @@ public static class TurnTimingAnalysis
         return took is null ? [] : steps;
     }
 
-    // A turn's time on one clock: what the answer waited on, then what ran after it, each step where it ran, so the two rows share their axis.
-    // Real time ends when enrich_prompt kept the Packed Prompt, or, where that is not kept apart, when the turn was recorded; a step that began
-    // inside the one before it is drawn from that one's end, so the row reads as what the turn was waiting on.
-    public static TurnTimeline Timeline(RecordedTurnTiming? turn, DateTimeOffset said, DateTimeOffset? summarizedAt, DateTimeOffset? packedPromptAt)
+    // A turn's time on one clock, from the press to the last memory made: what the answer waited on, then what ran after it, each step where it ran and as long as it ran.
+    // Real time ends when enrich_prompt kept the Packed Prompt, or, where that is not kept apart, when the turn was recorded. decision-a-turns-time-is-drawn-on-one-scale
+    public static TurnTimeline Timeline(RecordedTurnTiming? turn, DateTimeOffset said, DateTimeOffset? summarizedAt, DateTimeOffset? packedPromptAt, IReadOnlyList<PromptSteps.Step>? steps = null)
     {
-        long realMs = BarMs(turn);
-        long clockStart = ClockStart(turn);
+        long realMs = BarMs(turn), clockStart = ClockStart(turn);
         DateTimeOffset start = (packedPromptAt ?? said).AddMilliseconds(-realMs);
-        var real = new List<TimelineStep>();
-        long at = 0;
-        foreach (var span in StageSpans(turn).Where(span => span.Stage != TurnTimings.Deliver))
+        long saidMs = Math.Max(realMs, (long)(said - start).TotalMilliseconds);
+        var real = StageSpans(turn).Where(span => span.Stage != TurnTimings.Deliver)
+            .Select(span => new TimelineStep(DisplayName(span.Stage), span.StartMs - clockStart, Math.Min(span.Ms, realMs - (span.StartMs - clockStart)))).Where(step => step.Ms >= 0).ToList();
+
+        var work = (steps ?? []).Where(step => step.Asked is not null).GroupBy(step => step.Tier, StringComparer.Ordinal).SelectMany(tier => AtWork(start, tier.Key, tier)).ToList();
+        // A turn from before Bronze's calls were timed has only when its chunks landed, its waits and all.
+        if (summarizedAt is { } done && !work.Any(step => step.Name == PromptTable.BronzeChunk.Name))
+            work.Add(new TimelineStep(PromptTable.BronzeChunk.Name, saidMs, Math.Max(0, (long)(done - start).TotalMilliseconds - saidMs)));
+
+        var (after, later, reached) = (new List<TimelineStep>(), new List<TimelineStep>(), saidMs);
+        foreach (var step in work.OrderBy(step => step.StartMs))
         {
-            long from = Math.Max(span.StartMs - clockStart, at);
-            long to = Math.Min(span.StartMs - clockStart + span.Ms, realMs);
-            if (to > from)
-                real.Add(new TimelineStep(DisplayName(span.Stage), from, to - from));
-            at = Math.Max(at, to);
+            (later.Count > 0 || step.StartMs - reached > LaterPastMs ? later : after).Add(step);
+            reached = Math.Max(reached, step.EndMs);
         }
-        var after = new List<TimelineStep>();
-        if (summarizedAt is { } done)
-        {
-            long from = Math.Max(realMs, (long)(said - start).TotalMilliseconds);
-            long to = Math.Max(from, (long)(done - start).TotalMilliseconds);
-            after.Add(new TimelineStep("chunk and embed", from, to - from));
-        }
-        return new TurnTimeline(start,
+        return new TurnTimeline(start, saidMs,
         [
-            // No steps kept means enrich_prompt's record of the turn never landed, so the lane says so rather than reading 0.0 s.
-            new TimelineRow(real.Count == 0 ? "Real-Time: none" : $"Real-Time: {Seconds(realMs)}", real),
-            new TimelineRow(summarizedAt is { } finished ? $"Async: {Seconds(Took(said, finished))}" : "Async: pending", after),
-        ]);
+            // No steps kept means enrich_prompt's record of the turn never landed, so the row says so rather than reading as no time at all.
+            new TimelineRow("Real-Time", real.Count == 0 ? "none" : string.Empty, real, real.Count == 0 ? [] : Gaps(0, real, saidMs)),
+            new TimelineRow("Async", after.Count > 0 ? string.Empty : later.Count > 0 ? "later" : "pending", after, Gaps(saidMs, after, null)),
+        ], later);
     }
 
-    // The lanes beneath Async: each metal the prompts were asked for after it, its chunks and then its nodes. Calls asked side by side are one stretch of work.
-    private static readonly IReadOnlyList<(string Metal, IReadOnlyList<string> Tiers)> Metals = [(ChunkTiers.Silver, [PromptTable.SilverChunk.Name, PromptTable.SilverNode.Name]), (ChunkTiers.Gold, [PromptTable.GoldChunk.Name, PromptTable.GoldNode.Name])];
+    // What ran longer than this after everything before it is told and not drawn, or a memory made the next day would leave the turn too small to see.
+    private const long LaterPastMs = 600_000;
 
-    public static TurnTimeline WithPrompts(TurnTimeline timeline, IReadOnlyList<PromptSteps.Step> steps)
+    // A wait this long is left empty and named; calls nearer together than it are one stretch of work.
+    private const long GapMs = 1_000;
+
+    private static List<TimelineGap> Gaps(long from, IReadOnlyList<TimelineStep> steps, long? answeredMs)
     {
-        var lanes = Metals.Select(metal => (metal.Metal, Steps: metal.Tiers.SelectMany(tier => AtWork(timeline.Start, tier, steps.Where(step => step.Tier == tier))).OrderBy(step => step.StartMs).ToList()));
-        return timeline with { Rows = [.. timeline.Rows, .. lanes.Where(lane => lane.Steps.Count > 0).Select(lane => new TimelineRow($"{lane.Metal}: {Seconds(lane.Steps.Sum(step => step.Ms))}", lane.Steps))] };
+        var gaps = new List<TimelineGap>();
+        long reached = from;
+        void Add(string what, long to)
+        {
+            if (to - reached >= GapMs)
+                gaps.Add(new TimelineGap(what, reached, to - reached));
+            reached = Math.Max(reached, to);
+        }
+        foreach (var step in steps)
+        {
+            Add(reached == from ? "Waiting to start" : "Waiting", step.StartMs);
+            reached = Math.Max(reached, step.EndMs);
+        }
+        if (answeredMs is { } answered)
+            Add("Answering", answered);
+        return gaps;
     }
 
     private static List<TimelineStep> AtWork(DateTimeOffset start, string tier, IEnumerable<PromptSteps.Step> steps)
@@ -149,7 +158,7 @@ public static class TurnTimingAnalysis
         foreach (var call in steps.Select(step => step.Asked).OfType<PromptSteps.Call>().Distinct().OrderBy(call => call.AskedAt))
         {
             long from = Math.Max(0, (long)(new DateTimeOffset(DateTime.SpecifyKind(call.AskedAt, DateTimeKind.Utc)) - start).TotalMilliseconds), to = from + call.Milliseconds;
-            if (work.Count > 0 && from <= work[^1].StartMs + work[^1].Ms)
+            if (work.Count > 0 && from - work[^1].EndMs < GapMs)
                 work[^1] = work[^1] with { Ms = Math.Max(work[^1].Ms, to - work[^1].StartMs) };
             else
                 work.Add(new TimelineStep(tier, from, call.Milliseconds));
@@ -157,38 +166,12 @@ public static class TurnTimingAnalysis
         return work;
     }
 
-    private static long Took(DateTimeOffset said, DateTimeOffset done) => (long)Math.Max(0, (done - said).TotalMilliseconds);
-
     // What a reader sees a stage called: the recorded name is the verb the code and diagram use, and the screen says "Analysis".
     public static string DisplayName(string stage)
         => stage == TurnTimings.Analyze ? "Analysis" : stage;
 
     public static string Seconds(long? ms)
-        => ms is { } value ? (value / 1000.0).ToString("0.0", CultureInfo.InvariantCulture) + " s" : "—";
-
-    // Ticks on whole clock seconds, a round step chosen so a stretch carries four at most.
-    public static IReadOnlyList<double> TickOffsets(DateTimeOffset start, long length)
-    {
-        long[] steps = [1_000, 2_000, 5_000, 10_000, 15_000, 30_000, 60_000, 120_000, 300_000, 600_000, 900_000, 1_800_000, 3_600_000];
-        long step = steps.FirstOrDefault(candidate => length / candidate <= 3, steps[^1]);
-        long startMs = start.ToUnixTimeMilliseconds();
-        long first = (startMs + step - 1) / step * step - startMs;
-        var ticks = new List<double>();
-        for (long at = first; at <= length; at += step)
-            ticks.Add(at);
-        return ticks;
-    }
-
-    // A span short enough to fit a narrow gap: seconds under a minute, whole minutes under an hour, then hours and minutes.
-    public static string Short(long ms)
-    {
-        var span = TimeSpan.FromMilliseconds(ms);
-        if (span < TimeSpan.FromMinutes(1))
-            return Seconds(ms);
-        if (span < TimeSpan.FromHours(1))
-            return $"{(int)Math.Round(span.TotalMinutes)} min";
-        return span.Minutes == 0 ? $"{(int)span.TotalHours} h" : $"{(int)span.TotalHours} h {span.Minutes} min";
-    }
+        => ms is { } value ? (value / 1000.0).ToString("0.00", CultureInfo.InvariantCulture) + " s" : "—";
 
     // The spans as Transcribe wrote them; a missing or damaged value reads as no spans rather than failing the row.
     public static IReadOnlyList<TimingSpan> ReadSpans(string? json)
@@ -247,42 +230,28 @@ public static class TurnTimingAnalysis
             : null;
 }
 
-// A turn's time on one clock: where its axis starts, and its rows, Real time then Async.
-public sealed record TurnTimeline(DateTimeOffset Start, IReadOnlyList<TimelineRow> Rows)
+// A turn's time on one clock: where its axis starts, when it was answered, its two rows, Real-Time then Async, and what ran too long after to be drawn with them.
+public sealed record TurnTimeline(DateTimeOffset Start, long SaidMs, IReadOnlyList<TimelineRow> Rows, IReadOnlyList<TimelineStep> Later)
 {
-    private const long CutPastMs = 60_000;
-
-    // The stretches of the clock the chart draws, each at its own scale with the gap before it cut out, so a 0.2 s step is seen beside a 600 s one: one where Real-Time
-    // ends before what follows begins, and after that one wherever nothing ran for a minute.
-    public IReadOnlyList<TimelineStretch> Stretches()
-    {
-        var stretches = new List<TimelineStretch>();
-        if (Rows[0].Steps.Count > 0)
-            stretches.Add(new(0, Rows[0].Steps.Max(step => step.StartMs + step.Ms)));
-        bool realAlone = stretches.Count > 0;
-        foreach (var step in Rows.Skip(1).SelectMany(row => row.Steps).OrderBy(step => step.StartMs))
-        {
-            long end = step.StartMs + step.Ms;
-            if (stretches.Count == 0)
-                stretches.Add(new(0, end));
-            else if (step.StartMs - stretches[^1].ToMs is var gap && (realAlone ? gap > 0 : gap >= CutPastMs))
-                stretches.Add(new(step.StartMs, end));
-            else
-                stretches[^1] = stretches[^1] with { ToMs = Math.Max(stretches[^1].ToMs, end) };
-            realAlone = false;
-        }
-        return stretches;
-    }
+    // Where the one scale ends: at the last step's end, or the answer where nothing ran after it.
+    public long EndMs => Math.Max(1, Rows.SelectMany(row => row.Steps).Select(step => step.EndMs).Append(SaidMs).Max());
 }
 
-// One stretch of a turn's clock, from and to in milliseconds after the axis' start.
-public sealed record TimelineStretch(long FromMs, long ToMs);
-
-// One row of a turn's time: its title with its total, and its steps.
-public sealed record TimelineRow(string Title, IReadOnlyList<TimelineStep> Steps);
+// One row of a turn's time: its name, why it has no steps where it has none, its steps in the order they began, and the waits between them.
+public sealed record TimelineRow(string Name, string None, IReadOnlyList<TimelineStep> Steps, IReadOnlyList<TimelineGap> Gaps)
+{
+    // From its first start to its last end, waits and all.
+    public long? Ms => Steps.Count == 0 ? null : Steps.Max(step => step.EndMs) - Steps.Min(step => step.StartMs);
+}
 
 // One step on the clock: its name, where it began after the axis' start and how long it ran, both in milliseconds.
-public sealed record TimelineStep(string Name, long StartMs, long Ms);
+public sealed record TimelineStep(string Name, long StartMs, long Ms)
+{
+    public long EndMs => StartMs + Ms;
+}
+
+// A wait of a row, what it was for and where it stands on the clock.
+public sealed record TimelineGap(string What, long StartMs, long Ms);
 
 // One part of a bar chart: its label, as the legend reads it, and its size, which orders it and sets its width.
 public sealed record ChartPart(string Label, long Value)
