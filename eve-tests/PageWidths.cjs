@@ -590,6 +590,21 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
         answer.withoutNodes = { says: host.querySelector('[data-box=nodes]').textContent, lines: lines().filter(line => line.startsWith('prompt:whole > chunks:')).length };
         drawFlow(turn, host, 'recall'); await settled(); host.querySelector('[data-whole]').click(); answer.whole = $('popup').open && $('popupInside').textContent; $('popup').close();
         host.querySelector('[data-box=nodes] [data-information]').click(); answer.halves = $('popupInside').textContent.includes('Parse Words: ~310ms | Match Nodes: ~190ms'); $('popup').close();
+        // A memory turned down: struck at once wherever its words stand, what is typed of why kept while the thumb lands, and an undo that lets it back; a thumb that failed is down nowhere.
+        { const kept = callTool, sent = [], given = () => sent.splice(0).map(each => Object.values(each).join('|')); let land = null;
+            callTool = (tool, asked) => { sent.push({ tool, ...asked }); return new Promise((resolve, reject) => { land = { resolve, reject }; }); };
+            const struck = () => [...host.querySelectorAll('.tpill.turned-down')].map(pill => pill.closest('.flow-box').dataset.box), rows = () => [...host.querySelectorAll('.memory-down')].map(row => row.querySelector('.status').textContent + (row.querySelector('button').hidden ? '' : ', undo'));
+            drawFlow(turn, host, 'recall'); await settled(); const thumb = {};
+            thumb.on = [...host.querySelectorAll('[data-memory-thumb]')].map(each => each.closest('.flow-box').dataset.box);
+            host.querySelector('[data-box=chunks] [data-memory-thumb]').click(); await settled();
+            thumb.atOnce = { struck: struck(), rows: rows(), sent: given(), followed: !!host.querySelector('.following') };
+            const why = host.querySelector('.memory-down input'); why.value = 'nonsense'; land.resolve({ changed: 2, memories: [{ tier: 'Silver', memory: shed }, { tier: 'Bronze', memory: 'Alex asked about the shed' }] }); await settled();
+            thumb.landed = { rows: rows(), typed: why.isConnected && why.value }; why.dispatchEvent(new Event('change')); await settled(); thumb.why = given(); land.resolve({ changed: 2, memories: [] }); await settled();
+            drawFlow(turn, host, 'chunk'); await settled(); thumb.same = struck(); thumb.whyKept = host.querySelector('.memory-down input').value;
+            host.querySelector('.memory-down button').click(); await settled(); thumb.undo = given(); land.resolve({ changed: 2, memories: [] }); await settled(); thumb.back = { struck: struck(), rows: rows(), on: host.querySelectorAll('[data-memory-thumb]').length };
+            host.querySelector('[data-box=silverChunk] [data-memory-thumb]').click(); await settled(); given(); land.reject(new Error('busy')); await settled(); thumb.failed = { struck: struck(), rows: rows(), on: host.querySelectorAll('[data-memory-thumb]').length };
+            drawFlow({ ...turn, steps: [] }, host, 'chunk'); await settled(); thumb.tried = host.querySelectorAll('[data-memory-thumb]').length;
+            memoriesDown.clear(); callTool = kept; answer.thumb = thumb; }
         // It opens past what eve said unasked, and Newer shows that one too.
         const kept = callTool, pages = [], silent = { ...turn, prompt: { ...turn.prompt, text: '' } }; turn.timeline = silent.timeline = { start: turn.timestamp, rows: [{ title: 'Real-Time: 1.0 s', steps: ['embed prompt', 'query chunks', 'pack prompt', 'chunk and embed', 'read elsewhere', 'where we are'].map((name, at) => ({ name, startMs: at * 10, ms: 10, seconds: '10 ms', color: '#59A14F' })) }], stretches: [{ fromMs: 0, toMs: 1000, cut: '', ticks: [], start: turn.timestamp }] };
         callTool = async (tool, given) => { if (tool === 'get_prompts') return { prompts: [] }; pages.push(given.page); return { turn: given.page < 2 ? silent : turn, more: given.page < 3, page: given.page }; };
