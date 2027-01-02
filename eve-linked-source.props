@@ -786,6 +786,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\EvaluationTools.cs" Link="Functions\Functions\EvaluationTools.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\OperationalTools.cs" Link="Functions\Functions\OperationalTools.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\NodeTools.cs" Link="Functions\Functions\NodeTools.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\JoinTrial.cs" Link="Functions\Functions\JoinTrial.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\NodeTypeReader.cs" Link="Functions\Functions\NodeTypeReader.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\SilverTools.cs" Link="Functions\Functions\SilverTools.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\GoldTools.cs" Link="Functions\Functions\GoldTools.cs" />

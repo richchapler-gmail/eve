@@ -145,6 +145,11 @@ public sealed class NodeTools
     {
         if (Person(body) is not { } userId)
             return Said("No person was named, so no nodes are made.");
+        if (body["lot"] is not null)
+        {
+            string on = await _modelFor(JobModels.WholeGold, cancellationToken).ConfigureAwait(false);
+            return await JoinTrial.RunAsync(body, (given, token) => _ask(on, NodeMaking.JoinNames with { Words = body["words"]!.ToString() }, given, [], token), cancellationToken).ConfigureAwait(false);
+        }
         var ids = OperationalAnswer.Strings(body, NodeMaking.NodesField).Distinct(StringComparer.Ordinal).ToList();
         var turns = OperationalAnswer.Strings(body, NodeMaking.TurnsField).Distinct(StringComparer.Ordinal).ToList();
         bool write = Asked(body, NodeMaking.WriteField);
