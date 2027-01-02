@@ -885,75 +885,14 @@ public sealed class InstructionsTabTests
             Assert.Equal((2, SilverMaking.SelectMemories.Words, 2), (answer["prompts"]![0]!["saved"]!["version"]!.GetValue<int>(), answer["prompts"]![0]!["words"]!.GetValue<string>(), answer["history"]!.AsArray().Count));
     }
 
-    // A prompt waits on To Review from the version that was not looked at, one in use, and never for what was gone over before marks were kept.
+    // An opened prompt says on whose word its words were saved. pe's pass is only what a chat told, so it never reads as her own hand, and a person's own save is never put down to her.
     [Theory]
-    [InlineData("Find", 2, "2026-12-31T12:00:00Z", false, null, "", "one gone over before marks were kept")]
-    [InlineData("Find", 3, "2027-01-01T05:00:00Z", false, null, "Changed", "one changed since")]
-    [InlineData("Find", 3, "2027-01-01T05:00:00Z", false, 3, "", "one looked at")]
-    [InlineData("Find", 4, "2027-01-01T05:00:00Z", false, 3, "Changed", "one changed after it was looked at")]
-    [InlineData("Find", 4, "2027-01-01T05:00:00Z", true, 3, "", "one turned off")]
-    [InlineData("Say Less", 1, "2027-01-01T05:00:00Z", false, null, "New", "one just added")]
-    [InlineData("Tin Node", 2, "2027-01-02T13:00:00Z", true, null, "", "one switched off, its words changed and never looked at")]
-    public void A_prompt_waits_until_it_is_looked_at(string name, int version, string savedAt, bool off, int? lookedAt, string expected, string equivalenceClass)
-    {
-        var saved = new PromptTable.Version(PromptTable.IdOf(name), version, System.DateTimeOffset.Parse(savedAt, System.Globalization.CultureInfo.InvariantCulture), "eve", "", "Words") { Name = name == "Find" ? "" : name, Tier = name == "Say Less" ? "Silver Chunk" : "", Off = off };
-        Dictionary<string, int> marks = lookedAt is { } last ? new() { [saved.PromptId] = last } : [];
-        Assert.True(expected == maas.Functions.ModelPrompts.Answer(name, _ => ("Small", "a-model"), [saved], lookedAt: marks)["prompts"]!.AsArray().Single()!["review"]!.GetValue<string>(), equivalenceClass);
-    }
-
-    // What changed is set against the version looked at last and not only the one before, and a new one is set against none.
-    [Theory]
-    [InlineData(1, 1, "One.", "Three.", "two versions since")]
-    [InlineData(3, 3, "", "", "nothing since")]
-    [InlineData(null, null, "", "", "never looked at")]
-    public void What_changed_is_since_it_was_looked_at(int? lookedAt, int? since, string gone, string came, string equivalenceClass)
-    {
-        PromptTable.Version Of(int number, string words) => new("find", number, new System.DateTimeOffset(2027, 1, 1, 0, 0, 0, System.TimeSpan.Zero), "eve", "", words);
-        var changed = PromptTable.SinceLookedAt([Of(3, "Same. Three."), Of(2, "Same. Two."), Of(1, "Same. One.")], lookedAt);
-        Assert.True((since, gone, came) == (changed["since"]?.GetValue<int>(), string.Join("|", changed["out"]!.AsArray()), string.Join("|", changed["in"]!.AsArray())), $"{equivalenceClass}: {changed}");
-    }
-
-    private sealed class OneList : maas.Functions.IReadingStore
-    {
-        private string? _text;
-        public bool Busy { get; set; }
-        public System.Threading.Tasks.Task<(string Text, string Version)?> ReadAsync(string id, System.Threading.CancellationToken cancellationToken)
-            => Busy ? throw new System.InvalidOperationException("busy") : System.Threading.Tasks.Task.FromResult<(string, string)?>(_text is null ? null : (_text, "1"));
-        public System.Threading.Tasks.Task<string?> WriteAsync(string id, string text, string? version, System.Threading.CancellationToken cancellationToken)
-        {
-            _text = text;
-            return System.Threading.Tasks.Task.FromResult<string?>("2");
-        }
-    }
-
-    // Looked At marks the version that was read, writes nothing to the prompt, is refused once a newer one is saved and from a chat; one only moved after it stays looked at, and a list that can't be read hides nothing.
-    [Fact]
-    public async System.Threading.Tasks.Task Looked_at_is_kept_with_the_version()
-    {
-        var (commands, warned, kept) = (new List<string>(), new List<string>(), new OneList());
-        var rows = KustoTable.Read("""[{"FrameType":"DataTable","TableKind":"PrimaryResult","Columns":[{"ColumnName":"PromptId"},{"ColumnName":"Version"},{"ColumnName":"SavedAt"},{"ColumnName":"SavedBy"},{"ColumnName":"Source"},{"ColumnName":"Text"}],"Rows":[["find",4,"2027-01-01T12:00:00Z","eve","","Finds things."]]}]""");
-        var tools = new maas.Functions.PromptTools((_, _) => System.Threading.Tasks.Task.FromResult(rows), (command, _) => { commands.Add(command); return System.Threading.Tasks.Task.CompletedTask; },
-            _ => System.Threading.Tasks.Task.FromResult<System.Func<ModelJob, (string, string?)>>(_ => ("Small", "a-model")), () => Now, warned.Add, lookedAt: new maas.Functions.PromptsLookedAt(kept, () => Now));
-        async System.Threading.Tasks.Task<string> Review() => (await tools.GetAsync(new() { ["name"] = "Find" }, default))!["prompts"]![0]!["review"]!.GetValue<string>();
-        System.Threading.Tasks.Task<System.Text.Json.Nodes.JsonNode?> Press(int version) => tools.SetAsync(new() { ["name"] = "Find", ["lookedAt"] = version }, default);
-
-        Assert.Equal("Changed", await Review());
-        Assert.Contains("is at version 4 now", (await Press(3))!["message"]!.GetValue<string>(), System.StringComparison.Ordinal);
-        Assert.False((await tools.SetFromChatAsync(null!, new() { ["name"] = "Find", ["lookedAt"] = 4 }, default))!["saved"]!.GetValue<bool>());
-        Assert.Equal("Changed", await Review());
-        var marked = (await Press(4))!;
-        Assert.Equal((true, "", ""), (marked["saved"]!.GetValue<bool>(), marked["prompts"]![0]!["review"]!.GetValue<string>(), await Review()));
-        Assert.Empty(commands);
-
-        var moved = await tools.SetAsync(new() { ["name"] = "Find", ["position"] = 15 }, default);
-        Assert.Equal((5, ""), (moved!["prompts"]![0]!["saved"]!["version"]!.GetValue<int>(), moved["prompts"]![0]!["review"]!.GetValue<string>()));
-        var worded = await tools.SetAsync(new() { ["name"] = "Find", ["words"] = "Finds more." }, default);
-        Assert.Equal("Saved as version 5. In use within a minute.", worded!["message"]!.GetValue<string>());
-
-        kept.Busy = true;
-        Assert.Equal("Changed", await Review());
-        Assert.Contains("could not be read", warned[^1], System.StringComparison.Ordinal);
-    }
+    [InlineData("eve", "pe passed it, tried on 12 turns: 11 right. Kinder", "pe passed it, as eve told it", "pe's pass, told by a chat")]
+    [InlineData("eve", "You said: \"Yes, save it.\" Kinder", "eve, on your yes in a chat", "the person's yes in a chat")]
+    [InlineData("eve", "Kinder", "", "eve's ask, pressed")]
+    [InlineData("a1b2", "pe passed it, tried on 12 turns: 11 right. Kinder", "", "a person's own save, with her words as its reason")]
+    public void A_version_says_on_whose_word_it_was_saved(string savedBy, string because, string passedBy, string equivalenceClass)
+        => Assert.True(passedBy == PromptTable.Json(new("find", 2, Now, savedBy, because, "Words"))["passedBy"]!.GetValue<string>(), equivalenceClass);
 
     private const string OldWording = "Tell it briefly. Never guess.\nLeave jokes out.", NewWording = "Tell it kindly. Never guess.\nLeave jokes out.";
 
@@ -1022,7 +961,7 @@ public sealed class InstructionsTabTests
         Assert.True((saved, waiting, why) == (commands.Count, store.Asks.Count, answer["whyNotTheYes"]?.GetValue<string>()), $"{equivalenceClass}: {answer.ToJsonString()[..200]}");
         Assert.All(store.Asks.Values, ask => Assert.DoesNotContain("personSaid", ask, System.StringComparison.Ordinal));
         if (saved > 0)
-            Assert.Equal(("eve", "You said: \"Yes, save it.\""), (answer["history"]![0]!["savedBy"]!.GetValue<string>(), answer["history"]![0]!["because"]!.GetValue<string>()));
+            Assert.Equal(("eve, on your yes in a chat", "You said: \"Yes, save it.\""), (answer["history"]![0]!["passedBy"]!.GetValue<string>(), answer["history"]![0]!["because"]!.GetValue<string>()));
     }
 
     // pe's pass saves a prompt's new words with what she said of them and nothing else, and only what she passed: without this a chat's own words would go in unread, or hers would be kept from going in.
@@ -1056,7 +995,7 @@ public sealed class InstructionsTabTests
         bool saved = told.StartsWith("pe passed", System.StringComparison.Ordinal), waits = told == "waits";
         Assert.True((saved ? 1 : 0, saved ? 1 : 0, waits ? 1 : 0) == (commands.Count, lines.Count, store.Asks.Count), $"{equivalenceClass}: {answer.ToJsonString()}");
         if (saved)
-            Assert.Equal(("eve", told), (answer["history"]![0]!["savedBy"]!.GetValue<string>(), answer["history"]![0]!["because"]!.GetValue<string>()));
+            Assert.Equal(("pe passed it, as eve told it", told), (answer["history"]![0]!["passedBy"]!.GetValue<string>(), answer["history"]![0]!["because"]!.GetValue<string>()));
         else if (!waits)
             Assert.Contains(told, answer["message"]!.GetValue<string>(), System.StringComparison.Ordinal);
         Assert.All(store.Asks.Values, ask => Assert.DoesNotContain("reviewedBy", ask, System.StringComparison.Ordinal));

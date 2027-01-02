@@ -23,9 +23,6 @@ public static class PromptTable
     public const string BecauseField = "because";
     public const string ReadVersionField = "readVersion";
 
-    // The version the person has gone over, which takes the prompt off To Review until another is saved.
-    public const string LookedAtField = "lookedAt";
-
     // Set on an ask a chat made as the person's press starts it, over anything sent, so the version says eve wrote it.
     public const string AskedInChatField = "askedInChat";
 
@@ -403,31 +400,12 @@ public static class PromptTable
         return (was.Except(now, StringComparer.Ordinal).ToArray(), now.Except(was, StringComparer.Ordinal).ToArray());
     }
 
-    // Every version saved before this had been gone over already, so the first list the person was shown held only what came after it.
-    private static readonly DateTimeOffset GoneOverBefore = new(2026, 12, 31, 18, 0, 0, TimeSpan.Zero);
-
-    public const string New = "New";
-    public const string Changed = "Changed";
-
-    public static bool LookedAt(Version version, int? lookedAt) => lookedAt is { } last ? version.Number <= last : version.SavedAt < GoneOverBefore;
-
-    // Whether a prompt waits on To Review, as New or Changed, or empty: one in use whose newest version the person has not marked as looked at.
-    public static string Review(Kept kept, Version newest, int? lookedAt)
-        => LookedAt(newest, lookedAt) || !kept.InUse ? string.Empty : lookedAt is null && newest.Number == 1 ? New : Changed;
-
-    // What its words say now against the newest version that was looked at, from its versions, newest first; one never looked at has no version to set it against.
-    public static JsonObject SinceLookedAt(IReadOnlyList<Version> versions, int? lookedAt)
-    {
-        var last = versions.FirstOrDefault(version => LookedAt(version, lookedAt));
-        var (gone, came) = last is null || versions.Count == 0 ? ([], []) : Changes(last.Words, versions[0].Words);
-        return new JsonObject { ["since"] = last?.Number, ["out"] = Lines(gone), ["in"] = Lines(came) };
-    }
-
     private static JsonArray Lines(IEnumerable<string> lines) => new(lines.Select(line => (JsonNode?)line).ToArray());
 
     public static JsonObject Json(Version version) => new()
     {
         ["version"] = version.Number, ["savedAt"] = version.SavedAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture), ["savedBy"] = version.SavedBy, ["because"] = version.Why,
+        ["passedBy"] = PromptReview.PassedBy(version),
     };
 
     // The versions as get_prompts gives them, newest first, each with its words and what it changed.

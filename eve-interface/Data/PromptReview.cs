@@ -23,6 +23,14 @@ public static class PromptReview
     public const string NoReview = "Not saved: pe reads a prompt's new words before a chat may save them, and no review of hers came with these. Nothing waits for a press. Once she has passed them, send them again with reviewedBy, verdict, tried, turns and readVersion.";
     public const string NotPassed = "Not saved: pe did not pass these words. Mend them by what she said and have her read them again.";
 
+    private const string Lead = $"{Reviewer} passed it, tried on ";
+
+    // On whose word a version was saved from a chat with no press, or empty. Her pass is never shown as her own hand, since only the chat told it.
+    public static string PassedBy(PromptTable.Version version)
+        => version.SavedBy != PromptTable.Eve ? string.Empty
+            : version.Why.StartsWith(Lead, StringComparison.Ordinal) ? $"{Reviewer} passed it, as eve told it"
+            : version.Why.StartsWith(ApprovedWording.Lead, StringComparison.Ordinal) ? "eve, on your yes in a chat" : string.Empty;
+
     // What is kept with the version, where the review lets these words be saved; or why it doesn't.
     public static (string? Kept, string? Refusal) Read(JsonObject body)
     {
@@ -41,7 +49,7 @@ public static class PromptReview
         // Her pass was of a change to one version, so it is held to that one.
         if (NumberOf(body, PromptTable.ReadVersionField) is null)
             return (null, $"Not saved: {PromptTable.ReadVersionField} is the version pe read these words against.");
-        return ($"{Reviewer} passed it, tried on {turns} {(turns == 1 ? "turn" : "turns")}: {tried}", null);
+        return ($"{Lead}{turns} {(turns == 1 ? "turn" : "turns")}: {tried}", null);
     }
 
     private static string TextOf(JsonObject body, string field) => body[field] is JsonValue value && value.TryGetValue(out string? text) ? text.Trim() : string.Empty;

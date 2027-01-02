@@ -2,6 +2,18 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2027-01-01 · Build 1.2027.101.2350 · Interface: No Review Page
+
+Queue item q-b23798ee14, its second piece. Prompts has no To Review tab: pe, the Prompt Expert, reads a prompt's new words, so nothing there waits for the owner to look at it.
+Settings, Prompts opens on Bronze. To Review, Looked At and Copy All are gone, with the list in storage of what was looked at, its code, and the field of set_prompt that marked it. Copy stays on every prompt.
+Opened, any prompt says over its words on whose word they were saved, when and why, and the sentences that went and came. It is read from the version that gave the prompt those words, so one only moved or switched since still says who passed them. Until now a version saved on pe's pass would have read "eve, with your press". It reads "pe passed it, as eve told it", since only the chat told it and no code proves she did; one saved on the owner's yes in a chat says that.
+Found on the way: an opened prompt whose history could not be read said to close it and open it again, and doing so read nothing. Now it reads again.
+The list itself, prompt ids and version numbers, still lies in storage, and nothing reads it.
+Tin Node keeps a band of its own on Bronze's tab, before Bronze Node.
+Diagram check: no box draws this page or that list, so none changed.
+Tests: 11 cases went with what they tested, and 4 came: on whose word a version was saved. The browser's walk of Prompts opens a prompt where it walked To Review.
+Substrate: Azure and Data Explorer unchanged; code 141 lines fewer; tests 7 cases fewer.
+
 ### 2027-01-01 · Build 1.2027.101.2302 · Interface: Words pe Passed
 
 Queue item q-b23798ee14, its first piece. New words for one of eve's prompts go in once pe, the Prompt Expert, has read and passed them, and never wait for the owner's press.

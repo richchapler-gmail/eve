@@ -803,7 +803,6 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\Decisions.cs" Link="Functions\Functions\Decisions.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\JobModelTools.cs" Link="Functions\Functions\JobModelTools.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\PromptTools.cs" Link="Functions\Functions\PromptTools.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\PromptsLookedAt.cs" Link="Functions\Functions\PromptsLookedAt.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\TryPrompts.cs" Link="Functions\Functions\TryPrompts.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\TryTinNode.cs" Link="Functions\Functions\TryTinNode.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ModelPrompts.cs" Link="Functions\Functions\ModelPrompts.cs" />
