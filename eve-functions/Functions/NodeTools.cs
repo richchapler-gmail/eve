@@ -238,12 +238,14 @@ public sealed class NodeTools
     }
 
     // Gold nodes that stand apart for one thing, put together by hand over everything kept: a common word's with no model asked, then Join Names asked about the rest that go by the
-    // same name. Silver already in Gold is never asked about again, so nothing else joins two that are kept.
+    // same name, and last the forms of one word by the lexicon and their closeness. Silver already in Gold is never asked about again, so nothing else joins two that are kept.
     private async Task<JsonNode?> JoinSplitAsync(string userId, bool write, CancellationToken cancellationToken)
     {
         var golds = (await _query(NodeMaking.SplitQuery(userId), cancellationToken).ConfigureAwait(false)).Select(NodeMaking.Gold).ToList();
-        if (golds.Count == 0)
-            return Said("No two Gold nodes of yours go by the same word, so there is nothing to put together.");
+        var every = (await _query(NodeMaking.AllGoldQuery(userId), cancellationToken).ConfigureAwait(false)).Select(NodeMaking.Gold).ToList();
+        var close = await CloseAsync(WordFamilies.Pairs(every.Select(gold => gold.Words), every.Select(gold => gold.Words).ToHashSet(StringComparer.Ordinal)), cancellationToken).ConfigureAwait(false);
+        if (golds.Count == 0 && close.Count == 0)
+            return Said("No two Gold nodes of yours go by the same word or by forms of one, so there is nothing to put together.");
         var types = await _types(cancellationToken).ConfigureAwait(false);
         var made = _now().UtcDateTime;
         var merged = NodeMaking.OfOneWord(golds, await LexiconAsync(golds.Select(gold => gold.Words), cancellationToken).ConfigureAwait(false), types).Select(same => NodeMaking.Merge(same, same, made)).ToList();
@@ -284,12 +286,22 @@ public sealed class NodeTools
             }
         }
 
+        // Over what stands once those are together.
+        var put = merged.SelectMany(each => each.Gone.Prepend(each.One)).Select(gold => gold.GoldNodeId).ToHashSet(StringComparer.Ordinal);
+        var families = NodeMaking.FamiliesIn([.. every.Where(gold => !put.Contains(gold.GoldNodeId)), .. merged.Select(each => each.One)], close, await LexiconAsync(close.SelectMany(pair => new[] { pair.One, pair.Other }).Append(string.Empty), cancellationToken).ConfigureAwait(false), made);
+        foreach (var family in families)
+        {
+            var before = merged.Where(each => family.One.GoldNodeId == each.One.GoldNodeId || family.Gone.Any(gold => gold.GoldNodeId == each.One.GoldNodeId)).ToList();
+            merged.RemoveAll(before.Contains);
+            merged.Add(family with { Gone = [.. family.Gone, .. before.SelectMany(each => each.Gone)] });
+        }
+
         var rows = merged.Select(each => each.One).Concat(merged.SelectMany(each => each.Gone)).ToList();
         string kept = "nothing was written";
         bool written = false;
         if (write && rows.Count > 0)
             (written, kept) = await WriteAsync(rows.Select(gold => SendEvent.Encode(gold, SendEvent.GoldNodeKind)).ToList(), merged.Select(each => each.One.Words), cancellationToken).ConfigureAwait(false);
-        string did = $"{golds.Count} Gold nodes share a word, {rows.Count} of them put together as {merged.Count}, {reply.Unsure.Count} pairs left apart as unsure, {kept}";
+        string did = $"{golds.Count} Gold nodes share a word, {rows.Count} put together as {merged.Count}, {families.Count} of those a word and its forms, {reply.Unsure.Count} pairs left apart as unsure, {kept}";
         AnswerInvoke.FailureLog?.Info($"{NodeMaking.GoldFunctionName}: {did}, {(named.Count > 0 ? $"on {model}" : "no model asked")}", LogTypes.Function);
         return new JsonObject
         {
@@ -305,6 +317,10 @@ public sealed class NodeTools
             ["unread"] = Listed(reply.Problems), ["model"] = model, ["inputTokens"] = inputTokens, ["outputTokens"] = outputTokens,
         };
     }
+
+    // Which of these pairs of one family are close in meaning; none given asks nothing.
+    private async Task<IReadOnlyList<(string One, string Other)>> CloseAsync(IReadOnlyList<(string One, string Other)> pairs, CancellationToken cancellationToken)
+        => pairs.Count == 0 ? [] : WordFamilies.ReadClose(await _query(WordFamilies.CloseQuery(pairs), cancellationToken).ConfigureAwait(false));
 
     private async Task<IReadOnlySet<string>> LexiconAsync(IEnumerable<string> words, CancellationToken cancellationToken)
         => (await _query(NodeMaking.LexiconQuery(words.Distinct(StringComparer.Ordinal).ToList()), cancellationToken).ConfigureAwait(false)).Select(row => row.Text("Word") ?? string.Empty).ToHashSet(StringComparer.Ordinal);
@@ -326,6 +342,8 @@ public sealed class NodeTools
         var names = nodes.SelectMany(node => node.Forms).SelectMany(form => PluralForms.SingularsOf(form).Concat(PluralForms.PluralsOf(form)).Prepend(form)).Distinct(StringComparer.Ordinal).ToList();
         var near = (await _query(NodeMaking.NearGoldQuery(userId, nodes.Select(node => node.Words).Distinct(StringComparer.Ordinal).Take(NodeMaking.MostDue).ToList()), cancellationToken).ConfigureAwait(false))
             .Select(row => row.Text("GoldNodeId") ?? string.Empty).Where(id => id.Length > 0).ToList();
+        var families = await CloseAsync(WordFamilies.Pairs(nodes.Select(node => node.Words)), cancellationToken).ConfigureAwait(false);
+        names = [.. names.Concat(families.SelectMany(pair => PluralForms.PluralsOf(pair.Other).Prepend(pair.Other))).Distinct(StringComparer.Ordinal)];
         var found = (await _query(NodeMaking.GoldQuery(userId, near, nodes.Select(node => node.SilverNodeId).ToList(), names), cancellationToken).ConfigureAwait(false)).Select(NodeMaking.Gold).ToList();
         string model = await _modelFor(JobModels.WholeGold, cancellationToken).ConfigureAwait(false);
         var lexicon = await LexiconAsync(names.Concat(nodes.Select(node => node.Words)).Concat(found.Select(gold => gold.Words)), cancellationToken).ConfigureAwait(false);
@@ -335,6 +353,7 @@ public sealed class NodeTools
         var older = common.Count == 0 ? [] : (await _query(NodeMaking.OlderQuery(userId, common, types), cancellationToken).ConfigureAwait(false)).Select(NodeMaking.Silver)
             .Where(node => found.All(gold => !gold.SilverNodeIds.Contains(node.SilverNodeId, StringComparer.Ordinal))).ToList();
         var (known, gone) = NodeMaking.JoinCommon(userId, nodes, found, lexicon, types, model, _now().UtcDateTime, older);
+        known = NodeMaking.JoinFamilies(userId, nodes, known, families, lexicon, model, _now().UtcDateTime);
         // A Silver node already in a Gold one stays there, and brings it what has come behind it since; the model is asked about the rest alone.
         int HeldBy(NodeTiers.SilverNode node) => known.ToList().FindIndex(gold => gold.SilverNodeIds.Contains(node.SilverNodeId, StringComparer.Ordinal));
         var asked = nodes.Where(node => HeldBy(node) < 0).ToList();
@@ -380,7 +399,7 @@ public sealed class NodeTools
 
             // A thing given a name it did not have is asked about; one that goes by what it always did was settled before, and the forms of one word are one name.
             var gained = Enumerable.Range(0, golds.Count).Where(at => (found.FirstOrDefault(node => node.GoldNodeId == golds[at].GoldNodeId)?.Names ?? [golds[at].Words]) is var had
-                && golds[at].Names.Any(name => !had.Any(one => PluralForms.Same(name, one)))).ToList();
+                && golds[at].Names.Any(name => !had.Any(one => PluralForms.Same(name, one) || WordFamilies.Same(families, name, one)))).ToList();
             if (gained.Count > 0)
             {
                 var given = gained.Select(at => (golds[at].Words, golds[at].Names, types.NameOf(golds[at].Type), prompts.Sayings(golds[at].Names, golds[at].TranscriptIds))).ToList();

@@ -195,6 +195,9 @@ public static class NodeMaking
         => $"let Golds = materialize({Current(EveTables.GoldNodes, "GoldNodeId", userId)} | extend Alike = trim_end('s', Words));\n"
             + $"Golds | where Alike in ((Golds | summarize Sharing = count() by Alike | where Sharing > 1 | project Alike)) | top {MostNumbered.ToString(CultureInfo.InvariantCulture)} by Alike asc | project-away Alike";
 
+    // The person's current Gold nodes, whole, for finding the families among them.
+    public static string AllGoldQuery(string userId) => $"{Current(EveTables.GoldNodes, "GoldNodeId", userId)} | order by Made asc";
+
     // How many older Silver nodes one making takes into Gold; what is left of a word waits until it is said again.
     public const int MostOlder = 50;
 
@@ -598,6 +601,53 @@ public static class NodeMaking
             gone.AddRange(merged.Gone);
         }
         return (standing, gone);
+    }
+
+    // Somebody, or a thing with a name of its own, is never what another word is a form of.
+    private static readonly IReadOnlySet<string> NeverAForm = new HashSet<string>(StringComparer.Ordinal) { "person", "animal", "organization" };
+
+    // The Gold node, if it is the only one of its word, that a word of the same family goes into; two of one word are two things, and which was meant isn't known.
+    private static NodeTiers.GoldNode? Root(string word, IReadOnlyList<NodeTiers.GoldNode> golds, IReadOnlyList<(string One, string Other)> close, IReadOnlySet<string> lexicon)
+        => GraphKinds.IsName(word, lexicon) ? null
+            : golds.Where(gold => !NeverAForm.Contains(gold.Type) && !PluralForms.Same(gold.Words, word) && !GraphKinds.IsName(gold.Words, lexicon) && WordFamilies.Same(close, word, gold.Words))
+                .GroupBy(gold => gold.Words, StringComparer.Ordinal).Where(same => same.Count() == 1).Select(same => same.Single())
+                .OrderByDescending(gold => gold.TranscriptIds.Count).ThenBy(gold => gold.GoldNodeId, StringComparer.Ordinal).FirstOrDefault();
+
+    // Two of one family as the shorter of their words, which the other is made from.
+    private static Merged MergeFamily(NodeTiers.GoldNode root, NodeTiers.GoldNode form, IReadOnlyList<NodeTiers.GoldNode> kept, DateTime made)
+    {
+        var merged = Merge([root, form], kept, made);
+        return merged with { One = merged.One with { Words = form.Words.Length < root.Words.Length ? form.Words : root.Words } };
+    }
+
+    // The known things once each new Silver node whose word is a form of one of theirs stands in it, with no model asked. One whose own word has a Gold node already stays with that.
+    public static IReadOnlyList<NodeTiers.GoldNode> JoinFamilies(string userId, IReadOnlyList<NodeTiers.SilverNode> nodes, IReadOnlyList<NodeTiers.GoldNode> known, IReadOnlyList<(string One, string Other)> close, IReadOnlySet<string> lexicon, string model, DateTime made)
+    {
+        var standing = known.ToList();
+        foreach (var node in nodes.Where(node => node.Forms.All(form => PluralForms.Same(form, node.Words)) && !known.Any(gold => gold.SilverNodeIds.Contains(node.SilverNodeId, StringComparer.Ordinal) || gold.Names.Any(name => PluralForms.Same(name, node.Words)))))
+            if (Root(node.Words, standing, close, lexicon) is { } root)
+                standing[standing.IndexOf(root)] = MergeFamily(root, MakeGold(userId, [new Group(string.Empty, string.Empty, [0], -1)], [node], [], model, made)[0], [root], made).One;
+        return standing;
+    }
+
+    // Kept Gold nodes of one family put together, the one said in the most turns standing for the rest.
+    public static IReadOnlyList<Merged> FamiliesIn(IReadOnlyList<NodeTiers.GoldNode> golds, IReadOnlyList<(string One, string Other)> close, IReadOnlySet<string> lexicon, DateTime made)
+    {
+        var standing = golds.ToList();
+        var gone = new Dictionary<string, IReadOnlyList<NodeTiers.GoldNode>>(StringComparer.Ordinal);
+        foreach (var form in golds.OrderBy(gold => gold.TranscriptIds.Count).ThenBy(gold => gold.GoldNodeId, StringComparer.Ordinal).ToList())
+        {
+            // As it stands by now, since another form may have come into it.
+            var now = standing.FirstOrDefault(gold => gold.GoldNodeId == form.GoldNodeId);
+            if (now is null || standing.Count(gold => PluralForms.Same(gold.Words, form.Words)) > 1 || NeverAForm.Contains(form.Type) || Root(form.Words, standing.Where(gold => gold != now).ToList(), close, lexicon) is not { } root)
+                continue;
+            var merged = MergeFamily(root, now, [root, now], made);
+            standing.Remove(root);
+            standing.Remove(now);
+            standing.Add(merged.One);
+            gone[merged.One.GoldNodeId] = [.. new[] { root, now }.SelectMany(each => gone.Remove(each.GoldNodeId, out var before) ? before : []), .. merged.Gone];
+        }
+        return gone.Select(each => new Merged(standing.First(gold => gold.GoldNodeId == each.Key), each.Value)).ToList();
     }
 
     private static IReadOnlyList<string> Both(IEnumerable<string> held, IEnumerable<string> added) => held.Concat(added).Distinct(StringComparer.Ordinal).ToList();

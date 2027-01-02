@@ -2,6 +2,17 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2027-01-02 · Build 1.2027.102.816 · Memory: One Word, One Family
+
+Queue item q-78cc81ea0f. Test, tester and testing are one thing on the graph, under test, and a new one joins the day it is said.
+Two have to agree before a form joins its word, and no model is asked: WordNet says one is derived from the other, and the two words' own vectors are 0.8 close or more. Over the 257 pairs of words on the person's graph that WordNet calls a family, its word alone would have joined box and boxer, tie and tier, and date and dating; with the vectors what is left is test, order, load, measure, scale, edit, list, roast, notice, place and relation, each with its forms.
+The list is WordNet's own, 15,459 pairs read from the same commit as the one eve carries already and built in beside it, so no table, prompt or job is new. One step is followed and never a chain. Somebody, an animal or an organization is never what another word is a form of, nor is a name, nor a word that stands as two things.
+make_gold_nodes with split does the same by hand over everything kept. Nothing kept is joined by this going live: that is a list for the person to say yes to.
+Left: which form each one is, in words, such as the doing of it; and recall still meets a Gold node by the one name it goes by, which for these is at least 0.8 from any of their forms.
+Diagram check: no box is added, moved or renamed; Gold Node's box names its two prompts, and this asks neither.
+Tests: 16 cases more: a form joined, its plural, the word said after its form, a family not close, somebody of that name, a word that is two things and a form with a node of its own; four by hand over what is kept; and five of the list itself.
+Substrate: Azure and Data Explorer unchanged; code about 120 lines more; one embedded list of 347 KB; BACKLOG one line less.
+
 ### 2027-01-02 · Build 1.2027.102.732 · Interface: One Honest Timeline
 
 Queue items q-b561467637, q-1d58c54017, q-3d01eff832 and point 8 of q-3d4d679f95, one change since all four are how time is told and drawn on Prompt-Response, Chunk Creation, Node Creation and Statistics.

@@ -1309,7 +1309,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     }
 
     // Made-up turns of one person as Data Explorer would give them back: Rex named in two turns, a dog that is Rex in one and Bella in the other, and a fall that is no thing.
-    private static Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> NodeRows(string silver = "", string gold = "", List<string>? asked = null)
+    private static Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> NodeRows(string silver = "", string gold = "", List<string>? asked = null, string close = "")
         => (csl, _) =>
         {
             asked?.Add(csl);
@@ -1323,7 +1323,8 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
                 : csl.StartsWith("Nodes", StringComparison.Ordinal) ? Rows("{\"TranscriptId\":\"t1\"}", "{\"TranscriptId\":\"t2\"}")
                 : csl.StartsWith("Chunks", StringComparison.Ordinal) ? Rows("{\"TranscriptId\":\"t1\",\"Position\":0,\"Chunk\":\"Rex is a good dog\"}", "{\"TranscriptId\":\"t2\",\"Position\":1,\"Chunk\":\"Rex barked\"}")
                 : csl.StartsWith("SilverNodes", StringComparison.Ordinal) ? (silver.Length == 0 ? Rows() : Rows(silver.Split('\n')))
-                : csl.StartsWith("Words", StringComparison.Ordinal) ? Rows("{\"Word\":\"tab\"}", "{\"Word\":\"tabs\"}", "{\"Word\":\"kid\"}", "{\"Word\":\"vigil\"}")
+                : csl.StartsWith("Words", StringComparison.Ordinal) ? Rows("{\"Word\":\"tab\"}", "{\"Word\":\"tabs\"}", "{\"Word\":\"kid\"}", "{\"Word\":\"vigil\"}", "{\"Word\":\"test\"}", "{\"Word\":\"tester\"}", "{\"Word\":\"testers\"}", "{\"Word\":\"testing\"}", "{\"Word\":\"deal\"}", "{\"Word\":\"dealer\"}")
+                : csl.StartsWith("let Vectors", StringComparison.Ordinal) ? (close.Length == 0 ? Rows() : Rows(close.Split('|').Select(pair => pair.Split('+')).Select(pair => $"{{\"One\":\"{pair[0]}\",\"Other\":\"{pair[1]}\"}}").ToArray()))
                 : csl.StartsWith("GoldNodes", StringComparison.Ordinal) || csl.StartsWith("let Golds", StringComparison.Ordinal) && !csl.Contains(" Score", StringComparison.Ordinal) ? (gold.Length == 0 ? Rows() : Rows(gold.Split('\n')))
                 : csl.StartsWith("Transcripts", StringComparison.Ordinal) ? Rows(
                     "{\"TranscriptId\":\"t2\",\"Timestamp\":\"2026-12-02T00:00:00Z\",\"Prompt\":\"Rex barked. Bella is the other dog.\"}", "{\"TranscriptId\":\"t1\",\"Timestamp\":\"2026-12-01T00:01:00Z\",\"Prompt\":\"Rex is a good dog. Let the chips fall.\"}")
@@ -1720,6 +1721,56 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         string made = Told(sent);
         Assert.True((expected, modelAsked) == (expected.StartsWith("new", StringComparison.Ordinal) ? "new" + made[made.IndexOf(' ')..] : made, asked), $"{equivalenceClass}: {made}, asked {asked}");
     }
+
+    // A form of a word is that word's one thing where the lexicon says they are a family and their vectors are close, with no model asked and under the shorter of the two.
+    [Theory]
+    [InlineData("tester", "person", "test event", "tester+test", "g1 test:s1,s9", false, "a form of a word known before, called another type")]
+    [InlineData("testers", "other", "test event", "tester+test", "g1 test:s1,s9", false, "a plural of a form")]
+    [InlineData("test", "event", "testing idea", "test+testing", "g1 test:s1,s9", false, "the word itself, said after a form of it")]
+    [InlineData("dealer", "person", "deal event", "", "new dealer:s9", true, "a family whose meanings are not close")]
+    [InlineData("tester", "person", "test person", "tester+test", "new tester:s9", true, "somebody who goes by the word")]
+    [InlineData("tester", "person", "test event|test event", "tester+test", "new tester:s9", true, "a word that is two things already")]
+    [InlineData("tester", "person", "tester person|test event", "tester+test", "new tester:s9", true, "a form that has a node of its own, which Join Names is asked about")]
+    public async Task AFormOfAWordIsThatWordsOneNode(string word, string type, string known, string close, string expected, bool modelAsked, string equivalenceClass)
+    {
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+        bool asked = false;
+        string gold = string.Join("\n", known.Split('|').Select((each, at) => GoldOf($"g{at + 1}", each.Split(' ')[0], each.Split(' ')[1], $"s{at + 1}")));
+
+        await NodeMaker(NodeRows(silver: SilverOf("s9", word, type), gold: gold, close: close), (_, _) => { asked = true; return """{"nodes":[],"unsure":[]}"""; }, sent).MakeGoldNodesAsync(NodesAsked(NodeMaking.NodesField, ["s9"], write: true), CancellationToken.None);
+
+        string made = Told(sent);
+        Assert.True((expected, modelAsked) == (expected.StartsWith("new", StringComparison.Ordinal) ? "new" + made[made.IndexOf(' ')..] : made, asked), $"{equivalenceClass}: {made}, asked {asked}");
+    }
+
+    // The same by hand over what is kept, with every form in the one said most; what is not close, or is two things of one word, stays as it stood.
+    [Theory]
+    [InlineData("test event s1,s2,s3|testing idea s4,s5|tester other s6", "testing+test|tester+test", "g1 test:s1,s2,s3,s4,s5,s6|g3 tester:s6 gone|g2 testing:s4,s5 gone", "three of one family")]
+    [InlineData("test event s1|testing idea s4,s5", "testing+test", "g2 test:s1,s4,s5|g1 test:s1 gone", "a form said more than the word, which goes by the word")]
+    [InlineData("deal event s1|dealer other s2", "", "", "a family that isn't close")]
+    [InlineData("test event s1|test event s2|tester other s3", "tester+test", "", "a word that is two things")]
+    public async Task TheFormsOfAWordArePutTogetherByHand(string known, string close, string expected, string equivalenceClass)
+    {
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+        string gold = string.Join("\n", known.Split('|').Select((each, at) => each.Split(' ') is var of ? GoldOf($"g{at + 1}", of[0], of[1], of[2].Split(',')) : string.Empty));
+        var body = NodesAsked(NodeMaking.NodesField, [], write: true);
+        body[NodeMaking.SplitField] = true;
+
+        await NodeMaker(NodeRows(gold: gold, close: close), (_, _) => """{"nodes":[],"unsure":[]}""", sent).MakeGoldNodesAsync(body, CancellationToken.None);
+
+        string made = string.Join("|", Told(sent).Split('|').Select(row => row.IndexOf(':') is var at and > 0 ? row[..(at + 1)] + string.Join(",", row[(at + 1)..].Split(' ')[0].Split(',').Order(StringComparer.Ordinal)) + (row.EndsWith(" gone", StringComparison.Ordinal) ? " gone" : string.Empty) : row));
+        Assert.True(expected == made, $"{equivalenceClass}: {made}");
+    }
+
+    // The list is WordNet's own, read one step and either way round.
+    [Theory]
+    [InlineData("tester", "test", true, "a form and its word")]
+    [InlineData("test", "testing", true, "a word and its form")]
+    [InlineData("testers", "test", true, "a plural of a form")]
+    [InlineData("tester", "testing", false, "two forms, which are two steps apart")]
+    [InlineData("test", "testament", false, "words that only look alike")]
+    public void AFamilyIsWhatWordNetSaysIsDerived(string word, string other, bool related, string equivalenceClass)
+        => Assert.True(related == WordFamilies.Of(word).Contains(other), equivalenceClass);
 
     // A common word said again brings in its older Silver that no Gold holds, by the same rule and with no model asked: what is another type, goes by several words or stands in a Gold already is left.
     [Theory]
