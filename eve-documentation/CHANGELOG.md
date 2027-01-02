@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2027-01-02 · Build 1.2027.102.555 · Interface: How The Medallion Looks
+### 2027-01-02 · Build 1.2027.102.548 · Interface: How The Medallion Looks
 
 Queue items q-30ea66c808, q-ee1f7d02f4, q-a5ce6e353c, q-dceb193116, q-5025a6ab85 and q-f49481a64b, one change since all six are how the medallion looks.
 Tin, Bronze, Silver and Gold are pastel with near black words, each with one dark shade of itself for its edge and its icon, the same in Dark and Light. They are named once, in TierMetals, and read by the boxes on the four drawings, the headings on Prompts, the tier pills, the drawings an i opens and the graph, where a node is the pastel ringed and marked in its dark shade. Six rules that colored a tier by hand are one.
