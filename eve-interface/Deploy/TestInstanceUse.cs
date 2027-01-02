@@ -459,11 +459,14 @@ public static class TestInstanceUse
     // Every one's word is asked for, and only the first is a common word's, current, this person's and in no Gold node.
     public static string PretendOlderNodesQuery { get; } = PretendNodes + NodeMaking.OlderQuery("u1", ["older than the switch", "in a Gold node", "new", "taken apart", "somebody else"], KnownNodeTypes.BuiltWith);
 
+    // Two words of one family whose vectors are close, two whose aren't, and one with no vector: only the first may be one thing.
+    public static string PretendFamiliesQuery { get; } = PretendNodes + WordFamilies.CloseQuery([("news", "new"), ("new", "boat"), ("new", "a word with no vector")]);
+
     public static (Outcome Outcome, string Detail) JudgeGoldNodes(IReadOnlyList<KustoRow> nodes, IReadOnlyList<KustoRow> edges, IReadOnlyList<KustoRow> due, IReadOnlyList<KustoRow> near, IReadOnlyList<KustoRow> split,
-        IReadOnlyList<KustoRow> older)
+        IReadOnlyList<KustoRow> older, IReadOnlyList<KustoRow> families)
     {
-        string found = $"drawn {string.Join(", ", nodes.Select(row => $"{row.Text("name")} {GraphTiers.Named(row.Text("Rank"))} of {string.Join("+", row.Strings("Words").Order(StringComparer.Ordinal))}"))}, {edges.Count} lines; due {string.Join(", ", due.Select(row => row.Text("Words")))}; close {string.Join(", ", near.Select(row => row.Text("GoldNodeId")))}; split {string.Join(", ", split.Select(row => row.Text("GoldNodeId")).Order(StringComparer.Ordinal))}; older {string.Join(", ", older.Select(row => row.Text("Words")))}";
-        return (found == "drawn button Gold of button+coat+knob, lamp Bronze of lamp, 0 lines; due new; close close; split apart, far; older older than the switch" ? Outcome.Answered : Outcome.Failed, found);
+        string found = $"drawn {string.Join(", ", nodes.Select(row => $"{row.Text("name")} {GraphTiers.Named(row.Text("Rank"))} of {string.Join("+", row.Strings("Words").Order(StringComparer.Ordinal))}"))}, {edges.Count} lines; due {string.Join(", ", due.Select(row => row.Text("Words")))}; close {string.Join(", ", near.Select(row => row.Text("GoldNodeId")))}; split {string.Join(", ", split.Select(row => row.Text("GoldNodeId")).Order(StringComparer.Ordinal))}; older {string.Join(", ", older.Select(row => row.Text("Words")))}; one family {string.Join(", ", WordFamilies.ReadClose(families).Select(pair => $"{pair.One}+{pair.Other}"))}";
+        return (found == "drawn button Gold of button+coat+knob, lamp Bronze of lamp, 0 lines; due new; close close; split apart, far; older older than the switch; one family news+new" ? Outcome.Answered : Outcome.Failed, found);
     }
 
     // Made-up types in place of the table: one renamed since, one added, one retired.
