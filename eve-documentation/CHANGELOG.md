@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2027-01-02 · Build 1.2027.102.22 · Interface: What's Next, Twice
+### 2027-01-02 · Build 1.2027.102.20 · Interface: What's Next, Twice
 
 Queue item q-6d41fa6979. The Dashboard shows what the team does next and what the person signed in has to do next, in two boxes: What's Next (Team) and What's Next (Me).
 One list and one drawing stand behind both, get_queue_items' next, told whose it is, and the Queue page's What's Next is the same list. Either box is moved, sized, closed and added like every other, and a line pressed opens on the Queue.
