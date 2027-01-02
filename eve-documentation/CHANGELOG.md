@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2027-01-02 · Build 1.2027.102.1101 · Graph: Gold Edge
+### 2027-01-02 · Build 1.2027.102.1117 · Graph: Gold Edge
 
 Queue item q-ffeaedf323, alone since it changes what eve remembers. Built and switched off: Join Edges under Prompts is its switch, and it needs Bronze Node and Judge Edges on, or there is no Silver edge to make one of.
 What is said between two things is one lasting line with a plain name, and every time it was said stands behind it. On the five-minute clock, 20 pairs of things at a time, code puts together what says the same verb the same way round, Join Edges reads the pairs that have several lines and says which are one and which ended another, and Name Relations gives each new line its name, shown the names in use and told to use one where it fits. Both run on Haiku, and a line said again in the same words asks neither.
