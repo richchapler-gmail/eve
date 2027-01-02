@@ -288,6 +288,8 @@ Every round's changelog entry carries one Substrate line against the row before 
 | 1.2026.1231.135, Housekeeping 34 before (main at a9e600f, #1016) | 129 functions in the function app (+14); 98 MCP tools (+13); 186 Bicep files (+13) | not recounted | 122,814 (+8.9%): eve-functions 19,315, eve-interface 92,083, eve-service 4,537, eve-deploy 3,046, tools 3,833 | 44,112 (+10.5%), cases not counted; 42 test files; BACKLOG 364 items, 28,978 words |
 | Housekeeping 34 after, the backlog alone | 129, unchanged | not recounted | 122,810 (−4) | 44,112, unchanged; BACKLOG 354 items (−10), 28,026 words (−3.3%) |
 | 1.2027.101.3, Housekeeping 35, 1a, before and after (main at ea3abff, #1044) | 129 functions in the function app; 98 MCP tools; 186 Bicep files, all unchanged | not recounted | 124,585 (+1.4%): eve-functions 19,907, eve-interface 93,153, eve-service 4,537, eve-deploy 3,087, tools 3,901 | 45,205 (+2.5%), cases not counted; 42 test files; BACKLOG 354 items, 28,109 words |
+| 1.2027.102.205, Housekeeping 36, part 2, before (main at 4bcda4f, #1086) | 130 functions in the function app (+1); 99 MCP tools (+1); 187 Bicep files (+1) | not recounted | 127,798 (+2.6%): eve-functions 21,145, eve-interface 95,052, eve-service 4,537, eve-deploy 3,163, tools 3,901 | 46,512 (+2.9%), 5,643 cases; 42 test files; BACKLOG 353 items, 28,125 words |
+| 1.2027.102.205, Housekeeping 36, part 2, after | unchanged | unchanged | 127,797: eve-interface 95,051, the rest unchanged | 46,487 (−25 lines), 5,643 cases, unchanged; BACKLOG 353 items |
 
 Not in the table, and read from Logs and Transcripts when a round asks: the median time to transcribe, Enrich's time, a turn's prompt to answer, Deploy All's time, the suite's run time and the cost per turn.
 

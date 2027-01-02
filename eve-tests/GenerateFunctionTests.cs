@@ -2686,19 +2686,6 @@ public sealed class GenerateRoundTests
             => new(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
     }
 
-    private sealed class CollectingLog : IDeployStepLog
-    {
-        public List<string> Lines { get; } = [];
-
-        public void Step(string message) => Lines.Add(message);
-
-        public void Detail(string message) => Lines.Add(message);
-
-        public void Success(string message) => Lines.Add(message);
-
-        public void Error(string message) => Lines.Add(message);
-    }
-
     private const string GrantScopeValue = "/subscriptions/s/resourceGroups/eve/providers/Microsoft.KeyVault/vaults/evekv";
 
     // Declared in deploy-manifest.json with resolveByName false, so resolving it costs no call
@@ -2715,7 +2702,7 @@ public sealed class GenerateRoundTests
         var handler = new RoleHandler { Held = true };
         using var http = new HttpClient(handler) { BaseAddress = new Uri("https://management.azure.com") };
 
-        var applied = await DeployAccess.ApplyAsync(http, "s", "principal", [Grant()], new CollectingLog(), "ServicePrincipal", CancellationToken.None);
+        var applied = await DeployAccess.ApplyAsync(http, "s", "principal", [Grant()], new CapturingLog(), "ServicePrincipal", CancellationToken.None);
 
         Assert.DoesNotContain("PUT", handler.Methods);
         Assert.Equal(1, applied.AlreadyHeld);
@@ -2731,7 +2718,7 @@ public sealed class GenerateRoundTests
         var handler = new RoleHandler { Held = false };
         using var http = new HttpClient(handler) { BaseAddress = new Uri("https://management.azure.com") };
 
-        var applied = await DeployAccess.ApplyAsync(http, "s", "principal", [Grant()], new CollectingLog(), "ServicePrincipal", CancellationToken.None);
+        var applied = await DeployAccess.ApplyAsync(http, "s", "principal", [Grant()], new CapturingLog(), "ServicePrincipal", CancellationToken.None);
 
         Assert.Contains("PUT", handler.Methods);
         Assert.Equal(1, applied.Granted);
@@ -2747,7 +2734,7 @@ public sealed class GenerateRoundTests
         var handler = new RoleHandler { Held = false };
         using var http = new HttpClient(handler) { BaseAddress = new Uri("https://management.azure.com") };
 
-        await DeployAccess.ApplyAsync(http, "s", "principal", [Grant()], new CollectingLog(), "ServicePrincipal", CancellationToken.None);
+        await DeployAccess.ApplyAsync(http, "s", "principal", [Grant()], new CapturingLog(), "ServicePrincipal", CancellationToken.None);
 
         Assert.Equal(["GET", "PUT", "GET"], handler.Methods);
     }
@@ -2756,7 +2743,7 @@ public sealed class GenerateRoundTests
     [Fact]
     public async Task TheLogSaysAlreadyGrantedRatherThanGranted()
     {
-        var log = new CollectingLog();
+        var log = new CapturingLog();
         using var http = new HttpClient(new RoleHandler { Held = true }) { BaseAddress = new Uri("https://management.azure.com") };
 
         await DeployAccess.ApplyAsync(http, "s", "principal", [Grant()], log, "ServicePrincipal", CancellationToken.None);

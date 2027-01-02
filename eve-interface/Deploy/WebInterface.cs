@@ -4610,9 +4610,8 @@ async function runEvaluation(id) {
   } catch (error) { sayFailed($("evaluationsStatus"), "The run did not start, press Run again", error); }
 }
 
-// Operational: what memory holds, each tab drawn as the desktop drew it. Graph, a page of its own since it joins every kind of memory, draws the desktop's own graph page in a frame, fed by get_graph_drawing, and reads a pressed node or edge through get_graph_selection;
-// Cache is filtered from its headings and paged from its footer.
-// Statistics draws what every turn comes to and each prompt's own numbers, Recall, Chunks and Nodes one turn, each its own way, and Raw finds any of them by what was said. A link from before the tabs had these names still opens its own.
+// What memory holds. Graph is the desktop's own graph page in a frame, fed by get_graph_drawing, and what is pressed there is read through get_graph_selection.
+// A link from before the tabs had the names they have still opens its own.
 const FLOW_TABS = { recall: "recall", chunks: "chunk", nodes: "node" }, OLD_TABS = { transcripts: "raw", spike: "statistics", everything: "statistics", rules: "statistics" };
 let operationalTab = "statistics";
 

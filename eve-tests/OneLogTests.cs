@@ -17,17 +17,6 @@ namespace maas.Tests;
 // See decision-logs-is-one-table-typed-by-a-row-value.
 public class OneLogTests
 {
-    private sealed class CollectingSink : IAppLogSink
-    {
-        public List<LogEntry> Received { get; } = [];
-
-        public Task WriteAsync(IReadOnlyList<LogEntry> entries, CancellationToken cancellationToken)
-        {
-            Received.AddRange(entries);
-            return Task.CompletedTask;
-        }
-    }
-
     // Fails until told to stop, so a test can watch the log recover.
     private sealed class FailingThenWorkingSink : IAppLogSink
     {
@@ -319,7 +308,7 @@ public sealed class NoInfoRowsTests
     {
         string[] narrated = [LogTypes.Function, LogTypes.Import, LogTypes.Prepare, LogTypes.Trial];
         var log = new AppLog();
-        var sink = new Collecting();
+        var sink = new CollectingSink();
 
         foreach (string type in narrated)
             log.Info(type, type);
@@ -349,18 +338,6 @@ public sealed class NoInfoRowsTests
         // stored desktop INFO row this filter exists to keep out.
         Assert.DoesNotContain($"'{LogTypes.WindowsSuperseded}'", csl, StringComparison.Ordinal);
     }
-
-    private sealed class Collecting : IAppLogSink
-    {
-        public List<LogEntry> Received { get; } = [];
-
-        public Task WriteAsync(IReadOnlyList<LogEntry> entries, CancellationToken cancellationToken)
-        {
-            Received.AddRange(entries);
-            return Task.CompletedTask;
-        }
-    }
-
 }
 
 // The log row the Event Hub carries to Azure Data Explorer.
@@ -419,5 +396,17 @@ public class EventHubLogRowTests
         {
             Assert.True(json!.ContainsKey(column), $"LogCapture must serialize a {column} property.");
         }
+    }
+}
+
+// A sink that keeps what it is sent.
+internal sealed class CollectingSink : IAppLogSink
+{
+    public List<LogEntry> Received { get; } = [];
+
+    public Task WriteAsync(IReadOnlyList<LogEntry> entries, CancellationToken cancellationToken)
+    {
+        Received.AddRange(entries);
+        return Task.CompletedTask;
     }
 }

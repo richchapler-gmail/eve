@@ -176,6 +176,7 @@ public sealed class ServiceTests
     public void ARunsLogRowsNameWhereItRan(string? gitHubActions, string? expected)
         => Assert.Equal(expected ?? Environment.MachineName, maas.DeployFromGitHub.DeployAll.LogSource(gitHubActions));
 
+    // The service reads these four by name when it starts and can deploy nothing with one missing.
     [Fact]
     public void TheServicesSettingsNameWhatItsJobNeeds()
     {
@@ -1218,6 +1219,7 @@ public sealed class ServiceTests
     public void ANameHasOneFolder(string name, string folder, string equivalenceClass)
         => Assert.True(folder == KeepMemoryFiles.FolderOf(name), equivalenceClass);
 
+    // Hearth's is the copy that counts, so moving its folders must keep every file and version, and change nothing the second time.
     [Fact]
     public async Task TheOldLayoutIsArrangedOnceWithNothingLost()
     {
@@ -1247,6 +1249,7 @@ public sealed class ServiceTests
         Assert.Equal("notes before", (await hearth.AskAsync("read", """{"name":"handoff.md","version":"earlier"}"""))["text"]!.GetValue<string>());
     }
 
+    // Two files of one name are both somebody's words, so the move stops and says so.
     [Fact]
     public void WhatAlreadyStandsWhereAFileGoesIsNotWrittenOver()
     {
@@ -2788,6 +2791,7 @@ public sealed class ServiceTests
     // Journal rows e1 to e3 in the columns EntryId, Topics (a list, so a column with children) and Text, written by pyarrow.
     private static readonly byte[] JournalParquet = Convert.FromBase64String("UEFSMRUEFSQVKEwVBhUAEgAAEkQCAAAAZTECAAAAZTICAAAAZTMVBhUMFQxcFQYVABUGFRAVBBUAEhw2ACgCZTMYAmUxEREAAAAGAQIDJAAVBBUUFRhMFQQVABIAAAokAQAAAGEBAAAAYhUGFRAVEFwVBhUCFQYVEBUGFQQSHDYCKAFiGAFhEREAAAAGAAM3AAEDAhUEFR4VIkwVBhUAEgAADzgBAAAAeAEAAAB5AQAAAHoVBhUMFQxcFQYVABUGFRAVBBUAEhw2ACgBehgBeBERAAAABgECAyQAFQQZbDUAGAZzY2hlbWEVBgAVDCUCGAdFbnRyeUlkJQBMHAAAADUCGAZUb3BpY3MVAhUGTDwAAAA1BBgEbGlzdBUCABUMJQIYB2VsZW1lbnQlAEwcAAAAFQwlAhgEVGV4dCUATBwAAAAWBhkcGTwmABwVDBk1AAYQGRgHRW50cnlJZBUCFgYWlAEWmAEmTCYIHDYAKAJlMxgCZTEREQAZLBUEFQAVAgAVABUQFQIAPBYMGQYZJgAGAAAAJgAcFQwZNQAGEBk4BlRvcGljcwRsaXN0B2VsZW1lbnQVAhYGFoQBFogBJtQBJqABHDYCKAFiGAFhEREAGSwVBBUAFQIAFQAVEBUCADwWBBkmBgAZRgACAAQAAAAmABwVDBk1AAYQGRgEVGV4dBUCFgYWigEWjgEm5gImqAIcNgAoAXoYAXgREQAZLBUEFQAVAgAVABUQFQIAPBYGGQYZJgAGAAAAFqIDFgYmCBauAwAoIHBhcnF1ZXQtY3BwLWFycm93IHZlcnNpb24gMjcuMC4wGTwcAAAcAAAcAAAAmAEAAFBBUjE=");
 
+    // The restore practice compares these counts with the table's, and a list column's children are not columns of it.
     [Fact]
     public void AParquetFooterGivesItsRowsAndTopColumns()
     {
@@ -2796,6 +2800,7 @@ public sealed class ServiceTests
         Assert.Equal(["EntryId", "Topics", "Text"], footer.Columns);
     }
 
+    // A file that cannot be read must fail the practice and not count as no rows.
     [Theory]
     [InlineData(0, 8)] // shorter than a file can be
     [InlineData(0, 200)] // cut off before its footer
@@ -2804,6 +2809,7 @@ public sealed class ServiceTests
         => Assert.Throws<InvalidDataException>(() => maas.DeployFromGitHub.ParquetFooter.Read(new MemoryStream(
             length < 0 ? JournalParquet[from..] : JournalParquet[..length])));
 
+    // The name goes into a command that drops a table, so one that is not a practice's own table is refused before anything is sent.
     [Theory]
     [InlineData("Transcripts")] // a live table
     [InlineData("RestoreCheckQueueItems")] // the deploy drill's own table
@@ -2869,6 +2875,7 @@ public sealed class ServiceTests
         Assert.Throws<InvalidOperationException>(() => maas.DeployFromGitHub.LoadBackupCopy.LoadCommand("RestoreCheck_Journal", maas.DeployFromGitHub.LoadBackupCopy.Schema("Journal"), "https://temp.example/a'.parquet", []));
     }
 
+    // The practice loads beside the live tables, so what it made must be gone after it, whatever it counted.
     [Theory]
     [InlineData("whole", 0, "Journal: 3 rows in the files, 1 erased and left out, 2 loaded of 2 expected: match", true)] // every row accounted for
     [InlineData("short", 1, "Journal: 3 rows in the files, 1 erased and left out, 1 loaded of 2 expected: does NOT match", true)] // a row that did not load

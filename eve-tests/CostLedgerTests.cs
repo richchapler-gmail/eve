@@ -1294,6 +1294,7 @@ public sealed class CostMoneyTests
         Assert.Contains("refused", (string?)Assert.Single(refused["notes"]!.AsArray()));
     }
 
+    // The cluster writes a span two ways and no policy as null; a span that could not be read must not show as zero days kept.
     [Theory]
     [InlineData("""{"DataHotSpan":{"Value":"31.00:00:00"}}""", 31d)]     // a span under Value
     [InlineData("""{"DataHotSpan":"12:00:00"}""", 0.5d)]                 // a bare span, under a day
