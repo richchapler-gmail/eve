@@ -329,7 +329,7 @@ public static class ArmTemplateDeployment
                 break;
             string refusal = await put.Content.ReadAsStringAsync(cancellationToken);
             // A deploy before this one that lost its poll leaves its deployment running under the same name, so this one waits it out, for as long
-            // as the row's own timeout, since a full gateway deployment takes thirteen minutes.
+            // as the row's own timeout, since a full gateway deployment takes over sixteen minutes.
             if (IsDeploymentActive((int)put.StatusCode, refusal) && clock.GetUtcNow() - started <= timeout)
             {
                 log.Detail($"{deploymentName} is still running from an earlier deploy; waiting for it to end");

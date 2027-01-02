@@ -39,7 +39,8 @@ jobs:
   write-front-door-on-the-copy:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # Room for a whole write of the gateway after waiting out another.
+    timeout-minutes: 90
     env: &front-door
       AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
       AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}

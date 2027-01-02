@@ -1315,10 +1315,10 @@ public sealed class DeployNamingAndCascadeTests
     public void OnlyAnActiveDeploymentOfTheSameNameIsWaitedOut(int status, string body, bool expected)
         => Assert.Equal(expected, ArmTemplateDeployment.IsDeploymentActive(status, body));
 
-    // A full gateway deployment takes about thirteen minutes and the wait for one gave up at eleven, so only the row's own timeout ends the wait.
+    // A full gateway deployment takes over sixteen minutes and the gateway's row gave up at fifteen, so it is held to the limit that row really has.
     [Theory]
-    [InlineData(13, true)] // the earlier one ends inside the row's fifteen minutes, so this one deploys
-    [InlineData(20, false)] // the earlier one outlasts them, so the row fails with ARM's refusal
+    [InlineData(17, true)] // a full write ends inside the row's limit, so this one deploys
+    [InlineData(35, false)] // the earlier one outlasts it, so the row fails with ARM's refusal
     public async Task AnActiveDeploymentIsWaitedOutForAsLongAsTheRowAllows(int earlierRunsMinutes, bool deploys)
     {
         var clock = new SkippingClock();
@@ -1329,7 +1329,7 @@ public sealed class DeployNamingAndCascadeTests
             : Answer(HttpStatusCode.Created, "{}"))));
 
         Task deploying = ArmTemplateDeployment.DeployToAsync(http, "https://management.example/deployments/gateway", "gateway",
-            new JsonObject(), TimeSpan.FromMinutes(15), new CapturingLog(), CancellationToken.None, clock);
+            new JsonObject(), DeployApiManagementMcpServer.FullWriteLimit, new CapturingLog(), CancellationToken.None, clock);
 
         if (deploys)
             await deploying;

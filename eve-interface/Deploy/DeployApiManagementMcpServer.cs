@@ -606,6 +606,9 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
         return inUse;
     }
 
+    // The whole template takes ARM over sixteen minutes, and a write given up sooner leaves no note of what it wrote, so the next is all of them again.
+    public static readonly TimeSpan FullWriteLimit = TimeSpan.FromMinutes(30);
+
     public async Task<DeployStepResult> RunAsync(DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)
     {
         context.Validate();
@@ -680,7 +683,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
                 {
                     parameters[McpServerExistsParameter] = serverExists ? "true" : "false";
                     var body = ArmTemplateDeployment.Body(plan.Template.ToJsonString(), parameters);
-                    await ArmTemplateDeployment.DeployUnderParentsAsync(http, context, $"{DeployAzureApiManagement.ServiceName(context)}-mcp-server", body, TimeSpan.FromMinutes(15), log, cancellationToken);
+                    await ArmTemplateDeployment.DeployUnderParentsAsync(http, context, $"{DeployAzureApiManagement.ServiceName(context)}-mcp-server", body, FullWriteLimit, log, cancellationToken);
                 }
                 await WriteNamedValueAsync(http, context, PublishedModulesName(context), PublishedModulesValue(published, plan.Digests), cancellationToken);
             });
