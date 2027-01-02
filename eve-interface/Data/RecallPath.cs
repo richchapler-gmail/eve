@@ -35,7 +35,7 @@ public sealed record MemoriesByTier(int Silver, int Bronze)
 // A matched node with the chunks it led to, closest first, and how many there were, which can be more than are kept.
 public sealed record PathPull(string Node, string Tier, IReadOnlyList<PathChunk> Chunks, int Count);
 
-// Match Nodes and Pull Associated, boxes 3 and 4 of the Recall Rule Set, as a turn keeps them: one bullet of the text enrich_prompt keeps, beside the
+// Match Nodes and Pull Associated, boxes 3 and 4 of the Memory Rule Set, as a turn keeps them: one bullet of the text enrich_prompt keeps, beside the
 // corrected prompt's, so Transcripts shows what recall did then and never works it out again from today's memory.
 public sealed record RecallPath(IReadOnlyList<PathWord> Words, IReadOnlyList<PathPull> Pulled)
 {

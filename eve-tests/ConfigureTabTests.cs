@@ -885,7 +885,7 @@ public sealed class InstructionsTabTests
             Assert.Equal((2, SilverMaking.SelectMemories.Words, 2), (answer["prompts"]![0]!["saved"]!["version"]!.GetValue<int>(), answer["prompts"]![0]!["words"]!.GetValue<string>(), answer["history"]!.AsArray().Count));
     }
 
-    // A prompt waits on To Review from the version that was not looked at, one in use or one not drawn yet, and never for what was gone over before marks were kept.
+    // A prompt waits on To Review from the version that was not looked at, one in use, and never for what was gone over before marks were kept.
     [Theory]
     [InlineData("Find", 2, "2026-12-31T12:00:00Z", false, null, "", "one gone over before marks were kept")]
     [InlineData("Find", 3, "2027-01-01T05:00:00Z", false, null, "Changed", "one changed since")]
@@ -893,9 +893,7 @@ public sealed class InstructionsTabTests
     [InlineData("Find", 4, "2027-01-01T05:00:00Z", false, 3, "Changed", "one changed after it was looked at")]
     [InlineData("Find", 4, "2027-01-01T05:00:00Z", true, 3, "", "one turned off")]
     [InlineData("Say Less", 1, "2027-01-01T05:00:00Z", false, null, "New", "one just added")]
-    [InlineData("Tin Node", 1, "2027-01-01T13:00:00Z", true, null, "New", "one not drawn yet")]
-    [InlineData("Tin Node", 2, "2027-01-02T13:00:00Z", true, null, "New", "one not drawn yet, its words changed before it was ever looked at")]
-    [InlineData("Tin Node", 2, "2027-01-02T13:00:00Z", true, 1, "Changed", "one not drawn yet, changed after")]
+    [InlineData("Tin Node", 2, "2027-01-02T13:00:00Z", true, null, "", "one switched off, its words changed and never looked at")]
     public void A_prompt_waits_until_it_is_looked_at(string name, int version, string savedAt, bool off, int? lookedAt, string expected, string equivalenceClass)
     {
         var saved = new PromptTable.Version(PromptTable.IdOf(name), version, System.DateTimeOffset.Parse(savedAt, System.Globalization.CultureInfo.InvariantCulture), "eve", "", "Words") { Name = name == "Find" ? "" : name, Tier = name == "Say Less" ? "Silver Chunk" : "", Off = off };

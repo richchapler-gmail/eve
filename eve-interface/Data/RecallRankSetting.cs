@@ -53,10 +53,10 @@ public sealed class RecallRankSetting
         "goldNodesOnSchedule", "Gold nodes on a schedule", 0.0, 0.0, 1.0,
         "One has the five-minute clock put each new Silver node in the Gold node of its thing, by Gold Node's two prompts, from when it was turned on; zero makes none.", HeuristicStages.Chunk, whole: true);
 
-    // Whether recall goes through the nodes, as the Recall Rule Set draws it, or scores every memory. decision-recall-uses-only-what-the-recall-rule-set-shows
+    // Whether recall goes through the nodes, as the Memory Rule Set draws it, or scores every memory. decision-recall-uses-only-what-the-recall-rule-set-shows
     public static RecallRankSetting ThroughNodes { get; } = new(
         "recallThroughNodes", "recall through nodes", 0.0, 0.0, 1.0,
-        "One reads only the memories tied to the nodes a prompt's nouns and places match, by the Recall Rule Set's rules alone; zero scores every memory.", whole: true);
+        "One reads only the memories tied to the nodes a prompt's nouns and places match, by the Memory Rule Set's rules alone; zero scores every memory.", whole: true);
 
     // The page draws no line a node must pass, so this stands where eighteen askings of December 29, 2026 left the owner to choose: 0.5 let strangers in, 0.8 lost a misspelt name.
     public static RecallRankSetting NodeScore { get; } = new(

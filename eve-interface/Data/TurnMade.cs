@@ -5,7 +5,7 @@ using System.Text.Json.Nodes;
 
 namespace maas.Data;
 
-// What one turn became, for the page that draws it as the Recall Rule Set does: the Silver and Gold memories made from its Bronze, each with the
+// What one turn became, for the page that draws it as the Memory Rule Set does: the Silver and Gold memories made from its Bronze, each with the
 // Bronze it came from, and the Silver and Gold nodes its words stand in, so a line can be drawn from each thing to what it led to.
 public static class TurnMade
 {

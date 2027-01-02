@@ -218,7 +218,7 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
               recallThroughNodes: {
                 type: 'integer'
-                description: 'Recall Through Nodes: 1 reads only the memories tied to the nodes that match a prompt, by the rules of the Recall Rule Set alone, 0 scores every memory. Turned on or off only when the person says so in this conversation.'
+                description: 'Recall Through Nodes: 1 reads only the memories tied to the nodes that match a prompt, by the rules of the Memory Rule Set alone, 0 scores every memory. Turned on or off only when the person says so in this conversation.'
               }
               nodeScore: {
                 type: 'number'

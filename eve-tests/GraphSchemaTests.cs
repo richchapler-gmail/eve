@@ -4126,7 +4126,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(["list_hearth_photos 1", "get_hearth_photo barn.jpg", "get_hearth_photo gone.jpg", "list_hearth_photos 2", "get_hearth_photo dock.jpg"], photos.GetProperty("asked").EnumerateArray().Select(each => each.GetString()));
     }
 
-    // The Spike draws a turn as the Recall Rule Set is drawn, its boxes by the page's names: all of it at a high level, then recall, chunks and nodes each in
+    // The Spike draws a turn as the Memory Rule Set is drawn, its boxes by the page's names: all of it at a high level, then recall, chunks and nodes each in
     // detail, a word's line through and no other word's, what was matched with what and why the rest was left out. Transcripts stays as it was. The words marked
     // are the prompt's own, brackets and case and all, and a place with a capital still leads to its node, which has none.
     [Fact]
@@ -4167,7 +4167,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         const string shed = "Silver|the shed has a green door";
         Assert.All([(spike, new[] { "prompt:shed > nodes:said|shed", $"nodes:Silver|shed > chunks:{shed}", $"chunks:{shed} > pack:{shed}", $"pack:{shed} > response:whole", "nodes:Bronze|boat > chunks:Bronze|the boat is by the dock" }),
-            (all, ["pack:whole > response:whole", "response:whole > bronzeChunk:whole", "response:whole > bronzeNode:whole"]), // as the Recall Rule Set draws them
+            (all, ["pack:whole > response:whole", "response:whole > bronzeChunk:whole", "response:whole > bronzeNode:whole"]), // as the Memory Rule Set draws them
             (chunk, ["turn:Prompt > bronzeChunk:prompt|Alex asked about the shed", "bronzeChunk:prompt|Alex asked about the shed > silverChunk:The shed is green", "silverChunk:The shed is green > goldChunk:The shed stays green"]),
             (node, ["turn:Response > bronzeNode:response|door", "turn:shed > bronzeNode:prompt|shed", "bronzeNode:prompt|shed > silverNode:s1", "bronzeNode:prompt|oslo > silverNode:s2", "silverNode:s1 > goldNode:g1"])],
             each => { Assert.Empty(each.Item2.Except(Texts(each.Item1.GetProperty("lines")))); Assert.Equal(each.Item1.GetProperty("lines").GetArrayLength(), each.Item1.GetProperty("drawn").GetInt32()); });
@@ -4939,11 +4939,11 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     // Added to a tier from the Prompts page, so in the table and not in the code.
     private static readonly string[] AddedOnThePage = ["ignore figurative"];
 
-    // Each tier's box of the Recall Rule Set lists the prompts that tier runs, in their order and by their names, so one renamed, added or taken out in the code alone is caught; and a prompt a rules drawing names in a row is one there is.
+    // Each tier's box of the Memory Rule Set lists the prompts that tier runs, in their order and by their names, so one renamed, added or taken out in the code alone is caught; and a prompt a rules drawing names in a row is one there is.
     [Fact]
-    public async Task TheRecallRuleSetNamesEachTiersPrompts()
+    public async Task TheMemoryRuleSetNamesEachTiersPrompts()
     {
-        var page = System.Xml.Linq.XDocument.Load(Path.Combine(RepositoryFolder.FindUpward("eve.slnx")!, "eve-documentation", "eveDiagram.drawio")).Root!.Elements("diagram").Single(each => (string)each.Attribute("name")! == "recall rule set");
+        var page = System.Xml.Linq.XDocument.Load(Path.Combine(RepositoryFolder.FindUpward("eve.slnx")!, "eve-documentation", "eveDiagram.drawio")).Root!.Elements("diagram").Single(each => (string)each.Attribute("name")! == "memory rule set");
         var boxes = page.Descendants("mxCell").Select(cell => System.Text.RegularExpressions.Regex.Matches((string?)cell.Attribute("value") ?? string.Empty, "<div[^>]*>(.*?)</div>")
             .Select(line => System.Text.RegularExpressions.Regex.Replace(line.Groups[1].Value, "<[^>]+>", string.Empty).Trim()).ToList()).Where(lines => lines.Count > 0).ToList();
 

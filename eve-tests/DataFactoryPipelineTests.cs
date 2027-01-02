@@ -2951,22 +2951,21 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Equal(maas.Functions.EvaluationTools.EmbeddedCatalog().OfSize("Large")!.Model, JobModels.HeldModel(JobModels.AtSize("Large"), maas.Functions.EvaluationTools.EmbeddedCatalog()));
     }
 
-    // One the Recall Rule Set doesn't draw yet can't be turned on, since recall uses nothing that isn't on it, and its words and its name can still be changed.
+    // One the Memory Rule Set doesn't draw yet can't be turned on, since recall uses nothing that isn't on it, and its words and its name can still be changed.
     [Fact]
     public void APromptNotDrawnStaysOff()
     {
-        foreach (var kept in PromptTable.All.Where(kept => !kept.Tier.Drawn))
-        {
-            PromptTable.Version[] saved = [new(PromptTable.IdOf(kept.Prompt), 1, kept.Written, "deploy", "", kept.Prompt.Words) { Off = true }];
-            Assert.Contains("not drawn", PromptTable.Change(new() { ["inUse"] = true }, kept, saved, DateTimeOffset.UnixEpoch).Refusal, StringComparison.Ordinal);
-            Assert.True(PromptTable.Change(new() { ["words"] = "Name less." }, kept, saved, DateTimeOffset.UnixEpoch).Version is { Off: true, Words: "Name less." });
-        }
-        Assert.Equal(["Tin Node"], PromptTable.All.Where(kept => !kept.Tier.Drawn && !kept.InUse).Select(kept => kept.Prompt.Name));
+        var tin = PromptTable.Named("Tin Node", [])!;
+        var kept = tin with { Tier = tin.Tier with { Drawn = false } };
+        PromptTable.Version[] saved = [new(PromptTable.IdOf(kept.Prompt), 1, kept.Written, "deploy", "", kept.Prompt.Words) { Off = true }];
+        Assert.Contains("not drawn", PromptTable.Change(new() { ["inUse"] = true }, kept, saved, DateTimeOffset.UnixEpoch).Refusal, StringComparison.Ordinal);
+        Assert.True(PromptTable.Change(new() { ["words"] = "Name less." }, kept, saved, DateTimeOffset.UnixEpoch).Version is { Off: true, Words: "Name less." });
     }
 
     // A tier with one prompt of its own can have it turned on and off, and nothing else of it set; one whose steps the code names can't.
     [Theory]
     [InlineData("Bronze Node", """{"inUse":true}""", "on", "its switch")]
+    [InlineData("Tin Node", """{"inUse":true}""", "on", "one the Memory Rule Set draws now")]
     [InlineData("Bronze Node", """{"inUse":true,"position":20}""", "whether they are in use", "a place it doesn't have")]
     [InlineData("Group Words", """{"inUse":false}""", "only their words and their names", "a step the code names")]
     public void OnlyAPromptWithASwitchIsTurnedOn(string name, string body, string expected, string equivalenceClass)

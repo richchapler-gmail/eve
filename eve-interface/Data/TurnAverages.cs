@@ -6,7 +6,7 @@ using System.Text.Json.Nodes;
 
 namespace maas.Data;
 
-// What each step of the Recall Rule Set comes to on an average turn, and how that number has moved, for the page's Statistics. Read from rows every turn already keeps.
+// What each step of the Memory Rule Set comes to on an average turn, and how that number has moved, for the page's Statistics. Read from rows every turn already keeps.
 // decision-overview-is-read-from-what-turns-keep
 public static class TurnAverages
 {
