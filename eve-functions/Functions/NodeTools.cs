@@ -10,7 +10,7 @@ namespace maas.Functions;
 
 // Silver nodes made from a turn as it lands, by follow_bronze, and Silver and Gold nodes made by hand from a named handful, which write only when told to; and all of them read back with
 // everything behind them. The clock makes Gold nodes too, once Gold Nodes On A Schedule is on. decision-silver-and-gold-nodes-are-versions-with-their-whole-lineage
-public sealed class NodeTools
+public sealed partial class NodeTools
 {
     private readonly Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> _query;
     private readonly Func<string, ModelPrompt, string, IReadOnlyList<string>, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>> _ask;
@@ -197,7 +197,10 @@ public sealed class NodeTools
         var turns = OperationalAnswer.Strings(body, NodeMaking.TurnsField).Distinct(StringComparer.Ordinal).ToList();
         bool write = Asked(body, NodeMaking.WriteField);
         if (Asked(body, NodeMaking.SplitField))
-            return ids.Count + turns.Count > 0 ? Said("Split looks over the Gold nodes that share a word, so name no nodes or turns with it; nothing was read.") : await JoinSplitAsync(userId, write, cancellationToken).ConfigureAwait(false);
+            return ids.Count + turns.Count > 0 || Asked(body, GoldEdgeMaking.EdgesField) ? Said("Split looks over the Gold nodes that share a word, so name no nodes or turns with it; nothing was read.") : await JoinSplitAsync(userId, write, cancellationToken).ConfigureAwait(false);
+        if (Asked(body, GoldEdgeMaking.EdgesField))
+            return ids.Count + turns.Count > 0 ? Said("Edges takes the joins that have no line yet, so name no nodes or turns with it; nothing was read.")
+                : await MakeGoldEdgesAsync(userId, JsonKinds.StringOrNull(body[PromptTrial.UnsavedField]) ?? string.Empty, write, cancellationToken).ConfigureAwait(false);
         if ((ids.Count == 0) == (turns.Count == 0) || ids.Count > NodeMaking.MostNumbered || turns.Count > NodeMaking.MostTurns)
             return Said($"Name either up to {NodeMaking.MostNumbered} Silver nodes or up to {NodeMaking.MostTurns} turns, by id; nothing was read.");
         string unsaved = JsonKinds.StringOrNull(body[PromptTrial.UnsavedField]) ?? string.Empty;

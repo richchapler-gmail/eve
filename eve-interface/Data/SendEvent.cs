@@ -51,6 +51,7 @@ public sealed class SendEvent : IAsyncDisposable
     public const string SilverNodeKind = "silvernode";
     public const string SilverEdgeKind = "silveredge";
     public const string GoldNodeKind = "goldnode";
+    public const string GoldEdgeKind = "goldedge";
     public const string PromptStepKind = "promptstep";
 
     // embed_turn's own reading of the hub, beside Data Explorer's, and the setting prefix its trigger connects by, EmbedTurnRecords__fullyQualifiedNamespace,

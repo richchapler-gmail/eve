@@ -171,6 +171,8 @@ public static class CheckHealth
                     TestInstanceUse.JudgeTurnedDown(await Task.WhenAll(TestInstanceUse.PretendTurnedDownQueries.Select(async each => TestInstanceUse.TurnedDownLine(each.On, await Task.WhenAll(each.Queries.Select(read))))), await read(TestInstanceUse.TurnedDownHereQuery), await read(TestInstanceUse.PretendButterfliesQuery)));
                 failed += await AskOfPretendRowsAsync(credential, context, "Prompted Nodes", "what the Bronze Node prompt named", async read =>
                     TestInstanceUse.JudgePretendNamed(await Task.WhenAll(TestInstanceUse.PretendNamedQueries.Select(read))));
+                failed += await AskOfPretendRowsAsync(credential, context, "Gold Edges", "which lines are due and which are drawn", async read =>
+                    TestInstanceUse.JudgePretendLines(await read(TestInstanceUse.PretendDueEdgesQuery), await read(TestInstanceUse.PretendDrawnEdgesQuery)));
                 failed += await AskOfPretendRowsAsync(credential, context, "Thumbs Down", "what goes with a memory turned down by hand", async read =>
                     TestInstanceUse.JudgePretendThumbs(await Task.WhenAll(TestInstanceUse.PretendThumbs.Select(each => TestInstanceUse.PretendThumbTakesAsync(each.Memory, read)))));
                 failed += await AskOfPretendRowsAsync(credential, context, "Erased Texts", "which texts an erase for one person takes", async read =>
@@ -772,6 +774,7 @@ public static class CheckHealth
             var said = DateTimeOffset.UtcNow.AddSeconds(-5);
             string keptFirst = string.Empty;
             string? name = null;
+            bool joinsSaid = false;
             if (status == 200)
             {
                 (status, body) = await CallAsync(context, TestInstanceUse.SayFirst(), token);
@@ -829,6 +832,7 @@ public static class CheckHealth
                     if (TestInstanceUse.JudgePressed(status, body) is { Outcome: not TestInstanceUse.Outcome.Answered } pressed)
                         unfound = $"Bronze Nodes From The Prompt: {pressed.Detail}";
                     await CallAsync(context, TestInstanceUse.JudgeEdges(on: true), token);
+                    await CallAsync(context, TestInstanceUse.JoinEdges(on: true), token);
                     await Task.Delay(SwitchWait);
                 }
                 if (outcome == TestInstanceUse.Outcome.Answered && name is not null && unfound is null)
@@ -862,7 +866,7 @@ public static class CheckHealth
                         await Task.Delay(TimeSpan.FromSeconds(5));
                         if (TestInstanceUse.JudgeJoins(maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.JoinsQuery(joined), CancellationToken.None))) is not { } edges)
                             continue;
-                        (outcome, detail) = (edges.Outcome, $"{before}; {edges.Detail}");
+                        (outcome, detail, joinsSaid) = (edges.Outcome, $"{before}; {edges.Detail}", true);
                         break;
                     }
                 }
@@ -880,6 +884,21 @@ public static class CheckHealth
                     (looked, outcome, detail) = (true, gold.Outcome, $"{silver}; {gold.Detail}");
                     break;
                 }
+                // A line waits for both its things to have a Gold node, so it is made a tick or two after those are.
+                if (outcome == TestInstanceUse.Outcome.Answered && joinsSaid)
+                {
+                    (outcome, string nodes) = (TestInstanceUse.Outcome.Failed, detail);
+                    detail = $"{nodes}; no Gold edge between the two things told outright landed";
+                    for (var since = watch.Elapsed; watch.Elapsed - since < BronzeWait;)
+                    {
+                        (status, body) = await CallAsync(context, TestInstanceUse.Tick(), token);
+                        await Task.Delay(TimeSpan.FromSeconds(10));
+                        if (TestInstanceUse.JudgeGoldEdges(status, body, maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.GoldEdgesQuery(said), CancellationToken.None))) is not { } edges)
+                            continue;
+                        (outcome, detail) = (edges.Outcome, $"{nodes}; {edges.Detail}");
+                        break;
+                    }
+                }
                 if (!looked)
                     detail = $"{silver}; {TestInstanceUse.NothingClocked(status, body, maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.NewestErrorQuery(said), CancellationToken.None)))}";
             }
@@ -894,6 +913,7 @@ public static class CheckHealth
         await CallAsync(context, TestInstanceUse.NameThings(on: false), token);
         await CallAsync(context, TestInstanceUse.ReadByPrompt(on: false), token);
         await CallAsync(context, TestInstanceUse.JudgeEdges(on: false), token);
+        await CallAsync(context, TestInstanceUse.JoinEdges(on: false), token);
         bool answered = outcome == TestInstanceUse.Outcome.Answered;
         Console.WriteLine($"{(answered ? "Healthy: " : "::error title=Follow Bronze::")}{context.PermanentPrefix}, told a turn: {detail}, {watch.Elapsed.TotalSeconds:0}s");
         return answered ? 0 : 1;

@@ -405,13 +405,17 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                 type: 'boolean'
                 description: 'In place of nodes and turns, true to look over the Gold nodes that go by the same word, at most 150 of them, and put those that are one thing together; with write it is kept, and every version before stays.'
               }
+              edges: {
+                type: 'boolean'
+                description: 'In place of the rest, true to make the next Gold edges: the joins you said between two Gold nodes that no line of theirs holds yet, at most 20 pairs, the same said twice one line with a plain name. With write they are kept, once Join Edges is on.'
+              }
               write: {
                 type: 'boolean'
                 description: 'True to keep what is made; left out, it is only returned.'
               }
               unsaved: {
                 type: 'string'
-                description: 'Words not saved yet, to try in place of the ones in use: a JSON object of each Gold Node prompt\'s name, Join Names or Improve Names, and its whole words, or empty words to run it as eve is built with it now. Never with write.'
+                description: 'Words not saved yet, to try in place of the ones in use: a JSON object of each prompt\'s name, Join Names or Improve Names, or with edges Join Edges or Name Relations, and its whole words, or empty words to run it as eve is built with it now. Never with write.'
               }
             }
           }

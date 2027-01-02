@@ -141,6 +141,27 @@
 	Made: datetime
 )
 
+// Gold edges: what is said between two Gold nodes, once, by one plain name, with every Silver edge that says it; TurnedEdgeIds are those said the other way round. One a later edge ended is a row with
+// ReplacedBy that is not current and holds its Silver still, or the graph would draw that again. decision-a-gold-edge-is-found-again-from-the-silver-behind-it
+.create-merge table GoldEdges (
+	UserId: string,
+	GoldEdgeId: string,
+	FromGoldNodeId: string,
+	ToGoldNodeId: string,
+	Relation: string,
+	Kind: string,
+	Denied: bool,
+	SilverEdgeIds: dynamic,
+	TurnedEdgeIds: dynamic,
+	BronzeEdgeIds: dynamic,
+	TranscriptIds: dynamic,
+	IsCurrent: bool,
+	ReplacedBy: string,
+	Model: string,
+	Said: datetime,
+	Made: datetime
+)
+
 // What each prompt did to a turn's memories and words, a step a row, sent in one piece with what the prompts made; Step is its order in that making.
 // AskedAt and Milliseconds are of the call a step came from, so every step of one answer has the same two.
 // decision-what-each-prompt-did-is-kept-a-step-a-row
@@ -1097,6 +1118,7 @@ Heuristics
 .alter table SilverNodes docstring "Silver nodes: one thing said in one turn, or in a few taken together by hand, the forms of its word together, a version a row, the newest current."
 .alter table SilverEdges docstring "Silver edges: each join really said between two Silver nodes, and each turned down with why, a version a row, the newest current."
 .alter table GoldNodes docstring "Gold nodes: the thing itself, every name for it joined, made from Silver nodes, a version a row, the newest current."
+.alter table GoldEdges docstring "Gold edges: what is said between two Gold nodes, once and by one plain name, and each that a later one ended, a version a row, the newest current."
 .alter table PromptSteps docstring "What each prompt did to a turn's memories and words, a step a row in the order they ran."
 .alter table TranscriptEntities docstring "Each turn's nouns and places as it said them, a row each."
 .alter table Chunks docstring "Bronze: each fact of each speaker's summary, a row each with its own vector."
