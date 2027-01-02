@@ -4324,7 +4324,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(["50%", "60%", "50%"], Texts(parted.GetProperty("marks")));
         Assert.Equal("For “Is the shed green?” The shed has a green door 0.70 Silver For “Is the boat?” none came close enough Dropped Items: 1 Dropped Items: 1", parted.GetProperty("chunks").GetString());
         Assert.Equal("For “Is the shed green?” The shed has a green door 0.70 Silver For “Is the boat?” none came close enough Dropped Items: 1 Under 0.6, no closer than most The boat is by the dock 0.55 Bronze Dropped Items: 1 Under 0.5, too far off Kept before it was known 0.30 Bronze", parted.GetProperty("opened").GetString());
-        Assert.Equal("Read It Whole For “Is the shed green?” #1 The shed has a green door statement also for “is the boat?” Instructions Be brief all", parted.GetProperty("pack").GetString());
+        Assert.Equal("Read It Whole For “Is the shed green?” #1 The shed has a green door statement also for “is the boat?” Instructions: 1", parted.GetProperty("pack").GetString());
         Assert.Equal("""{"lines":1,"chunks":"For “Is teh shed or the boat (old) in Oslo green?” The shed has a green door 0.70 Silver Dropped Items: 1"}""", System.Text.RegularExpressions.Regex.Unescape(spike.GetProperty("shut").GetRawText()));
         Assert.EndsWith("Dropped Items: 1 Under 0.5, too far off The boat is by the dock 0.40 Bronze", spike.GetProperty("chunks").GetString(), StringComparison.Ordinal);
         // A row for each match, the closest first, and a word that matched nothing says so; the word and its node stand together, so no line is drawn between them.
@@ -4340,9 +4340,29 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal($"More Matches: {fits.GetProperty("rest").GetInt32()}", fits.GetProperty("says").GetString());
         Assert.InRange(fits.GetProperty("shown").GetInt32(), 1, 20);
         Assert.Equal(["shed", "boat", "Oslo"], Texts(spike.GetProperty("marked")));
-        Assert.Equal(["shed", "boat", "boat", "The shed has a green door", "The boat is by the dock", "The shed has a green door"], Texts(spike.GetProperty("lit")));
+        Assert.Equal(["shed", "boat", "The shed has a green door", "The boat is by the dock", "The shed has a green door"], Texts(spike.GetProperty("lit")));
         Assert.Equal(["shed", "shed", "the shed"], Texts(node.GetProperty("lit")));
         Assert.Equal((false, true), (spike.GetProperty("sideways").GetBoolean(), spike.GetProperty("letGo").GetBoolean())); // the whole way through in sight at a desk
+        // A part of the prompt pressed leaves its own nodes, memories and pack, the lines between them, and nothing greyed.
+        var pressed = spike.GetProperty("pressed");
+        const string greenDoor = "For “Is the shed green?” The shed has a green door 0.70 Silver", packedDoor = "1 of 1: Read It Whole For “Is the shed green?” #1 The shed has a green door statement also for “is the boat?”";
+        Assert.Equal(["2 of 2: shed » shed noun 1.00 Silver shed » boat noun 0.72 Bronze", $"1 of 1: {greenDoor}", packedDoor], Texts(pressed.GetProperty("part")));
+        Assert.Equal(("Is the shed green? ×,Clear", "prompt:part|1", false, 4), (pressed.GetProperty("row").GetString(), pressed.GetProperty("marked").GetString(), pressed.GetProperty("pale").GetBoolean(), pressed.GetProperty("lines").GetInt32()));
+        // Two in one box leave either's, and two in different boxes only what both lead to; the nodes' box, pressed in, stays as the prompt's left it.
+        Assert.Equal($"1 of 1: {greenDoor} For “Is the boat?” Dropped Items: 1 of 1", pressed.GetProperty("either").GetString());
+        Assert.Equal(["1 of 2: boat » boat noun 1.00 Bronze", $"1 of 1: {greenDoor} For “Is the boat?” Dropped Items: 1 of 1", packedDoor], Texts(pressed.GetProperty("other")));
+        Assert.Equal(["Is the boat? ×,boat ×,Clear", "0 of 1: For “Is the boat?” Dropped Items: 1 of 1"], Texts(pressed.GetProperty("both")));
+        Assert.Equal("Is the shed green? ×,Clear", pressed.GetProperty("letGo").GetString()); // boat is not one of its nodes, so its press went with it
+        // Escape, its x and empty ground each take it off, and a box comes back as the one it was, scrolled as it was.
+        Assert.Equal("""["",true,0]""", pressed.GetProperty("back").GetRawText());
+        Assert.Equal("[0,50]", pressed.GetProperty("scrolled").GetRawText());
+        Assert.Equal(("", ""), (pressed.GetProperty("taken").GetString(), pressed.GetProperty("ground").GetString()));
+        // Drawn again, the same turn keeps its presses, each drawing its own, and another turn has none; a page opened afresh has what its address says, on that turn alone.
+        Assert.Equal(("shed ×,Clear", "", ""), (pressed.GetProperty("again").GetString(), pressed.GetProperty("tab").GetString(), pressed.GetProperty("another").GetString()));
+        Assert.Equal(["Prompt shed boat Oslo", "shed oslo"], Texts(pressed.GetProperty("side")));
+        Assert.Equal("[true,1,true,0,false]", pressed.GetProperty("address").GetRawText());
+        // Prompt over Response: each scrolls or not, and the tenths of the box the first has.
+        Assert.Equal(["false,true,1", "true,true,7", "true,false,9"], Texts(spike.GetProperty("shared")));
         Assert.Equal("[350,true,false]", spike.GetProperty("drag").GetProperty("far").GetRawText());
         Assert.Equal("[200,false,true]", spike.GetProperty("drag").GetProperty("still").GetRawText());
         Assert.Equal("[200,false,false]", spike.GetProperty("drag").GetProperty("text").GetRawText());
@@ -4387,15 +4407,17 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal("[true,true,true]", kept.GetProperty("beside").GetRawText());
         Assert.Equal(["momentary: the M2", "which shed: It is <b>green</b>."], Texts(kept.GetProperty("down")));
         // One that did not run says why: its tier's work on this message was not kept, or it is off, or nothing was made yet.
-        Assert.Equal(["1. Cut: not kept", "1. Keep: off", "2. Marry: not kept"], Texts(kept.GetProperty("idle")));
+        Assert.Equal(["1. Cut: not kept", "1. Keep: off, the night shift do this", "2. Marry: not kept"], Texts(kept.GetProperty("idle")));
         Assert.Equal(["Silver Chunk|find", "Silver Chunk|check", ""], Texts(kept.GetProperty("opened"))); // one open at a time
-        Assert.Equal(["Find: added", "Check: refusedWhywhich shed", "Check: rewrittenBeforeIt is green.AfterThe shed is green.", "Write: rewrittenBeforeIt is green.AfterThe shed is green", "0"], Texts(kept.GetProperty("road")));
+        // What each prompt did with a memory pressed stands in that prompt's own row, and a press further left leaves each its part in what is left.
+        Assert.Equal(["Silver Chunk|find: added", "Silver Chunk|check: refused, which shed", "Silver Chunk|check: rewritten: It is green. → The shed is green.", "Silver Chunk|write: rewritten: It is green. → The shed is green", "0"], Texts(kept.GetProperty("road")));
+        Assert.Equal(["1. Find: 1.2 s, 1 added", "2. Check: 2.5 s, 1 rewritten, 1 refused", "3. Write: 100 ms, 1 rewritten"], Texts(kept.GetProperty("narrowed")));
         Assert.Equal("[true,true]", kept.GetProperty("every").GetRawText());
         Assert.False(kept.GetProperty("makings").GetBoolean());
         Assert.Equal("[true,true,true]", kept.GetProperty("whole").GetRawText()); // a prompt pressed is read whole, and leads nowhere; Enter makes it short again
         Assert.Equal("[true]", kept.GetProperty("twice").GetRawText()); // a statement said twice hides no other statement's line
         Assert.Equal(["Alex asked about the shed", "The shed is green", "The shed stays green"], Texts(kept.GetProperty("word"))); // a word leads to the statements that hold it
-        Assert.True(kept.GetProperty("nowhere").GetBoolean()); // and one no statement holds dims nothing
+        Assert.Equal("""[0,"Bronze Chunk0 of 2","Silver Chunk0 of 1","Gold Chunk0 of 1"]""", kept.GetProperty("nowhere").GetRawText()); // and one no statement holds leaves each box its heading alone
         Assert.Equal(0, kept.GetProperty("wrong").GetInt32());
     }
 

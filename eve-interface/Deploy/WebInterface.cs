@@ -536,7 +536,7 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   /* A node is a word or two, so a box of them reads as lines of text do; each line in and out runs between the rows to its own word, over the box. */
   .flow-box.of-words .flow-list { flex-flow: row wrap; align-content: flex-start; align-items: center; column-gap: var(--gap-medium); row-gap: 9px; padding-top: 7px; } .flow-box.of-words .flow-side { margin: 0; flex-basis: 100%; }
   #spikeFoot { flex: none; display: flex; flex-wrap: wrap; gap: var(--gap-small) var(--gap-medium); align-items: center; } #spikeFoot .table-footer { flex: 0 1 auto; flex-wrap: wrap; min-width: 0; margin: 0; padding: 0; } #spikeSaying { flex: 1 1 320px; display: flex; flex-wrap: wrap; gap: var(--gap-small); align-items: center; } #spikeSay { flex: 1 1 220px; min-width: 0; }
-  .flow-line.quiet:not(.lit) { opacity: 0 !important; }
+  .flow-line.quiet:not(.lit) { opacity: 0; }
   .flow-line { fill: none; stroke: var(--flow-line); stroke-width: 1; stroke-linejoin: round; } .flow-line.off { stroke-dasharray: 4 4; } .flow-line.tail:not(.plain) { stroke: #1b2738; }
   /* A box is as big as what it holds, up to its column's width and its lane's share of the height, and scrolls past that. */
   .flow-box { color: var(--flow-ink); box-sizing: border-box; position: relative; place-self: start; min-width: 0; max-width: 100%; min-height: 0; max-height: 100%; display: flex; flex-direction: column; border: var(--outline); border-radius: var(--corner-radius); background: var(--field); } .flow-box[class*="tier-line-"] { border-width: 1px; }
@@ -548,20 +548,18 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .flow-score { flex: none; width: 48px; height: 6px; border-radius: var(--corner-radius); background: rgba(127, 127, 127, .35); position: relative; } .flow-score i { display: block; height: 100%; border-radius: var(--corner-radius); background: var(--flow-trend); } .flow-score b { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: #e53935; }
   .flow-half { flex: 1 1 0; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--flow-rule) transparent; box-sizing: border-box; width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-small); } .flow-half > * { flex: none; } .flow-half + .flow-half { border-top: 1px solid var(--flow-rule); padding-top: var(--gap-small); }
   .flow-prompt { flex: none; box-sizing: border-box; width: 100%; margin: 0; border: 1px solid; border-radius: var(--corner-radius); padding: 3px var(--gap-small); } .flow-prompt.idle:not([open]) { opacity: .7; }
-  .flow-prompt > summary { flex-wrap: wrap; row-gap: 0; line-height: 1.35; font-size: var(--font-caption); } .flow-prompt > summary > span { flex: 1; min-width: 0; overflow-wrap: anywhere; } .flow-prompt > summary > .flow-down { flex: 0 0 100%; box-sizing: border-box; padding-left: calc(1em + var(--gap-small)); font-size: var(--font-caption); color: var(--flow-wrong); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; } .flow-prompt > summary > .flow-down s { color: var(--flow-quiet); }
+  .flow-prompt > summary { flex-wrap: wrap; row-gap: 0; line-height: 1.35; font-size: var(--font-caption); } .flow-prompt > summary > span { flex: 1; min-width: 0; overflow-wrap: anywhere; } .flow-prompt > summary > :is(.flow-down, .flow-did) { flex: 0 0 100%; box-sizing: border-box; padding-left: calc(1em + var(--gap-small)); font-size: var(--font-caption); color: var(--flow-wrong); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; } .flow-prompt > summary > .flow-down s { color: var(--flow-quiet); } .flow-prompt > summary > .flow-did { color: inherit; font-weight: 600; }
   .flow-prompt-inside { display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-small); padding: var(--gap-small) 0; }
-  .flow-road { flex: 0 0 100%; box-sizing: border-box; width: 100%; padding-left: var(--gap-medium); border-left: 2px solid var(--flow-rule); display: flex; flex-direction: column; gap: var(--gap-small); font-size: var(--font-caption); } .flow-road .flow-text { font-size: var(--font-caption); line-height: 1.35; }
   /* A tier that ran prompts shows them in their order at the left and what they made at the right, each scrolled by itself; in a narrow box, one above the other. */
   .flow-box .flow-list:has(> .flow-run) { overflow: hidden; display: grid; place-items: stretch; place-content: stretch; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: var(--gap-medium); } .flow-box:is([data-box=bronzeChunk], [data-box=goldChunk], [data-box=goldNode]) .flow-list:has(> .flow-run) { grid-template-columns: minmax(0, 1fr); grid-template-rows: fit-content(65%) minmax(0, 1fr); }
   :is(.flow-run, .flow-made) { min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--flow-rule) transparent; display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-small); } .of-words .flow-made { flex-flow: row wrap; align-content: flex-start; } .of-words .flow-made > .flow-half-name { flex: 0 0 100%; }
   .flow-prompt-words { color: var(--flow-quiet); font-size: var(--font-caption); line-height: 1.35; white-space: pre-wrap; overflow-wrap: anywhere; cursor: pointer; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; } .flow-prompt-words.whole { display: block; }
-  .flow [data-box=prompt] .flow-half { flex: none; overflow: visible; }
+  .flow [data-box=prompt] .flow-half { flex: none; overflow: visible; } .flow [data-box=turn] .flow-list { display: grid; place-items: stretch; place-content: stretch; grid-template-rows: fit-content(66%) minmax(0, 1fr); overflow: hidden; }
   /* Nodes: what was said and what it landed on stand on one row, and the node's type, score and tier line up down the box. */
   .flow-matches { flex: none; box-sizing: border-box; width: 100%; min-width: 0; display: grid; grid-template-columns: fit-content(38%) auto minmax(0, 1fr) repeat(4, auto); gap: var(--gap-small); } .flow-matches > * { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; row-gap: var(--gap-small); align-items: center; }
   .flow-matches :is(.flow-landed, .flow-nowhere) { grid-column: 3 / 7; } .flow .tpill.flow-landed { display: grid; grid-template-columns: subgrid; column-gap: 0; align-items: center; } .flow-landed > * { min-width: 0; margin-left: var(--gap-small); } .flow-landed > .words { margin-left: 0; } .flow-landed > span:not(.words) { display: flex; align-items: center; gap: var(--gap-small); justify-content: flex-end; }
   .flow-toward { color: var(--flow-quiet); } .flow-matches .flow-again { opacity: .5; } .flow .flow-forms.several .words { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .flow-matches .expand-part { margin: 0; } .flow-behind { display: none; grid-column: 3 / -1; flex-wrap: wrap; gap: var(--gap-small); } .flow-match:has(> .expand-part[open]) > .flow-behind { display: flex; }
-  .flow.following .tpill:has(.lit):not(.lit) { opacity: 1; } .flow.following .flow-forms .lit { background: #ffe08a; color: #111; }
   .flow-trend { flex: none; width: 100%; height: 26px; margin-top: auto; color: var(--flow-trend); }
   .flow-half-name { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
   .flow-fix s { color: var(--flow-wrong); } .flow-fix b, .flow-fixed { color: var(--flow-right); }
@@ -579,11 +577,13 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .butterfly { display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-small); padding: var(--gap-small) 0; line-height: 1.4; white-space: normal; overflow-wrap: anywhere; } .butterfly .tpill { box-sizing: border-box; max-width: 100%; }
   .memory-down { flex: none; box-sizing: border-box; max-width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-small); padding-left: var(--gap-medium); } .memory-down input.filter-control { width: 150px; max-width: 100%; box-sizing: border-box; } .memory-down .status { font-size: var(--font-caption); }
   .flow .tpill.kind { flex: none; max-width: 100%; white-space: normal; } .flow .tpill .words { overflow: visible; overflow-wrap: anywhere; }
-  .flow .tpill.left-out { border-style: dashed; } .flow.following .flow-box .tpill.said, .flow.following .flow-box .tpill.said .flow-word { opacity: 1; } .flow.following .tpill.said .flow-word.lit { background: #ffe08a; color: #111; } .flow [data-thing] { cursor: pointer; } .flow [data-thing]:focus-visible { outline: 2px solid var(--flow-lit); outline-offset: 1px; }
-  .flow :is(.tpill, .flow-word, .flow-line) { transition: opacity .15s; }
-  /* One thing pointed at or pressed: its whole way through stays, moving the way the words went, and the rest goes dim. */
-  .flow.following :is(.tpill, .flow-line):not(.lit) { opacity: .16; } .flow.following .flow-line:not(.lit) { opacity: .05; } .flow.following .flow-word:not(.lit) { opacity: .5; }
-  .flow.following .flow-line.tail:not(.plain).lit { stroke: #8a4b00; } .flow.following .flow-line.lit { opacity: 1; stroke: var(--flow-lit); stroke-width: 1.75; stroke-dasharray: 10 5; animation: flow-along .8s linear infinite; }
+  .flow .tpill.left-out { border-style: dashed; } .flow [data-thing] { cursor: pointer; } .flow [data-thing]:focus-visible { outline: 2px solid var(--flow-lit); outline-offset: 1px; }
+  /* One thing pointed at: its whole way through is ringed and its lines move the way the words went, and nothing else changes. One pressed is filled in too. */
+  .flow .tpill[data-thing]:is(.lit, .pressed) { outline: 2px solid var(--flow-lit); outline-offset: -2px; } .flow-again:has(.lit, .pressed) { opacity: 1; } .flow :is(.flow-word, .flow-forms [data-thing], .flow-half-name):is(.lit, .pressed), .flow .tpill.pressed { background: #ffe08a; color: #111; } .flow [data-thing].pressed:not(.tpill) { outline: 2px solid var(--flow-lit); }
+  .flow-line.tail:not(.plain).lit { stroke: #8a4b00; } .flow-line.lit { stroke: var(--flow-lit); stroke-width: 1.75; stroke-dasharray: 10 5; animation: flow-along .8s linear infinite; }
+  /* What is pressed stands over the boxes, and how much of each it leaves beside its name. */
+  .flow.filtered { padding-top: calc(var(--gap-medium) + 2.2em); } .flow.filtered .flow-box { min-width: 9.5em; } .flow-pressed { position: absolute; top: var(--gap-small); left: var(--gap-large); right: var(--gap-large); display: flex; align-items: center; gap: var(--gap-small); min-width: 0; } .flow-pressed > button { min-width: 0; max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .flow-count { display: inline-block; margin-left: var(--gap-small); font-size: var(--font-caption); color: var(--flow-quiet); }
   @keyframes flow-along { to { stroke-dashoffset: -15; } }
   /* A turn just opened comes in from the left, a column after a column. */
   .flow.opening .flow-box { animation: flow-in .35s ease-out backwards; animation-delay: calc(var(--column) * 110ms); } .flow.opening > svg { animation: flow-in .5s ease-out .85s backwards; }
@@ -4329,12 +4329,12 @@ const RULE_PICTURES = {
 const INFORMATION = {
   ...Object.fromEntries(Object.keys(RULE_PICTURES).filter(name => !RULE_PICTURES[name].of).map(name => [name, { heading: `${name} Rules`, pictures: [name, ...Object.keys(RULE_PICTURES).filter(other => (RULE_PICTURES[other].of || []).includes(name))], more: "Read Me" }])),
   "Statistics": { heading: "Statistics", words: "One turn, start to end: how your prompt was answered across the middle, the memories made of it above, and the things it named below. Each tier lists its prompts in the order they run, each with how long a call takes and what comes of it; a dash is one that hasn't run yet, and a dashed box is one that is switched off. Press a box on the page to see it in detail.", pictures: ["memory rule set"], more: "Read Me" },
-  "Prompt-Response": { heading: "Prompt-Response", words: "How the turn was answered: what was found in memory, how each piece scored, and what was packed for the model that answered.", pictures: ["one prompt", "enrich"], more: "eve-functions" },
+  "Prompt-Response": { heading: "Prompt-Response", words: "How the turn was answered: what was found in memory, how each piece scored, and what was packed for the model that answered. Press anything and the boxes to its right keep only what goes with it, on all three of these tabs.", pictures: ["one prompt", "enrich"], more: "eve-functions" },
   // The boxes of Prompt-Response that do two things, each told apart here with how long each took.
   "Nodes": { heading: "Nodes", box: true, words: "The things your prompt names. While Tin Node is on they are the ones it named, with how long it took above them. Each row is a word you said and the node it landed on, the closest first, with what type of thing it is, how close it came, and its tier; what fell short is not listed. Press the arrow at a row's end for the words a better node was made from, crossed out because it stands in for them.", pictures: ["memory rule set"], more: "Read Me" },
   "Tin Node": { heading: "Tin Node", box: true, words: "One quick prompt names the things in what you said while you wait, and your memories are found by those names. It has a second and a half: when it is late, or fails, the words the dictionaries know are used in its place, and the box says why. Nothing it names is kept as a node: Bronze does that properly once you have your answer.", pictures: ["memory rule set"], more: "Read Me" },
   "Chunks": { heading: "Chunks", box: true, words: "The memories those nodes lead to, each scored by how close it is in meaning to one part of your prompt, closest first. The red line is what it had to reach: at least the floor set under Settings, Packing, and well over the rest. What missed is under Dropped Items, with why. Point at a memory and the nodes that led to it light up.", pictures: ["memory rule set"], more: "Read Me" },
-  "Pack": { heading: "Pack", box: true, words: "What was handed to the model that answered, in the order it was handed over: the memories under the part of your prompt each answers, each once and by its number there, then past conversations, then your instructions. Its score is in Chunks; press a memory to see it there.", pictures: ["memory rule set"], more: "Read Me" },
+  "Pack": { heading: "Pack", box: true, words: "What was handed to the model that answered, in the order it was handed over: the memories under the part of your prompt each answers, each once and by its number there, then past conversations, then your instructions. Its score is in Chunks; point at a memory to see which.", pictures: ["memory rule set"], more: "Read Me" },
   "Chunk Creation": { heading: "Chunk Creation", words: "A chunk is one memory in a sentence or two. Bronze cuts what was said into pieces, Silver keeps what is worth a month, puts it right and turns down what is not, and Gold holds the facts of your own life, said once or many times, one for each side of each thing.", pictures: ["Bronze Chunk", "Silver Chunk", "Quality Cop", "Gold Chunk"], more: "Read Me" },
   "Node Creation": { heading: "Node Creation", words: "A node is one thing you talk about: a person, a place, a pet. Tin names the things quickly while you wait and keeps nothing, Bronze picks out the words, Silver leaves out what names no thing, and Gold puts every name for one thing together.", pictures: ["Bronze Node", "Silver Node", "Quality Cop", "Gold Node"], more: "Read Me" },
   "Butterflies": { heading: "Butterflies", words: "A bug is a mistake in logic. A butterfly is a mistake in feel, which only AI can make: a memory that is nonsense, or not what you meant. These are the ones you put your thumb down on, under Prompt-Response or Chunk Creation. eve never uses them again, and nothing is deleted: Undo lets one be used again, with everything that went down with it. The drawing is how Silver turns down what it finds for itself.", pictures: ["Quality Cop"], more: "Read Me" },
@@ -4836,7 +4836,7 @@ function flowPrompts(turn) {
 const FLOW_ONLY_REFUSED = "Refused Memories";
 function flowIdle(turn, prompt, ran) {
   const made = turn.made || {}, metal = prompt.tier.split(" ")[0], chunks = prompt.tier.endsWith("Chunk");
-  if (!prompt.inUse) return "off";
+  if (!prompt.inUse) return prompt.meanwhile ? `off, ${prompt.meanwhile} do this` : "off";
   if (made.unread || made.stepsUnread) return "could not be read, press Refresh";
   if (!ran.length) return (metal === "Bronze" ? [...turn.prompt.chunks, ...turn.response.chunks] : chunks ? made.memories || [] : made.nodes || []).some(each => each.tier === metal) ? "not kept" : "pending";
   return prompt.reads === FLOW_ONLY_REFUSED && !ran.some(step => step.effects.some(effect => effect.outcome === "Refused")) ? "nothing was refused" : "nothing was left for it";
@@ -4931,7 +4931,17 @@ function flowOf(turn) {
   turn.packed.memories.filter(memory => memory.kind === "conversation").forEach(memory => link(add("pack", `turn|${memory.chunk}`, { words: memory.chunk, role: "conversation", group: "Past Conversations" }), "response:whole"));
   turn.packed.instructions.forEach((text, index) => add("pack", `instruction|${index}`, { words: text, badge: (turn.packed.instructionsFor[index] === "me" ? queueMe() : turn.packed.instructionsFor[index]) || "instruction", role: "instruction", group: "Instructions" }));
 
-  return { boxes, links, words, named: named || words, parts, whole: turn.packed.whole, says: { nodes: path.state, tinNode: flowTin(turn), pack: turn.packed.has ? "" : turn.packed.text, ...turn.says, ...(made.unread ? Object.fromEntries(["silverChunk", "goldChunk", "silverNode", "goldNode"].map(box => [box, "Could not be read, press Refresh"])) : {}) } };
+  // A part of the prompt stands for its own words, the nodes they landed on and what was found and packed for it, and for nothing another part alone found.
+  const wholes = new Map(split.map((chunk, at) => {
+    const own = (named || words).filter(word => flowText(chunk.text, [word], "").includes("flow-word")).map(flowWord), ids = new Set(own.flatMap(word => [`prompt:${word}`, `nodes:said|${word}`]));
+    links.filter(each => each.inside && ids.has(each.from)).forEach(each => ids.add(each.to));
+    boxes.pack.filter(thing => thing.part === at + 1 || (thing.also || []).includes(chunk.text)).forEach(thing => { ids.add(thing.id); ids.add(thing.id.replace("pack:", "chunks:")); });
+    // A dropped one that was kept without its part goes by the nodes that led to it.
+    boxes.chunks.filter(thing => thing.part === at + 1 || (!thing.part && links.some(each => each.to === thing.id && ids.has(each.from)))).forEach(thing => ids.add(thing.id));
+    return [`prompt:part|${at + 1}`, ids];
+  }));
+
+  return { boxes, links, wholes, words, named: named || words, parts, whole: turn.packed.whole, says: { nodes: path.state, tinNode: flowTin(turn), pack: turn.packed.has ? "" : turn.packed.text, ...turn.says, ...(made.unread ? Object.fromEntries(["silverChunk", "goldChunk", "silverNode", "goldNode"].map(box => [box, "Could not be read, press Refresh"])) : {}) } };
 }
 
 // Why Tin Node's box holds no name: it was late or failed, it named nothing, or it was off when this was said.
@@ -5018,14 +5028,19 @@ function turnTime(turn, names, own) {
   return typeof ms === "number" ? flowSeconds(ms) : names.length && turn.steps && !turn.tried ? "not yet" : "not timed";
 }
 
-let spikeReadAt = 0, spikeFound = "", spikePage = 0, spikeNewest = true, spikeMore = false, spikeFlow = "recall", spikeTurn = null, flowShown = null, flowPressed = null;
+let spikeReadAt = 0, spikeFound = "", spikePage = 0, spikeNewest = true, spikeMore = false, spikeFlow = "recall", spikeTurn = null, flowShown = null;
+// What is pressed in each drawing of the turn in hand, its name by flowMark, so a drawing read again keeps it and another turn does not.
+let flowPresses = { turn: "", of: {} };
+// Takes off every press of the drawing on the page.
+let flowLetGo = () => {};
+document.addEventListener("keydown", event => { if (event.key === "Escape" && !$("popup").open && !(event.target.closest && event.target.closest("input, textarea"))) flowLetGo(); });
 
 // User Prompt is in three parts, one after another, in every drawing, since every way through starts from the prompt as the spelling pass left it.
 // The words each prompt goes by, read once and again whenever the Prompts page reads them.
 let flowPromptWords = null;
 // A name as its row's id is made from it, so one kept under the name or under the id is the same prompt.
 const promptId = name => (name.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).join("-");
-const keepPromptWords = prompts => { flowPromptWords = Object.fromEntries(prompts.filter(prompt => prompt.tier).map(prompt => [`${prompt.tier}|${promptId(prompt.key || prompt.name)}`, { tier: prompt.tier, key: prompt.key || prompt.name, name: prompt.name, words: prompt.words, version: prompt.saved && prompt.saved.version, inUse: prompt.inUse !== false, position: prompt.position, reads: prompt.reads }])); };
+const keepPromptWords = prompts => { flowPromptWords = Object.fromEntries(prompts.filter(prompt => prompt.tier).map(prompt => [`${prompt.tier}|${promptId(prompt.key || prompt.name)}`, { tier: prompt.tier, key: prompt.key || prompt.name, name: prompt.name, words: prompt.words, version: prompt.saved && prompt.saved.version, inUse: prompt.inUse !== false, position: prompt.position, reads: prompt.reads, meanwhile: prompt.meanwhile }])); };
 // What a step was kept under is the name its prompt was first given; this is what the prompt is called now.
 const promptCalled = (tier, key) => { const now = flowPromptWords && flowPromptWords[`${tier}|${promptId(key)}`]; return now && now.name; };
 async function readPromptWords() {
@@ -5057,37 +5072,46 @@ function flowTurnedDown(step) {
 }
 // The prompts of a tier in the order they run, a line each with how long it took and what came of it, all in sight; pressed, one opens to its words and what it did, and the one that was open closes.
 let flowPromptOpen = null;
-function flowInside(turn, box) {
-  const steps = flowPrompts(turn).filter(step => step.tier === FLOW_BOXES[box][0]);
-  return steps.map((step, at) => {
+const flowPromptId = step => `${step.tier}|${promptId(step.key || step.name)}`;
+// While the page is filtered, `left` is what stays in the box, and each prompt is told by what it did with those alone.
+function flowInside(turn, box, left) {
+  const steps = flowPrompts(turn).filter(step => step.tier === FLOW_BOXES[box][0]), own = left && flowOwn(turn, FLOW_BOXES[box][0], left), named = left && new Set(left.map(thing => flowKey(thing.words)));
+  return steps.map((each, at) => {
+    const effects = left ? own(each.effects) : each.effects, calls = !left || effects.length ? each.calls : each.effects.length ? [] : each.calls.map(one => ({ ...one, rest: "", chunks: one.chunks.filter(chunk => named.has(flowKey(chunk.words))) })).filter(one => one.chunks.length), step = { ...each, effects, calls };
+    if (left && !effects.length && !calls.length) return "";
     const now = flowPromptWords && flowPromptWords[`${step.tier}|${promptId(step.key || step.name)}`], ran = step.effects.map(effect => effect.version).find(version => version), took = flowTook(step.calls.length ? step.calls : step.effects), idle = !step.effects.length && !step.calls.length;
-    const sides = step.tier === "Silver Chunk" && at ? new Set(step.effects.map(effect => effect.memoryId)).size : 0, again = step.effects.some(effect => effect.outcome === "Rewritten") ? steps.slice(2, at).map(each => each.name) : [], id = `${step.tier}|${promptId(step.key || step.name)}`;
+    const sides = step.tier === "Silver Chunk" && at ? new Set(step.effects.map(effect => effect.memoryId)).size : 0, again = step.effects.some(effect => effect.outcome === "Rewritten") ? steps.slice(2, at).map(each => each.name) : [], id = flowPromptId(step);
     return expandPrimitive(`${at + 1}. ${step.name}: ${took === null ? "" : `${flowSeconds(took)}, `}${flowCame(step)}`,
       `<div class="flow-prompt-inside">${sides > 1 ? `<div class="flow-says">${sides.toLocaleString()} memories, side by side</div>` : ""}${now ? `<div class="flow-side">Prompt</div><div class="flow-prompt-words" tabindex="0" role="button" title="Press to read all of it">${escapeText(now.words)}</div>${ran && now.version && ran !== now.version ? `<div class="flow-says">ran on version ${ran}; these are version ${now.version}'s words</div>` : ""}` : ""}${flowStep(step)}${again.length ? `<div class="flow-says">↑ what was rewritten goes through ${escapeText(again.join(" and "))} again</div>` : ""}</div>`,
       { className: `flow-prompt${idle ? " idle" : ""}`, open: flowPromptOpen === id, beneath: flowTurnedDown(step), only: "flow-prompt", id });
   }).join("");
 }
 
-// The road of one thing made: each prompt it went through, in order, with what that prompt said of it and its words before and after where they changed.
-function flowRoad(turn, thing) {
-  const named = step => promptCalled(step.tier, step.key || step.prompt) || step.prompt, steps = flowSteps(turn).filter(step => step.tier === FLOW_BOXES[thing.id.slice(0, thing.id.indexOf(":"))][0]);
-  const said = (name, text) => text ? `<div class="flow-side">${name}</div><div class="flow-text">${escapeText(text)}</div>` : "";
-  const one = (step, outcome, before, after, why) => `<div class="flow-road-step"><b>${escapeText(named(step))}:</b> ${escapeText(outcome.toLowerCase())}${before === after ? "" : said("Before", before) + (before || flowKey(after) !== flowKey(thing.words) ? said("After", after) : "")}${said("Why", why)}</div>`;
-  const ends = new Map();
-  steps.filter(step => step.memoryId).forEach(step => ends.set(step.memoryId, step.after));
-  const id = [...ends].filter(([, words]) => words && flowKey(words) === flowKey(thing.words)).map(([each]) => each).at(-1), forms = new Set([thing.words, ...(thing.forms || [])].map(flowWord));
-  const road = steps.flatMap(step => step.words ? step.words.filter(word => [word.word, ...word.from].some(each => forms.has(flowWord(each)))).map(word => one(step, word.outcome, word.from.join(", ") === word.word ? word.word : word.from.join(", "), word.from.length ? word.word : "", word.why))
-    : id && step.memoryId === id ? [one(step, step.outcome, step.before, step.after, step.why)] : []);
-  return `<div class="flow-road">${road.join("") || "What each prompt did with it was not kept"}</div>`;
+// What of a tier's steps some things had a part in: a memory by the one it ended as, a word by any name its node goes by.
+function flowOwn(turn, tier, things) {
+  const ends = new Map(), forms = new Set(things.flatMap(thing => [thing.words, ...(thing.forms || [])]).map(flowWord));
+  flowSteps(turn).filter(step => step.tier === tier && step.memoryId).forEach(step => ends.set(step.memoryId, step.after));
+  const ids = new Set(things.map(thing => [...ends].filter(([, words]) => words && flowKey(words) === flowKey(thing.words)).map(([id]) => id).at(-1)).filter(id => id));
+  return effects => effects.map(effect => {
+    if (!effect.words) return ids.has(effect.memoryId) ? effect : null;
+    const words = effect.words.filter(word => [word.word, ...word.from].some(each => forms.has(flowWord(each))));
+    return words.length ? { ...effect, words, why: words.length === effect.words.length ? effect.why : "" } : null;
+  }).filter(effect => effect);
+}
+// What each prompt did with one thing, in a line for that prompt's own row, by the row's id; a prompt with nothing to tell has none.
+function flowDid(turn, thing) {
+  const tier = FLOW_BOXES[thing.id.slice(0, thing.id.indexOf(":"))][0], own = flowOwn(turn, tier, [thing]);
+  const line = (outcome, was, is, why) => { const changed = was === is ? "" : [was, was || flowKey(is) !== flowKey(thing.words) ? is : ""].filter(Boolean).join(" → "), says = outcome.toLowerCase() + (why ? `, ${why}` : "") + (changed ? `: ${changed}` : ""); return `<span class="flow-did" title="${escapeText(says)}">${escapeText(says)}</span>`; };
+  return new Map(flowPrompts(turn).filter(step => step.tier === tier).map(step => [flowPromptId(step), own(step.effects).flatMap(effect => effect.words ? effect.words.map(word => line(word.outcome, word.from.join(", "), word.from.length ? word.word : "", word.why)) : [line(effect.outcome, effect.before || "", effect.after || "", effect.why)]).join("")]));
 }
 
 // Nodes: a row for each match, the closest first: the word as it was said, the node it landed on, and that node's type, score and tier. Words that are forms of the one node share its row,
 // one said again on a later row is paler there, and what a better node was made from, struck through since it is matched in their place, is closed until somebody wants it.
-function flowNodes(things, state) {
+function flowNodes(things, state, filtered) {
   const words = new Map(things.filter(thing => thing.word).map(thing => [thing.word, thing]));
-  if (state) return `<div class="flow-says">${escapeText(state)}</div>${[...words.values()].map(flowThing).join("")}`;
+  if (state) return `${filtered ? "" : `<div class="flow-says">${escapeText(state)}</div>`}${[...words.values()].map(flowThing).join("")}`;
   const rows = things.filter(thing => !thing.word).flatMap(node => {
-    const own = new Set([node.words, ...node.behind].map(flowWord)), forms = node.matches.filter(match => own.has(match.word)), others = node.matches.filter(match => !forms.includes(match));
+    const own = new Set([node.words, ...node.behind].map(flowWord)), matches = node.matches.filter(match => words.has(match.word)), forms = matches.filter(match => own.has(match.word)), others = matches.filter(match => !forms.includes(match));
     return [...(forms.length ? [{ score: Math.max(...forms.map(form => form.score)), said: forms }] : []), ...others.map(other => ({ score: other.score, said: [other] }))].map(row => ({ node, score: row.score, said: row.said.map(({ word }) => words.get(word)) }));
   }).sort((a, b) => b.score - a.score);
   const landed = new Set(rows.flatMap(row => row.said)), seen = new Set();
@@ -5103,32 +5127,34 @@ function flowNodes(things, state) {
   };
   return `<div class="flow-matches">${rows.map(row).join("")}${[...words.values()].filter(word => !landed.has(word)).map(word => `<div class="flow-match">${say([word])}<span class="flow-says flow-nowhere">matched nothing</span></div>`).join("")}</div>`;
 }
-// The rows that fit stand open, and the rest under one line that says how many, so the closest are read without scrolling.
+// The rows that fit stand open, and the rest under one line that says how many, so the closest are read without scrolling, with room kept for what is pressed to stand over the boxes.
 function fitMatches(drawn) {
   const list = drawn.querySelector("[data-box=nodes] .flow-list"), matches = list && list.querySelector(":scope > .flow-matches"), rows = matches ? [...matches.children] : [];
   if (!rows.length || list.scrollHeight <= list.clientHeight) return;
-  const box = list.getBoundingClientRect(), line = rows[0].getBoundingClientRect().height, fit = Math.max(1, rows.filter(row => row.getBoundingClientRect().bottom < box.bottom - 1.25 * line).length), rest = rows.slice(fit);
+  const box = list.getBoundingClientRect(), line = rows[0].getBoundingClientRect().height, fit = Math.max(1, rows.filter(row => row.getBoundingClientRect().bottom < box.bottom - 2 * line).length), rest = rows.slice(fit);
   if (!rest.length) return;
   matches.insertAdjacentHTML("afterend", expandPrimitive(`More Matches: ${rest.length}`, `<div class="flow-matches"></div>`, { className: "flow-dropped" }));
   matches.nextElementSibling.querySelector(".flow-matches").append(...rest);
 }
 // Chunks: under each part of the prompt what it kept, then what it dropped, closed until somebody wants it, each reason once over those that share it.
-function flowDropped(things) {
-  return things.length ? expandPrimitive(`Dropped Items: ${things.length}`, [...new Set(things.map(thing => thing.dropped))].map(why => `<div class="flow-part"><div class="flow-says">${escapeText(why.charAt(0).toUpperCase() + why.slice(1))}</div>${things.filter(thing => thing.dropped === why).map(flowThing).join("")}</div>`).join(""), { className: "flow-dropped" }) : "";
+function flowDropped(things, of) {
+  return things.length ? expandPrimitive(`Dropped Items: ${things.length}${of ? ` of ${of}` : ""}`, [...new Set(things.map(thing => thing.dropped))].map(why => `<div class="flow-part"><div class="flow-says">${escapeText(why.charAt(0).toUpperCase() + why.slice(1))}</div>${things.filter(thing => thing.dropped === why).map(flowThing).join("")}</div>`).join(""), { className: "flow-dropped" }) : "";
 }
-function flowMemories(things, parts) {
+// While the page is filtered, `all` is what the box holds without it.
+function flowMemories(things, parts, all) {
+  const dropped = at => flowDropped(things.filter(thing => (thing.part || 0) === at && thing.dropped), all && all.filter(thing => (thing.part || 0) === at && thing.dropped).length);
   return parts.map((text, at) => { const own = things.filter(thing => thing.part === at + 1), kept = own.filter(thing => !thing.dropped);
-    return `<div class="flow-part">${flowFor(text)}${kept.map(flowThing).join("") || `<div class="flow-says">none came close enough</div>`}${flowDropped(own.filter(thing => thing.dropped))}</div>`; }).join("")
+    return all && !own.length ? "" : `<div class="flow-part">${flowFor(text)}${kept.map(flowThing).join("") || (all ? "" : `<div class="flow-says">none came close enough</div>`)}${dropped(at + 1)}</div>`; }).join("")
     // A turn kept before a dropped memory said which part it was for.
-    + things.filter(thing => !thing.part && !thing.dropped).map(flowThing).join("") + flowDropped(things.filter(thing => !thing.part && thing.dropped));
+    + things.filter(thing => !thing.part && !thing.dropped).map(flowThing).join("") + dropped(0);
 }
-// Pack: what was handed over, as it was: the memories under the part each answers, past conversations, instructions, and the whole text a press away.
-function flowPacked(things, parts, whole) {
-  const memories = things.filter(thing => !thing.group), group = (name, own) => own.length ? `<div class="flow-part"><div class="flow-side">${name}</div>${own.map(flowThing).join("")}</div>` : "";
+// Pack: what was handed over, as it was: the memories under the part each answers, past conversations, the instructions, the same every time and so closed, and the whole text a press away.
+function flowPacked(things, parts, whole, filtered) {
+  const memories = things.filter(thing => !thing.group), grouped = name => things.filter(thing => thing.group === name), past = grouped("Past Conversations"), told = grouped("Instructions"), pills = own => own.map(flowThing).join("");
   return (whole ? buttonPrimitive({ words: "Read It Whole", title: "The Packed Prompt word for word", data: { whole: "" } }) : "")
-    + (memories.length ? "" : `<div class="flow-says">no memory was packed</div>`) + memories.filter(thing => !thing.part).map(flowThing).join("")
+    + (memories.length || filtered ? "" : `<div class="flow-says">no memory was packed</div>`) + memories.filter(thing => !thing.part).map(flowThing).join("")
     + parts.map((text, at) => { const own = memories.filter(thing => thing.part === at + 1); return own.length ? `<div class="flow-part">${flowFor(text)}${own.map(flowThing).join("")}</div>` : ""; }).join("")
-    + ["Past Conversations", "Instructions"].map(name => group(name, things.filter(thing => thing.group === name))).join("");
+    + (past.length ? `<div class="flow-part"><div class="flow-side">Past Conversations</div>${pills(past)}</div>` : "") + (told.length ? expandPrimitive(`Instructions: ${told.length}`, `<div class="flow-part">${pills(told)}</div>`, { className: "flow-dropped" }) : "");
 }
 const openPacked = whole => openPopup("Packed Prompt", `<section class="information raw-whole"><div class="information-heading"><span>Packed Prompt</span></div><div class="raw-piece packed-whole">${escapeText(whole)}</div></section>`);
 
@@ -5145,31 +5171,33 @@ function drawFlow(turn, view, drawing) {
   if (shown.has("turn")) flow.links.forEach(each => { each.from = each.from.replace(/^prompt:whole$/, "turn:Prompt").replace(/^response:whole$/, "turn:Response").replace(/^prompt:/, "turn:"); });
   flow.links = flow.links.filter(({ from, to }) => shown.has(boxOf(from)) && shown.has(boxOf(to)));
   flow.off = turn.tin ? [] : ["tinNode"];
+  // The words are all that leads from the prompt to its nodes, so its name stands for every one of them.
+  if (drawing === "node") flow.wholes.set("turn:Prompt", flowLeads(flow, flow.words.map(word => `turn:${flowWord(word)}`)).lit);
+  flow.turn = flowMark(turn.timestamp + turn.prompt.text);
   const texts = {
-    turn: ["Prompt", "Response"].map((side, at) => `<div class="flow-half"><div class="flow-half-name" data-thing="turn:${side}">${side}</div>${flowSaid(at ? escapeText(turn.response.text) : flowText(turn.prompt.text, flow.words, "turn"))}</div>`).join(""),
+    turn: ["Prompt", "Response"].map((side, at) => `<div class="flow-half"><div class="flow-half-name" tabindex="0" role="button" data-thing="turn:${side}">${side}</div>${flowSaid(at ? escapeText(turn.response.text) : flowText(turn.prompt.text, flow.words, "turn"))}</div>`).join(""),
     // What was typed above and what the spelling pass made of it below. What the parse read is what is marked, so a line leaves from the words as they were read.
     prompt: flowParts(flowSaid(fixes.length ? escapeText(turn.prompt.text) : flowText(turn.prompt.text, flow.named, "prompt")),
       fixes.length ? fixes.map(fix => { const [was, is] = fix.split(" → "); return `<div class="flow-fix"><s>${escapeText(was)}</s> → <b>${buttonPrimitive({ words: is || "", quiet: true, title: "Press to keep it as you typed it from now on", data: { typed: was } })}</b></div>`; }).join("") + `<div class="flow-side">Read as</div>${flowSaid(corrected.parts.map(part => part.changed ? `<b class="flow-fixed">${flowText(part.text, flow.named, "prompt")}</b>` : flowText(part.text, flow.named, "prompt")).join(""))}`
         : `<div class="flow-says">${escapeText(corrected && corrected.state && corrected.state !== "no changes" ? corrected.state : FLOW_NO_FIXES)}</div>`,
       // The parent prompt's children, each on its own; a prompt that says one thing was not split.
-      turn.packed.promptChunks.map((chunk, at) => `<span class="pill pill-fit tpill kind said"><span class="words">${flowText(chunk.text, flow.named, "prompt")}</span>${kindBadge(`child ${at + 1}`)}</span>`).join("") || `<div class="flow-says">${FLOW_NOT_SPLIT}</div>`),
+      turn.packed.promptChunks.map((chunk, at) => `<span class="pill pill-fit tpill kind said" tabindex="0" role="button" data-thing="prompt:part|${at + 1}"><span class="words">${flowText(chunk.text, flow.named, "prompt")}</span>${kindBadge(`child ${at + 1}`)}</span>`).join("") || `<div class="flow-says">${FLOW_NOT_SPLIT}</div>`),
     response: `<div class="flow-text">${escapeText(turn.response.text)}</div>` };
-  const listed = box => {
-    const things = flow.boxes[box];
+  const listed = (box, left) => {
+    const things = left || flow.boxes[box];
     // Naming the things is the first half of Nodes, so what Tin Node did stands at its head.
-    if (box === "nodes" && turn.tin) return `<div class="flow-side">Tin Node${typeof (turn.times || {}).tinNode === "number" ? `: ${flowSeconds(turn.times.tinNode)}` : ""}</div>${turn.tin.why || !turn.tin.names.length ? `<div class="flow-says">${escapeText(flow.says.tinNode)}</div>` : ""}${flowNodes(things, flow.says.nodes)}`;
+    if (box === "nodes" && turn.tin) return `<div class="flow-side">Tin Node${typeof (turn.times || {}).tinNode === "number" ? `: ${flowSeconds(turn.times.tinNode)}` : ""}</div>${turn.tin.why || !turn.tin.names.length ? `<div class="flow-says">${escapeText(flow.says.tinNode)}</div>` : ""}${flowNodes(things, flow.says.nodes, !!left)}`;
     if (!things.length) return `<div class="flow-says">${escapeText(flow.says[box] || FLOW_EMPTY[box])}</div>`;
-    if (box === "nodes") return flowNodes(things, flow.says.nodes);
-    if (box === "chunks") return flowMemories(things, flow.parts);
-    if (box === "pack") return flowPacked(things, flow.parts, flow.whole);
+    if (box === "nodes") return flowNodes(things, flow.says.nodes, !!left);
+    if (box === "chunks") return flowMemories(things, flow.parts, left && flow.boxes[box]);
+    if (box === "pack") return flowPacked(things, flow.parts, flow.whole, !!left);
     return things.map((thing, index) => { const heading = thing.side, last = index && things[index - 1].side; return (heading && heading !== last ? `<div class="flow-side">${escapeText(heading)}</div>` : "") + flowThing(thing); }).join("")
       + (box === "bronzeChunk" && things.some(thing => thing.out) ? `<div class="flow-says">Dashed: not meant word for word, so it goes no further</div>` : "")
       + (box === "bronzeNode" && things.some(thing => thing.side === "Response") ? `<div class="flow-says flow-side">Only your words go on to Silver; the response's stay here, where a search finds them</div>` : "");
   };
-  // A memory or a node a prompt had a hand in opens to its road.
-  if (shown.has("turn")) flow.road = id => { const box = boxOf(id), thing = (flow.boxes[box] || []).find(each => each.id === id); return thing && FLOW_BOXES[box][1] && flowPrompts(turn).some(step => step.tier === FLOW_BOXES[box][0]) ? flowRoad(turn, thing) : ""; };
+  flow.did = id => { const box = boxOf(id), thing = FLOW_BOXES[box][1] && flow.boxes[box].find(each => each.id === id); return thing ? flowDid(turn, thing) : new Map(); };
   if (!turn.redrawn) flowPromptOpen = null;
-  layFlow(view, drawing, flow, box => texts[box] || (FLOW_BOXES[box][1] ? flowRun(flowInside(turn, box), listed(box)) : listed(box)),
+  layFlow(view, drawing, flow, (box, left) => texts[box] || (left && !left.length ? "" : FLOW_BOXES[box][1] ? flowRun(flowInside(turn, box, left), listed(box, left)) : listed(box, left)),
     names => turnTime(turn, names, shown.has("turn")), turn.redrawn);
 }
 
@@ -5279,33 +5307,108 @@ function layFlow(view, drawing, flow, inside, says, redrawn) {
   view.innerHTML = `<div class="flow${redrawn ? "" : " opening"}" data-flow="${drawing}"><svg aria-hidden="true"></svg>` + FLOWS[drawing].map(({ box, name, lane, at, metal }) =>
     `<section class="flow-box${metal ? " tier-line-" + metal : ""}${(flow.off || []).includes(box) ? " off" : ""}${!high && FLOW_WORDS.has(box) ? " of-words" : ""}" data-box="${box}" aria-label="${name}"${high ? ` tabindex="0" title="Press to see it in detail"` : ""} style="grid-row:${lane};grid-column:${at + 1};--column:${at}"><div class="flow-name">${name}</div><div class="flow-list">${inside(box)}</div>${flowFoot(box, says)}${RULE_PICTURES[name] || (INFORMATION[name] || {}).box ? informationButton(name, flowTold(box, says)) : ""}</section>`).join("") + `<svg class="over" aria-hidden="true"></svg></div>`;
   const drawn = view.firstElementChild;
-  drawn.flow = flow; flowShown = flow; flowPressed = null;
+  drawn.flow = flow; flowShown = flow;
   drawMemoryThumbs();
+  shareRoom(drawn);
   fitMatches(drawn);
   fitTables(drawn);
   let waiting = false;
-  const again = () => { if (waiting) return; waiting = true; requestAnimationFrame(() => { waiting = false; if (drawn.isConnected) flowLines(drawn, flow); }); };
-  drawn.querySelectorAll(".flow-list, .flow-half, .flow-made").forEach(list => list.addEventListener("scroll", again, { passive: true }));
+  const again = () => { if (waiting) return; waiting = true; requestAnimationFrame(() => { waiting = false; if (drawn.isConnected) { shareRoom(drawn); flowLines(drawn, flow); } }); };
+  drawn.addEventListener("scroll", again, { passive: true, capture: true });
   new ResizeObserver(again).observe(drawn);
-  const thingAt = event => { const thing = event.target.closest("[data-thing]"); return thing && thing.dataset.thing; };
-  drawn.addEventListener("pointerover", event => { if (event.pointerType === "mouse" && !flowPressed) followFlow(drawn, flow, thingAt(event)); });
-  drawn.addEventListener("pointerleave", () => { if (!flowPressed) followFlow(drawn, flow, null); });
-  const road = () => {
-    drawn.querySelectorAll(".flow-road").forEach(each => each.remove());
-    const html = flowPressed && flow.road && flow.road(flowPressed);
-    if (html) drawn.querySelector(`.tpill[data-thing="${CSS.escape(flowPressed)}"]`).insertAdjacentHTML("afterend", html);
-  };
+  flowLines(drawn, flow);
+  if (high) return;
+  const thingAt = event => { const thing = event.target.closest("[data-thing]"); return thing && thing.dataset.thing; }, filter = flowFilter(drawn, drawing, flow, inside);
+  drawn.addEventListener("pointerover", event => { if (event.pointerType === "mouse") followFlow(drawn, flow, thingAt(event)); });
+  drawn.addEventListener("pointerleave", () => followFlow(drawn, flow, null));
+  drawn.addEventListener("focusin", event => { if (event.target.matches(":focus-visible")) followFlow(drawn, flow, thingAt(event)); });
+  drawn.addEventListener("focusout", () => followFlow(drawn, flow, null));
   const press = event => {
-    if (event.target.closest("summary, .flow-road, .memory-down, [data-information]")) return;
+    const letGo = event.target.closest("[data-letgo]"); if (letGo) { filter.toggle(letGo.dataset.letgo); return; }
+    if (event.target.closest("[data-letallgo]")) { filter.clear(); return; }
+    if (event.target.closest("summary, .memory-down, [data-information]")) return;
     if (event.target.closest("[data-memory-thumb]")) { const pressed = thingAt(event); pressMemoryThumb(Object.values(flow.boxes).flat().find(each => each.id === pressed)); again(); return; }
     if (event.target.closest("[data-whole]")) { openPacked(flow.whole); return; }
     const read = event.target.closest(".flow-prompt-words"); if (read) { read.classList.toggle("whole"); again(); return; }
-    const thing = thingAt(event); flowPressed = thing === flowPressed ? null : thing; road(); followFlow(drawn, flow, flowPressed, true); again();
+    const thing = thingAt(event);
+    // Empty ground lets go of it all, but not what was read or selected there.
+    if (thing) { filter.toggle(thing); if (event.type === "click") followFlow(drawn, flow, thing); } else if (!event.target.closest("button, input, .flow-prompt") && !String(getSelection())) filter.clear();
   };
   drawn.addEventListener("toggle", event => { const prompt = event.target.dataset.expands; if (!prompt) { again(); return; } if (event.target.open) flowPromptOpen = prompt; else if (flowPromptOpen === prompt) flowPromptOpen = null; again(); }, true);
   drawn.addEventListener("click", press);
   drawn.addEventListener("keydown", event => { if (event.key === "Enter" && !event.target.closest("button") && (thingAt(event) || event.target.closest(".flow-prompt-words"))) press(event); });
-  flowLines(drawn, flow);
+  flowLetGo = () => { if (drawn.isConnected && drawn.getClientRects().length) filter.clear(); };
+}
+
+// A few letters that stand for a longer name in the address.
+const flowMark = text => [...text].reduce((sum, letter) => (Math.imul(sum, 31) + letter.codePointAt(0)) >>> 0, 7).toString(36);
+const flowBoxOf = id => id.slice(0, id.indexOf(":"));
+// What is left of each box: one to the right of a press holds only what goes with it, with either of two pressed in one box and with both of two in different ones.
+// The box pressed in and those to its left stay whole, and a press whose own thing was taken off the page further left is let go.
+function flowLeft(flow, order, pressed) {
+  const left = {}, still = [], from = {}, goes = [];
+  order.forEach(box => {
+    const narrowed = [...goes], stays = id => narrowed.every(set => set.has(id));
+    if (narrowed.length) left[box] = stays;
+    const own = pressed.filter(id => flowBoxOf(id) === box && stays(id));
+    if (!own.length) return;
+    still.push(...own); from[box] = flowLeads(flow, own).lit; goes.push(from[box]);
+  });
+  return { left, pressed: still, from };
+}
+// The presses of one drawing and what they do to it. A box's own inside is put by while it is filtered and put back as it was, scrolled as it was.
+function flowFilter(drawn, drawing, flow, inside) {
+  const order = FLOWS[drawing].map(({ box }) => box), putBy = new Map(), showing = {}, tab = Object.keys(FLOW_TABS).find(each => FLOW_TABS[each] === drawing);
+  const things = () => [...new Set([...drawn.querySelectorAll("[data-thing]")].map(each => each.dataset.thing))], counted = list => list.filter(thing => !thing.dropped && !thing.word && thing.role !== "instruction").length;
+  const addressed = () => drawn.parentElement.id === "spikeView" && navPlace().id === "memory" && navPlace().child === tab;
+  let pressed = [];
+  const draw = () => {
+    const now = flowLeft(flow, order, pressed), back = [];
+    pressed = now.pressed; flow.filter = pressed.length ? now : null;
+    drawn.classList.toggle("filtered", !!pressed.length);
+    order.forEach(box => {
+      const all = flow.boxes[box], stays = all.length && now.left[box] && all.filter(thing => now.left[box](thing.id)), shows = stays ? stays.map(thing => thing.id).join("\n") : null;
+      if (shows === (box in showing ? showing[box] : null)) return;
+      const section = drawn.querySelector(`[data-box=${box}]`), list = section.querySelector(".flow-list"), count = section.querySelector(".flow-count");
+      showing[box] = shows;
+      if (count) count.remove();
+      list.style.gridTemplateRows = "";
+      if (!stays) { const held = putBy.get(box); putBy.delete(box); list.replaceChildren(...held.inside); back.push(...held.scrolled); return; }
+      if (!putBy.has(box)) putBy.set(box, { scrolled: [list, ...list.querySelectorAll(".flow-run, .flow-made")].map(each => [each, each.scrollTop]), inside: [...list.childNodes] });
+      list.innerHTML = inside(box, stays); list.scrollTop = 0;
+      if (counted(all)) section.querySelector(".flow-name").insertAdjacentHTML("beforeend", `<span class="flow-count">${counted(stays).toLocaleString()} of ${counted(all).toLocaleString()}</span>`);
+      if (box === "nodes") fitMatches(drawn);
+    });
+    drawn.querySelectorAll(".flow-did, .flow-pressed").forEach(each => each.remove());
+    drawn.querySelectorAll("[data-thing]").forEach(each => each.classList.toggle("pressed", pressed.includes(each.dataset.thing)));
+    pressed.forEach(id => flow.did(id).forEach((did, prompt) => { const row = did && drawn.querySelector(`.flow-prompt[data-expands="${CSS.escape(prompt)}"] > summary`); if (row) row.insertAdjacentHTML("beforeend", did); }));
+    if (pressed.length) drawn.insertAdjacentHTML("afterbegin", `<div class="flow-pressed" role="group" aria-label="What is pressed">` + pressed.map(id => { const thing = drawn.querySelector(`[data-thing="${CSS.escape(id)}"]`), words = (thing.querySelector(".words") || thing).textContent; return buttonPrimitive({ words: `${flowCut(words, 32)} ×`, title: `Take off ${words}`, data: { letgo: id } }); }).join("") + buttonPrimitive({ words: "Clear", title: "Take off every one", data: { letallgo: "" } }) + `</div>`);
+    drawMemoryThumbs();
+    shareRoom(drawn);
+    back.forEach(([each, top]) => { each.scrollTop = top; });
+    flowLines(drawn, flow);
+    flowPresses.of[drawing] = pressed;
+    if (addressed()) history.replaceState(null, "", `#memory/${tab}${pressed.length ? `/${[flow.turn, ...pressed.map(flowMark)].join(".")}` : ""}`);
+  };
+  const set = next => { if (next.length || pressed.length) { pressed = next; draw(); } };
+  // A page opened afresh takes what its address says was pressed on this same turn.
+  if (flowPresses.turn !== flow.turn) { const [turn, ...marks] = addressed() ? navPlace().part.split(".") : []; flowPresses = { turn: flow.turn, of: turn === flow.turn ? { [drawing]: things().filter(id => marks.includes(flowMark(id))) } : {} }; }
+  const held = (flowPresses.of[drawing] || []).filter(id => things().includes(id));
+  if (held.length || (addressed() && navPlace().part)) { pressed = held; draw(); }
+  return { toggle: id => set(pressed.includes(id) ? pressed.filter(each => each !== id) : [...pressed, id]), clear: () => set([]) };
+}
+// Two parts of one box, one over the other: the first is as tall as what it holds and the second has all that is left. Where both can't be whole neither keeps
+// room it has no use for, and the first stops at two thirds.
+function shareRoom(drawn) {
+  const scale = drawn.getBoundingClientRect().width / drawn.offsetWidth || 1;
+  drawn.querySelectorAll(".flow-box:not([data-box=prompt]) .flow-list:is(:has(> .flow-half), :has(> .flow-run))").forEach(list => {
+    const parts = [...list.children], style = getComputedStyle(list);
+    if (parts.length !== 2 || style.gridTemplateColumns.split(" ").length > 1) return;
+    const room = list.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) - (parseFloat(style.rowGap) || 0);
+    const [first, second] = parts.map(part => Math.ceil(Math.max(0, ...[...part.children].map(each => each.getBoundingClientRect().bottom)) / scale - part.getBoundingClientRect().top / scale + part.scrollTop) + 1);
+    const rows = `${Math.max(0, first + second <= room ? first : Math.min(first, Math.max(room - second, room * 2 / 3)))}px minmax(0, 1fr)`;
+    if (list.style.gridTemplateRows !== rows) list.style.gridTemplateRows = rows;
+  });
 }
 
 // What each box says on Statistics: a number get_turn_averages gives, what it is, and how it is written. The first a box has is the one its line draws.
@@ -5384,33 +5487,30 @@ async function loadStatistics(again) {
   });
 }
 
-// Everything the thing came from and everything it led to, each way on its own, so a word's line never turns back into another word's.
-// The response is where a way through ends: what was made of it has its own, from its own things.
-function flowPath(links, thing) {
-  const lit = new Set([thing]), lines = new Set();
-  for (const [here, there] of [["from", "to"], ["to", "from"]])
-    for (let next = [thing], seen = new Set(next); next.length;) {
-      const at = next.pop();
-      links.forEach((link, index) => { if (link[here] !== at) return; lines.add(index); lit.add(link[there]); if (!seen.has(link[there]) && link[there] !== "response:whole") { seen.add(link[there]); next.push(link[there]); } });
-    }
+// Everything some things lead to, or, back, all they came from. The response is where a way through ends: what was made of it has its own, from its own things.
+function flowLeads(flow, things, back) {
+  const [here, there] = back ? ["to", "from"] : ["from", "to"], lit = new Set(things), lines = new Set();
+  for (const next = things.filter(thing => !(flow.wholes && flow.wholes.has(thing))), seen = new Set(next); next.length;) {
+    const at = next.pop();
+    flow.links.forEach((link, index) => { if (link[here] !== at) return; lines.add(index); lit.add(link[there]); if (!seen.has(link[there]) && link[there] !== "response:whole") { seen.add(link[there]); next.push(link[there]); } });
+  }
+  things.forEach(thing => { const whole = flow.wholes && flow.wholes.get(thing); if (whole && !back) { whole.forEach(each => lit.add(each)); flow.links.forEach((link, index) => { if (whole.has(link.from) && whole.has(link.to)) lines.add(index); }); } });
   return { lit, lines };
+}
+// The whole way of one thing, each way on its own, so a word's line never turns back into another word's.
+function flowPath(flow, thing) {
+  const [on, back] = [false, true].map(way => flowLeads(flow, [thing], way)), lit = new Set([...on.lit, ...back.lit]);
+  (flow.wholes || new Map()).forEach((holds, id) => { if (holds.has(thing)) lit.add(id); });
+  return { lit, lines: new Set([...on.lines, ...back.lines]) };
 }
 
 // Whether it stands in a part nobody has opened, where the browser still gives it a place.
 const flowClosed = thing => !!thing.closest("details:not([open])");
-function followFlow(drawn, flow, thing, bring) {
-  const led = thing ? flowPath(flow.links, thing) : null, path = led && led.lines.size ? led : null; // one that leads nowhere in this drawing dims nothing
-  drawn.classList.toggle("following", !!path);
+// Lights the way of the thing pointed at, or of nothing; one that leads nowhere in this drawing lights nothing.
+function followFlow(drawn, flow, thing) {
+  const led = thing ? flowPath(flow, thing) : null, path = led && led.lines.size ? led : null;
   drawn.querySelectorAll("[data-thing]").forEach(each => each.classList.toggle("lit", !!path && path.lit.has(each.dataset.thing)));
   drawn.querySelectorAll(".flow-line").forEach(line => line.classList.toggle("lit", !!path && path.lines.has(Number(line.dataset.line))));
-  if (!path || !bring) return;
-  // What it led to may stand past its box's edge, so each box goes to the first of it, and the page stays where it is.
-  drawn.querySelectorAll(".flow-list, .flow-made").forEach(list => {
-    const first = [...list.querySelectorAll(".lit")].find(each => !flowClosed(each)), own = first && list.querySelector(`[data-thing="${CSS.escape(thing)}"]`);
-    if (!first || own) return;
-    const at = first.getBoundingClientRect(), box = list.getBoundingClientRect();
-    if (at.top < box.top || at.bottom > box.bottom) list.scrollTop += at.top - box.top - 4;
-  });
 }
 
 // A line through these points with its corners rounded, as the Memory Rule Set's are, and an arrowhead where it ends when one is asked for. Every line that turns is drawn by it.
@@ -5460,9 +5560,13 @@ function flowLines(drawn, flow) {
   };
   const lit = new Set([...drawn.querySelectorAll(".flow-line.lit")].map(line => line.dataset.line));
   const tails = [];
+  // Filtered, a line runs only between what is left, and from a box with something pressed only from that; a word's own line, drawn on pointing at it, stays while it is pressed.
+  const only = flow.filter, gone = id => only.left[flowBoxOf(id)] && (flow.boxes[flowBoxOf(id)] || []).length && !only.left[flowBoxOf(id)](id);
   drawn.querySelector("svg").innerHTML = flow.links.map(({ from, to, quiet, inside }, index) => {
     if (inside || [from, to].some(id => closed.has(id) && !things[id])) return "";
-    const look = `${quiet ? " quiet" : ""}${lit.has(String(index)) ? " lit" : ""}${[from, to].some(id => (flow.off || []).includes(id.slice(0, id.indexOf(":")))) ? " off" : ""}" data-line="${index}"`;
+    const pressedIn = only && only.from[flowBoxOf(from)];
+    if (only && (gone(from) || gone(to) || (pressedIn && !pressedIn.has(from)))) return "";
+    const look = `${quiet && !(pressedIn && only.pressed.includes(from)) ? " quiet" : ""}${lit.has(String(index)) ? " lit" : ""}${[from, to].some(id => (flow.off || []).includes(id.slice(0, id.indexOf(":")))) ? " off" : ""}" data-line="${index}"`;
     if (high) return `<path class="flow-line${look} d="${wayBetween(boxes[from.slice(0, from.indexOf(":"))], boxes[to.slice(0, to.indexOf(":"))], Object.values(boxes))}"/>`;
     const a = end(from, true), b = end(to, false), bend = Math.max(14, (b.box.left - a.box.right) / 2);
     tails.push(...[a, b].filter(({ tail }) => tail).map(({ tail, plain }) => `<path class="flow-line tail${plain ? " plain" : ""}${look} d="${tail}"/>`));
