@@ -214,7 +214,7 @@ public static class GraphSnapshotJson
             // Each also in every metal drawn, by its tier.
             kinds = kinds.Select(kind => new { name = kind.Name, words = kind.Words, badge = kind.Badge, svg = kind.Svg, onMetal = kind.OnMetal, counted = kind.Source == GraphKinds.Conversation,
                 metals = metals.ToDictionary(metal => metal.Tier, kind.SvgOn) }).ToArray(),
-            metals = metals.Select(metal => new { tier = metal.Tier, color = metal.Colour, light = metal.Light, dark = metal.Dark }).ToArray(),
+            metals = metals.Select(metal => new { tier = metal.Tier, color = metal.Colour }).ToArray(),
 
             // Where they came from, the headings they stand under in the side bar, each with its kinds, and under conversations every tier in its
             // metal, one that holds nothing yet too, where tiers were read.
