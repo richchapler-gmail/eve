@@ -1102,6 +1102,19 @@ module toolMakeSilverNodes 'azure-api-management-tool-make-silver-nodes.bicep' =
   ]
 }
 
+module toolBackfillNodes 'azure-api-management-tool-backfill-nodes.bicep' = {
+  name: '${namePrefix}-mcp-tool-backfill-nodes'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    schemaOperational
+    toolMakeSilverNodes
+  ]
+}
+
 module toolMakeGoldNodes 'azure-api-management-tool-make-gold-nodes.bicep' = {
   name: '${namePrefix}-mcp-tool-make-gold-nodes'
   params: {
@@ -1111,7 +1124,7 @@ module toolMakeGoldNodes 'azure-api-management-tool-make-gold-nodes.bicep' = {
   }
   dependsOn: [
     schemaOperational
-    toolMakeSilverNodes
+    toolBackfillNodes
   ]
 }
 
@@ -1664,6 +1677,7 @@ module policyMcpServer 'azure-api-management-policy-mcp-server.bicep' = {
     toolMakeGoldChunks
     toolTryRecall
     toolMakeSilverNodes
+    toolBackfillNodes
     toolMakeGoldNodes
     toolGetNodeLineage
     toolSetMemoryThumb

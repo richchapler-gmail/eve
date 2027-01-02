@@ -613,6 +613,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\BronzeRows.cs" Link="Graph\BronzeRows.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\KnownNodeTypes.cs" Link="Graph\KnownNodeTypes.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\NodeMaking.cs" Link="Graph\NodeMaking.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\NodeBackfill.cs" Link="Graph\NodeBackfill.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\WordFamilies.cs" Link="Graph\WordFamilies.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\EdgeMaking.cs" Link="Graph\EdgeMaking.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\NodeTypeBadges.cs" Link="Graph\NodeTypeBadges.cs" />
@@ -790,6 +791,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\EvaluationTools.cs" Link="Functions\Functions\EvaluationTools.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\OperationalTools.cs" Link="Functions\Functions\OperationalTools.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\NodeTools.cs" Link="Functions\Functions\NodeTools.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\NodeTools.Backfill.cs" Link="Functions\Functions\NodeTools.Backfill.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\NodeTypeReader.cs" Link="Functions\Functions\NodeTypeReader.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\SilverTools.cs" Link="Functions\Functions\SilverTools.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\GoldTools.cs" Link="Functions\Functions\GoldTools.cs" />

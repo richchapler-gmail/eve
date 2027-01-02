@@ -264,6 +264,10 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                 type: 'integer'
                 description: 'Bronze Nodes From The Prompt: 1 has recall, the graph and Silver go by the things the Bronze Node prompt named, in every turn it has read, 0 by the words of the dictionary alone. Nothing is deleted either way.'
               }
+              nodeBackfillTurns: {
+                type: 'integer'
+                description: 'Older Turns A Day: how many turns from before the Bronze Node prompt the clock reads into nodes each day, 0 to 2000, a word and its family at a time; 0 reads none. Only the web page raises it from 0, since each costs a few small calls; a chat may set it to 0.'
+              }
             }
           }
         }

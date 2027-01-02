@@ -180,10 +180,11 @@ public static class Program
                 turnsSaid: provider.GetRequiredService<TurnsSaid>(),
                 chunkPrompts: token => provider.GetRequiredService<PromptTools>().InUseAsync(PromptTable.BronzeChunk, token),
                 modelFor: (instruction, token) => SummaryModelAsync(provider, instruction, token),
-                bronzeNodes: new MakeBronzeNodes(token => provider.GetRequiredService<PromptTools>().InUseAsync(PromptTable.BronzeNode, token), SwitchOn(provider, RecallRankSetting.BronzeNodeReadsEve),
-                    provider.GetRequiredService<NodeTypeReader>().ReadAsync, NamingModel,
-                    (prompt, turnId, text, token) => AskThrough(provider, prompt, turnId, text, NamingModel(prompt), NodeMaking.MaxTokens, prompt.Caller, token)));
+                bronzeNodes: provider.GetRequiredService<MakeBronzeNodes>());
         });
+        services.AddSingleton(provider => new MakeBronzeNodes(token => provider.GetRequiredService<PromptTools>().InUseAsync(PromptTable.BronzeNode, token), SwitchOn(provider, RecallRankSetting.BronzeNodeReadsEve),
+            provider.GetRequiredService<NodeTypeReader>().ReadAsync, NamingModel,
+            (prompt, turnId, text, token) => AskThrough(provider, prompt, turnId, text, NamingModel(prompt), NodeMaking.MaxTokens, prompt.Caller, token)));
         static string NamingModel(ModelPrompt prompt) => JobModels.HeldModel(prompt.Job, EvaluationTools.EmbeddedCatalog()) ?? throw new InvalidOperationException($"No model is behind {prompt.Job.Name}, so nothing is named.");
         // Whether a switch such as Silver Follows Bronze is on, read once a minute, so a history load costs a read a minute; one that can't be read is off, as it is until the owner turns it on.
         static Func<CancellationToken, Task<bool>> SwitchOn(IServiceProvider provider, RecallRankSetting setting)
@@ -352,7 +353,7 @@ public static class Program
             line => provider.GetRequiredService<AppLog>().Info(line, LogTypes.Function),
             line => provider.GetRequiredService<AppLog>().Error(line, LogTypes.Function),
             findBottlenecks: provider.GetRequiredService<FindBottlenecks>().RunAsync,
-            makeGold: [(GoldMaking.ToolName, provider.GetRequiredService<GoldTools>().MakeDueAsync), (NodeMaking.GoldFunctionName, provider.GetRequiredService<NodeTools>().MakeDueAsync)],
+            makeGold: [(GoldMaking.ToolName, provider.GetRequiredService<GoldTools>().MakeDueAsync), (NodeMaking.GoldFunctionName, provider.GetRequiredService<NodeTools>().MakeDueAsync), (NodeBackfill.ToolName, provider.GetRequiredService<NodeTools>().BackfillDueAsync)],
             gather: provider.GetRequiredService<HearthWork>().GatherChangeAsync,
             looks: ManagerJobs.All,
             shortenNotes: provider.GetRequiredService<QueueItems>().ShortenNotesAsync,
@@ -395,7 +396,7 @@ public static class Program
             (model, instruction, prompt, turnIds, token) => ModelWithUsageThrough(provider, model, NodeMaking.MaxTokens, instruction.Caller, ModelThinking.Low, turnIds)(instruction, prompt, token),
             provider.GetRequiredService<JobModelTools>().ForAsync, new EmbedTexts(embed.EmbedAsync),
             provider.GetRequiredService<SendEvent>().SendAsync, provider.GetRequiredService<SendEvent>().SendWholeAsync, prompts: provider.GetRequiredService<PromptTools>().InForceAsync, tries: Tries(NodeMaking.GoldFunctionName), types: provider.GetRequiredService<NodeTypeReader>().ReadAsync,
-            byPrompt: SwitchOn(provider, RecallRankSetting.BronzeNodesFromPrompt)));
+            byPrompt: SwitchOn(provider, RecallRankSetting.BronzeNodesFromPrompt), bronze: provider.GetRequiredService<MakeBronzeNodes>(), backfillTries: Tries(NodeBackfill.ToolName)));
         // Small, the owner's choice of December 29, 2026, whatever Re-Chunk is set to, at the effort its words were tried at.
         services.AddSingleton(provider =>
         {

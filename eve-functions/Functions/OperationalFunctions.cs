@@ -109,6 +109,12 @@ public sealed class OperationalFunctions
         FunctionContext context)
         => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, NodeMaking.GoldFunctionName, _nodes.MakeGoldNodesAsync, context.CancellationToken, adminOnly: true);
 
+    [Function(NodeBackfill.ToolName)]
+    public Task<IActionResult> BackfillNodesAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + NodeBackfill.ToolName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, NodeBackfill.ToolName, _nodes.BackfillNodesAsync, context.CancellationToken, adminOnly: true);
+
     [Function(NodeMaking.LineageFunctionName)]
     public Task<IActionResult> GetNodeLineageAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + NodeMaking.LineageFunctionName + "/invoke")] HttpRequest request,

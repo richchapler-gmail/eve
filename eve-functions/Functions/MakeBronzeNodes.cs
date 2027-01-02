@@ -31,10 +31,11 @@ public sealed class MakeBronzeNodes(
         }
     }
 
-    // Null while no such prompt is in use.
-    public async Task<Made?> RunAsync(string turnId, string userId, DateTimeOffset said, long write, Func<Task<ChunkQuestions.Turn>> asked, CancellationToken cancellationToken)
+    // Null while no such prompt is in use. Given is the words to go by in place of those read here, as a try's are.
+    public async Task<Made?> RunAsync(string turnId, string userId, DateTimeOffset said, long write, Func<Task<ChunkQuestions.Turn>> asked, CancellationToken cancellationToken,
+        IReadOnlyList<PromptTable.Version>? given = null)
     {
-        if ((await prompts(cancellationToken).ConfigureAwait(false)).FirstOrDefault() is not { } kept)
+        if ((given is null ? await prompts(cancellationToken).ConfigureAwait(false) : PromptTable.InUse(PromptTable.BronzeNode, given)).FirstOrDefault() is not { } kept)
             return null;
         var clock = Stopwatch.StartNew();
         var known = await types(cancellationToken).ConfigureAwait(false);

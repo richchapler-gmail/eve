@@ -434,10 +434,10 @@ public sealed class InstructionsTabTests
         string[] queries = [RecallSimilarity.LiveQuery, RecallPackedTurns.LiveQuery,
             RecallRankSetting.BronzePadding.LiveQuery, RecallRankSetting.SilverPaddingBefore.LiveQuery, RecallRankSetting.SilverPaddingAfter.LiveQuery, RecallRankSetting.SilverFollowsBronze.LiveQuery,
             RecallRankSetting.ThroughNodes.LiveQuery, RecallRankSetting.NodeScore.LiveQuery, RecallRankSetting.GoldOnSchedule.LiveQuery, RecallRankSetting.GoldNodesOnSchedule.LiveQuery,
-            RecallRankSetting.DroppedLeftOut.LiveQuery, RecallRankSetting.RefusedLeftOut.LiveQuery, RecallRankSetting.PromptKept.LiveQuery, RecallRankSetting.BronzeNodeReadsEve.LiveQuery, RecallRankSetting.BronzeNodesFromPrompt.LiveQuery];
+            RecallRankSetting.DroppedLeftOut.LiveQuery, RecallRankSetting.RefusedLeftOut.LiveQuery, RecallRankSetting.PromptKept.LiveQuery, RecallRankSetting.BronzeNodeReadsEve.LiveQuery, RecallRankSetting.BronzeNodesFromPrompt.LiveQuery, RecallRankSetting.NodeBackfillTurns.LiveQuery];
 
         Assert.Equal(queries, ConfigureAnswer.SettingQueries);
-        Assert.Equal([("similarityThreshold", 1), ("mostPacked", 2), ("bronzePadding", 3), ("silverPaddingBefore", 4), ("silverPaddingAfter", 5), ("silverFollowsBronze", 6), ("recallThroughNodes", 7), ("nodeScore", 8), ("goldOnSchedule", 9), ("goldNodesOnSchedule", 10), ("leaveOutDropped", 11), ("leaveOutRefused", 12), ("promptKeptAtOnce", 13), ("bronzeNodeReadsEve", 14), ("bronzeNodesFromPrompt", 15)],
+        Assert.Equal([("similarityThreshold", 1), ("mostPacked", 2), ("bronzePadding", 3), ("silverPaddingBefore", 4), ("silverPaddingAfter", 5), ("silverFollowsBronze", 6), ("recallThroughNodes", 7), ("nodeScore", 8), ("goldOnSchedule", 9), ("goldNodesOnSchedule", 10), ("leaveOutDropped", 11), ("leaveOutRefused", 12), ("promptKeptAtOnce", 13), ("bronzeNodeReadsEve", 14), ("bronzeNodesFromPrompt", 15), ("nodeBackfillTurns", 16)],
             ConfigureAnswer.Settings(answered).Select(setting => (setting.Key, setting.Value)));
     }
 
@@ -474,6 +474,7 @@ public sealed class InstructionsTabTests
     [Theory]
     [InlineData("""{"goldOnSchedule":1}""", 0, "Gold's memories on")]
     [InlineData("""{"goldNodesOnSchedule":1,"mostPacked":7}""", 0, "Gold's nodes on, and nothing beside it saved")]
+    [InlineData("""{"nodeBackfillTurns":500}""", 0, "older turns read by the clock")]
     [InlineData("""{"goldOnSchedule":0,"mostPacked":7}""", 1, "off, which it is already, and another setting")]
     public async System.Threading.Tasks.Task A_chat_never_turns_Golds_clock_on(string given, int written, string equivalenceClass)
     {

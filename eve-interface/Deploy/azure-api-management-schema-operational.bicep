@@ -384,6 +384,34 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
             }
           }
+          BackfillNodesRequest: {
+            type: 'object'
+            properties: {
+              word: {
+                type: 'string'
+                description: 'The word whose turns are read, its plural and its family with it, such as review.'
+              }
+              most: {
+                type: 'integer'
+                description: 'The most turns read, from 1 to 10; 10 when left out.'
+              }
+              turns: {
+                type: 'array'
+                items: {
+                  type: 'string'
+                }
+                description: 'In place of word, turns by transcript id, at most ten, to try the same ones again.'
+              }
+              write: {
+                type: 'boolean'
+                description: 'True to keep the Bronze and Silver made; left out, it is only returned. Gold is then made by the clock.'
+              }
+              unsaved: {
+                type: 'string'
+                description: 'Words not saved yet, to try in place of the ones in use: a JSON object of each Bronze Node, Silver Node or Gold Node prompt\'s name and its whole words. Never with write.'
+              }
+            }
+          }
           MakeGoldNodesRequest: {
             type: 'object'
             properties: {

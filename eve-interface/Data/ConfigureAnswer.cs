@@ -76,6 +76,7 @@ public static class ConfigureAnswer
         RecallRankSetting.GoldOnSchedule.LiveQuery, RecallRankSetting.GoldNodesOnSchedule.LiveQuery,
         RecallRankSetting.DroppedLeftOut.LiveQuery, RecallRankSetting.RefusedLeftOut.LiveQuery,
         RecallRankSetting.PromptKept.LiveQuery, RecallRankSetting.BronzeNodeReadsEve.LiveQuery, RecallRankSetting.BronzeNodesFromPrompt.LiveQuery,
+        RecallRankSetting.NodeBackfillTurns.LiveQuery,
     ];
 
     public static IReadOnlyList<Setting> Settings(IReadOnlyList<IReadOnlyList<KustoRow>> live)
@@ -117,6 +118,8 @@ public static class ConfigureAnswer
                 "On, the Bronze Node prompt names the things in what eve answers too, at about twice the cost. Off, only in what you say. Used while Bronze Node is on, under Prompts.") with { Control = Switch },
             Padding(BronzeNodesFromPromptKey, "Bronze Nodes From The Prompt", RecallRankSetting.BronzeNodesFromPrompt, RecallRankSetting.BronzeNodesFromPrompt.Read(live[14]),
                 "On, recall, the graph and Silver go by the things the Bronze Node prompt named, in every turn it has read, and by the dictionary's words in the rest. Off, by the dictionary's alone. Nothing is deleted either way.") with { Control = Switch },
+            Padding(NodeBackfillKey, "Older Turns A Day", RecallRankSetting.NodeBackfillTurns, RecallRankSetting.NodeBackfillTurns.Read(live[15]),
+                "How many turns from before the Bronze Node prompt are read into nodes each day, one word and its family at a time, a few small calls each. Zero reads none.") with { Step = 100 },
         ];
     }
 
@@ -128,9 +131,10 @@ public static class ConfigureAnswer
     public const string PromptKeptKey = "promptKeptAtOnce";
     public const string BronzeNodeReadsEveKey = "bronzeNodeReadsEve";
     public const string BronzeNodesFromPromptKey = "bronzeNodesFromPrompt";
+    public const string NodeBackfillKey = "nodeBackfillTurns";
 
     // Turned on by a press on the page alone, as each spends by itself from then on.
-    public static IReadOnlyList<string> OnlyFromThePage { get; } = [GoldKey, GoldNodesKey];
+    public static IReadOnlyList<string> OnlyFromThePage { get; } = [GoldKey, GoldNodesKey, NodeBackfillKey];
 
     private static Setting Padding(string key, string name, RecallRankSetting setting, RecallRankSetting.Version? live, string meaning)
         => new(key, name, live?.Value ?? setting.Default, setting.Least, setting.Most, 1, meaning, false, setting.Noun, live?.Timestamp, live?.Source ?? "");
@@ -178,6 +182,7 @@ public static class ConfigureAnswer
                 PromptKeptKey => Rank(RecallRankSetting.PromptKept, typed),
                 BronzeNodeReadsEveKey => Rank(RecallRankSetting.BronzeNodeReadsEve, typed),
                 BronzeNodesFromPromptKey => Rank(RecallRankSetting.BronzeNodesFromPrompt, typed),
+                NodeBackfillKey => Rank(RecallRankSetting.NodeBackfillTurns, typed),
                 _ => null,
             };
             if (problem is not null)

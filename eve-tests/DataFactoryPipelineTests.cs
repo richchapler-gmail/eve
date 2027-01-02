@@ -1333,13 +1333,121 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         };
 
     private static maas.Functions.NodeTools NodeMaker(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, Func<ModelPrompt, string, string> reply, List<System.Text.Json.Nodes.JsonObject> sent, bool fits = true, maas.Functions.ClockTries? tries = null,
-        System.Collections.Concurrent.ConcurrentBag<string>? forTurns = null, KnownNodeTypes? types = null, bool byPrompt = false, bool edgesOn = false)
+        System.Collections.Concurrent.ConcurrentBag<string>? forTurns = null, KnownNodeTypes? types = null, bool byPrompt = false, bool edgesOn = false, maas.Functions.MakeBronzeNodes? bronze = null)
     {
         var judge = new PromptTable.Version(PromptTable.IdOf(EdgeMaking.JudgeEdges), 2, DateTimeOffset.UnixEpoch, "u1", "", EdgeMaking.JudgeEdges.Words) { Tier = NodeTiers.SilverEdgeTier };
+        var named = new PromptTable.Version(PromptTable.IdOf(ThingPrompts.BronzeNode), 2, DateTimeOffset.UnixEpoch, "u1", "", ThingPrompts.BronzeNode.Words) { Tier = NodeTiers.BronzeNodeTier };
         void Keep(IReadOnlyList<byte[]> records) => sent.AddRange(records.Select(record => (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(record)!));
         return new maas.Functions.NodeTools(query, (_, instruction, prompt, turnIds, _) => { forTurns?.Add(string.Join(",", turnIds)); return Task.FromResult((reply(instruction, prompt), string.Empty, 10L, 2L)); }, (_, _) => Task.FromResult("a-model"),
             (texts, _) => Task.FromResult<IReadOnlyList<maas.Functions.TextEmbedding>>(texts.Select(_ => new maas.Functions.TextEmbedding([0.5], string.Empty)).ToList()),
-            (records, _) => { Keep(records); return Task.CompletedTask; }, (records, _) => { if (fits) Keep(records); return Task.FromResult(fits); }, () => new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero), prompts: _ => Task.FromResult<IReadOnlyList<PromptTable.Version>>(edgesOn ? [judge] : []), tries: tries, types: _ => Task.FromResult(types ?? KnownNodeTypes.BuiltWith), byPrompt: _ => Task.FromResult(byPrompt));
+            (records, _) => { Keep(records); return Task.CompletedTask; }, (records, _) => { if (fits) Keep(records); return Task.FromResult(fits); }, () => new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero), prompts: _ => Task.FromResult<IReadOnlyList<PromptTable.Version>>([.. edgesOn ? [judge] : Array.Empty<PromptTable.Version>(), .. bronze is null ? Array.Empty<PromptTable.Version>() : [named]]), tries: tries, types: _ => Task.FromResult(types ?? KnownNodeTypes.BuiltWith), byPrompt: _ => Task.FromResult(byPrompt), bronze: bronze, backfillTries: tries);
+    }
+
+    // One older turn, whether it is asked for by its word, by its id or by the clock, and how many turns the day has read.
+    private static Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> OlderRows(List<string> asked, int perDay = 100, int readToday = 0, int waiting = 0, bool readAlready = false)
+        => async (csl, token) =>
+        {
+            lock (asked)
+                asked.Add(csl);
+            return csl.Contains("nodeBackfillTurns", StringComparison.Ordinal) ? KustoTable.Read(Rows($"{{\"Threshold\":\"{perDay}\"}}"))
+                : csl.Contains("distinct UserId", StringComparison.Ordinal) ? KustoTable.Read(Rows("{\"UserId\":\"u1\"}"))
+                : csl.Contains("print Turns, Waiting", StringComparison.Ordinal) ? KustoTable.Read(Rows($"{{\"Turns\":{readToday},\"Waiting\":{waiting}}}"))
+                : csl.Contains("sort by Turns desc", StringComparison.Ordinal) ? KustoTable.Read(Rows("{\"NodeId\":\"dog\"}"))
+                : csl.StartsWith("union (BronzeNodes", StringComparison.Ordinal) ? KustoTable.Read(readAlready ? Rows("{\"TranscriptId\":\"t1\"}") : Rows())
+                : csl.Contains("arg_max(Timestamp, ConversationId, Prompt, Pasted = tostring(Payload.Pasted), Response)", StringComparison.Ordinal)
+                    ? KustoTable.Read(Rows("{\"TranscriptId\":\"t1\",\"ConversationId\":\"c1\",\"Timestamp\":\"2026-12-01T00:01:00Z\",\"Prompt\":\"Rex is a good dog. Let the chips fall.\",\"Pasted\":\"\",\"Response\":\"He is.\",\"Held\":12,\"Left\":40}"))
+                : await NodeRows()(csl, token);
+        };
+
+    private static maas.Functions.MakeBronzeNodes BronzeNaming(string reply, List<string>? sentWords = null)
+        => new(_ => Task.FromResult<IReadOnlyList<ModelPrompt>>([ThingPrompts.BronzeNode with { Version = 2 }]), _ => Task.FromResult(false), _ => Task.FromResult(KnownNodeTypes.BuiltWith), _ => "a-model",
+            (prompt, _, _, _) => { lock (sentWords ?? []) sentWords?.Add(prompt.Sent); return Task.FromResult(reply.Length == 0 ? (string.Empty, "the model refused") : (reply, string.Empty)); });
+
+    private const string RexIsNamed = "fact: node | Rex | animal";
+    private const string RexAlone = """{"nodes":[{"words":"rex","type":"animal","numbers":[1]}]}""";
+
+    // A batch is read from Bronze to Gold and keeps nothing until told to, and then a turn's Bronze and Silver go in one piece or not at all, so it is never half read.
+    [Theory]
+    [InlineData(false, RexIsNamed, true, "", "tried, Gold too")]
+    [InlineData(true, RexIsNamed, true, "bronzenode,promptstep,silvernode", "written, and Gold left to the clock")]
+    [InlineData(true, "NONE", true, "bronzenode,promptstep", "nothing in it, which is kept too or it would be read again")]
+    [InlineData(true, "", true, "", "a model that did not answer")]
+    [InlineData(true, RexIsNamed, false, "", "too large to be written")]
+    public async Task AnOlderTurnIsReadWholeOrNotAtAll(bool write, string reply, bool fits, string kinds, string equivalenceClass)
+    {
+        var (sent, asked, goldAsked) = (new List<System.Text.Json.Nodes.JsonObject>(), new List<string>(), false);
+        var tools = NodeMaker(OlderRows(asked), (instruction, _) => { goldAsked |= instruction.Name == NodeMaking.ImproveNames.Name || instruction.Name == NodeMaking.JoinNames.Name; return RexAlone; }, sent, fits, byPrompt: true, bronze: BronzeNaming(reply));
+
+        Task<System.Text.Json.Nodes.JsonNode?> Ask() => tools.BackfillNodesAsync(new() { [maas.Functions.NameAskingUser.UserIdField] = "u1", [NodeMaking.WordField] = "dog", [NodeMaking.WriteField] = write }, CancellationToken.None);
+        var answer = (await Ask())!;
+
+        string Kind(System.Text.Json.Nodes.JsonObject row) => row["RecordKind"]!.ToString();
+        Assert.Equal((kinds, equivalenceClass), (string.Join(",", sent.Select(Kind).Where(kind => kind != SendEvent.EntityVectorKind).Distinct().Order(StringComparer.Ordinal)), equivalenceClass));
+        var turn = Assert.Single(answer["turns"]!.AsArray())!;
+        Assert.Equal(reply.Length == 0 || !fits, turn["failed"]!.ToString().Length > 0);
+        Assert.Equal(reply == RexIsNamed ? 1 : 0, turn["bronze"]!.AsArray().Count);
+        Assert.Equal(!write, answer["gold"]!.AsArray().Count > 0);
+        Assert.Equal(kinds.Length > 0, answer["written"]!.GetValue<bool>());
+        Assert.Equal(kinds.Length > 0 ? 11 : 12, answer["left"]!.GetValue<int>());
+        Assert.Contains(asked, csl => csl.Contains("NodeId in (\"dog\", \"dogs\"", StringComparison.Ordinal));
+        // Asked again before its rows have landed, a turn that was written is not taken again.
+        asked.Clear();
+        await Ask();
+        Assert.Equal(kinds.Length > 0, asked[0].Contains("!in (\"t1\")", StringComparison.Ordinal));
+    }
+
+    // Asked wrongly it reads nothing, and a turn read already is never written again, or its things would stand twice.
+    [Theory]
+    [InlineData("", "", false, false, true, "Name either a word", "neither")]
+    [InlineData("dog", "t1", false, false, true, "Name either a word", "both")]
+    [InlineData("dog", "", false, false, false, "is off", "the prompt's names used by nobody")]
+    [InlineData("", "t1", true, true, true, "read already", "a turn that was read")]
+    [InlineData("", "t1", false, true, true, "1 older turns read", "one that was read, only tried")]
+    public async Task AnOlderTurnIsNeverReadTwice(string word, string turn, bool write, bool readAlready, bool byPrompt, string told, string equivalenceClass)
+    {
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+        var body = new System.Text.Json.Nodes.JsonObject { [maas.Functions.NameAskingUser.UserIdField] = "u1", [NodeMaking.WordField] = word, [NodeMaking.WriteField] = write };
+        if (turn.Length > 0)
+            body[NodeMaking.TurnsField] = new System.Text.Json.Nodes.JsonArray(turn);
+
+        var answer = await NodeMaker(OlderRows([], readAlready: readAlready), (_, _) => RexAlone, sent, byPrompt: byPrompt, bronze: BronzeNaming(RexIsNamed)).BackfillNodesAsync(body, CancellationToken.None);
+
+        Assert.True(answer!["message"]!.ToString().Contains(told, StringComparison.Ordinal) && sent.Count == 0, $"{equivalenceClass}: {answer["message"]}");
+    }
+
+    // The clock reads none until a number a day is set, no more than are left of it, and none while Gold is behind.
+    [Theory]
+    [InlineData(0, 0, 0, null, "none a day, as it is shipped")]
+    [InlineData(100, 100, 0, null, "the day's all read")]
+    [InlineData(100, 0, NodeBackfill.MostWaiting, null, "Gold is behind")]
+    [InlineData(100, 97, 0, "top 3 by", "three left of the day")]
+    [InlineData(100, 0, 0, "top 10 by", "a whole day")]
+    public async Task TheClockReadsOlderTurnsUpToTheDaysNumber(int perDay, int readToday, int waiting, string? taken, string equivalenceClass)
+    {
+        var (sent, asked) = (new List<System.Text.Json.Nodes.JsonObject>(), new List<string>());
+
+        string? said = await NodeMaker(OlderRows(asked, perDay, readToday, waiting), (_, _) => RexAlone, sent, byPrompt: true, bronze: BronzeNaming(RexIsNamed)).BackfillDueAsync(() => true, CancellationToken.None);
+
+        Assert.True((taken is null, taken is null) == (said is null, sent.Count == 0), $"{equivalenceClass}: {said}");
+        if (taken is not null)
+        {
+            Assert.Contains(asked, csl => csl.Contains(taken, StringComparison.Ordinal) && csl.Contains("\"dogs\"", StringComparison.Ordinal));
+            Assert.Equal("1 older turns read, 1 things named, 1 Silver nodes, 39 turns left", said);
+        }
+    }
+
+    // Words not saved yet are what the model is sent, so a batch is tried with a new wording before anybody saves it.
+    [Fact]
+    public async Task AnOlderTurnIsTriedWithWordsNotSavedYet()
+    {
+        var (words, sent) = (new List<string>(), new List<System.Text.Json.Nodes.JsonObject>());
+        var unsaved = new System.Text.Json.Nodes.JsonObject { [ThingPrompts.BronzeNode.Name] = ThingPrompts.BronzeNode.Words + "\nNever name a dog." };
+
+        await NodeMaker(OlderRows([]), (_, _) => RexAlone, sent, byPrompt: true, bronze: BronzeNaming(RexIsNamed, words)).BackfillNodesAsync(
+            new() { [maas.Functions.NameAskingUser.UserIdField] = "u1", [NodeMaking.WordField] = "dog", [PromptTrial.UnsavedField] = unsaved.ToJsonString() }, CancellationToken.None);
+
+        Assert.Contains("Never name a dog.", Assert.Single(words), StringComparison.Ordinal);
+        Assert.Empty(sent);
     }
 
     private static System.Text.Json.Nodes.JsonObject NodesAsked(string field, string[] ids, bool write = false)

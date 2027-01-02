@@ -53,6 +53,11 @@ public sealed class RecallRankSetting
         "goldNodesOnSchedule", "Gold nodes on a schedule", 0.0, 0.0, 1.0,
         "One has the five-minute clock put each new Silver node in the Gold node of its thing, by Gold Node's two prompts, from when it was turned on; zero makes none.", HeuristicStages.Chunk, whole: true);
 
+    // How many older turns a day the clock reads into nodes: none until the owner says, since each costs a few small calls. decision-older-turns-get-their-nodes-a-family-at-a-time
+    public static RecallRankSetting NodeBackfillTurns { get; } = new(
+        "nodeBackfillTurns", "older turns a day", 0.0, 0.0, 2000.0,
+        "How many turns said before the Bronze Node prompt the five-minute clock has it and Silver Node read in a day, a word and its family at a time; zero reads none.", HeuristicStages.Chunk, whole: true);
+
     // Whether recall goes through the nodes, as the Memory Rule Set draws it, or scores every memory. decision-recall-uses-only-what-the-recall-rule-set-shows
     public static RecallRankSetting ThroughNodes { get; } = new(
         "recallThroughNodes", "recall through nodes", 0.0, 0.0, 1.0,

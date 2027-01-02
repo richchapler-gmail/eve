@@ -14,6 +14,7 @@ public static class NodeMaking
 {
     public const string SilverFunctionName = "make_silver_nodes";
     public const string GoldFunctionName = "make_gold_nodes";
+    public const string BackfillFunctionName = "backfill_nodes";
     public const string LineageFunctionName = "get_node_lineage";
     public const string Caller = "make-nodes";
     public const string TurnsField = "turns";
@@ -239,9 +240,11 @@ public static class NodeMaking
 
     // The Silver nodes the clock takes next: made since and in no Gold node.
     public static string DueQuery(string userId, DateTimeOffset since, GoldMaking.Failed failed)
+        => $"{WaitingForGoldQuery(userId, since)}\n{GoldMaking.InTurn("SilverNodeId", failed, MostDue)}";
+
+    public static string WaitingForGoldQuery(string userId, DateTimeOffset since)
         => $"{Current(EveTables.SilverNodes, "SilverNodeId", userId)} and Made > {KustoText.Time(since)}"
-            + $"\n| join kind=leftanti ({Current(EveTables.GoldNodes, "GoldNodeId", userId)} | mv-expand SilverNodeId = SilverNodeIds to typeof(string) | distinct SilverNodeId) on SilverNodeId"
-            + $"\n{GoldMaking.InTurn("SilverNodeId", failed, MostDue)}";
+            + $"\n| join kind=leftanti ({Current(EveTables.GoldNodes, "GoldNodeId", userId)} | mv-expand SilverNodeId = SilverNodeIds to typeof(string) | distinct SilverNodeId) on SilverNodeId";
 
     // The person's current Gold nodes whose name is close to one of these words in meaning or spelling. Each word's vector stands by itself, so a row carries only its own.
     // platform-a-self-join-carrying-whole-vectors-runs-data-explorer-out-of-memory
