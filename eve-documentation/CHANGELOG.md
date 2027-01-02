@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2027-01-02 · Build 1.2027.102.923 · Memory: One Word, One Family
+### 2027-01-02 · Build 1.2027.102.1006 · Memory: One Word, One Family
 
 Queue items q-78cc81ea0f and q-ef180f3e48, the second because this one's try met it. Test, tester and testing are one thing on the graph, under test, and a new one joins the day it is said.
 Two have to agree before a form joins its word, and no model is asked: WordNet says one is derived from the other, and the two words' own vectors are 0.8 close or more. Over the 257 pairs of words on the person's graph that WordNet calls a family, its word alone would have joined box and boxer, tie and tier, and date and dating; with the vectors what is left is test, order, load, measure, scale, edit, list, roast, notice, place and relation, each with its forms.
