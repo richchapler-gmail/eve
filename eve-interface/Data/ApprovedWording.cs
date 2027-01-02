@@ -12,6 +12,9 @@ public static class ApprovedWording
 {
     public const string QuoteField = "personSaid";
 
+    // What opens the reason kept with a version their yes saved.
+    public const string Lead = "You said: \"";
+
     // A yes given longer ago than this was to something else by now.
     public static readonly TimeSpan Oldest = TimeSpan.FromHours(1);
     // The answer before it may be a while older.

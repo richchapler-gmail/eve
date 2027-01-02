@@ -316,17 +316,18 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
     for (const [name, width] of [['desk', 1600], ['phone', 390]]) {
         await size(width);
         widgets.prompts[name] = await evaluate(`(async () => {
-            const host = document.createElement('div'), page = document.getElementById('configurePrompts'), home = page.parentNode, kept = callTool, sent = [];
+            const host = document.createElement('div'), page = document.getElementById('configurePrompts'), home = page.parentNode, kept = callTool, sent = [], reads = [], version = (version, words, more) => ({ version, words, savedAt: '2027-01-01T05:00:00Z', because: '', out: [], in: [], ...more });
             host.style.cssText = 'position: fixed; inset: 0; overflow: auto'; document.body.appendChild(host); host.appendChild(page); page.hidden = false;
             const prompt = (name, tier, position, more) => ({ name, group: tier.split(' ')[0], tier, position, does: 'Does a thing.', also: [], size: 'Small', length: 2, words: name + ' words', adds: '', cost: null, changeable: true, inUse: true, tried: true, key: name, job: tier === 'Bronze Chunk' ? 'chunk' : null, tierDoes: 'Does ' + tier + '.',
                 movable: true, sized: tier === 'Silver Chunk', saved: { version: 1, savedAt: '2026-12-29T06:00:00Z', savedBy: 'deploy', because: '' }, ...more });
             const rows = [prompt('Listen', 'Bronze Chunk', 10), prompt('Find', 'Silver Chunk', 10), prompt('Write', 'Silver Chunk', 20), prompt('Check', 'Silver Chunk', 30, { inUse: false, tried: false }), prompt('Judge', 'Team', 0, { changeable: false }), prompt('Listen Again', 'Team', 0, { changeable: false, job: 'chunk' }), prompt('Gone', 'Team', 0, { changeable: false, paused: true })];
             const one = name => rows.find(each => each.name === name);
             callTool = async (tool, given) => {
-                sent.push([tool, given]);
+                if (tool === 'get_prompts') reads.push(given.name); else sent.push([tool, given]);
                 if (tool === 'set_prompt') { const { name, newName, ...more } = given, row = one(name); if (newName === 'Listen') return { saved: false, message: 'Another prompt is named Listen' }; Object.assign(row, more, newName ? { name: newName } : {}); return { saved: true, message: 'Saved', prompts: [{ ...row }] }; }
                 if (tool === 'set_model') { rows.filter(each => each.job === given.job).forEach(each => each.size = given.size); return { message: 'Saved' }; }
-                if (tool === 'get_prompts') return { prompts: rows, changed: given.name === 'Find' ? { since: 2, out: ['Old <b>line</b>'], in: ['New line'] } : { since: null, out: [], in: [] } };
+                if (tool === 'get_prompts') return { prompts: rows, history: given.name !== 'Find' ? [version(1, given.name, { savedBy: 'deploy', because: 'The words eve was built with' })]
+                    : [version(3, 'New line', { savedBy: 'eve', because: 'Moved to place 20' }), version(2, 'New line', { savedBy: 'eve', passedBy: 'pe passed it, as eve told it', because: 'Clearer', out: ['Old <b>line</b>'], in: ['New line'] }), version(1, 'Old <b>line</b>', { savedBy: 'deploy' })] };
                 const unsaved = JSON.parse(given.unsaved).Write;
                 return { done: true, message: 'One', silver: [], graph: { nodes: [], wrong: [], unread: [], message: '' }, prompts: [], calls: ['Listen', 'Write'].map(name => ({ key: name + (name === 'Write' && unsaved || ''), prompt: name, given: 'given', gave: 'gave', error: '', cost: 0.001, milliseconds: 1000,
                     chunks: name === 'Write' ? [{ kind: 'plan', words: unsaved || 'A <b>shed</b>' }] : [], rest: name === 'Write' ? '' : 'missing key fact' })) };
@@ -378,21 +379,15 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
             answer.sized = [sent.filter(([tool]) => tool === 'set_model').map(([, given]) => given.job + ' ' + given.size).join(), [...promptSteps, ...promptList].filter(each => each.size === 'Large').map(each => each.name).join()];
             const [left, right] = ['words', 'answer'].map(name => box(side(name))); answer.beside = left.top === right.top && left.height === right.height; answer.beneath = right.top > left.bottom;
             answer.past = [...page.querySelectorAll('button, select, input, textarea')].filter(each => !each.closest('.tabs') && box(each).right > innerWidth + 1).length;
-            // What is new or changed comes first and opens the page, newest first whatever its tier, one nothing runs yet among them; each says what changed over its words, and is gone once it is looked at.
-            const tab = () => { const own = document.querySelector('#promptTabs [data-tab=Review]'); return own.hidden ? 'gone' : own.textContent; }, before = tab(), old = one('Find'), clipboard = navigator.clipboard.writeText, copied = [];
-            navigator.clipboard.writeText = async text => { copied.push(text); };
-            Object.assign(old, { review: 'Changed', adds: 'JSON alone', saved: { version: 3, savedAt: '2027-01-01T05:00:00.93Z', savedBy: 'eve', because: 'Clearer' } });
-            rows.push(prompt('Tin Node', 'Tin Node', 10, { words: 'Use \x60\x60\x60 here', review: 'New', inUse: false, movable: false, tried: false, saved: { version: 1, savedAt: '2027-01-01T05:00:00.9Z', savedBy: 'deploy', because: '' } }));
-            Object.keys(stepStates).forEach(name => delete stepStates[name]); promptTabChosen = false; drawPrompts(rows.map(each => ({ ...each })));
-            const names = () => [...page.querySelectorAll('.prompt-name')].map(name => name.textContent).join(), inReview = name => stepElement(name), key = async (name, which) => { inReview(name).querySelector('[data-press=' + which + ']').click(); await wait(); };
-            answer.review = { before, tab: tab(), names: names(), says: inReview('Tin Node').querySelector('.prompt-does').textContent, state: inReview('Tin Node').querySelector('.prompt-state').textContent };
-            inReview('Find').querySelector('.prompt-name').click(); inReview('Tin Node').querySelector('.prompt-name').click(); await wait();
-            answer.review.changed = ['Find', 'Tin Node'].map(name => inReview(name).querySelector('.prompt-changed').textContent); answer.review.moves = inReview('Find').querySelectorAll('[data-press=up]').length;
-            await key('Find', 'copy'); page.querySelector('[data-press=copyAll]').click(); await wait(); answer.review.copied = copied;
-            answer.review.past = [...page.querySelectorAll('button')].filter(each => !each.closest('.tabs') && box(each).right > innerWidth + 1).length;
-            one('Find').review = ''; await key('Find', 'looked'); answer.review.sent = sent.at(-1)[1]; answer.review.left = [tab(), names()];
-            one('Tin Node').review = ''; await key('Tin Node', 'looked'); answer.review.done = [tab(), names()];
-            navigator.clipboard.writeText = clipboard;
+            // Opened, a prompt says over its words on whose word they were saved and what came and went, by the version that gave it them and not one that only moved it, read once; what a try can't run yet has a band of its own.
+            one('Find').words = 'New line'; rows.splice(1, 0, prompt('Tin Node', 'Tin Node', 10, { inUse: false, movable: false, tried: false }));
+            Object.keys(stepStates).forEach(name => delete stepStates[name]); reads.length = 0; drawPrompts(rows.map(each => ({ ...each })));
+            const said = name => step(name).querySelector('.prompt-changed').textContent.replace(savedStamp('2027-01-01T05:00:00Z'), 'AT');
+            step('Find').querySelector('.prompt-name').click(); await wait(); await press('Find', 'edit'); await press('Find', 'cancel');
+            answer.changed = [said('Find'), reads.join(), page.querySelectorAll('.prompt-changed b b').length];
+            step('Tin Node').querySelector('.prompt-name').click(); await wait(); answer.changed.push(said('Tin Node'));
+            const clipboard = navigator.clipboard.writeText; navigator.clipboard.writeText = async text => { answer.copied = text; }; promptOf('Find').adds = 'JSON alone'; await press('Find', 'copy'); navigator.clipboard.writeText = clipboard;
+            openPromptTab('Bronze'); answer.bands = [...page.querySelectorAll('#promptSteps .tier-name')].map(name => name.textContent).join();
             callTool = kept; page.hidden = true; home.appendChild(page); host.remove();
             return answer;
         })()`);

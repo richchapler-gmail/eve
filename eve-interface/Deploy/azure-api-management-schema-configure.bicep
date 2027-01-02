@@ -89,10 +89,6 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                 type: 'integer'
                 description: 'The version that was read before changing it; if it has been changed since, nothing is saved.'
               }
-              lookedAt: {
-                type: 'integer'
-                description: 'The version the person pressed Looked At on, sent by eve\'s web page alone; it takes the prompt off To Review and changes nothing else.'
-              }
               personSaid: {
                 type: 'string'
                 description: 'From a chat, with words: the person\'s own yes to these very words, copied exactly from what they said right after your answer showed them. Never a yes to something else, and left out when there is none.'
