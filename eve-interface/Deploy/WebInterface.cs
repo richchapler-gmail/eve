@@ -510,7 +510,7 @@ window.addEventListener("keydown", event => { if (event.key === "Escape") window
   .raw-text { row-gap: var(--gap-medium); } .raw-text .raw-piece { white-space: pre-wrap; user-select: text; } .raw-keys { display: flex; flex-wrap: wrap; gap: var(--gap-small); } .raw-whole > [role=status]:empty { display: none; }
   .raw-piece mark { background: var(--chosen); color: inherit; font-weight: 700; }
   @media (max-width: 700px) { .raw-row, .raw-parts, .raw-text { grid-template-columns: minmax(0, 1fr); } .raw-parts, .raw-row { row-gap: 0; } .raw-row .raw-side:is(.of-Prompt, .of-Response) { display: none; } }
-  /* The Spike: one turn drawn as the Recall Rule Set is, left to right, how it was answered in one lane and what was kept of it in two, scrolled sideways, its lines behind its boxes. */
+  /* The Spike: one turn drawn as the Memory Rule Set is, left to right, how it was answered in one lane and what was kept of it in two, scrolled sideways, its lines behind its boxes. */
   .flow-view { border-radius: var(--corner-radius); background: #0b1622; overflow: auto; cursor: grab; } .flow-view.dragging, .flow-view.dragging * { cursor: grabbing; user-select: none; }
   .flow { --font-pill: var(--font-caption); --font-pill-inside-pill: var(--font-extra-small); position: relative; box-sizing: border-box; width: max-content; min-width: 100%; height: 100%; min-height: 260px; padding: var(--gap-large);
     display: grid; grid-template-columns: fit-content(320px) fit-content(180px) fit-content(320px) repeat(3, fit-content(400px)) fit-content(460px); grid-template-rows: minmax(0, max-content); place-content: start; --flow-gap: var(--gap-large); column-gap: var(--flow-gap); row-gap: var(--gap-large); font-size: var(--font-label); color: #fff; }
@@ -4230,12 +4230,12 @@ const RULE_PICTURES = {
 // A drawing is one of the rules above by its tier's name, or a page of eveDiagram.drawio by its own. One that tells of several tiers opens beside each one's own.
 const INFORMATION = {
   ...Object.fromEntries(Object.keys(RULE_PICTURES).filter(name => !RULE_PICTURES[name].of).map(name => [name, { heading: `${name} Rules`, pictures: [name, ...Object.keys(RULE_PICTURES).filter(other => (RULE_PICTURES[other].of || []).includes(name))], more: "Read Me" }])),
-  "Statistics": { heading: "Statistics", words: "One turn, start to end: how your prompt was answered across the middle, the memories made of it above, and the things it named below. Each tier lists its prompts in the order they run, each with how long a call takes and what comes of it. Press a box on the page to see it in detail.", pictures: ["recall rule set"], more: "Read Me" },
+  "Statistics": { heading: "Statistics", words: "One turn, start to end: how your prompt was answered across the middle, the memories made of it above, and the things it named below. Each tier lists its prompts in the order they run, each with how long a call takes and what comes of it. Press a box on the page to see it in detail.", pictures: ["memory rule set"], more: "Read Me" },
   "Prompt-Response": { heading: "Prompt-Response", words: "How the turn was answered: what was found in memory, how each piece scored, and what was packed for the model that answered.", pictures: ["one prompt", "enrich"], more: "eve-functions" },
   // The boxes of Prompt-Response that do two things, each told apart here with how long each took.
-  "Nodes": { heading: "Nodes", box: true, words: "The things your prompt names. Each word is listed once, and beneath it the nodes it came close to, closest first: the bar is how close, with a red line where it had to reach, and what fell short is not listed. Crossed out beneath a better node are the words it was made from, which it stands in for.", pictures: ["recall rule set"], more: "Read Me" },
-  "Chunks": { heading: "Chunks", box: true, words: "The memories those nodes lead to, each scored by how close it is in meaning to one part of your prompt, closest first. The red line is what it had to reach: at least the floor set under Settings, Packing, and well over the rest. What missed is under Dropped Items, with why. Point at a memory and the nodes that led to it light up.", pictures: ["recall rule set"], more: "Read Me" },
-  "Pack": { heading: "Pack", box: true, words: "What was handed to the model that answered, in the order it was handed over: the memories under the part of your prompt each answers, each once and by its number there, then past conversations, then your instructions. Its score is in Chunks; press a memory to see it there.", pictures: ["recall rule set"], more: "Read Me" },
+  "Nodes": { heading: "Nodes", box: true, words: "The things your prompt names. Each word is listed once, and beneath it the nodes it came close to, closest first: the bar is how close, with a red line where it had to reach, and what fell short is not listed. Crossed out beneath a better node are the words it was made from, which it stands in for.", pictures: ["memory rule set"], more: "Read Me" },
+  "Chunks": { heading: "Chunks", box: true, words: "The memories those nodes lead to, each scored by how close it is in meaning to one part of your prompt, closest first. The red line is what it had to reach: at least the floor set under Settings, Packing, and well over the rest. What missed is under Dropped Items, with why. Point at a memory and the nodes that led to it light up.", pictures: ["memory rule set"], more: "Read Me" },
+  "Pack": { heading: "Pack", box: true, words: "What was handed to the model that answered, in the order it was handed over: the memories under the part of your prompt each answers, each once and by its number there, then past conversations, then your instructions. Its score is in Chunks; press a memory to see it there.", pictures: ["memory rule set"], more: "Read Me" },
   "Chunk Creation": { heading: "Chunk Creation", words: "A chunk is one memory in a sentence or two. Bronze cuts what was said into pieces, Silver keeps what is worth a month, puts it right and turns down what is not, and Gold holds the facts of your own life, said once or many times, one for each side of each thing.", pictures: ["Bronze Chunk", "Silver Chunk", "Quality Cop", "Gold Chunk"], more: "Read Me" },
   "Node Creation": { heading: "Node Creation", words: "A node is one thing you talk about: a person, a place, a pet. Bronze picks out the words, Silver leaves out what names no thing, and Gold puts every name for one thing together.", pictures: ["Bronze Node", "Silver Node", "Quality Cop", "Gold Node"], more: "Read Me" },
   "Raw": { heading: "Raw", words: "Everything ever said, newest first. Type words in any order to find the transcripts that hold all of them, in what you said, what was answered, what was pasted or any memory made from it. Put words in quotation marks to find them just as they stand. Type a day, such as December 22, to find that day. Press one to read it whole.", pictures: ["one call"], more: "eve-functions" },
@@ -4701,7 +4701,7 @@ function openTranscript(row, tab) {
   location.hash = "#memory/" + tab;
 }
 
-// A turn drawn as the Recall Rule Set is. flowOf says what is in each box and what leads where, from the turn alone, so drawFlow shows only what happened;
+// A turn drawn as the Memory Rule Set is. flowOf says what is in each box and what leads where, from the turn alone, so drawFlow shows only what happened;
 // drawStatistics holds every box as an average turn has it. Both are laid out by layFlow.
 const FLOW_BOXES = {
   turn: ["Prompt-Response"], prompt: ["User Prompt"], nodes: ["Nodes"], chunks: ["Chunks"], pack: ["Pack"], response: ["Response"],
@@ -4737,7 +4737,7 @@ function flowIdle(turn, prompt, ran) {
   if (!ran.length) return (metal === "Bronze" ? [...turn.prompt.chunks, ...turn.response.chunks] : chunks ? made.memories || [] : made.nodes || []).some(each => each.tier === metal) ? "not kept" : "not made yet";
   return prompt.reads === FLOW_ONLY_REFUSED && !ran.some(step => step.effects.some(effect => effect.outcome === "Refused")) ? "nothing was refused" : "nothing was left for it";
 }
-// How the boxes of the high level lead to one another, as the Recall Rule Set draws them.
+// How the boxes of the high level lead to one another, as the Memory Rule Set draws them.
 const FLOW_WAYS = [["prompt", "nodes"], ["nodes", "chunks"], ["chunks", "pack"], ["pack", "response"], ["response", "bronzeChunk"], ["response", "bronzeNode"], ["prompt", "bronzeChunk"], ["bronzeChunk", "silverChunk"], ["silverChunk", "goldChunk"], ["nodes", "bronzeNode"], ["bronzeNode", "silverNode"], ["silverNode", "goldNode"]];
 // The boxes whose things are a word or two, drawn as lines of text are instead of one beneath another.
 const FLOW_WORDS = new Set(["bronzeNode", "silverNode", "goldNode"]);
@@ -4891,7 +4891,7 @@ const flowTimeline = timeline => turnTimes({ ...timeline, rows: timeline.rows.ma
   }) };
 }) });
 const flowSeconds = ms => ms < 950 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
-// The blue foot of a box, as the Recall Rule Set draws it, in the words `says` has for its times.
+// The blue foot of a box, as the Memory Rule Set draws it, in the words `says` has for its times.
 const flowFoot = (box, says) => box === "turn" ? "" : `<div class="flow-foot">${says(FLOW_TIMES[box] || [])}</div>`;
 // A turn from before matching was timed by itself has it in the memories' read, so it says where it is counted.
 const flowTold = (box, says) => (FLOW_TIMES[box] || []).filter(name => FLOW_PARTS[name]).map(name => { const took = says([name]).replace("average: ", ""); return `${FLOW_PARTS[name]}: ${name === "match" && took === "not timed" ? "counted in Chunks" : took}`; }).join(" | ");

@@ -100,7 +100,7 @@ public static class ConfigureAnswer
             Padding("silverFollowsBronze", "Silver Follows Bronze", RecallRankSetting.SilverFollowsBronze, RecallRankSetting.SilverFollowsBronze.Read(live[5]),
                 "On, each thing said is made into Silver, its memories and its nodes on the graph, as soon as its Bronze is kept, a few small calls each time. Off, no Silver is made.") with { Control = Switch },
             Padding(ThroughNodesKey, "Recall Through Nodes", RecallRankSetting.ThroughNodes, RecallRankSetting.ThroughNodes.Read(live[6]),
-                "On, the nouns and places you say are matched to nodes and only the memories tied to those are read, as the Recall Rule Set draws it. Off, every memory is.") with { Control = Switch },
+                "On, the nouns and places you say are matched to nodes and only the memories tied to those are read, as the Memory Rule Set draws it. Off, every memory is.") with { Control = Switch },
             Padding("nodeScore", "Node Score", RecallRankSetting.NodeScore, RecallRankSetting.NodeScore.Read(live[7]),
                 "How close a node must be to a word you say. High keeps strangers out. Low lets in misspellings. Used while Recall Through Nodes is on.") with { Step = 0.01, Percent = true },
             Padding(GoldKey, "Gold On A Schedule", RecallRankSetting.GoldOnSchedule, RecallRankSetting.GoldOnSchedule.Read(live[8]),

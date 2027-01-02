@@ -118,7 +118,7 @@ public static class RecallRules
 
     public static string Shown(RecallRuleWord word) => word switch
     {
-        RecallRuleWord.OnThePage => "On The Recall Rule Set",
+        RecallRuleWord.OnThePage => "On The Memory Rule Set",
         RecallRuleWord.AskedFor => "You Asked For It",
         RecallRuleWord.Waiting => "Waiting For Your Word",
         _ => "Nobody Has Asked You",

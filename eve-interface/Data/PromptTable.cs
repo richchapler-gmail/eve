@@ -56,7 +56,7 @@ public static class PromptTable
         // Whether try_prompts runs them over words typed on the page, where nodes stop at Silver.
         public bool Tried { get; init; } = true;
 
-        // Whether the Recall Rule Set draws it yet; the prompts of one it doesn't are read over and tried, and stay off. decision-recall-uses-only-what-the-recall-rule-set-shows
+        // Whether the Memory Rule Set draws it yet; the prompts of one it doesn't are read over and tried, and stay off. decision-recall-uses-only-what-the-recall-rule-set-shows
         public bool Drawn { get; init; } = true;
 
         // Whether a tier whose rows are not its list still has its one prompt turned on and off there.
@@ -70,7 +70,7 @@ public static class PromptTable
     public static Tier BronzeChunk { get; } = new("Bronze Chunk", "Bronze", JobModels.Chunk, TurnSummary.Caller, "embed_turn", BronzeSteps.Adds, false)
         { Does = "Breaks each thing said into short memories, and says what kind each one is." };
     public static Tier TinNode { get; } = new("Tin Node", "Tin Node", ThingPrompts.TinNode.Job, TinNaming.Caller, "enrich_prompt", string.Empty, false, Iterated: false)
-        { Does = "Will name the things in what you ask while you wait, once it is drawn on the Recall Rule Set.", Tried = false, Drawn = false };
+        { Does = "Names the things in what you ask while you wait, once it is turned on.", Tried = false, Switched = true };
     public static Tier BronzeNode { get; } = new(NodeTiers.BronzeNodeTier, NodeTiers.BronzeNodeTier, ThingPrompts.BronzeNode.Job, BronzeNodeMaking.Caller, "embed_turn", string.Empty, false, Iterated: false)
         { Does = "Finds the things in what you said and how they join, once answered, and nothing reads them yet.", Tried = false, Switched = true };
     public static Tier SilverChunk { get; } = new("Silver Chunk", "Silver", JobModels.WholeSilver, SilverMaking.Caller, ChunkRefining.FunctionName, SilverMaking.Adds, true)
@@ -272,7 +272,7 @@ public static class PromptTable
     {
         var did = new List<string>();
         if (!tier.Drawn && GivesSettings(body))
-            return (version, string.Empty, $"Not saved: {tier.Name} is not drawn on the Recall Rule Set yet, so it stays off and only its words and its name can be changed.");
+            return (version, string.Empty, $"Not saved: {tier.Name} is not drawn on the Memory Rule Set yet, so it stays off and only its words and its name can be changed.");
         if (!tier.Iterated && GivesSettings(body) && !(tier.Switched && OnlySwitched(body)))
             return (version, string.Empty, $"Not saved: {tier.Name}'s prompts each have one place in eve's code, so only their words{(tier.Switched ? ", their names and whether they are in use" : " and their names")} can be changed.");
         if (TextOf(body, NewNameField) is { } called && called != version.Name)
@@ -411,9 +411,9 @@ public static class PromptTable
 
     public static bool LookedAt(Version version, int? lookedAt) => lookedAt is { } last ? version.Number <= last : version.SavedAt < GoneOverBefore;
 
-    // Whether a prompt waits on To Review, as New or Changed, or empty: one in use, or one not drawn yet, whose newest version the person has not marked as looked at.
+    // Whether a prompt waits on To Review, as New or Changed, or empty: one in use whose newest version the person has not marked as looked at.
     public static string Review(Kept kept, Version newest, int? lookedAt)
-        => LookedAt(newest, lookedAt) || !kept.InUse && kept.Tier.Drawn ? string.Empty : lookedAt is null && (newest.Number == 1 || !kept.Tier.Drawn) ? New : Changed;
+        => LookedAt(newest, lookedAt) || !kept.InUse ? string.Empty : lookedAt is null && newest.Number == 1 ? New : Changed;
 
     // What its words say now against the newest version that was looked at, from its versions, newest first; one never looked at has no version to set it against.
     public static JsonObject SinceLookedAt(IReadOnlyList<Version> versions, int? lookedAt)

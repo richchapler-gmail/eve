@@ -30,7 +30,7 @@ public static class NodeMaking
     public const int MostShown = 50;
     private const int MostTurnsCounted = 500;
     public const int MaxTokens = 8000;
-    // Silver's padding on the Recall Rule Set.
+    // Silver's padding on the Memory Rule Set.
     public const int TurnsBefore = 2;
     private const int LongestBefore = 600;
     private const int SayingsPerNode = 3;

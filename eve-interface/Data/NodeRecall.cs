@@ -6,7 +6,7 @@ using System.Text.Json.Nodes;
 
 namespace maas.Data;
 
-// Match Nodes and Pull Associated, boxes 3 and 4 of the Recall Rule Set: the prompt's nouns and places against the person's nodes by cosine, then every memory that
+// Match Nodes and Pull Associated, boxes 3 and 4 of the Memory Rule Set: the prompt's nouns and places against the person's nodes by cosine, then every memory that
 // stands on a chunk of a matched node, with nothing scored. try_recall reads by it, and recall itself while Recall Through Nodes is on. decision-recall-uses-only-what-the-recall-rule-set-shows
 public static class NodeRecall
 {

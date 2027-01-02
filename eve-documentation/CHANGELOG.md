@@ -2,6 +2,15 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2027-01-01 · Build 1.2027.101.1921 · Memory: Memory Rule Set
+
+Queue items q-e45af728db and q-9add56424d, the drawing they both waited on. The Recall Rule Set is now the Memory Rule Set, since finding a memory is only its middle row: the first page of the diagram is drawn again, on one upright letter page, and everything a person or a model reads calls it by the new name. The ids of the decisions keep the old one.
+Drawn now: Nodes, Chunks and Pack between User Prompt and Response, as the page has had them since 1.2027.101.808; Tin Node under User Prompt; a row of edges, Bronze, Silver and Gold, under the nodes; and what each tier turns down in the one before it. Bronze, Silver, Gold and Tin are pastel, each with a dark edge, and a dashed edge is what does not run yet.
+Tin Node is drawn, so it can be turned on and off like Bronze Node. It stays off. To Review no longer has a case for a prompt not drawn yet, since there is none.
+Diagram check: every tier's box lists the prompts the code runs for it, held by the test that read the page before; Bronze, Silver and Gold Edge have no code yet and are dashed; Node Attributes is as it was.
+Found: the page's own boxes still have the darker metals and the old places for User Prompt and Response. That is Statistics In Tables and Pastel Metals, both on the queue.
+Substrate: Azure and Data Explorer unchanged, one tool's description with a word changed; code 1 line shorter; tests 1 case fewer.
+
 ### 2027-01-01 · Build 1.2027.101.1901 · Deploy: Gateway Gets Longer
 
 Queue item q-a259f50c1a. After an update is refused, the next one can get through, and the two that are waiting go live with it.
