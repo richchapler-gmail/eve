@@ -384,9 +384,11 @@ public static class TestInstanceUse
     public const string PlainFactWord = "nine";
     public const string JokeWord = "gulls";
 
+    private const string PersonsName = "Pretend Person";
+
     public static Call Joke() => new("send_event", new JsonObject
     {
-        ["UserId"] = UserId, ["Channel"] = CostChannels.Automated, ["confidence"] = 100, ["UserDisplayName"] = "Pretend Person",
+        ["UserId"] = UserId, ["Channel"] = CostChannels.Automated, ["confidence"] = 100, ["UserDisplayName"] = PersonsName,
         ["prompt"] = "My parrot Biscuit turned nine today. On the way to his party I slipped on the dock and sat down in a bucket of herring, and we laughed about it all evening. I'm going to paint his perch blue in March, because he chewed the old paint off, and I put that on my list.",
         ["response"] = "Happy birthday to Biscuit, who now runs the whole harbor and has started charging the gulls rent.",
     });
@@ -690,11 +692,17 @@ public static class TestInstanceUse
             ? Outcome.Answered : Outcome.Failed, found);
     }
 
-    // What the copy's own turn was named by the prompt, looked for with its names read: the longest, since the dictionary finds single words.
+    // What the copy's own turn was named by the prompt, looked for with its names read: the longest of two words or more, since the dictionary finds single words.
     public static Call ReadByPrompt(bool on) => new(ConfigureAnswer.SetEnrichSettingsFunctionName, new JsonObject { [ConfigureAnswer.BronzeNodesFromPromptKey] = on ? 1 : 0 }, SignedInFrom(OwnerPress.FromPage));
 
+    // Whether a switch was saved, since one that wasn't reads later just like what it turns on being broken.
+    public static (Outcome Outcome, string Detail) JudgePressed(int status, string body)
+        => status == 200 && OutputOf(body)?["saved"] is JsonValue saved && saved.TryGetValue(out bool kept) && kept
+            ? (Outcome.Answered, "the switch was saved") : (Outcome.Failed, $"the switch was not saved, it answered {status}: {OneLine(body)}");
+
+    // The person's own name comes last, since older turns hold it and finding it may prove nothing of the switch.
     public static string? NameToFind(IReadOnlyList<KustoRow> named)
-        => named.Where(row => row.Text("What") == "node").Select(row => row.Text("Source") ?? string.Empty).Where(name => name.Contains(' ')).OrderByDescending(name => name.Length).ThenBy(name => name, StringComparer.Ordinal).FirstOrDefault();
+        => named.Where(row => row.Text("What") == "node").Select(row => row.Text("Source") ?? string.Empty).Where(name => name.Contains(' ')).OrderBy(name => name.Equals(PersonsName, StringComparison.OrdinalIgnoreCase)).ThenByDescending(name => name.Length).ThenBy(name => name, StringComparer.Ordinal).FirstOrDefault();
 
     public static Call FindNamed(string name) => new(NodeMaking.LineageFunctionName, new JsonObject { ["userId"] = UserId, [NodeMaking.WordField] = name });
 
@@ -956,6 +964,14 @@ public static class TestInstanceUse
             : kept.Any(row => row.Number("Looks") > 0) && kept.Any(row => row.Text("Node") is { Length: > 0 })
                 ? (Outcome.Answered, $"the clock's Gold: {(told.Length > 0 ? told : "made on an earlier tick")}; nodes {string.Join(", ", kept.Select(row => row.Text("Node")).OfType<string>().Where(node => node.Length > 0))}") : null;
     }
+
+    // Why the clock made nothing is in the copy's own Logs and nowhere else.
+    public static string NewestErrorQuery(DateTimeOffset since)
+        => $"{EveTables.Logs} | where Timestamp >= {KustoText.Time(since)} and Level == {KustoText.Quote(LogLevels.Error)} | top 1 by Timestamp desc | project Message";
+
+    public static string NothingClocked(int status, string body, IReadOnlyList<KustoRow> errors)
+        => $"the clock looked back from none of its Silver; its last tick answered {status}: {OneLine(body)}; "
+            + (errors.Count > 0 ? $"the newest error in the copy's Logs: {OneLine(errors[0].Text("Message"))}" : "no error in the copy's Logs since the turn was told");
 
     // What follow_bronze said of the turns it followed, and the nodes it kept of them.
     public static string FollowedLinesQuery(DateTimeOffset since)

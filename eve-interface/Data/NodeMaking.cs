@@ -603,8 +603,8 @@ public static class NodeMaking
         return (standing, gone);
     }
 
-    // Somebody, or a thing with a name of its own, is never a form of another word nor what one is a form of: a hunter may be called Hunter.
-    private static readonly IReadOnlySet<string> NeverAForm = new HashSet<string>(StringComparer.Ordinal) { "person", "animal", "organization" };
+    // Somebody, somewhere, or a thing with a name of its own, is never a form of another word nor what one is a form of: a hunter may be called Hunter, and Reading is a town.
+    private static readonly IReadOnlySet<string> NeverAForm = new HashSet<string>(StringComparer.Ordinal) { "person", "animal", "organization", "place" };
 
     // The Gold node, if it is the only one of its word, that a word of the same family goes into; two of one word are two things, and which was meant isn't known.
     private static NodeTiers.GoldNode? Root(string word, IReadOnlyList<NodeTiers.GoldNode> golds, IReadOnlyList<(string One, string Other)> close, IReadOnlySet<string> lexicon)

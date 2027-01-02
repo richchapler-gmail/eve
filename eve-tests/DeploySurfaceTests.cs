@@ -899,6 +899,38 @@ public class DeploySurfaceTests
         Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(TestInstanceUse.NamedQuery(DateTimeOffset.UnixEpoch)));
     }
 
+    // The name looked for is one only the prompt finds; the person's own is in every turn, so it is asked for only when there is no other.
+    [Theory]
+    [InlineData("biscuit,pretend person,blue perch", "blue perch", "a name shorter than the person's own")]
+    [InlineData("blue perch,bucket of herring", "bucket of herring", "two, of which the longer")]
+    [InlineData("biscuit,pretend person", "pretend person", "the person's own alone")]
+    [InlineData("biscuit,perch", null, "single words, which the dictionary finds too")]
+    public void ATryLooksForANameOnlyThePromptFinds(string names, string? expected, string equivalenceClass)
+        => Assert.True(expected == TestInstanceUse.NameToFind(maas.Data.KustoTable.Read(RoutedKustoScript.Frames(["What", "Source"], names.Split(',').Select(name => new System.Text.Json.Nodes.JsonNode?[] { "node", name }).ToArray()))), equivalenceClass);
+
+    // A press that didn't save is said as that, or it reads as what it turns on being broken.
+    [Theory]
+    [InlineData(200, """{"output":{"saved":true,"message":"Saved 1"}}""", TestInstanceUse.Outcome.Answered, "saved")]
+    [InlineData(200, """{"output":{"saved":false,"message":"Nothing was saved"}}""", TestInstanceUse.Outcome.Failed, "answered, and refused")]
+    [InlineData(200, "", TestInstanceUse.Outcome.Failed, "an empty answer")]
+    [InlineData(500, """{"output":{"saved":true}}""", TestInstanceUse.Outcome.Failed, "an error")]
+    public void ATryKnowsWhetherItsPressWasSaved(int status, string body, TestInstanceUse.Outcome expected, string equivalenceClass)
+        => Assert.True(expected == TestInstanceUse.JudgePressed(status, body).Outcome, equivalenceClass);
+
+    // The clock answers 200 when a making of Gold throws, so only the copy's Logs say why there is none.
+    [Theory]
+    [InlineData("make_gold_nodes: the new Silver could not be taken up", "could not be taken up", "an error since the turn")]
+    [InlineData(null, "no error in the copy's Logs", "none")]
+    public void AClockThatMadeNothingSaysWhy(string? error, string expected, string equivalenceClass)
+    {
+        var errors = maas.Data.KustoTable.Read(RoutedKustoScript.Frames(["Message"], error is null ? Array.Empty<System.Text.Json.Nodes.JsonNode?[]>() : new[] { new System.Text.Json.Nodes.JsonNode?[] { error } }));
+
+        string said = TestInstanceUse.NothingClocked(200, """{"output":{"message":"Nothing waits"}}""", errors);
+
+        Assert.True(said.Contains(expected, StringComparison.Ordinal) && said.Contains("Nothing waits", StringComparison.Ordinal), $"{equivalenceClass}: {said}");
+        Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(TestInstanceUse.NewestErrorQuery(DateTimeOffset.UnixEpoch)));
+    }
+
     // A change that called true memories misread passed its try, since the copy had nothing left to read: a run that read nothing proves nothing.
     [Theory]
     [InlineData(0, TestInstanceUse.Outcome.Failed)]   // nothing new had been said to it
