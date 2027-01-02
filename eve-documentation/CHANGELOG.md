@@ -2,6 +2,14 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2027-01-02 · Build 1.2027.102.1104 · Memory: Backfill The Nodes
+
+Queue item q-11737f0f16. What was said before the Bronze Node prompt can be read by it, a word and its family at a time, so each thing on the graph is seen to get better and what was only an action leaves it.
+backfill_nodes takes a word, such as review, and reads up to ten older turns that hold it or one of its family, newest first, or ten named by id. Only tried, it goes from Bronze to Silver to Gold and keeps nothing, with words not saved yet where they are given, so the same ten turns are read again until nothing in them is wrong. Written, a turn's Bronze and its Silver go in one piece or not at all, and Gold is made from that Silver by the clock, as from any other.
+A turn the prompt or Silver has read already is left alone, so nothing stands twice, and what is left is told from the rows, so a batch takes up where the last one stopped.
+Older Turns A Day, under Settings, Packing, has the five-minute clock do the same by itself, the word said in the most turns first and finished before the next, ten a tick, never while sixty Silver nodes wait for Gold. It is 0, which reads none, and only a press on the page raises it.
+Left: turns whose Silver was made from the dictionary's words, from about December 29 on, are not read again; the joins of an older turn are kept as Bronze and get no Silver edge while Judge Edges is off; and a turn none of whose words is on the graph comes last.
+
 ### 2027-01-02 · Build 1.2027.102.1006 · Memory: One Word, One Family
 
 Queue items q-78cc81ea0f and q-ef180f3e48, the second because this one's try met it. Test, tester and testing are one thing on the graph, under test, and a new one joins the day it is said.

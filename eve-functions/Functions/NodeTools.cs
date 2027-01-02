@@ -10,7 +10,7 @@ namespace maas.Functions;
 
 // Silver nodes made from a turn as it lands, by follow_bronze, and Silver and Gold nodes made by hand from a named handful, which write only when told to; and all of them read back with
 // everything behind them. The clock makes Gold nodes too, once Gold Nodes On A Schedule is on. decision-silver-and-gold-nodes-are-versions-with-their-whole-lineage
-public sealed class NodeTools
+public sealed partial class NodeTools
 {
     private readonly Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> _query;
     private readonly Func<string, ModelPrompt, string, IReadOnlyList<string>, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>> _ask;
@@ -23,13 +23,18 @@ public sealed class NodeTools
     private readonly ClockTries? _tries;
     private readonly Func<CancellationToken, Task<KnownNodeTypes>> _types;
     private readonly Func<CancellationToken, Task<bool>> _byPrompt;
+    private readonly MakeBronzeNodes? _bronze;
+    private readonly ClockTries? _backfillTries;
 
     public NodeTools(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query,
         Func<string, ModelPrompt, string, IReadOnlyList<string>, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>> ask, Func<ModelJob, CancellationToken, Task<string>> modelFor, EmbedTexts embed,
         Func<IReadOnlyList<byte[]>, CancellationToken, Task> sendRecords, Func<IReadOnlyList<byte[]>, CancellationToken, Task<bool>> sendWhole, Func<DateTimeOffset>? now = null,
         Func<CancellationToken, Task<IReadOnlyList<PromptTable.Version>>>? prompts = null, ClockTries? tries = null,
-        Func<CancellationToken, Task<KnownNodeTypes>>? types = null, Func<CancellationToken, Task<bool>>? byPrompt = null)
+        Func<CancellationToken, Task<KnownNodeTypes>>? types = null, Func<CancellationToken, Task<bool>>? byPrompt = null,
+        MakeBronzeNodes? bronze = null, ClockTries? backfillTries = null)
     {
+        _bronze = bronze;
+        _backfillTries = backfillTries;
         _byPrompt = byPrompt ?? (static _ => Task.FromResult(false));
         _types = types ?? (static _ => Task.FromResult(KnownNodeTypes.BuiltWith));
         _tries = tries;
@@ -693,7 +698,7 @@ public sealed class NodeTools
         }
     }
 
-    private async Task<SilverMade> SilverAsync(string userId, Waiting read, CancellationToken cancellationToken)
+    private async Task<SilverMade> SilverAsync(string userId, Waiting read, CancellationToken cancellationToken, IReadOnlyList<PromptTable.Version>? given = null)
     {
         static SilverMade Failed(string failure) => new([], [], Heard.Nothing, string.Empty, 0, 0, [], failure);
         var (turns, mentions) = (read.Turns, read.Mentions);
@@ -707,7 +712,7 @@ public sealed class NodeTools
 
         string model = await _modelFor(JobModels.SilverNodes, cancellationToken).ConfigureAwait(false);
         // Read once a making, so both prompts are of one moment.
-        var versions = await _prompts(cancellationToken).ConfigureAwait(false);
+        var versions = given ?? await _prompts(cancellationToken).ConfigureAwait(false);
         long inputTokens = 0, outputTokens = 0;
         var turnIds = mentions.Select(mention => mention.TranscriptId).Distinct(StringComparer.Ordinal).ToList();
         async Task<(string Text, string Error)> ask(ModelPrompt instruction, string given, CancellationToken token)
