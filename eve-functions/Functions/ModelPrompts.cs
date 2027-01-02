@@ -58,7 +58,7 @@ public static class ModelPrompts
                 ["job"] = JobModels.All.Contains(each.Prompt.Job) ? each.Prompt.Job.Id : null, ["paused"] = each.Prompt.Paused, ["sizeSays"] = each.Prompt.Name == ResponseJudge.Instruction.Name ? JobModels.JudgeSays : string.Empty,
                 ["length"] = Length(each.Prompt), ["words"] = each.Prompt.Words, ["adds"] = each.Prompt.Adds,
                 ["cost"] = costOf?.Invoke(each.Prompt), ["beforeSaving"] = each.Prompt.BeforeSaving,
-                ["changeable"] = each.Kept is not null, ["tried"] = each.Kept is { InUse: true, Tier.Tried: true }, ["inUse"] = each.Kept?.InUse,
+                ["changeable"] = each.Kept is not null, ["tried"] = each.Kept is { InUse: true, Tier.Tried: true }, ["inUse"] = each.Kept?.InUse, ["meanwhile"] = each.Prompt.Meanwhile,
                 ["tier"] = each.Kept?.Tier.Name, ["tierDoes"] = each.Kept?.Tier.Does, ["position"] = each.Kept?.Position, ["reads"] = each.Kept is null ? null : each.Prompt.Reads, ["ownSize"] = each.Kept?.Size,
                 // Whether it can be moved, turned off or joined by another, and whether it may name a size of its own, as set_prompt would answer.
                 ["movable"] = each.Kept?.Tier.Iterated == true, ["switched"] = each.Kept?.Tier.Switched == true, ["sized"] = each.Kept?.Tier.Sized == true,

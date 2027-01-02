@@ -25,6 +25,9 @@ public sealed record ModelPrompt(string Name, string Does, ModelJob Job, string 
     // One nothing runs while its job is paused, so the page leaves it out.
     public bool Paused { get; init; }
 
+    // What does its work while it is switched off, in a word or two; empty when nothing does.
+    public string Meanwhile { get; init; } = string.Empty;
+
     // The Caller its calls are recorded under in Costs; empty when the model it runs on is not eve's to choose.
     public string Caller { get; init; } = string.Empty;
 

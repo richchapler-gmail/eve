@@ -2,6 +2,19 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2027-01-02 · Build 1.2027.102.700 · Interface: Filter As You Go
+
+Queue items q-d5bfa4c8f6, q-880da34b17 and q-73482699e3, one change since all three are what a press does and what a box holds on Prompt-Response, Chunk Creation and Node Creation.
+Pressed, a thing filters the boxes to its right: what doesn't go with it leaves the page and the rest closes up. Two in one box leave what goes with either, two in different boxes what goes with both, and the box pressed in and those to its left stay whole. A part of a split prompt can be pressed too, and stands for its own words, their nodes and what was found and packed for it. What is pressed is filled in and stands in a row over the boxes, each with an x, beside Clear; a second press, Escape and empty ground take it off as well, and every box comes back as it was, scrolled as it was. Each filtered box says how many of how many it shows, Dropped Items by itself. The address keeps what is pressed, so Refresh and a reload have it on the same transcript.
+Pointing at a thing lights its whole way, both ways, and nothing is greyed on any of the drawings for not being chosen.
+Nothing is written beneath what was pressed any more. What a prompt did with it stands in that prompt's own row, and in a filtered box each prompt counts only what it did with what is left.
+Instructions in Pack are one closed line with how many.
+Prompt is as tall as its words and Response has the rest, up to two thirds for Prompt when both are long, and the same for a tier's prompts over what they made. A prompt that is off says what does its work meanwhile, which get_prompts now gives: the dictionaries, for Tin Node and Bronze Node.
+Left: on the Graph a press still opens its panel and hides nothing; keeping the thing and what it touches there is an item of its own.
+Diagram check: no box is added, moved or renamed; the drawing says what leads to what and not what a press does.
+Tests: 5,649 cases before, 5,651 after: what is off says what stands in for it, and the browser's walk presses a part, two in one box, two in different ones, one that a press further left takes away, each way of letting go, a reload by its address, and a box of two parts three ways. Drawn with real transcripts at a desk's width in Dark and Light.
+Substrate: Azure and Data Explorer unchanged; code 107 lines more; tests 57 lines and 2 cases more.
+
 ### 2027-01-02 · Build 1.2027.102.556 · Interface: How The Medallion Looks
 
 Queue items q-30ea66c808, q-ee1f7d02f4, q-a5ce6e353c, q-dceb193116, q-5025a6ab85 and q-f49481a64b, one change since all six are how the medallion looks.

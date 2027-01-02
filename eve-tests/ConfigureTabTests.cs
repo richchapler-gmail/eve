@@ -637,6 +637,19 @@ public sealed class InstructionsTabTests
             Assert.Equal(ChunkRechunking.Instruction.Words, read!["words"]!.GetValue<string>());
     }
 
+    // A prompt that is off says what does its work meanwhile, and one that nothing stands in for says nothing of it.
+    [Theory]
+    [InlineData("Bronze Node", "the dictionaries", "one the dictionaries stand in for")]
+    [InlineData("Select Memories", "", "one nothing stands in for")]
+    public void A_prompt_says_what_does_its_work_while_it_is_off(string name, string meanwhile, string equivalenceClass)
+    {
+        var off = new PromptTable.Version(PromptTable.IdOf(name), 3, Now, "a1b2", string.Empty, "Other words.") { Off = true };
+
+        var prompt = maas.Functions.ModelPrompts.Answer(name, _ => ("Small", "a-model"), [off])["prompts"]!.AsArray().Single()!;
+
+        Assert.True(meanwhile == prompt["meanwhile"]!.GetValue<string>(), equivalenceClass);
+    }
+
     // Where a prompt's size is chosen: its job's, by the id set_model takes, its own, or nowhere; and one whose job is paused says so, since the page leaves it out.
     [Theory]
     [InlineData("Real-Time Chunk", "modelRealTimeChunk", false, false, "its job's")]
