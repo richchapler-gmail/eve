@@ -893,18 +893,21 @@ public static class TestInstanceUse
     });
 
     public static string JoinsQuery(DateTimeOffset since)
-        => $"{EveTables.SilverEdges} | where UserId == {KustoText.Quote(UserId)} and Made >= {KustoText.Time(since)} | summarize arg_max(Made, *) by SilverEdgeId | order by SourceId asc, TargetId asc, Type asc";
+        => $"union ({EveTables.SilverEdges} | where UserId == {KustoText.Quote(UserId)} and Made >= {KustoText.Time(since)} | summarize arg_max(Made, *) by SilverEdgeId),\n"
+            + $"  ({EveTables.PromptSteps} | where UserId == {KustoText.Quote(UserId)} and Made >= {KustoText.Time(since)} and Tier == '{NodeTiers.SilverEdgeTier}' | project Prompt, Took = tolong(Milliseconds))\n| order by SourceId asc, TargetId asc, Type asc";
 
-    // Null while none has landed. What was said outright stands between two Silver nodes, and nothing that was only asked or teased does; whether Bronze gave those two at all is its model's to say.
-    public static (Outcome Outcome, string Detail)? JudgeJoins(IReadOnlyList<KustoRow> rows)
+    // Null while none has landed, or what the prompts did has not, which Statistics reads just after. What was said outright stands between two Silver nodes, and nothing that was only asked or teased does; whether Bronze gave those two at all is its model's to say.
+    public static (Outcome Outcome, string Detail)? JudgeJoins(IReadOnlyList<KustoRow> landed)
     {
-        if (rows.Count == 0)
+        var steps = landed.Where(row => row.Text("Prompt") is { Length: > 0 }).ToList();
+        var rows = landed.Except(steps).ToList();
+        if (rows.Count == 0 || steps.All(step => step.Number("Took") is null))
             return null;
         bool Has(KustoRow row, string word) => $"{row.Text("SourceId")} {row.Text("TargetId")}".Contains(word, StringComparison.OrdinalIgnoreCase);
         var standing = rows.Where(row => row.Bool("IsCurrent") == true).ToList();
         bool right = standing.Any(row => Has(row, "dana") && Has(row, "truck")) && !standing.Any(row => Has(row, "canoe") || Has(row, "bank"))
             && rows.All(row => row.Strings("BronzeEdgeIds").Count > 0 && row.Strings("TranscriptIds").Count > 0 && (row.Bool("IsCurrent") == true ? row.Text("FromNodeId") is { Length: > 0 } && row.Text("ToNodeId") is { Length: > 0 } : row.Text("Reason") is { Length: > 0 }));
-        return (right ? Outcome.Answered : Outcome.Failed, "Silver edges: " + string.Join(", ", rows.Select(row => $"{row.Text("SourceId")} {(row.Bool("Denied") == true ? BronzeNodeMaking.NotWord : string.Empty)}{row.Text("Type")} {row.Text("TargetId")}"
+        return (right ? Outcome.Answered : Outcome.Failed, $"Silver edges by {string.Join(" and ", steps.Select(step => $"{step.Text("Prompt")} in {step.Number("Took"):0} ms"))}: " + string.Join(", ", rows.Select(row => $"{row.Text("SourceId")} {(row.Bool("Denied") == true ? BronzeNodeMaking.NotWord : string.Empty)}{row.Text("Type")} {row.Text("TargetId")}"
             + (row.Bool("IsCurrent") == true ? $" from {row.Strings("BronzeEdgeIds").Count}" : $" turned down, {row.Text("Reason")}"))));
     }
 
@@ -1004,7 +1007,8 @@ public static class TestInstanceUse
     }
 
     // The same through tomorrow's midnight, so what this try itself said is in it: a turn has kept some of them only lately.
-    public static string AveragesOfTodayQuery(DateTimeOffset now) => TurnAverages.Query(UserId, now.AddDays(1), null);
+    // Asked afresh, or a day's second try reads the first one's answer and proves nothing.
+    public static string AveragesOfTodayQuery(DateTimeOffset now) => TurnAverages.Query(UserId, now.AddDays(1), null).Replace(TurnAverages.KeptADay, string.Empty, StringComparison.Ordinal);
 
     public static (Outcome Outcome, string Detail) JudgeAveragesOfToday(IReadOnlyList<KustoRow> rows) => JudgeAverages(TurnAverages.Of(rows), TurnAverages.Names.Where(name => !name.StartsWith("gold", StringComparison.Ordinal) && !NotOnACopy.Contains(name, StringComparer.Ordinal)));
 

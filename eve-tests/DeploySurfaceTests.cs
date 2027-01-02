@@ -1058,6 +1058,14 @@ public class DeploySurfaceTests
         Assert.All(TestInstanceUse.PretendNamedQueries, query => Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(query)));
     }
 
+    // Statistics' answer is kept for the day, and a try's must not be: its words are the same all day, so a second try would read what the first one found.
+    [Fact]
+    public void ATryAsksForTodaysAveragesAfresh()
+    {
+        Assert.DoesNotContain("query_results_cache", TestInstanceUse.AveragesOfTodayQuery(DateTimeOffset.UnixEpoch), StringComparison.Ordinal);
+        Assert.StartsWith(maas.Data.TurnAverages.KeptADay, maas.Data.TurnAverages.Query("u1", DateTimeOffset.UnixEpoch, null), StringComparison.Ordinal);
+    }
+
     // A turn told to the copy whose joins landed: one said outright has to stand, and one only asked or teased must not, turned down or never given by Bronze.
     [Theory]
     [InlineData("dana>blue truck:,sam>canoe:asked", TestInstanceUse.Outcome.Answered)]
@@ -1066,11 +1074,11 @@ public class DeploySurfaceTests
     [InlineData("dana>blue truck:unsaid", TestInstanceUse.Outcome.Failed)] // the true one went
     public void ATryKeepsOnlyTheJoinsReallySaid(string joins, TestInstanceUse.Outcome expected)
     {
-        var rows = maas.Data.KustoTable.Read(RoutedKustoScript.Frames(["SourceId", "Type", "TargetId", "IsCurrent", "Reason", "FromNodeId", "ToNodeId", "BronzeEdgeIds", "TranscriptIds"], joins.Split(',').Select(each => each.Split('>', ':')).Select(part => new System.Text.Json.Nodes.JsonNode?[]
-            { part[0], "owns", part[1], part[2].Length == 0, part[2], "s1", "s2", new System.Text.Json.Nodes.JsonArray("b1"), new System.Text.Json.Nodes.JsonArray("t1") }).ToArray()));
+        var rows = maas.Data.KustoTable.Read(RoutedKustoScript.Frames(["SourceId", "Type", "TargetId", "IsCurrent", "Reason", "FromNodeId", "ToNodeId", "BronzeEdgeIds", "TranscriptIds", "Prompt", "Took"], joins.Split(',').Select(each => each.Split('>', ':')).Select(part => new System.Text.Json.Nodes.JsonNode?[]
+            { part[0], "owns", part[1], part[2].Length == 0, part[2], "s1", "s2", new System.Text.Json.Nodes.JsonArray("b1"), new System.Text.Json.Nodes.JsonArray("t1"), "", null }).Append(["", "", "", null, "", "", "", null, null, "Judge Edges", 900]).ToArray()));
 
         Assert.Equal(expected, TestInstanceUse.JudgeJoins(rows)!.Value.Outcome);
-        Assert.Null(TestInstanceUse.JudgeJoins([]));
+        Assert.Null(TestInstanceUse.JudgeJoins([.. rows.SkipLast(1)])); // what the prompt did is still to land
     }
 
     // The made-up nodes as Data Explorer should give them: the try fails where a Silver node held by a Gold one, or an older one on a tie, says what a node is.

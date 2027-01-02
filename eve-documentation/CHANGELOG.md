@@ -10,10 +10,11 @@ SilverEdges keeps each, as versions with the Bronze and the turn behind it, and 
 make_silver_nodes shows the edges of named turns while the prompt is off and keeps them once it is on, and makes them by hand where a turn's failed.
 Tried on twenty of the person's turns with nothing written: the Bronze Node prompt found 30 joins in what they said, where code took out 6 questions. Of the 22 Judge Edges was asked about, it took out the one that was given to the wrong person, and first lost one that was true; one sentence in its words was mended for that, and it was right on that turn and the five others asked with the mended words. Of eight planted wrong it took out seven, and the eighth Bronze had called a question. About 0.02 cents a turn that has a join, and a quarter of them have none.
 Found: Bronze misses more than it gets wrong. Two of the twenty turns hold a plain join it did not give.
+Found by its try, and mended here: the try asks for the averages with today in them, and those words hold Statistics' order to keep the answer for a day, so from a day's second try on it read the first one's answer and proved nothing. It is asked afresh now. The try waits for what the prompts did as well as for the edges.
 Left: pe's reading of both prompts' words, then the switch. Check Edges, drawn in Bronze Edge, waits to be needed.
 Diagram check: Silver Edge on Memory Rule Set against the code: event-driven, its two prompts by name and order, its Silver nodes from and to, the Bronze edge ids and the transcript id all agree. It stays dashed, since it is off. The drawing is unchanged.
-Tests: 5,646 cases before, 5,670 after: what stays and what goes with why, what is one and what stays apart, off and on, the graph over made-up rows with a join held, one turned down and one Bronze alone has, and a turn told to the test copy that says one join outright, asks one and teases one.
-Substrate: Azure unchanged; Data Explorer one table and one function more; code 380 lines more; tests 108 lines and 24 cases more.
+Tests: 5,646 cases before, 5,671 after: what stays and what goes with why, what is one and what stays apart, off and on, the graph over made-up rows with a join held, one turned down and one Bronze alone has, and a turn told to the test copy that says one join outright, asks one and teases one.
+Substrate: Azure unchanged; Data Explorer one table and one function more; code 387 lines more; tests 116 lines and 25 cases more.
 
 ### 2027-01-02 · Build 1.2027.102.732 · Interface: One Honest Timeline
 
