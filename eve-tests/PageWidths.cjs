@@ -376,8 +376,6 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
             // A size of a job's is its every prompt's, wherever each is shown.
             const choose = step('Listen').querySelector('[data-size]'); choose.value = 'Large'; choose.dispatchEvent(new Event('change', { bubbles: true })); await wait();
             answer.sized = [sent.filter(([tool]) => tool === 'set_model').map(([, given]) => given.job + ' ' + given.size).join(), [...promptSteps, ...promptList].filter(each => each.size === 'Large').map(each => each.name).join()];
-            openPromptTab('Team'); const list = document.getElementById('promptGroups'); list.querySelector('[data-open]').click();
-            answer.list = [list.querySelectorAll('.prompt-line').length, list.textContent.includes('Gone'), seen(list.querySelector('.prompt-box')), !list.querySelector('[data-press=edit]')];
             const [left, right] = ['words', 'answer'].map(name => box(side(name))); answer.beside = left.top === right.top && left.height === right.height; answer.beneath = right.top > left.bottom;
             answer.past = [...page.querySelectorAll('button, select, input, textarea')].filter(each => !each.closest('.tabs') && box(each).right > innerWidth + 1).length;
             // What is new or changed comes first and opens the page, newest first whatever its tier, one nothing runs yet among them; each says what changed over its words, and is gone once it is looked at.
@@ -399,6 +397,27 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
             return answer;
         })()`);
     }
+    // What makes no memory: an old link to its tab lands on the page it moved to, its rows open and take a size there, and a press on another tab of that page shows that one alone.
+    widgets.heldPrompts = await evaluate(`(async () => {
+        const kept = callTool, sent = [], all = {}, wait = () => new Promise(resolve => setTimeout(resolve, 60));
+        const held = (name, group, more) => ({ name, key: name, group, does: 'Does a thing.', also: [], size: 'Small', length: 2, words: name + ' words', adds: '', cost: null, changeable: false, job: 'judging', ...more });
+        const rows = [held('Listen', 'Bronze'), held('Manage', 'Team', { job: 'managing' }), held('Gone', 'Team', { paused: true }), held('Answer', 'Evaluations', { job: null }), held('Judge', 'Evaluations'), held('Note', 'Evaluations')];
+        callTool = async (tool, given) => { if (tool === 'set_model') { sent.push(given.job + ' ' + given.size); rows.filter(each => each.job === given.job).forEach(each => each.size = given.size); return { message: 'Saved' }; }
+            if (tool === 'get_prompts') return { prompts: rows }; if (tool === 'get_models') return { sizes: [{ size: 'Small', name: 'Claude Little 1', inputPerMillion: 1, outputPerMillion: 5 }] }; throw new Error('No stand-in'); };
+        const shown = id => [...document.querySelectorAll('#page-' + id + ' > .page-part')].filter(part => part.offsetHeight > 0);
+        for (const [link, id] of [['prompts/Team', 'activity'], ['prompts/evaluations', 'evaluations']]) {
+            location.hash = link; await wait();
+            const [part, ...others] = shown(id), names = () => [...part.querySelectorAll('.prompt-name')].map(name => name.textContent).join();
+            const one = all[id] = { at: location.hash, others: others.length, names: names(), sizes: part.querySelector('.model-sizes').textContent };
+            part.querySelector('[data-open]').click(); one.opened = [part.querySelector('.prompt-box').offsetHeight > 0, !part.querySelector('[data-press=edit]')];
+            const choose = part.querySelector('[data-size]'); choose.value = 'Large'; choose.dispatchEvent(new Event('change', { bubbles: true })); await wait();
+            one.sized = [sent.at(-1), part.querySelector('[data-prompts-status]').textContent, [...part.querySelectorAll('[data-size]')].map(each => each.value).join()];
+            document.querySelector('#page-' + id + ' [data-tab]').click(); await wait(); one.back = [location.hash, shown(id).length, part.hidden];
+        }
+        location.hash = 'activity/nothing'; await wait(); all.unknown = shown('activity').map(part => part.id).join();
+        callTool = kept; Object.keys(stepStates).forEach(name => delete stepStates[name]);
+        return all;
+    })()`);
     // Photos: Hearth's pictures arrive a page at a time, one eve has words for on its own card, and one pressed opens over the page, which stays as it is.
     await evaluate(`(() => {
         const tall = Object.assign(document.createElement('canvas'), { width: 270, height: 360 }), dot = tall.toDataURL('image/jpeg').split(',')[1], at = '2026-12-01T00:00:00Z';
