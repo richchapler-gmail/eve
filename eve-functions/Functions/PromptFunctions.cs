@@ -8,7 +8,8 @@ using Microsoft.Extensions.Logging;
 namespace maas.Functions;
 
 // get_prompts', set_prompt's and try_prompts' HTTP entry points, on the routes Eve MCP's tools call; an admin's alone, as every setting is.
-// set_prompt from a chat only asks, for a press on the web page, unless the person has just said yes to the very words: decision-a-wording-settled-in-a-chat-is-saved-without-a-press
+// set_prompt from a chat saves new words the person has just said yes to or pe has passed, and refuses others; the rest waits for a press on the web page:
+// decision-a-wording-settled-in-a-chat-is-saved-without-a-press, decision-a-prompts-words-are-saved-on-pes-review
 public sealed class PromptFunctions
 {
     private readonly PromptTools _prompts;

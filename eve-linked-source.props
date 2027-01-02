@@ -724,6 +724,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ApprovedChanges.cs" Link="Data\ApprovedChanges.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ApprovedFromWords.cs" Link="Data\ApprovedFromWords.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ApprovedWording.cs" Link="Data\ApprovedWording.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PromptReview.cs" Link="Data\PromptReview.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\QuietJobs.cs" Link="Data\QuietJobs.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\AddUser.cs" Link="Data\AddUser.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ListUsers.cs" Link="Data\ListUsers.cs" />

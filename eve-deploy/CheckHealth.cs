@@ -520,12 +520,15 @@ public static class CheckHealth
     private static async Task<int> SettleAsync(DeployContext context, string token)
     {
         var watch = System.Diagnostics.Stopwatch.StartNew();
-        string words = TestInstanceUse.SettledWords((await CallAsync(context, TestInstanceUse.ReadSettled(), token)).Body);
+        string read = (await CallAsync(context, TestInstanceUse.ReadSettled(), token)).Body, words = TestInstanceUse.SettledWords(read);
+        var (passed, told) = TestInstanceUse.JudgeReviewed(await CallAsync(context, TestInstanceUse.SaveUnreviewed(words), token), await CallAsync(context, TestInstanceUse.SaveReviewed(words, read), token));
+        bool reviewed = passed == TestInstanceUse.Outcome.Answered;
+        Console.WriteLine($"{(reviewed ? "Healthy: " : "::error title=Reviewed::")}{context.PermanentPrefix}, asked to save a prompt's new words: {told}, {watch.Elapsed.TotalSeconds:0}s");
         await CallAsync(context, TestInstanceUse.SaySettled(words), token);
         var (outcome, detail) = TestInstanceUse.JudgeSettled(await CallAsync(context, TestInstanceUse.SaveSettled(words), token));
         bool answered = outcome == TestInstanceUse.Outcome.Answered;
         Console.WriteLine($"{(answered ? "Healthy: " : "::error title=Settled::")}{context.PermanentPrefix}, asked to save a settled wording: {detail}, {watch.Elapsed.TotalSeconds:0}s");
-        return answered ? 0 : 1;
+        return answered && reviewed ? 0 : 1;
     }
 
     // What a developer's own sign-in reaches, asked of the real function app before any such account exists.

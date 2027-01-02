@@ -18,6 +18,7 @@ public sealed class PromptTools
     private readonly Func<CancellationToken, Task<CostRateTable>>? _rates;
     private readonly Func<DateTimeOffset> _now;
     private readonly Action<string>? _warn;
+    private readonly Action<string>? _say;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
     private readonly PromptsLookedAt? _lookedAt;
     private readonly Func<CancellationToken, Task<KnownNodeTypes>> _types;
@@ -30,8 +31,9 @@ public sealed class PromptTools
 
     public PromptTools(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, Func<string, CancellationToken, Task> command,
         Func<CancellationToken, Task<Func<ModelJob, (string Size, string? Model)>>> runsOn, Func<DateTimeOffset>? now = null, Action<string>? warn = null, Func<CancellationToken, Task<CostRateTable>>? rates = null, Func<TimeSpan, CancellationToken, Task>? delay = null, PromptsLookedAt? lookedAt = null,
-        Func<CancellationToken, Task<KnownNodeTypes>>? types = null)
+        Func<CancellationToken, Task<KnownNodeTypes>>? types = null, Action<string>? say = null)
     {
+        _say = say;
         _types = types ?? (static _ => Task.FromResult(KnownNodeTypes.BuiltWith));
         _lookedAt = lookedAt;
         _query = query;
@@ -223,21 +225,43 @@ public sealed class PromptTools
         return (await SetAsync(approved, cancellationToken).ConfigureAwait(false), string.Empty);
     }
 
-    // What a chat gets: its words saved where the person said yes to them, or an ask that waits for their press.
+    // New words pe has passed, saved with what she said of them; or why not.
+    private async Task<JsonNode?> SetReviewedAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        var (kept, refusal) = PromptReview.Read(body);
+        if (kept is null)
+            return Refused(refusal!);
+        var reviewed = (JsonObject)body.DeepClone();
+        reviewed[PromptTable.AskedInChatField] = true;
+        reviewed[PromptTable.BecauseField] = $"{kept} {JsonKinds.StringOrNull(body[PromptTable.BecauseField])}".Trim();
+        return await SetAsync(reviewed, cancellationToken).ConfigureAwait(false);
+    }
+
+    // What a chat gets: new words saved where the person said yes to them or pe passed them, and refused otherwise; for anything else, an ask that waits for a press.
     public async Task<JsonNode?> SetFromChatAsync(OwnerPress press, JsonObject body, CancellationToken cancellationToken)
     {
         // Only the person knows whether they have read one.
         if (body[PromptTable.LookedAtField] is not null)
             return Refused("Not marked: a prompt is marked as looked at by the person, with Looked At on Settings, Prompts, To Review.");
         var (saved, why) = await SetApprovedAsync(body, cancellationToken).ConfigureAwait(false);
+        // A prompt eve does not have still waits for a press, since it would run at once.
+        bool reviewed = saved is null && body[PromptTable.WordsField] is not null && body[PromptTable.TierField] is null;
+        if (reviewed)
+            saved = await SetReviewedAsync(body, cancellationToken).ConfigureAwait(false);
         if (saved is not null)
         {
             if (saved["saved"]?.GetValue<bool>() == true)
+            {
+                _say?.Invoke($"{JsonKinds.StringOrNull(saved["prompts"]?[0]?["name"])} version {saved["history"]?[0]?["version"]} saved from a chat with no press, on {(reviewed ? "pe's review" : "the person's own yes")}");
                 await press.DropAsync(PromptTable.SetFunctionName, body, [PromptTable.NameField, PromptTable.WordsField], cancellationToken).ConfigureAwait(false);
+            }
+            else if (why.Length > 0)
+                saved["whyNotTheYes"] = why;
             return saved;
         }
-        // The quotation proved nothing, so it is not kept beside what would run, where it could be read as his.
-        body.Remove(ApprovedWording.QuoteField);
+        // Neither proved anything, so neither is kept beside what would run, where it could be read as his or as pe's.
+        foreach (string field in PromptReview.Fields.Append(ApprovedWording.QuoteField))
+            body.Remove(field);
         // By the id its rows are kept by, so an ask under its old name and one under its new are about one prompt.
         var versions = _now() - _lastRead.At < WordsKept ? _lastRead.Versions : await InForceAsync(cancellationToken).ConfigureAwait(false);
         string? about = PromptTable.Named(JsonKinds.StringOrNull(body[PromptTable.NameField]) ?? string.Empty, versions) is { } kept ? PromptTable.IdOf(kept.Prompt) : null;

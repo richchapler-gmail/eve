@@ -34,7 +34,7 @@ public static class PromptTable
 
     // An ask a chat makes is kept whole with its JSON, and OwnerPress holds that to 20,000.
     public const int MostCharacters = 15_000;
-    public const int MostCharactersOfWhy = 300;
+    public const int MostCharactersOfWhy = 700;
 
     public const string TierField = "tier";
     public const string PositionField = "position";

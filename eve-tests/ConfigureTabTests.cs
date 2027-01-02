@@ -993,10 +993,10 @@ public sealed class InstructionsTabTests
         public System.Threading.Tasks.Task<string?> TakeAsync(string id, System.Threading.CancellationToken cancellationToken) => System.Threading.Tasks.Task.FromResult(Asks.Remove(id, out var ask) ? ask : null);
     }
 
-    // set_prompt from a chat: his yes found, though it lands some seconds late, saves the words as eve's with what he said and clears the same ask left waiting; no quotation, one not found, or anything besides the words saves nothing and waits.
+    // set_prompt from a chat: his yes found, though it lands some seconds late, saves the words as eve's with what he said and clears the same ask left waiting; no quotation, one not found, or anything besides the words saves nothing and asks for nothing.
     [Theory]
     [InlineData("Yes, save it.", null, 1, 0, null, "his yes found")]
-    [InlineData(null, null, 0, 1, null, "no quotation")]
+    [InlineData(null, null, 0, 1, null, "no quotation, and only the ask from before still there")]
     [InlineData("Go ahead, I love it.", null, 0, 1, ApprovedWording.NotFound, "a quotation he never said")]
     [InlineData("Yes, save it.", "inUse", 0, 1, ApprovedWording.NotCovered, "a yes to the words, sent with something more")]
     public async System.Threading.Tasks.Task A_chat_saves_only_what_he_said_yes_to(string? quote, string? besides, int saved, int waiting, string? why, string equivalenceClass)
@@ -1019,10 +1019,47 @@ public sealed class InstructionsTabTests
             body[besides] = false;
         var answer = (await tools.SetFromChatAsync(press, body, default))!;
 
-        Assert.True((saved, waiting, why) == (commands.Count, store.Asks.Count, answer["whyItWaits"]?.GetValue<string>()), $"{equivalenceClass}: {answer.ToJsonString()[..200]}");
+        Assert.True((saved, waiting, why) == (commands.Count, store.Asks.Count, answer["whyNotTheYes"]?.GetValue<string>()), $"{equivalenceClass}: {answer.ToJsonString()[..200]}");
         Assert.All(store.Asks.Values, ask => Assert.DoesNotContain("personSaid", ask, System.StringComparison.Ordinal));
         if (saved > 0)
             Assert.Equal(("eve", "You said: \"Yes, save it.\""), (answer["history"]![0]!["savedBy"]!.GetValue<string>(), answer["history"]![0]!["because"]!.GetValue<string>()));
+    }
+
+    // pe's pass saves a prompt's new words with what she said of them and nothing else, and only what she passed: without this a chat's own words would go in unread, or hers would be kept from going in.
+    [Theory]
+    [InlineData("{}", "pe passed it, tried on 12 turns: 11 right, one owner guessed. Kinder", "her pass, whole")]
+    [InlineData("""{"turns":1,"because":null}""", "pe passed it, tried on 1 turn: 11 right, one owner guessed.", "one turn, and no reason besides")]
+    [InlineData("""{"reviewedBy":null,"verdict":null,"tried":null,"turns":null}""", PromptReview.NoReview, "no review")]
+    [InlineData("""{"reviewedBy":"eve"}""", "reviewedBy is pe", "passed by whoever wrote it")]
+    [InlineData("""{"verdict":"Turned Back"}""", PromptReview.NotPassed, "turned back")]
+    [InlineData("""{"verdict":null}""", PromptReview.NotPassed, "no verdict")]
+    [InlineData("""{"tried":null}""", "tried says what", "nothing tried")]
+    [InlineData("""{"turns":0}""", "tried says what", "tried on no turn")]
+    [InlineData("""{"readVersion":null}""", "readVersion is the version", "no word of what she read it against")]
+    [InlineData("""{"readVersion":4}""", "changed since you read it", "changed since she read it")]
+    [InlineData("""{"inUse":true}""", PromptReview.WordsAlone, "a switch sent along")]
+    [InlineData("""{"tier":"Silver Chunk"}""", "waits", "a prompt eve does not have")]
+    [InlineData("""{"words":null,"inUse":true}""", "waits", "a switch alone")]
+    public async System.Threading.Tasks.Task A_chat_saves_the_words_pe_passed(string changed, string told, string equivalenceClass)
+    {
+        var (commands, store, lines) = (new List<string>(), new KeptAsks(), new List<string>());
+        var tools = new maas.Functions.PromptTools((_, _) => System.Threading.Tasks.Task.FromResult(PromptRows(1, "deploy")), (command, _) => { commands.Add(command); return System.Threading.Tasks.Task.CompletedTask; },
+            _ => System.Threading.Tasks.Task.FromResult<System.Func<ModelJob, (string, string?)>>(_ => ("Small", "claude-haiku-5-5")), () => Now, say: lines.Add);
+        var press = new OwnerPress(store, () => Now, new Dictionary<string, System.Func<System.Text.Json.Nodes.JsonObject, System.Threading.CancellationToken, System.Threading.Tasks.Task<System.Text.Json.Nodes.JsonNode?>>> { ["set_prompt"] = tools.SetAsync });
+        var body = new System.Text.Json.Nodes.JsonObject { ["name"] = "Find", ["words"] = SilverMaking.SelectMemories.Words + "\nTell it kindly.", ["userId"] = "a1b2", ["because"] = "Kinder",
+            ["reviewedBy"] = "pe", ["verdict"] = "passed", ["tried"] = "11 right, one owner guessed.", ["turns"] = 12, ["readVersion"] = 1 };
+        foreach (var (field, value) in System.Text.Json.Nodes.JsonNode.Parse(changed)!.AsObject().ToList())
+            if (value is null) body.Remove(field); else body[field] = value.DeepClone();
+
+        var answer = (await tools.SetFromChatAsync(press, body, default))!;
+
+        bool saved = told.StartsWith("pe passed", System.StringComparison.Ordinal), waits = told == "waits";
+        Assert.True((saved ? 1 : 0, saved ? 1 : 0, waits ? 1 : 0) == (commands.Count, lines.Count, store.Asks.Count), $"{equivalenceClass}: {answer.ToJsonString()}");
+        if (saved)
+            Assert.Equal(("eve", told), (answer["history"]![0]!["savedBy"]!.GetValue<string>(), answer["history"]![0]!["because"]!.GetValue<string>()));
+        else if (!waits)
+            Assert.Contains(told, answer["message"]!.GetValue<string>(), System.StringComparison.Ordinal);
+        Assert.All(store.Asks.Values, ask => Assert.DoesNotContain("reviewedBy", ask, System.StringComparison.Ordinal));
     }
 
     private const string TrySaid = "I took Rex to the lake because he was restless.";
