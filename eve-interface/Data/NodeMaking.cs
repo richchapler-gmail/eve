@@ -465,8 +465,8 @@ public static class NodeMaking
                 Both([], behind.Select(mention => mention.TranscriptId)), true, model, made);
         }).ToList();
 
-    // Silver nodes that held more than one word, each as its parts, the Gold nodes they stood in without what left, and the ids of those that are one word and stay.
-    public sealed record Apart(IReadOnlyList<NodeTiers.SilverNode> Silver, IReadOnlyList<NodeTiers.GoldNode> Gold, IReadOnlyList<string> Whole);
+    // Silver nodes that held more than one word, each as its parts, the Gold nodes they stood in without what left, the last rows of any that gave up its id, and the ids of those that are one word and stay.
+    public sealed record Apart(IReadOnlyList<NodeTiers.SilverNode> Silver, IReadOnlyList<NodeTiers.GoldNode> Gold, IReadOnlyList<NodeTiers.GoldNode> Gone, IReadOnlyList<string> Whole);
 
     // Kept Silver nodes taken apart by word, with no model: the part its first mention is in is its next version, and each other part is a node of its own. One that is a single word is left whole.
     // A Gold node keeps the part that holds its name and loses what only the others brought it; those stand in no Gold, so Gold reads them as it does any new node.
@@ -483,7 +483,7 @@ public static class NodeMaking
                     ? new Group(node.Words, node.Type, places, -1) : new Group(string.Empty, string.Empty, places, -1)).ToList(), mentions, node.Model, made);
         }
 
-        var mended = new List<NodeTiers.GoldNode>();
+        var (mended, gone) = (new List<NodeTiers.GoldNode>(), new List<NodeTiers.GoldNode>());
         foreach (var gold in golds)
         {
             var before = nodes.Where(node => parts.ContainsKey(node.SilverNodeId) && gold.SilverNodeIds.Contains(node.SilverNodeId, StringComparer.Ordinal)).ToList();
@@ -494,18 +494,42 @@ public static class NodeMaking
             var others = behindGold.Where(node => gold.SilverNodeIds.Contains(node.SilverNodeId, StringComparer.Ordinal) && !staying.ContainsKey(node.SilverNodeId)).ToList();
             IReadOnlyList<string> Left(IReadOnlyList<string> held, Func<NodeTiers.SilverNode, IReadOnlyList<string>> of)
             {
-                var gone = before.SelectMany(of).Except(others.Concat(staying.Values).SelectMany(of), StringComparer.Ordinal).ToHashSet(StringComparer.Ordinal);
-                return Both(held.Where(value => !gone.Contains(value)), staying.Values.SelectMany(of));
+                var lost = before.SelectMany(of).Except(others.Concat(staying.Values).SelectMany(of), StringComparer.Ordinal).ToHashSet(StringComparer.Ordinal);
+                return Both(held.Where(value => !lost.Contains(value)), staying.Values.SelectMany(of));
             }
             var names = Left(gold.Names, node => node.Forms);
-            mended.Add(gold with
+            var (stays, old) = UnderItsOwnId(gold, gold with
             {
                 Words = names.Contains(gold.Words, StringComparer.Ordinal) ? gold.Words : names[0], Names = names,
                 SilverNodeIds = Both([], gold.SilverNodeIds.Select(id => staying.TryGetValue(id, out var part) ? part.SilverNodeId : id)),
                 BronzeNodeIds = Left(gold.BronzeNodeIds, node => node.BronzeNodeIds), ChunkIds = Left(gold.ChunkIds, node => node.ChunkIds), TranscriptIds = Left(gold.TranscriptIds, node => node.TranscriptIds), Made = made,
             });
+            mended.Add(stays);
+            gone.AddRange(old);
         }
-        return new Apart(parts.Values.SelectMany(each => each).ToList(), mended, nodes.Where(node => !parts.ContainsKey(node.SilverNodeId)).Select(node => node.SilverNodeId).ToList());
+        return new Apart(parts.Values.SelectMany(each => each).ToList(), mended, gone, nodes.Where(node => !parts.ContainsKey(node.SilverNodeId)).Select(node => node.SilverNodeId).ToList());
+    }
+
+    // What stays of a Gold node that lost Silver. Its id is its first Silver's, so where that one left, what stays goes by its own first Silver's and the old id gets a last row:
+    // the next making gives the one that left that id, and would write over what stayed.
+    private static (NodeTiers.GoldNode Stays, IReadOnlyList<NodeTiers.GoldNode> Gone) UnderItsOwnId(NodeTiers.GoldNode was, NodeTiers.GoldNode stays)
+        => was.SilverNodeIds.Except(stays.SilverNodeIds, StringComparer.Ordinal).Any(left => Id(was.UserId, left) == was.GoldNodeId)
+            ? (stays with { GoldNodeId = Id(was.UserId, stays.SilverNodeIds[0]) }, [was with { IsCurrent = false, Made = stays.Made }]) : (stays, []);
+
+    // A Gold node with only the Silver that says the word it is named for, and the Silver that leaves it, which stands in no Gold and so is read as any new node is. Nothing leaves one that is a single word.
+    public static (NodeTiers.GoldNode Gold, IReadOnlyList<NodeTiers.GoldNode> Gone, IReadOnlyList<NodeTiers.SilverNode> Left) TakeGoldApart(NodeTiers.GoldNode gold, IReadOnlyList<NodeTiers.SilverNode> behind, DateTime made)
+    {
+        var own = behind.Where(node => gold.SilverNodeIds.Contains(node.SilverNodeId, StringComparer.Ordinal)).ToLookup(node => node.Forms.Append(node.Words).Any(form => PluralForms.Same(form, gold.Words)));
+        if (!own[true].Any() || !own[false].Any())
+            return (gold, [], []);
+        IReadOnlyList<string> Kept(IReadOnlyList<string> held, Func<NodeTiers.SilverNode, IReadOnlyList<string>> of)
+            => Both(held.Except(own[false].SelectMany(of), StringComparer.Ordinal), own[true].SelectMany(of));
+        var (stays, gone) = UnderItsOwnId(gold, gold with
+        {
+            Names = Kept(gold.Names, node => node.Forms), SilverNodeIds = Kept(gold.SilverNodeIds, node => [node.SilverNodeId]), BronzeNodeIds = Kept(gold.BronzeNodeIds, node => node.BronzeNodeIds),
+            ChunkIds = Kept(gold.ChunkIds, node => node.ChunkIds), TranscriptIds = Kept(gold.TranscriptIds, node => node.TranscriptIds), Made = made,
+        });
+        return (stays, gone, own[false].ToList());
     }
 
     // Each group as a Gold node, every Silver node in exactly one; one with no other name for it is a Gold node of its own.
