@@ -156,7 +156,7 @@ public static class CheckHealth
                     TestInstanceUse.JudgeTiers(await read(TestInstanceUse.TieredNodesQuery), await read(TestInstanceUse.TieredEdgesQuery)));
                 failed += await AskOfPretendRowsAsync(credential, context, "Gold Nodes", "to draw a Gold node and find what is new", async read =>
                     TestInstanceUse.JudgeGoldNodes(await read(TestInstanceUse.GoldTieredNodesQuery), await read(TestInstanceUse.GoldTieredEdgesQuery), await read(TestInstanceUse.PretendDueNodesQuery), await read(TestInstanceUse.PretendNearNodesQuery), await read(TestInstanceUse.PretendSplitNodesQuery),
-                        await read(TestInstanceUse.PretendOlderNodesQuery)));
+                        await read(TestInstanceUse.PretendOlderNodesQuery), await read(TestInstanceUse.PretendFamiliesQuery)));
                 failed += await AskOfPretendRowsAsync(credential, context, "Node Types", "which types a node can be", async read =>
                     TestInstanceUse.JudgeNodeTypes(await read(TestInstanceUse.PretendNodeTypesQuery), await read(maas.Data.NodeTypeTable.Query)));
                 failed += await AskOfPretendRowsAsync(credential, context, "Node Badges", "what each node is", async read =>
@@ -747,11 +747,15 @@ public static class CheckHealth
     // The app reads the switch once a minute.
     private static readonly TimeSpan SwitchWait = TimeSpan.FromSeconds(70);
 
+    private static readonly TimeSpan NameWait = TimeSpan.FromMinutes(2);
+
     // A turn told to the copy with Silver Follows Bronze on, and the nodes made of it by themselves read back. decision-silver-follows-bronze
     private static async Task<int> FollowATurnAsync(TokenCredential credential, DeployContext context, string token, bool clocked)
     {
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var (outcome, detail) = (TestInstanceUse.Outcome.Failed, string.Empty);
+        // Said at the end and not at once, so a fault in the clock's Gold is not hidden behind it.
+        string? unfound = null;
         try
         {
             var client = await DataExplorerDatabase.LocateAsync(credential, context, CancellationToken.None) is { } database
@@ -821,17 +825,33 @@ public static class CheckHealth
                 // Read by the code itself with the switch on, and off again below. A turn it gave no name of two words proves nothing either way.
                 if (outcome == TestInstanceUse.Outcome.Answered)
                 {
-                    await CallAsync(context, TestInstanceUse.ReadByPrompt(on: true), token);
+                    (status, body) = await CallAsync(context, TestInstanceUse.ReadByPrompt(on: true), token);
+                    if (TestInstanceUse.JudgePressed(status, body) is { Outcome: not TestInstanceUse.Outcome.Answered } pressed)
+                        unfound = $"Bronze Nodes From The Prompt: {pressed.Detail}";
                     await CallAsync(context, TestInstanceUse.JudgeEdges(on: true), token);
                     await Task.Delay(SwitchWait);
                 }
-                if (outcome == TestInstanceUse.Outcome.Answered && name is not null)
+                if (outcome == TestInstanceUse.Outcome.Answered && name is not null && unfound is null)
                 {
-                    (status, body) = await CallAsync(context, TestInstanceUse.FindNamed(name), token);
-                    var readBack = TestInstanceUse.JudgeFound(status, body, name);
-                    (outcome, detail) = (readBack.Outcome, $"{detail}; {readBack.Detail}");
+                    // Each running copy of the app reads the switch for itself, so one may answer before it has.
+                    for (var since = watch.Elapsed; ;)
+                    {
+                        (status, body) = await CallAsync(context, TestInstanceUse.FindNamed(name), token);
+                        var readBack = TestInstanceUse.JudgeFound(status, body, name);
+                        if (readBack.Outcome == TestInstanceUse.Outcome.Answered)
+                            detail = $"{detail}; {readBack.Detail}";
+                        else if (watch.Elapsed - since < NameWait)
+                        {
+                            await Task.Delay(TimeSpan.FromSeconds(5));
+                            continue;
+                        }
+                        else
+                            unfound = $"asked for {NameWait.TotalMinutes:0} minutes: {readBack.Detail}";
+                        break;
+                    }
                 }
-                if (outcome == TestInstanceUse.Outcome.Answered)
+                // No join is made while the prompt's names are not read, so a name that was not found leaves nothing to ask here.
+                if (outcome == TestInstanceUse.Outcome.Answered && unfound is null)
                 {
                     (outcome, string before) = (TestInstanceUse.Outcome.Failed, detail);
                     var joined = DateTimeOffset.UtcNow.AddSeconds(-5);
@@ -850,22 +870,26 @@ public static class CheckHealth
             if (clocked && outcome == TestInstanceUse.Outcome.Answered)
             {
                 (outcome, string silver) = (TestInstanceUse.Outcome.Failed, detail);
-                detail = $"{silver}; the clock looked back from none of its Silver";
+                bool looked = false;
                 for (var since = watch.Elapsed; watch.Elapsed - since < BronzeWait;)
                 {
                     await Task.Delay(TimeSpan.FromSeconds(10));
                     (status, body) = await CallAsync(context, TestInstanceUse.Tick(), token);
                     if (TestInstanceUse.JudgeClockedGold(status, body, maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.ClockedQuery(said), CancellationToken.None))) is not { } gold)
                         continue;
-                    (outcome, detail) = (gold.Outcome, $"{silver}; {gold.Detail}");
+                    (looked, outcome, detail) = (true, gold.Outcome, $"{silver}; {gold.Detail}");
                     break;
                 }
+                if (!looked)
+                    detail = $"{silver}; {TestInstanceUse.NothingClocked(status, body, maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.NewestErrorQuery(said), CancellationToken.None)))}";
             }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             (outcome, detail) = (TestInstanceUse.Outcome.Failed, OneLine(ex.Message));
         }
+        if (unfound is not null)
+            (outcome, detail) = (TestInstanceUse.Outcome.Failed, $"{unfound}; {(outcome == TestInstanceUse.Outcome.Answered ? "all else was as it should be" : "and then")}: {detail}");
         await CallAsync(context, TestInstanceUse.FollowBronze(on: false), token);
         await CallAsync(context, TestInstanceUse.NameThings(on: false), token);
         await CallAsync(context, TestInstanceUse.ReadByPrompt(on: false), token);

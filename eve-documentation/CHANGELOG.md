@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2027-01-02 · Build 1.2027.102.1001 · Interface: Boxes That Read Alike
+### 2027-01-02 · Build 1.2027.102.1040 · Interface: Boxes That Read Alike
 
 Queue items q-2cfd5b6f27, q-cd1922d8d9 and q-d482ca05fc, one change since all three are how a turn is read on Prompt-Response, Chunk Creation and Node Creation.
 What is pressed stays pressed until it is taken off: empty ground lets go of nothing, a press further left takes nothing off, and each transcript keeps its own through the visit. Each wears a check, and the row that names them stands at the right of the tabs, so no box moves for it.
@@ -15,6 +15,19 @@ Found and mended before it went out: the check's own drawing was taken for the o
 Diagram check: no box is added, moved or renamed; the drawing says what leads to what, and these say how it is read.
 Tests: 5,679 cases before, 5,682 after: the small chart's, the pending words' and the walk, which now holds the halves level, the lines clear of the prompts, each way a press is kept or taken off, the check, the waits broken out and the charts bar by bar. Drawn with a made-up turn at a desk's width in Dark and Light.
 Substrate: Azure and Data Explorer unchanged; code 78 lines more; tests 12 lines more.
+### 2027-01-02 · Build 1.2027.102.1006 · Memory: One Word, One Family
+
+Queue items q-78cc81ea0f and q-ef180f3e48, the second because this one's try met it. Test, tester and testing are one thing on the graph, under test, and a new one joins the day it is said.
+Two have to agree before a form joins its word, and no model is asked: WordNet says one is derived from the other, and the two words' own vectors are 0.8 close or more. Over the 257 pairs of words on the person's graph that WordNet calls a family, its word alone would have joined box and boxer, tie and tier, and date and dating; with the vectors what is left is test, order, load, measure, scale, edit, list, roast, notice, place and relation, each with its forms.
+The list is WordNet's own, 15,459 pairs read from the same commit as the one eve carries already and built in beside it, so no table, prompt or job is new. One step is followed and never a chain, so a form of a form brings nothing in with it: own and owner stay two while ownership stands on owner. Somebody, somewhere, an animal or an organization is never a form of another word nor what one is a form of, nor is a name, nor a word that stands as two things.
+Read before it went live, and three things mended: a form joined only the first time it was said and went to the model after; a third word two steps off came in by the one between; and somebody called by a common word, such as Hunter, went into it as it was said.
+Its second try turned it back, and rightly: the list was built into the tools that deploy eve and not into the function app, where every making of Gold nodes would have thrown. It is in the app now, and a test asks the app's own build for it, which fails in a second where a try took twenty minutes.
+A try asks for a name the Bronze Node prompt found for up to two minutes and not once; it says so when the switch for it was not saved; it takes the person's own name only when there is no other of two words; when that check alone fails it still goes on to the clock's Gold and tells both; and when the clock makes nothing it says what the last tick answered and the newest error in the copy's Logs.
+make_gold_nodes with split does the same by hand over everything kept. Nothing kept is joined by this going live: that is a list for the person to say yes to.
+Left: which form each one is, in words, such as the doing of it; one taken apart by hand comes back together the next time Gold is made, since nothing keeps that it was; two forms first said in one making stay two until they are put together by hand; and recall still meets a Gold node by the one name it goes by, which for these is at least 0.8 from any of their forms.
+Diagram check: no box is added, moved or renamed; Gold Node's box names its two prompts, and this asks neither.
+Tests: 34 cases more: a form joined, said again, its plural, the word said after its form, a family not close, somebody of that name on either side, a word that is two things, a form with a node of its own or that something else goes by, and two steps; five by hand over what is kept; five of the list itself; somewhere on either side; the list in the function app's own build; and ten of what a try asks and says, over its name, its press and its clock.
+Substrate: Azure and Data Explorer unchanged; code about 165 lines more; one embedded list of 347 KB, in the function app too; BACKLOG one line less.
 
 ### 2027-01-02 · Build 1.2027.102.855 · Interface: Charts, Popups, Search
 
