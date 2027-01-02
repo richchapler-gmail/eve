@@ -3174,12 +3174,14 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
 
     // A thumb down takes the memory pressed and what says the same on its line, whatever its tier, and leaves the rest; taken back, it lets go of what went down with it. Nothing is written for words no memory says.
     [Theory]
-    [InlineData("down", "The bronze node is a chunk.", "turned down by hand, Silver: nonsense>The bronze node is a chunk.|turned down by hand, Bronze: nonsense>Alex says the bronze node is a chunk|turned down by hand, Gold: nonsense>A bronze node is a chunk.", "one pressed in Silver, and the same said in Bronze and in Gold")]
-    [InlineData("none", "The bronze node is a chunk.", "let back by hand, Silver>The bronze node is a chunk.|let back by hand, Bronze>Alex says the bronze node is a chunk", "the press taken back")]
-    [InlineData("down", "The shed is blue.", "", "words no memory says")]
-    [InlineData("up", "The bronze node is a chunk.", "", "a thumb there is not")]
-    [InlineData("down", "  ", "", "no words")]
-    public async Task AThumbDownTakesWhatSaysTheSame(string thumb, string memory, string written, string equivalenceClass)
+    [InlineData("down", false, "The bronze node is a chunk.", "turned down by hand, Silver: nonsense>The bronze node is a chunk.|turned down by hand, Bronze: nonsense>Alex says the bronze node is a chunk|turned down by hand, Gold: nonsense>A bronze node is a chunk.", "one pressed in Silver, and the same said in Bronze and in Gold")]
+    [InlineData("none", true, "The bronze node is a chunk.", "let back by hand, Silver>The bronze node is a chunk.|let back by hand, Bronze>Alex says the bronze node is a chunk", "the press taken back")]
+    [InlineData("none", false, "The bronze node is a chunk.", "let back by hand, Silver>The bronze node is a chunk.|let back by hand, Bronze>Alex says the bronze node is a chunk|let back by hand, Gold>A bronze node is a chunk.", "taken back before the press had landed")]
+    [InlineData("down", true, "The bronze node is a chunk.", "turned down by hand, Silver: nonsense>The bronze node is a chunk.|turned down by hand, Bronze: nonsense>Alex says the bronze node is a chunk", "why, given after the press")]
+    [InlineData("down", false, "The shed is blue.", "", "words no memory says")]
+    [InlineData("up", false, "The bronze node is a chunk.", "", "a thumb there is not")]
+    [InlineData("down", false, "  ", "", "no words")]
+    public async Task AThumbDownTakesWhatSaysTheSame(string thumb, bool landed, string memory, string written, string equivalenceClass)
     {
         var sent = new List<System.Text.Json.Nodes.JsonObject>();
         var queries = new List<string>();
@@ -3190,7 +3192,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
             {
                 queries.Add(csl);
                 return Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(memory != "The bronze node is a chunk." ? Rows()
-                    : csl.StartsWith("let Thumbs", StringComparison.Ordinal) ? Rows(pressed, bronze)
+                    : csl.StartsWith("let Thumbs", StringComparison.Ordinal) ? landed ? Rows(pressed, bronze) : Rows()
                     : csl.StartsWith("let Pressed", StringComparison.Ordinal) ? Rows(pressed, bronze, Row("Bronze", "Alex drew two boxes", 0.41, "t1|UserSummary|5"), Row("Gold", "A bronze node is a chunk.", 0.96, "t1|UserSummary|4"), Row("Gold", "Alex drew a diagram in December.", 0.5, "t1|UserSummary|5"))
                     : Rows(pressed)));
             },

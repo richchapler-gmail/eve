@@ -4600,6 +4600,15 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains($"<label class=\\\"checkbox\\\" title=\\\"{words}\\\">", drawn);
     }
 
+    // A memory is turned down where it stands, goes at once wherever its words are, and comes back by its undo; what a try made is kept nowhere and takes no thumb.
+    [Fact]
+    public async Task AMemoryIsTurnedDownWhereItStands()
+    {
+        using var seen = JsonDocument.Parse(await PagesWalked.Value);
+
+        Assert.Equal("""{"on":["chunks","chunks","pack"],"atOnce":{"struck":["chunks","pack"],"rows":["Turning it down, undo","Turning it down, undo"],"sent":["set_memory_thumb|The shed has a green door|down|Silver"],"followed":false},"landed":{"rows":["Never used again, undo","Never used again, undo"],"typed":"nonsense"},"why":["set_memory_thumb|The shed has a green door|down|Silver|nonsense"],"same":["bronzeChunk"],"whyKept":"nonsense","undo":["set_memory_thumb|The shed has a green door|none|Silver"],"back":{"struck":[],"rows":[],"on":4},"failed":{"struck":[],"rows":["It was not turned down, press the thumb again"],"on":4},"tried":0}""", seen.RootElement.GetProperty("spike").GetProperty("thumb").GetRawText());
+    }
+
     // The graph's search box holds words with a cross that gives the whole graph back; the words themselves wait for Enter or Go.
     [Fact]
     public async Task TheGraphsSearchIsClearedByItsCross()

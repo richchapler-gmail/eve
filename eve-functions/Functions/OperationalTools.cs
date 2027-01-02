@@ -435,12 +435,15 @@ public sealed class OperationalTools
             return Said($"Give the memory's words, and {AnswerThumbs.Down} or {AnswerThumbs.None}; nothing is changed.");
 
         bool down = thumb == AnswerThumbs.Down;
-        var found = down ? await MemoryThumbs.FindAsync(csl => _query(csl, cancellationToken), userId, memory, tier).ConfigureAwait(false)
-            : MemoryThumbs.Read(await _query(MemoryThumbs.PressQuery(userId, memory), cancellationToken).ConfigureAwait(false));
+        string why = down ? GraphDrawing.Text(body, MemoryThumbs.WhyField).Trim() : string.Empty;
+        // An undo, or a why given after the press, goes to what that press took. One that comes before the press has landed looks for the same memories again, and the newer row stands.
+        IReadOnlyList<MemoryThumbs.Memory> found = down && why.Length == 0 ? [] : MemoryThumbs.Read(await _query(MemoryThumbs.PressQuery(userId, memory), cancellationToken).ConfigureAwait(false));
         if (found.Count == 0)
-            return Said(down ? "No memory of yours says those words, so nothing is changed." : "No thumb is down on a memory of those words, so nothing is changed.");
+            found = await MemoryThumbs.FindAsync(csl => _query(csl, cancellationToken), userId, memory, tier).ConfigureAwait(false);
+        if (found.Count == 0)
+            return Said("No memory of yours says those words, so nothing is changed.");
 
-        var rows = MemoryThumbs.Rows(userId, found, down, down ? GraphDrawing.Text(body, MemoryThumbs.WhyField) : string.Empty, _now().UtcDateTime);
+        var rows = MemoryThumbs.Rows(userId, found, down, why, _now().UtcDateTime);
         if (!await _sendWhole(rows.Select(row => SendEvent.Encode(row, SendEvent.SilverQuarantineKind)).ToList(), cancellationToken).ConfigureAwait(false))
             return Said("It was too large to be written in one piece, so nothing is changed.");
         string counted = string.Join(", ", found.GroupBy(each => each.Tier, StringComparer.Ordinal).Select(same => $"{same.Count()} {same.Key}"));
