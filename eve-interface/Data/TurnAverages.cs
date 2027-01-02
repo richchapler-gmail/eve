@@ -12,8 +12,8 @@ public static class TurnAverages
 {
     public const string FunctionName = "get_turn_averages";
 
-    // Drawn by month once this many hold a number, and by day until then.
-    public const int MonthsToDrawByMonth = 3;
+    // Drawn by month once this many are full, and by day until then. A month is full once this many of its days hold a number.
+    public const int MonthsToDrawByMonth = 3, FullMonthDays = 10;
     private const int MostMonths = 12;
 
     // The names the answer uses, each a number a turn, a memory or a day has one of.
@@ -118,7 +118,7 @@ public static class TurnAverages
         ]);
     }
 
-    // Each name's average over all of it, and the same for each day or month between the first and the last with a number, null where that one has none.
+    // Each name's average over all of it from the first full month on, since one stray turn in a month long before is no usual day, and the same for each day or month between the first and the last with a number, null where that one has none.
     public static JsonObject Of(IReadOnlyList<KustoRow> rows)
     {
         var read = rows.Select(row => (Name: row.Text("Name") ?? string.Empty, Day: row.Time("Day")?.UtcDateTime.Date, Total: row.Number("Total"), Count: row.Number("Count")))
@@ -126,7 +126,10 @@ public static class TurnAverages
         if (read.Count == 0)
             return new JsonObject { ["by"] = "day", ["days"] = new JsonArray(), ["averages"] = new JsonObject() };
         static DateTime MonthOf(DateTime day) => new(day.Year, day.Month, 1);
-        bool byMonth = read.Select(row => MonthOf(row.Day)).Distinct().Count() >= MonthsToDrawByMonth;
+        var full = read.GroupBy(row => MonthOf(row.Day)).Where(month => month.Select(row => row.Day).Distinct().Count() >= FullMonthDays).Select(month => month.Key).Order().ToList();
+        if (full.Count > 0)
+            read.RemoveAll(row => row.Day < full[0]);
+        bool byMonth = full.Count >= MonthsToDrawByMonth;
         DateTime When(DateTime day) => byMonth ? MonthOf(day) : day;
         var days = new List<DateTime>();
         for (var at = When(read.Min(row => row.Day)); at <= read.Max(row => row.Day); at = byMonth ? at.AddMonths(1) : at.AddDays(1))
